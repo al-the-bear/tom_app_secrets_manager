@@ -341,6 +341,102 @@ void main() {
     );
   });
 
+  testWidgets('a host this device approves for: its settings read and '
+      'changed over the approval link; a store it does not list is refused '
+      'with the reason; a device without a link has no Settings', (
+    tester,
+  ) async {
+    for (final device in ['bigbeast', 'phone']) {
+      service.pairedDevices.add(
+        TomSecretsDeviceRecord(
+          device: device,
+          paired: DateTime.utc(2026, 11, 2),
+        ),
+      );
+    }
+    service.links = [
+      {'device': 'bigbeast', 'role': 'host', 'state': 'connected'},
+    ];
+    service.hostSettings['bigbeast'] = {
+      'serviceLock': {'mode': 'idle', 'idleSeconds': 1800},
+      'refreshMinutes': 5,
+      'offlineCache': false,
+    };
+    await pairingScreen(tester);
+    expect(find.byKey(const Key('tsm-paired-settings-phone')), findsNothing);
+    await tester.tap(find.byKey(const Key('tsm-paired-settings-bigbeast')));
+    await wait(tester, 3);
+    expect(find.text('Settings of bigbeast'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const Key('tsm-host-setting-refreshMinutes')),
+          )
+          .controller!
+          .text,
+      '5',
+    );
+    await tester.enterText(
+      find.byKey(const Key('tsm-host-setting-refreshMinutes')),
+      '12',
+    );
+    await tester.enterText(
+      find.byKey(const Key('tsm-host-setting-servedStores')),
+      'primary,nowhere',
+    );
+    await tester.tap(find.byKey(const Key('tsm-host-settings-save')));
+    await wait(tester, 3);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const Key('tsm-host-settings-error')))
+          .data,
+      contains('nowhere'),
+    );
+    expect(service.hostSettings['bigbeast']!['refreshMinutes'], 5);
+
+    // A wrong value is said before anything is sent.
+    await tester.enterText(
+      find.byKey(const Key('tsm-host-setting-servedStores')),
+      '',
+    );
+    await tester.enterText(
+      find.byKey(const Key('tsm-host-setting-refreshMinutes')),
+      'often',
+    );
+    await tester.tap(find.byKey(const Key('tsm-host-settings-save')));
+    await tester.pump();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const Key('tsm-host-settings-error')))
+          .data,
+      contains('whole number'),
+    );
+
+    await tester.enterText(
+      find.byKey(const Key('tsm-host-setting-refreshMinutes')),
+      '12',
+    );
+    final offline = find.byKey(const Key('tsm-host-setting-offlineCache'));
+    await tester.ensureVisible(offline);
+    await tester.pumpAndSettle();
+    await tester.tap(offline);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-host-settings-save')));
+    await wait(tester, 3);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tsm-host-settings')), findsNothing);
+    final written = service.hostSettings['bigbeast']!;
+    expect(written['refreshMinutes'], 12);
+    expect(written['offlineCache'], isTrue);
+    expect(written.containsKey('servedStores'), isFalse);
+    expect(
+      (written['serviceLock']! as Map)['idleSeconds'],
+      1800,
+      reason: 'what was not changed stays',
+    );
+    expect(find.textContaining('settings of bigbeast are written'), findsOne);
+  });
+
   testWidgets("a device's GitHub kind in the list, and the revoke says what "
       'cuts it off GitHub (DP-83)', (tester) async {
     service.pairedDevices

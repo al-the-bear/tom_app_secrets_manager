@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.4
+
+- A paired host's device settings from this desktop: Pairing › Paired
+  devices › "Settings…" (for a host this device approves for) reads them
+  over the approval link and writes what is changed; the host refuses what
+  it cannot take with the reason (a store its primary does not list) and
+  records the change in its audit log.
+- The release carries `tsm` 0.2.20 (`tsm settings`) and the service
+  0.30.0.
+
 ## 0.1.3
 
 - A group (an imported category, for example) is deleted from its menu,

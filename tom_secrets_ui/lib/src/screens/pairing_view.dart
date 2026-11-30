@@ -25,6 +25,7 @@ import '../state/session_state.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import 'host_settings_dialog.dart';
 
 /// Opens the Pairing screen on its own page: the First run wizard's offer
 /// to pair another desktop (`TomSecretsFirstRunActions.pair`).
@@ -399,6 +400,14 @@ class _PairingState extends State<TomSecretsPairingView> {
   Widget _devicesSection(BuildContext context) {
     final theme = Theme.of(context);
     final devices = _model.devices;
+    // The hosts this device approves for, with a session open or tried
+    // (status `links`, role `host`): their settings are reached over the
+    // approval link.
+    final report = context.watch<TomSecretsServiceConnection>().report;
+    final approvedFor = {
+      for (final l in (report['links'] as List? ?? const []))
+        if (l is Map && l['role'] == 'host') '${l['device']}',
+    };
     String date(DateTime? at) =>
         at == null ? '—' : at.toLocal().toIso8601String().substring(0, 10);
     return TomSecretsSection(
@@ -456,10 +465,27 @@ class _PairingState extends State<TomSecretsPairingView> {
             ),
             trailing: d.isRevoked
                 ? null
-                : TextButton(
-                    key: Key('tsm-paired-revoke-${d.device}'),
-                    onPressed: () => unawaited(_revoke(d)),
-                    child: const Text('Revoke'),
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (approvedFor.contains(d.device))
+                        TextButton(
+                          key: Key('tsm-paired-settings-${d.device}'),
+                          onPressed: () => unawaited(
+                            tomSecretsHostSettingsDialog(
+                              context,
+                              _model.connection,
+                              d.device,
+                            ),
+                          ),
+                          child: const Text('Settings…'),
+                        ),
+                      TextButton(
+                        key: Key('tsm-paired-revoke-${d.device}'),
+                        onPressed: () => unawaited(_revoke(d)),
+                        child: const Text('Revoke'),
+                      ),
+                    ],
                   ),
           ),
       ],

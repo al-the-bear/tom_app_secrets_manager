@@ -1291,6 +1291,41 @@ final class FakeService implements TomSecretsAdminChannel {
             for (final s in unserved) s.name,
           ],
         };
+      // A paired host's settings over its approval link (protocol.md 6.3):
+      // [hostSettings] by host; a served store it does not list refused.
+      case 'link.settings.get':
+        _unlocked();
+        final host = args['host']! as String;
+        final held = hostSettings[host];
+        if (held == null) {
+          throw TomSecretsAdminException(
+            'unavailable',
+            'no link to $host',
+            details: {'host': host, 'reason': 'link'},
+          );
+        }
+        return {
+          'op': 'deviceSettings',
+          'host': host,
+          'device': held,
+          'cliApprovals': false,
+          'stores': hostStores,
+        };
+      case 'link.settings.set':
+        _unlocked();
+        final host = args['host']! as String;
+        final next = (args['device']! as Map).cast<String, Object?>();
+        final served = next['servedStores'];
+        if (served is List && served.any((s) => !hostStores.contains(s))) {
+          throw TomSecretsAdminException(
+            'not_found',
+            'the primary vault lists no store '
+                '${served.where((s) => !hostStores.contains(s)).join(', ')}',
+            details: {'host': host, 'reason': 'store'},
+          );
+        }
+        hostSettings[host] = next;
+        return {'op': 'ok', 'nextUnlock': <String>[]};
       case 'settings.set':
         _unlocked();
         final old = device;
@@ -1503,6 +1538,13 @@ final class FakeService implements TomSecretsAdminChannel {
 
   /// The approval links `status` reports (`statusReport.links`).
   List<Map<String, Object?>> links = [];
+
+  /// The device settings of the paired hosts reached over their approval
+  /// links (`link.settings.get` / `.set`), by host.
+  final Map<String, Map<String, Object?>> hostSettings = {};
+
+  /// The stores the paired hosts' primary lists.
+  List<String> hostStores = const ['primary', 'team'];
 
   /// The `pair.record` requests.
   final List<Map<String, Object?>> pairRecords = [];

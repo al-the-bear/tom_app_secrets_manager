@@ -1170,6 +1170,17 @@ the mutual approvals. The device keeps the keys it received: if it is lost
 or no longer trusted, rotate those keys on the [Keys](#keys) screen (the
 confirmation names them).
 
+**"Settings…"** is shown for a device this one approves for (its approval
+link is in Status › Approval links). It reads that machine's device
+settings over the approval link (its lock policy, refresh, the vaults it
+serves, the timeouts, the approval link, the key reminders) and writes
+what you change there, so a server without the app is set from your
+desktop. A value the setting does not take is said before anything is
+sent; the machine refuses what it cannot take with the reason (a vault
+its primary does not list), and records every change in its audit log. On
+the machine itself, `tsm settings` does the same after asking for the
+master password.
+
 ## Sharing
 
 ![The Sharing screen with the member key](images/sharing-memberkey-light.png)
