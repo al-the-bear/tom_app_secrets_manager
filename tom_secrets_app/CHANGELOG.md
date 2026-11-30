@@ -2,6 +2,9 @@
 
 ## 0.1.6
 
+- `tom_secrets_core` 0.2.43: when you decline a device on the Pairing
+  screen, the device is told it was declined (on Windows it heard only
+  that the pairing closed).
 - On Windows a copied password or other protected value stays out of the
   clipboard history (Win+V) and the cloud clipboard.
 - The vault browser hides the app's own groups (`.tom-secrets`,

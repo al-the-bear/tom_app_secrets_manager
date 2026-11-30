@@ -112,7 +112,9 @@ void main() {
         firstRun: firstRun,
         connection: connection,
       );
-      expect(m.localPath, '${dir.path}/data/vaults/primary.kdbx');
+      // The data folder joined with the platform's separator.
+      final sep = Platform.isWindows ? r'\' : '/';
+      expect(m.localPath, '${dir.path}/data${sep}vaults${sep}primary.kdbx');
       m.localPath = '${dir.path}/vaults/primary.kdbx';
       m.password = 'short';
       expect(m.blocker, contains('at least'));

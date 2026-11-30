@@ -272,7 +272,7 @@ class SecretsCiStages {
           // javac with every lint, warnings fatal, at the release the pom
           // names, is the analyzer.
           await run.step(stage, name, 'analyze.${_javaLogName(name)}.log', [
-            _javac(dir, const ['src/main/java'], 'classes'),
+            secretsJavac(dir, const ['src/main/java'], 'classes'),
           ]);
         }
         for (final dir in workspace.goModuleDirs()) {
@@ -388,7 +388,7 @@ class SecretsCiStages {
             continue;
           }
           await run.step(stage, name, '${_javaLogName(name)}.log', [
-            _javac(dir, const [
+            secretsJavac(dir, const [
               'src/main/java',
               'src/test/java',
             ], 'test-classes'),
@@ -1031,8 +1031,11 @@ String secretsJavaRelease(String projectDir) {
 }
 
 /// javac over every `.java` file under [sources] (relative to [dir]) into
-/// `build/ci/<out>`, with every lint and warnings fatal.
-CiCommand _javac(String dir, List<String> sources, String out) {
+/// `build/ci/<out>`, with every lint and warnings fatal. The sources are
+/// UTF-8, as the pom says (`project.build.sourceEncoding`): javac otherwise
+/// reads them in the platform's code page (Windows: cp1252), which breaks
+/// a non-ASCII character in them.
+CiCommand secretsJavac(String dir, List<String> sources, String out) {
   final files = <String>[
     for (final source in sources)
       if (Directory(p.join(dir, source)).existsSync())
@@ -1043,6 +1046,8 @@ CiCommand _javac(String dir, List<String> sources, String out) {
             p.relative(entry.path, from: dir),
   ]..sort();
   return CiCommand('javac', [
+    '-encoding',
+    'UTF-8',
     '--release',
     secretsJavaRelease(dir),
     '-Xlint:all',

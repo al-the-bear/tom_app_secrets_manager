@@ -11,6 +11,7 @@
 /// "Pair another desktop" opening the Pairing screen. Demo data only.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -133,7 +134,8 @@ void main() {
       'github_pat_demo_for_this_desktop',
     );
     final bootstrap = File(firstRun.bootstrapPath).readAsStringSync();
-    expect(bootstrap, contains('primary: "file:$primaryPath"'));
+    // A YAML double-quoted string: a Windows path's backslashes escaped.
+    expect(bootstrap, contains('primary: ${jsonEncode('file:$primaryPath')}'));
     final container = await TomSecretsDeviceContainer.open(
       firstRun.deviceContainerPath,
       (await keychain.read('tsm.device-settings.$device'))!,

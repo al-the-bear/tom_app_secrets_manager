@@ -179,4 +179,23 @@ void main() {
       ]);
     });
   });
+
+  test('javac reads the Java sources as UTF-8 on every platform (Windows '
+      'would read them in its code page), every lint, warnings fatal', () {
+    final root = secretsScratchDir('javac');
+    secretsWriteFile(root, 'src/main/java/demo/A.java', 'class A {}\n');
+    secretsWriteFile(root, 'src/main/java/demo/B.java', 'class B {}\n');
+    secretsWriteFile(root, 'README.md', 'not Java\n');
+    final c = secretsJavac(root.path, const ['src/main/java'], 'classes');
+    expect(c.executable, 'javac');
+    expect(c.workingDirectory, root.path);
+    final args = c.arguments;
+    expect(args.sublist(0, 2), ['-encoding', 'UTF-8']);
+    expect(args, containsAllInOrder(['-Xlint:all', '-Werror']));
+    expect(args, contains(p.join('build', 'ci', 'classes')));
+    expect(args.where((a) => a.endsWith('.java')).toList(), [
+      p.join('src', 'main', 'java', 'demo', 'A.java'),
+      p.join('src', 'main', 'java', 'demo', 'B.java'),
+    ]);
+  });
 }

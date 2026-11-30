@@ -8,6 +8,7 @@
 // Demo documents only.
 
 import { strict as assert } from 'node:assert';
+import { join, resolve } from 'node:path';
 import { describe, test } from 'node:test';
 
 import { absoluteTarget, articleFromOverview, repositoryBlob, repositoryRaw, unwrap } from '../export_article.mjs';
@@ -87,14 +88,16 @@ describe('the article', () => {
 
 describe('the documentation check', () => {
   test('leaves a generated article folder out', () => {
+    // The platform's own paths: resolve('/d') is T:\\d on Windows.
+    const d = resolve('/d');
     const tree = {
-      '/d': ['overview.md', 'article'],
-      '/d/article': ['overview.medium.md'],
+      [d]: ['overview.md', 'article'],
+      [join(d, 'article')]: ['overview.medium.md'],
     };
     const files = markdownFiles(['/d'], {
       readdir: (dir) => tree[dir],
       statIsDir: (path) => path in tree,
     });
-    assert.deepEqual(files, ['/d/overview.md']);
+    assert.deepEqual(files, [join(d, 'overview.md')]);
   });
 });

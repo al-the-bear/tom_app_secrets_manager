@@ -3,6 +3,9 @@
 /// document; what stays inside the repository passes.
 library;
 
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:tom_secrets_build/tom_secrets_build.dart';
 import 'package:tom_secrets_testkit/tom_secrets_testkit.dart';
@@ -67,5 +70,52 @@ dev_dependencies:
       expect(key, matches(RegExp(r'^(apps|secrets_manager|secrets_clients):')));
       expect(value, isNotEmpty);
     }
+  });
+
+  group('the tracked files', () {
+    bool hasGit() {
+      try {
+        return Process.runSync('git', ['--version']).exitCode == 0;
+      } on ProcessException {
+        return false;
+      }
+    }
+
+    void git(String dir, List<String> args) {
+      final r = Process.runSync('git', args, workingDirectory: dir);
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    }
+
+    test('a copy without git of its own inside another repository is '
+        'walked, not answered for by the repository around it', () {
+      if (!hasGit()) {
+        markTestSkipped('no git here');
+        return;
+      }
+      final outer = secretsScratchDir('tracked_outer');
+      git(outer.path, ['init', '-q']);
+      secretsWriteFile(outer, '.gitignore', 'copy/\n');
+      final copy = Directory(p.join(outer.path, 'copy'))..createSync();
+      secretsWriteFile(copy, 'pkg/lib/a.dart', '// a\n');
+      secretsWriteFile(copy, 'pkg/README.md', 'r\n');
+      secretsWriteFile(copy, 'pkg/build/out.txt', 'build output\n');
+      expect(secretsTrackedFiles(copy.path), [
+        'pkg/README.md',
+        'pkg/lib/a.dart',
+      ]);
+    });
+
+    test('a repository of its own: git\'s list of its tracked files', () {
+      if (!hasGit()) {
+        markTestSkipped('no git here');
+        return;
+      }
+      final repo = secretsScratchDir('tracked_repo');
+      git(repo.path, ['init', '-q']);
+      secretsWriteFile(repo, 'lib/a.dart', '// a\n');
+      secretsWriteFile(repo, 'untracked.md', 'u\n');
+      git(repo.path, ['add', 'lib/a.dart']);
+      expect(secretsTrackedFiles(repo.path), ['lib/a.dart']);
+    });
   });
 }

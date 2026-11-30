@@ -151,13 +151,14 @@ List<String> _crossRepositoryPaths(String pubspecPath, String repositoryRoot) {
 }
 
 /// The tracked files of the repository at [root] (`git ls-files`), paths
-/// relative to it with `/`; without git, every file but build output.
+/// relative to it with `/`; without a repository of its own (a copy of its
+/// committed state, also one inside another repository, whose git would
+/// answer for itself), every file but build output.
 List<String> secretsTrackedFiles(String root) {
-  final result = Process.runSync('git', [
-    'ls-files',
-    '-z',
-  ], workingDirectory: root);
-  if (result.exitCode == 0) {
+  final result = _ownRepository(root)
+      ? Process.runSync('git', ['ls-files', '-z'], workingDirectory: root)
+      : null;
+  if (result != null && result.exitCode == 0) {
     return [
       for (final f in (result.stdout as String).split('\x00'))
         if (f.isNotEmpty) f,
@@ -179,6 +180,30 @@ List<String> secretsTrackedFiles(String root) {
     out.add(rel);
   }
   return out..sort();
+}
+
+/// Whether [root] is the top of a git repository of its own.
+bool _ownRepository(String root) {
+  final ProcessResult top;
+  try {
+    top = Process.runSync('git', [
+      'rev-parse',
+      '--show-toplevel',
+    ], workingDirectory: root);
+  } on ProcessException {
+    return false;
+  }
+  if (top.exitCode != 0) return false;
+  String real(String path) {
+    try {
+      return Directory(path).resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return p.normalize(p.absolute(path));
+    }
+  }
+
+  final shown = (top.stdout as String).trim();
+  return p.equals(real(shown), real(root));
 }
 
 /// Every problem of [workspace]'s three repositories, by `<role>:<path>`.

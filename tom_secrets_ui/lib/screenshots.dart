@@ -61,6 +61,25 @@ const List<String> tomSecretsMonospaceCandidates = [
   r'C:\Windows\Fonts\cour.ttf',
 ];
 
+/// The weights of Roboto among the SDK's Material fonts [fonts], sorted:
+/// `Roboto-*.ttf` in any case (the SDK names them `roboto-*.ttf` on
+/// Windows), not Roboto Condensed.
+List<File> tomSecretsRobotoFonts(Directory fonts) => [
+  for (final f in fonts.listSync().whereType<File>())
+    if (_lowerName(f).startsWith('roboto-') && _lowerName(f).endsWith('.ttf'))
+      f,
+]..sort((a, b) => a.path.compareTo(b.path));
+
+/// The Material Icons font among the SDK's Material fonts [fonts], in any
+/// case, or null.
+File? tomSecretsMaterialIconsFont(Directory fonts) => fonts
+    .listSync()
+    .whereType<File>()
+    .where((f) => _lowerName(f) == 'materialicons-regular.otf')
+    .firstOrNull;
+
+String _lowerName(File f) => f.uri.pathSegments.last.toLowerCase();
+
 /// Loads the fonts the screens use: Roboto (every weight the SDK ships) and
 /// the Material Icons from the Flutter SDK (`FLUTTER_ROOT`, which
 /// `flutter test` sets), and the first monospace font of
@@ -86,23 +105,16 @@ Future<void> tomSecretsLoadScreenshotFonts({
       ByteData.sublistView(Uint8List.fromList(await file.readAsBytes()));
 
   final roboto = FontLoader('Roboto');
-  final files = fonts.listSync().whereType<File>().toList()
-    ..sort((a, b) => a.path.compareTo(b.path));
-  for (final f in files) {
-    final name = f.uri.pathSegments.last;
-    if (name.startsWith('Roboto-') && name.endsWith('.ttf')) {
-      roboto.addFont(read(f));
-    }
+  for (final f in tomSecretsRobotoFonts(fonts)) {
+    roboto.addFont(read(f));
   }
   await roboto.load();
 
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(
-      read(
-        File('${fonts.path}${Platform.pathSeparator}MaterialIcons-Regular.otf'),
-      ),
-    );
-  await icons.load();
+  final iconsFile = tomSecretsMaterialIconsFont(fonts);
+  if (iconsFile == null) {
+    throw StateError('the Flutter SDK has no Material Icons at ${fonts.path}');
+  }
+  await (FontLoader('MaterialIcons')..addFont(read(iconsFile))).load();
 
   for (final candidate in tomSecretsMonospaceCandidates) {
     final file = File(candidate);
