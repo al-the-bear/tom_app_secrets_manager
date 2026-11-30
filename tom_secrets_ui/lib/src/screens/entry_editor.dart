@@ -1500,8 +1500,10 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                       ),
               ),
           ]),
-          if (_type == TomSecretsEntryType.login ||
-              _type == TomSecretsEntryType.apiToken)
+          // Auto-type is the desktop's: a phone types into no other window.
+          if (!host.handheld &&
+              (_type == TomSecretsEntryType.login ||
+                  _type == TomSecretsEntryType.apiToken))
             _autoTypeSection(readOnly != null),
         ],
       ),

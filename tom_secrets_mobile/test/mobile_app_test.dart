@@ -242,9 +242,60 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-mobile-vault-team')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('tsm-mobile-entry-Api')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('tsm-mobile-entry-Api')));
+    final api = find.byKey(const Key('tsm-mobile-entry-Api'));
+    expect(
+      tester.widget<ListTile>(api).selected,
+      isFalse,
+      reason: 'one pane: nothing is open beside the list',
+    );
+    await tester.tap(api);
     await tester.pumpAndSettle();
     expect(find.byType(TomSecretsEntryEditor), findsOneWidget);
+    // A phone types into no other window: the editor has no Auto-type.
+    await tester.scrollUntilVisible(
+      find.text('History'),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('tsm-entry-editor')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.byKey(const Key('tsm-auto-type-on')), findsNothing);
+    expect(find.text('Auto-type'), findsNothing);
+    expect(find.text('Type into the window behind'), findsNothing);
+  });
+
+  testWidgets('the setup screen: no debug banner; every text field stands '
+      'clear of the one above it, pairing and by hand', (tester) async {
+    size(tester, const Size(400, 860));
+    await tester.pumpWidget(app());
+    await wait(tester, 1);
+    expect(find.byType(CheckedModeBanner), findsNothing);
+    // A floating label sits on its field's top edge: half a line above it
+    // must stay free of the field before.
+    void clear(String above, String below) {
+      final a = tester.getRect(find.byKey(Key('tsm-mobile-setup-$above')));
+      final b = tester.getRect(find.byKey(Key('tsm-mobile-setup-$below')));
+      expect(
+        b.top - a.bottom,
+        greaterThanOrEqualTo(10),
+        reason: '$below below $above: $a, $b',
+      );
+    }
+
+    clear('address', 'code');
+    clear('code', 'relay');
+    await tester.enterText(
+      find.byKey(const Key('tsm-mobile-setup-relay')),
+      'github:demo-owner/demo-relay',
+    );
+    await tester.pump();
+    clear('relay', 'relay-token');
+    await tester.tap(find.text('By hand'));
+    await tester.pumpAndSettle();
+    clear('locator', 'token');
   });
 
   testWidgets('the app\'s own groups (.tom-secrets, the metadata entries) '
@@ -396,9 +447,24 @@ void main() {
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byKey(const Key('tsm-mobile-tabs')), findsNothing);
     expect(find.text('Pick an entry'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('tsm-mobile-entry-Api')));
+    final api = find.byKey(const Key('tsm-mobile-entry-Api'));
+    expect(tester.widget<ListTile>(api).selected, isFalse);
+    await tester.tap(api);
     await tester.pumpAndSettle();
     expect(find.byType(TomSecretsEntryEditor), findsOneWidget);
+    // The list marks the entry that is open beside it, and no other.
+    expect(tester.widget<ListTile>(api).selected, isTrue);
+    expect(
+      tester
+          .widgetList<ListTile>(
+            find.descendant(
+              of: find.byKey(const Key('tsm-mobile-entries')),
+              matching: find.byType(ListTile),
+            ),
+          )
+          .where((t) => t.selected),
+      hasLength(1),
+    );
 
     tester.view.physicalSize = const Size(1300, 900);
     await tester.pumpAndSettle();
@@ -555,7 +621,9 @@ void main() {
   testWidgets('a desktop\'s QR code for a pairing on a GitHub relay alone '
       '(part-relay): the code and relay filled, the phone\'s own token asked '
       'for, the pairing through the relay, that token kept', (tester) async {
-    size(tester, const Size(400, 860));
+    // Tall enough for the relay's token field, the button and the
+    // refusal below it (the list builds lazily).
+    size(tester, const Size(400, 1100));
     await nameDevice(tester);
     final code = TomSecretsPairingCode(42, ['guitar', 'orbit']);
     scanner.next = TomSecretsPairingInvitation(
@@ -576,7 +644,12 @@ void main() {
       find.byKey(const Key('tsm-mobile-setup-relay-token')),
       findsOneWidget,
     );
-    await tester.ensureVisible(find.byKey(const Key('tsm-mobile-setup-pair')));
+    // Below the fold with the relay's token field: the list builds lazily.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('tsm-mobile-setup-pair')),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.byKey(const Key('tsm-mobile-setup-pair')));
     await wait(tester, 2);
     expect(find.textContaining('needs this device\'s token'), findsOneWidget);
@@ -738,6 +811,16 @@ void main() {
           .controller!
           .text,
       'notes',
+    );
+    expect(
+      tester
+              .getRect(find.byKey(const Key('tsm-mobile-file-vault-password')))
+              .top -
+          tester
+              .getRect(find.byKey(const Key('tsm-mobile-file-vault-name')))
+              .bottom,
+      greaterThanOrEqualTo(10),
+      reason: 'the password field stands clear of the name field',
     );
     await tester.enterText(
       find.byKey(const Key('tsm-mobile-file-vault-password')),

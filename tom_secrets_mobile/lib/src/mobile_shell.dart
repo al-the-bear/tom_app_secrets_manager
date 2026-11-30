@@ -526,6 +526,11 @@ class _EntryList extends StatelessWidget {
       final e = entries[i];
       return ListTile(
         key: Key('tsm-mobile-entry-${e.title}'),
+        // Beside the open entry (two panes): the entry that is open.
+        selected:
+            onSelected != null &&
+            context.watch<TomSecretsSession>().selectedEntry == e.ref,
+        selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
         leading: TomSecretsTypeAvatar(e.type),
         title: Text(e.title.isEmpty ? '(untitled)' : e.title),
         // The product's own entry (Settings › "Show the app's own

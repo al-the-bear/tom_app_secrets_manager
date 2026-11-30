@@ -17,10 +17,15 @@ import 'package:provider/provider.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../state/proposals.dart';
+import '../ports/desktop_ports.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+
+/// The width from which a proposal's title, vault and buttons share one
+/// row.
+const double _proposalRowWidth = 560;
 
 /// The Proposals screen.
 class TomSecretsProposalsView extends StatelessWidget {
@@ -53,9 +58,15 @@ class TomSecretsProposalsView extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Text(
-            'Logins the browser extension saw you sign in with, and '
-            'credentials git saw work, that the vaults do not hold yet. '
-            'Nothing is written until you save one; locking forgets them.',
+            context.read<TomSecretsHost>().handheld
+                ? 'Logins the Autofill service saw you sign in with that the '
+                      'vaults do not hold yet. Nothing is written until you '
+                      'save one; locking forgets them.'
+                : 'Logins the browser extension saw you sign in with, and '
+                      'credentials git saw work, that the vaults do not hold '
+                      'yet. Nothing is written until you save one; locking '
+                      'forgets them.',
+            key: const Key('tsm-proposals-intro'),
             style: theme.textTheme.bodySmall,
           ),
         ),
@@ -205,55 +216,77 @@ class _ProposalCardState extends State<_ProposalCard> {
                   ],
                 ),
               ),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('tsm-proposal-title'),
-                    controller: _title,
-                    decoration: const InputDecoration(
-                      labelText: 'Title',
-                      isDense: true,
+            // Wide: one row. Narrow (a phone): the title on its own line,
+            // the vault and the buttons wrapping below it.
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final title = TextField(
+                  key: const Key('tsm-proposal-title'),
+                  controller: _title,
+                  decoration: const InputDecoration(
+                    labelText: 'Title',
+                    isDense: true,
+                  ),
+                );
+                final actions = <Widget>[
+                  if (vaults.isEmpty)
+                    const Text('No vault to save into')
+                  else
+                    DropdownButton<String>(
+                      key: const Key('tsm-proposal-vault'),
+                      value: vault,
+                      items: [
+                        for (final v in vaults)
+                          DropdownMenuItem(value: v, child: Text(v)),
+                      ],
+                      onChanged: (v) => setState(() => _vault = v),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                if (vaults.isEmpty)
-                  const Text('No vault to save into')
-                else
-                  DropdownButton<String>(
-                    key: const Key('tsm-proposal-vault'),
-                    value: vault,
-                    items: [
-                      for (final v in vaults)
-                        DropdownMenuItem(value: v, child: Text(v)),
-                    ],
-                    onChanged: (v) => setState(() => _vault = v),
-                  ),
-                const SizedBox(width: 8),
-                FilledButton.icon(
-                  key: const Key('tsm-proposal-save'),
-                  icon: const Icon(Icons.save_rounded),
-                  label: const Text('Save as a new login'),
-                  onPressed: _busy || vault == null
-                      ? null
-                      : () => unawaited(
-                          _run(
-                            () => session.saveProposalAsNew(
-                              p,
-                              vault,
-                              title: _title.text,
+                  FilledButton.icon(
+                    key: const Key('tsm-proposal-save'),
+                    icon: const Icon(Icons.save_rounded),
+                    label: const Text('Save as a new login'),
+                    onPressed: _busy || vault == null
+                        ? null
+                        : () => unawaited(
+                            _run(
+                              () => session.saveProposalAsNew(
+                                p,
+                                vault,
+                                title: _title.text,
+                              ),
                             ),
                           ),
-                        ),
-                ),
-                const SizedBox(width: 8),
-                TextButton(
-                  key: const Key('tsm-proposal-drop'),
-                  onPressed: _busy ? null : () => connection.dropProposal(p.id),
-                  child: const Text('Drop'),
-                ),
-              ],
+                  ),
+                  TextButton(
+                    key: const Key('tsm-proposal-drop'),
+                    onPressed: _busy
+                        ? null
+                        : () => connection.dropProposal(p.id),
+                    child: const Text('Drop'),
+                  ),
+                ];
+                if (constraints.maxWidth >= _proposalRowWidth) {
+                  return Row(
+                    children: [
+                      Expanded(child: title),
+                      for (final a in actions) ...[const SizedBox(width: 8), a],
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    title,
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: actions,
+                    ),
+                  ],
+                );
+              },
             ),
             if (_error != null)
               Padding(

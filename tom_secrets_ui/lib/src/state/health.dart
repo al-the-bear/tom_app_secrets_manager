@@ -71,14 +71,20 @@ final class TomSecretsBreachRun {
       : 'Breach check: ${breached == 1 ? 'a password was' : '$breached passwords were'} found';
 
   /// The notification's text; never a password or a title.
-  String get body {
+  String get body => breached == 0
+      ? summary
+      : '$summary Open Health to change ${breached == 1 ? 'it' : 'them'}.';
+
+  /// What the run found, as the Health screen itself says it (no "Open
+  /// Health"); never a password or a title.
+  String get summary {
     final what = full
         ? 'All $checked passwords checked'
         : '${checked == 1 ? 'A new or changed password' : '$checked new or changed passwords'} checked';
     return breached == 0
         ? '$what: none appears in known breaches.'
         : '$what: $breached ${breached == 1 ? 'appears' : 'appear'} in known '
-              'breaches. Open Health to change ${breached == 1 ? 'it' : 'them'}.';
+              'breaches.';
   }
 }
 

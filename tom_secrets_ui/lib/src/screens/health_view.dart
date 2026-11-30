@@ -176,7 +176,7 @@ class _BreachCard extends StatelessWidget {
             'once, all of them once a week.',
         if (last != null)
           'All passwords checked on ${last.toLocal().toString().substring(0, 16)}.',
-        if (run != null) run.body,
+        if (run != null) run.summary,
         if (health.lastError case final error?) 'The last check failed: $error',
       ],
     ];

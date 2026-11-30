@@ -1,0 +1,70 @@
+// Copyright (c) 2026 Peter Nicolai Alexis Kyaw
+// SPDX-License-Identifier: BSD-3-Clause
+
+/// Texts and icons the shared screens show differently on a phone
+/// (`TomSecretsHost.handheld`), and the messages that name no raw code or
+/// place the user already is.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
+import 'package:tom_secrets_ui/tom_secrets_ui.dart';
+
+void main() {
+  test('"Remember the master password": a machine on the desktop, a device '
+      'on a phone', () {
+    final desktop = tomSecretsRememberWarning('Touch ID');
+    expect(desktop, contains('On this machine only; Touch ID also opens'));
+    final phone = tomSecretsRememberWarning('Face ID', handheld: true);
+    expect(phone, contains('On this device only; Face ID also opens'));
+    expect(phone, isNot(contains('machine')));
+    expect(phone, contains('you may forget it'));
+  });
+
+  test('the OS unlock\'s icon: a face for Face ID, else the fingerprint', () {
+    expect(tomSecretsOsUnlockIcon('Face ID'), Icons.face_unlock_outlined);
+    for (final label in const ['Touch ID', 'Fingerprint', 'Windows Hello']) {
+      expect(tomSecretsOsUnlockIcon(label), Icons.fingerprint_rounded);
+    }
+  });
+
+  test('the memory guard\'s refusal is its own message, without the code', () {
+    const message =
+        'The vault team needs 256 MiB to open, more than this device '
+        'gives: lower its Argon2 memory in the desktop app.';
+    expect(
+      tomSecretsDescribeAdminError(
+        TomSecretsAdminException(
+          'unavailable',
+          message,
+          details: const {'reason': 'kdf_memory'},
+        ),
+      ),
+      message,
+    );
+  });
+
+  test('a breach run: the notification points to Health, the Health screen '
+      'itself does not', () {
+    final found = TomSecretsBreachRun(
+      checked: 12,
+      breached: 2,
+      full: true,
+      at: DateTime.utc(2026, 11, 30),
+    );
+    expect(found.body, endsWith('Open Health to change them.'));
+    expect(
+      found.summary,
+      'All 12 passwords checked: 2 appear in known breaches.',
+    );
+    final clean = TomSecretsBreachRun(
+      checked: 1,
+      breached: 0,
+      full: false,
+      at: DateTime.utc(2026, 11, 30),
+    );
+    expect(clean.body, clean.summary);
+    expect(clean.summary, isNot(contains('Health')));
+  });
+}

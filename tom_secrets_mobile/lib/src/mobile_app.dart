@@ -302,6 +302,7 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
     if (engine == null && endUnlock != null) {
       return MaterialApp(
         title: 'Tom Secrets',
+        debugShowCheckedModeBanner: false,
         theme: tomSecretsTheme(Brightness.light),
         darkTheme: tomSecretsTheme(Brightness.dark),
         home: TomSecretsAutofillMessage(
@@ -313,6 +314,7 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
     if (engine == null) {
       return MaterialApp(
         title: 'Tom Secrets',
+        debugShowCheckedModeBanner: false,
         theme: tomSecretsTheme(Brightness.light),
         darkTheme: tomSecretsTheme(Brightness.dark),
         home: TomSecretsMobileSetupScreen(
@@ -341,6 +343,7 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
           clipboardClearAfter: clearAfter,
           systemVaultsReadOnly: true,
           sendsShares: false,
+          handheld: true,
           scanner: widget.scanner,
           files: widget.documents == null
               ? null

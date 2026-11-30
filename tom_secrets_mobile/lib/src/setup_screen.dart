@@ -144,6 +144,10 @@ class TomSecretsMobileSetupScreen extends StatefulWidget {
   State<TomSecretsMobileSetupScreen> createState() => _SetupState();
 }
 
+/// The gap above a text field that follows another: its floating label
+/// stays clear of the outline above.
+const double _fieldGap = 12;
+
 class _SetupState extends State<TomSecretsMobileSetupScreen> {
   final _address = TextEditingController();
   final _code = TextEditingController();
@@ -393,6 +397,7 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                     key: const Key('tsm-mobile-setup-scanned'),
                   ),
               ],
+              const SizedBox(height: _fieldGap),
               TextField(
                 key: const Key('tsm-mobile-setup-address'),
                 controller: _address,
@@ -404,26 +409,30 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                   hintText: '10.8.0.2:47900',
                 ),
               ),
+              const SizedBox(height: _fieldGap),
               TextField(
                 key: const Key('tsm-mobile-setup-code'),
                 controller: _code,
                 decoration: const InputDecoration(labelText: 'Code'),
               ),
+              const SizedBox(height: _fieldGap),
               TextField(
                 key: const Key('tsm-mobile-setup-relay'),
                 controller: _relay,
                 autocorrect: false,
                 onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
-                  labelText:
-                      'Relay (optional, e.g. tsm:https://relay.example or '
-                      'github:owner/repo)',
+                  labelText: 'Relay (optional)',
+                  hintText: 'tsm:https://relay.example',
                   helperText:
                       'When the desktop names one and this device is neither '
-                      'on its network nor on the VPN.',
+                      'on its network nor on the VPN: tsm:https://…, '
+                      'github:owner/repo or wormhole:ws://….',
+                  helperMaxLines: 3,
                 ),
               ),
-              if (_relay.text.trim().startsWith('github:'))
+              if (_relay.text.trim().startsWith('github:')) ...[
+                const SizedBox(height: _fieldGap),
                 TextField(
                   key: const Key('tsm-mobile-setup-relay-token'),
                   controller: _relayToken,
@@ -435,8 +444,10 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                     helperText:
                         'A fine-grained token (contents read and write); it '
                         'also opens the vaults there.',
+                    helperMaxLines: 3,
                   ),
                 ),
+              ],
               const SizedBox(height: 16),
               FilledButton(
                 key: const Key('tsm-mobile-setup-pair'),
@@ -449,6 +460,7 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                 'A primary vault without a key file or outer encryption: its '
                 'location and a fine-grained GitHub token for its repository.',
               ),
+              const SizedBox(height: _fieldGap),
               TextField(
                 key: const Key('tsm-mobile-setup-locator'),
                 controller: _locator,
@@ -457,6 +469,7 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                   hintText: 'github:owner/repository/primary.kdbx',
                 ),
               ),
+              const SizedBox(height: _fieldGap),
               TextField(
                 key: const Key('tsm-mobile-setup-token'),
                 controller: _token,

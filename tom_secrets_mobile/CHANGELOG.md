@@ -2,6 +2,13 @@
 
 ## 0.1.0
 
+- Screens: text fields on the setup screen and in "Add a vault from a
+  file" stand clear of each other; no debug banner on the setup screen; on
+  a tablet the list marks the open entry; the memory guard's message
+  without its code; the unlock's texts say "device" and Face ID has a face
+  icon; no Auto-type in the entry editor; Proposals names the Autofill
+  service and gives the title a line of its own; Health's breach card no
+  longer says "Open Health".
 - The app's own groups (`.tom-secrets`, `tsm.grants`, `tsm.sharing`) and
   each vault's `.tom-secrets` entry are in no list and no search; Settings
   › "Show the app's own groups" shows them with a lock, read-only.

@@ -192,10 +192,12 @@ void main() {
     addTearDown(unpaced.close);
     await expectLater(() async {
       final waiting = await unpaced.list(members.first);
-      for (final e in waiting) {
-        await unpaced.fetch(members.first, e.itemId);
-        await unpaced.delete(members.first, e.itemId);
-      }
+      // All at once: one after another, a slow machine stays below the
+      // relay's limit of 10 a second by itself.
+      await Future.wait([
+        for (final e in waiting) unpaced.fetch(members.first, e.itemId),
+        for (var i = 0; i < 24; i++) unpaced.list(members.first),
+      ]);
     }(), throwsA(isA<TomSecretsRelayException>()));
     expect(blocked(), isNotNull);
   });

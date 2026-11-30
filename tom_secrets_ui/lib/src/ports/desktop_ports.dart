@@ -339,6 +339,7 @@ final class TomSecretsHost {
     this.hotkeys,
     this.macOS = false,
     this.sendsShares = true,
+    this.handheld = false,
     this.mailboxRelayFor,
     this.serviceInstaller,
   });
@@ -382,6 +383,11 @@ final class TomSecretsHost {
   /// part-sharing): the desktop app does; a phone only receives them
   /// (BP-32).
   final bool sendsShares;
+
+  /// Whether the app runs on a phone or tablet (the mobile app): the texts
+  /// say "device" for "machine", and what only a desktop has is not shown
+  /// (auto-type, the browser extension's and git's proposals).
+  final bool handheld;
 
   /// The secrets service.
   final TomSecretsServiceHost service;

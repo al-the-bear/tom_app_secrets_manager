@@ -327,6 +327,10 @@ void main() {
         'and becomes a proposal; Settings turns the service on', (
       tester,
     ) async {
+      // A phone.
+      tester.view.physicalSize = const Size(400, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       final platform = _Platform()
         ..proposal = {
           'url': 'androidapp://com.example.shop',
@@ -361,6 +365,21 @@ void main() {
       await wait(tester);
       expect(find.byType(TomSecretsProposalsView), findsOneWidget);
       expect(find.text('User name: demo-shopper'), findsOneWidget);
+      // On a phone the proposals come from the Autofill service.
+      final intro = tester
+          .widget<Text>(find.byKey(const Key('tsm-proposals-intro')))
+          .data!;
+      expect(intro, contains('the Autofill service'));
+      expect(intro, isNot(contains('browser extension')));
+      expect(intro, isNot(contains('git')));
+      // Narrow: the title has a line of its own above the vault and the
+      // buttons, not a sliver beside them.
+      final title = tester.getRect(find.byKey(const Key('tsm-proposal-title')));
+      final vault = tester.getRect(find.byKey(const Key('tsm-proposal-vault')));
+      final save = tester.getRect(find.byKey(const Key('tsm-proposal-save')));
+      expect(title.width, greaterThan(200));
+      expect(title.bottom, lessThanOrEqualTo(vault.top));
+      expect(title.bottom, lessThanOrEqualTo(save.top));
       await tester.pageBack();
       await wait(tester);
 

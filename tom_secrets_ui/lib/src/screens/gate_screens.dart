@@ -459,7 +459,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
           FilledButton.icon(
             key: const Key('tsm-unlock-os'),
             onPressed: _busy ? null : _osUnlock,
-            icon: const Icon(Icons.fingerprint_rounded),
+            icon: Icon(tomSecretsOsUnlockIcon(os.label)),
             label: Text('Unlock with ${os.label}'),
           ),
           const SizedBox(height: 12),
@@ -531,7 +531,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
             onChanged: (v) => setState(() => _remember = v ?? false),
             title: Text('Remember the master password with ${os.label}'),
             subtitle: Text(
-              '${tomSecretsRememberWarning(os.label)}'
+              '${tomSecretsRememberWarning(os.label, handheld: context.read<TomSecretsHost>().handheld)}'
               '${os.gateOnly ? ' The weaker, gate-only form here (see Settings).' : ''}',
               key: const Key('tsm-unlock-remember-warning'),
             ),
@@ -583,7 +583,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
           FilledButton.icon(
             key: const Key('tsm-unlock-os'),
             onPressed: _busy ? null : _osUnlock,
-            icon: const Icon(Icons.fingerprint_rounded),
+            icon: Icon(tomSecretsOsUnlockIcon(os.label)),
             label: Text('Unlock with ${os.label}'),
           ),
           const SizedBox(height: 12),
@@ -663,11 +663,22 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
 
 /// What "Remember the master password" costs (BP-37), on its checkbox and
 /// its switch in Settings.
-String tomSecretsRememberWarning(String label) =>
-    'It unlocks after a restart without the master password, which skips '
-    'the one master-password unlock after a restart that keeps the password '
-    'in your memory: you may forget it. On this machine only; $label also '
-    'opens the vault when the password is forgotten.';
+String tomSecretsRememberWarning(String label, {bool handheld = false}) =>
+    handheld
+    ? 'It unlocks after the app was closed without the master password, '
+          'so you seldom type it: you may forget it. On this device only; '
+          '$label also opens the vault when the password is forgotten.'
+    : 'It unlocks after a restart without the master password, which skips '
+          'the one master-password unlock after a restart that keeps the '
+          'password in your memory: you may forget it. On this machine only; '
+          '$label also opens the vault when the password is forgotten.';
+
+/// The icon of the OS unlock named [label]: a face for Face ID, else the
+/// fingerprint (Touch ID, a fingerprint reader, Windows Hello).
+IconData tomSecretsOsUnlockIcon(String label) =>
+    label.toLowerCase().contains('face')
+    ? Icons.face_unlock_outlined
+    : Icons.fingerprint_rounded;
 
 /// Asks for the password (and key file) of [store], a file with a password
 /// of its own (BP-8), and opens it.
@@ -820,6 +831,8 @@ String tomSecretsDescribeAdminError(TomSecretsAdminException e) => switch ((
   ('denied', 'token_read_only') =>
     'The token may read the repository but not write to it: give it '
         'Contents: Read and write.',
+  // The phone's memory guard: its message says what to do.
+  ('unavailable', 'kdf_memory') => e.message,
   ('not_running', _) => 'The service is not running.',
   (final kind, final reason?) => '$kind ($reason): ${e.message}',
   (final kind, _) => '$kind: ${e.message}',
