@@ -247,6 +247,8 @@ export class Background {
         if (!this.isOwnPage(sender, 'list.html') && !ownFrame) return refused();
         return this.close(message.token);
       }
+      case 'tsm.size':
+        return this.size(sender, message.token, message.height);
       case 'tsm.popup':
         if (!this.isOwnPage(sender, 'popup.html')) return refused();
         return this.popup(message.unlock === true);
@@ -545,6 +547,26 @@ export class Background {
   }
 
   private readonly closingBars = new Map<string, number>();
+
+  /** The list or the bar says how tall its content is: the content script
+   *  that made its frame is told (it keeps the height within its limits).
+   *  Only the extension's own page of that token is heard. */
+  private async size(sender: Sender, token: string, height: number): Promise<unknown> {
+    if (typeof height !== 'number' || !Number.isFinite(height) || height <= 0) return refused();
+    if (this.isOwnPage(sender, 'list.html')) {
+      const c = this.context(token);
+      if (!c) return refused();
+      await this.toContent(c.tabId, { op: 'tsm.sizeList', token, height }, c.frameId);
+      return { sized: true };
+    }
+    if (this.isOwnPage(sender, 'bar.html')) {
+      const tabId = this.proposal(token)?.tabId ?? this.closingBars.get(token);
+      if (tabId === undefined) return refused();
+      await this.toContent(tabId, { op: 'tsm.sizeBar', token, height }, 0);
+      return { sized: true };
+    }
+    return refused();
+  }
 
   private async close(token: string): Promise<unknown> {
     const c = this.lists.get(token);

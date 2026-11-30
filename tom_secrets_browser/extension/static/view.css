@@ -3,21 +3,53 @@
 :root {
   color-scheme: light dark;
   font: 13px/1.35 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* The app's green, and what stands on and beside it. */
+  --tsm-bg: #ffffff;
+  --tsm-fg: #1a1c1b;
+  --tsm-muted: #5c6360;
+  --tsm-line: #c3cbc7;
+  --tsm-hover: rgba(15, 110, 86, 0.1);
+  --tsm-accent: #0f6e56;
+  --tsm-accent-hover: #0c5a47;
+  --tsm-on-accent: #ffffff;
+  --tsm-error: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --tsm-bg: #1c211f;
+    --tsm-fg: #e3e8e5;
+    --tsm-muted: #a5aeaa;
+    --tsm-line: #4a534f;
+    --tsm-hover: rgba(125, 215, 190, 0.14);
+    --tsm-accent: #7dd7be;
+    --tsm-accent-hover: #9be3ce;
+    --tsm-on-accent: #00382b;
+    --tsm-error: #f2b8b5;
+  }
 }
 body {
   margin: 0;
+  background: var(--tsm-bg);
+  color: var(--tsm-fg);
 }
 body.popup {
   width: 320px;
 }
 main {
-  padding: 8px;
+  padding: 10px;
+}
+main > p {
+  margin: 0 0 8px;
+}
+main > :last-child {
+  margin-bottom: 0;
 }
 header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 6px;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 ul {
   list-style: none;
@@ -31,10 +63,51 @@ li.candidate {
   gap: 4px;
   align-items: center;
 }
+
+/* Every button: an outlined one; `primary` is the one to choose. */
 button {
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
+  color: var(--tsm-accent);
+  background: transparent;
+  border: 1px solid var(--tsm-line);
+  border-radius: 6px;
+  padding: 5px 10px;
 }
+button:hover {
+  background: var(--tsm-hover);
+}
+button:focus-visible {
+  outline: 2px solid var(--tsm-accent);
+  outline-offset: 1px;
+}
+button.primary {
+  color: var(--tsm-on-accent);
+  background: var(--tsm-accent);
+  border-color: var(--tsm-accent);
+}
+button.primary:hover {
+  background: var(--tsm-accent-hover);
+  border-color: var(--tsm-accent-hover);
+}
+/* The list's "×". */
+button.close {
+  border: 0;
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1;
+  border-radius: 50%;
+  color: var(--tsm-muted);
+}
+button.close:hover {
+  color: var(--tsm-fg);
+}
+/* A login: its title above its user name, the whole line the button. */
 button.fill {
   flex: 1;
   display: flex;
@@ -42,31 +115,41 @@ button.fill {
   align-items: flex-start;
   text-align: left;
   border: 0;
-  background: transparent;
+  font-weight: 400;
+  color: var(--tsm-fg);
   padding: 6px;
-  border-radius: 6px;
 }
 button.fill:hover,
 button.fill:focus {
-  background: rgba(127, 127, 127, 0.18);
+  background: var(--tsm-hover);
 }
 .title {
   font-weight: 600;
 }
 .user {
-  opacity: 0.75;
+  color: var(--tsm-muted);
 }
 .error {
-  color: #c62828;
+  color: var(--tsm-error);
 }
 input[type='search'] {
   width: 100%;
   box-sizing: border-box;
   margin-bottom: 6px;
+  font: inherit;
+  color: var(--tsm-fg);
+  background: var(--tsm-bg);
+  border: 1px solid var(--tsm-line);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+input[type='search']:focus-visible {
+  outline: 2px solid var(--tsm-accent);
+  outline-offset: -1px;
 }
 
 body.bar main {
-  padding: 8px 10px;
+  padding: 10px 12px;
 }
 body.bar p {
   margin: 4px 0 8px;
@@ -82,7 +165,7 @@ code.suggestion {
   padding: 6px;
   margin: 6px 0 8px;
   border-radius: 6px;
-  background: rgba(127, 127, 127, 0.15);
+  background: var(--tsm-hover);
   word-break: break-all;
   user-select: all;
 }
@@ -90,4 +173,7 @@ code.suggestion {
 #tsm-never-toggle {
   display: block;
   margin-top: 8px;
+}
+#tsm-never-toggle input {
+  accent-color: var(--tsm-accent);
 }

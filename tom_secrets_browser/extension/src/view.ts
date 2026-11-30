@@ -30,18 +30,43 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
-function button(doc: Document, text: string, id: string, onClick: () => void): HTMLButtonElement {
-  const b = el(doc, 'button', { text, id });
+function button(
+  doc: Document,
+  text: string,
+  id: string,
+  onClick: () => void,
+  className?: string,
+): HTMLButtonElement {
+  const b = el(doc, 'button', { text, id, className });
   b.type = 'button';
   b.addEventListener('click', onClick);
   return b;
 }
 
+/** The close button of the list: the "×" with its name for a screen reader. */
+function closeButton(doc: Document, onClick: () => void): HTMLButtonElement {
+  const b = button(doc, '×', 'tsm-close', onClick, 'close');
+  b.title = 'Close';
+  b.setAttribute('aria-label', 'Close');
+  return b;
+}
+
+/** What the list says when the browser host does not start: this browser is
+ *  not switched on in the app. */
+export const noHostText =
+  'This browser is not connected to Tom Secrets Manager. In the app, open ' +
+  'Settings › Integrations › Browsers and turn this browser on.';
+
+/** What Safari's list says when the app does not answer its extension. */
+export const noSafariAppText =
+  'The Tom Secrets Manager app could not be reached. Open it once, and turn ' +
+  'the extension on in Safari › Settings › Extensions.';
+
 /** A refusal in words. */
 export function describeError(error: HostError): string {
   switch (error.kind) {
     case 'unreachable':
-      return error.message;
+      return error.reason === 'safari_app' ? noSafariAppText : noHostText;
     case 'denied':
       return error.reason === 'not_allowed_op'
         ? 'Tom Secrets Manager does not recognise this browser host: reinstall the browser integration.'
@@ -66,7 +91,7 @@ export function renderList(root: HTMLElement, answer: ListAnswer, actions: ViewA
       ? `Logins for ${answer.site}`
       : 'Tom Secrets Manager';
   header.append(el(doc, 'strong', { text: heading }));
-  if (actions.close) header.append(button(doc, '×', 'tsm-close', actions.close));
+  if (actions.close) header.append(closeButton(doc, actions.close));
   root.append(header);
 
   if (answer.error) {
@@ -75,12 +100,12 @@ export function renderList(root: HTMLElement, answer: ListAnswer, actions: ViewA
   }
   if (answer.state === 'not_running') {
     root.append(el(doc, 'p', { text: 'Tom Secrets Manager is not running.', id: 'tsm-state' }));
-    root.append(button(doc, 'Open Tom Secrets Manager', 'tsm-open-app', () => actions.openApp()));
+    root.append(button(doc, 'Open Tom Secrets Manager', 'tsm-open-app', () => actions.openApp(), 'primary'));
     return;
   }
   if (answer.state === 'locked') {
     root.append(el(doc, 'p', { text: 'Tom Secrets Manager is locked.', id: 'tsm-state' }));
-    root.append(button(doc, 'Unlock in Tom Secrets Manager', 'tsm-unlock', () => actions.unlock()));
+    root.append(button(doc, 'Unlock in Tom Secrets Manager', 'tsm-unlock', () => actions.unlock(), 'primary'));
     return;
   }
   if (answer.crossSite) {
@@ -91,8 +116,12 @@ export function renderList(root: HTMLElement, answer: ListAnswer, actions: ViewA
       }),
     );
     root.append(
-      button(doc, `Show the logins of ${answer.crossSite}`, 'tsm-frame-site', () =>
-        actions.frameSite(),
+      button(
+        doc,
+        `Show the logins of ${answer.crossSite}`,
+        'tsm-frame-site',
+        () => actions.frameSite(),
+        'primary',
       ),
     );
     return;
@@ -166,7 +195,7 @@ export function renderSuggestion(
   root.replaceChildren();
   const header = el(doc, 'header');
   header.append(el(doc, 'strong', { text: `A new password for ${site}` }));
-  if (actions.close) header.append(button(doc, '×', 'tsm-close', actions.close));
+  if (actions.close) header.append(closeButton(doc, actions.close));
   root.append(header);
   root.append(
     el(doc, 'p', {
@@ -175,7 +204,7 @@ export function renderSuggestion(
   );
   root.append(el(doc, 'code', { text: password, id: 'tsm-suggestion', className: 'suggestion' }));
   const row = el(doc, 'div', { className: 'actions' });
-  row.append(button(doc, 'Use this password', 'tsm-use-suggestion', () => actions.use(password)));
+  row.append(button(doc, 'Use this password', 'tsm-use-suggestion', () => actions.use(password), 'primary'));
   row.append(button(doc, 'Another', 'tsm-another', actions.another));
   root.append(row);
 }
@@ -198,7 +227,7 @@ export function renderBar(root: HTMLElement, answer: BarAnswer, actions: BarActi
   root.append(el(doc, 'strong', { text: 'Save in Tom Secrets Manager?', id: 'tsm-bar-title' }));
   root.append(el(doc, 'p', { text: what, id: 'tsm-bar-what' }));
   const row = el(doc, 'div', { className: 'actions' });
-  row.append(button(doc, 'Save', 'tsm-bar-save', actions.save));
+  row.append(button(doc, 'Save', 'tsm-bar-save', actions.save, 'primary'));
   row.append(button(doc, 'Not now', 'tsm-bar-not-now', actions.notNow));
   row.append(button(doc, 'Never for this site', 'tsm-bar-never', actions.never));
   root.append(row);

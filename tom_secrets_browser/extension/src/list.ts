@@ -8,6 +8,7 @@
 import { extensionApi } from './api';
 import { suggestPassword } from './generator';
 import type { ListAnswer } from './messages';
+import { reportSize } from './size';
 import { renderList, renderSuggestion } from './view';
 
 const api = extensionApi();
@@ -49,4 +50,6 @@ async function copyCode(entryId: string): Promise<void> {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') void api.runtime.sendMessage({ op: 'tsm.close', token });
 });
+// The frame in the page follows the content's height.
+reportSize(api, token, root);
 void load();

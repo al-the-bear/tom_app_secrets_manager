@@ -218,3 +218,47 @@ test('the copy of a code reads only the TOTP for the list', async () => {
   )) as Record<string, unknown>;
   assert.deepEqual(a, { totp: '123456' });
 });
+
+test('the list\'s height goes to the frame it was opened for, from its own page and token only', async () => {
+  const { bg, api } = setUp();
+  await bg.handle({ op: 'tsm.openList' }, contentSender('https://mail.example.com/', 2));
+  const refusedKind = async (message: unknown, sender: Parameters<typeof bg.handle>[1]) =>
+    ((await bg.handle(message as Parameters<typeof bg.handle>[0], sender)) as {
+      error?: { kind: string };
+    }).error?.kind;
+  // A page's content script cannot resize the list.
+  assert.equal(
+    await refusedKind(
+      { op: 'tsm.size', token: 'token-1', height: 120 },
+      contentSender('https://evil.example.net/'),
+    ),
+    'denied',
+  );
+  // Another token, or no height.
+  assert.equal(
+    await refusedKind({ op: 'tsm.size', token: 'nope', height: 120 }, pageSender('list.html')),
+    'denied',
+  );
+  for (const height of [0, -5, Number.NaN, '120']) {
+    assert.equal(
+      await refusedKind({ op: 'tsm.size', token: 'token-1', height }, pageSender('list.html')),
+      'denied',
+    );
+  }
+  // The popup has no frame in the page.
+  assert.equal(
+    await refusedKind({ op: 'tsm.size', token: 'token-1', height: 120 }, pageSender('popup.html')),
+    'denied',
+  );
+  assert.equal(api.sentToTabs.filter((s) => (s.message as { op: string }).op === 'tsm.sizeList').length, 0);
+
+  assert.deepEqual(
+    await bg.handle({ op: 'tsm.size', token: 'token-1', height: 96 }, pageSender('list.html')),
+    { sized: true },
+  );
+  assert.deepEqual(api.sentToTabs.at(-1), {
+    tabId: 7,
+    message: { op: 'tsm.sizeList', token: 'token-1', height: 96 },
+    frameId: 2,
+  });
+});

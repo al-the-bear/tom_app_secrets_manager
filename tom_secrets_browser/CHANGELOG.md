@@ -2,6 +2,12 @@
 
 ## 0.1.0
 
+- The in-page list and the bar are as tall as what they show (the list up
+  to 300 px), their buttons are styled in light and dark, and the list of
+  a browser that is not switched on in the app says "This browser is not
+  connected to Tom Secrets Manager. In the app, open Settings ›
+  Integrations › Browsers and turn this browser on."
+
 - Safari (part-browser): the extension's Safari build (`dist/safari`,
   Safari 17), carried by the macOS app's Safari Web Extension; its
   background reaches the host through the app's Swift handler

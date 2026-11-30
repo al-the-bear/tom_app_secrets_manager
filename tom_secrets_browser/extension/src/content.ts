@@ -31,13 +31,25 @@ import { FieldIcons } from './icons';
 import type { ToContent } from './messages';
 import type { PasskeyBridgeAnswer, PasskeyBridgeRequest } from './webauthn';
 
-/** The list's size in the page. */
-const listWidth = 340;
-const listHeight = 300;
+/** The list's size in the page: as tall as its content says it is
+ *  (`tsm.sizeList`), within these limits; the first height holds until the
+ *  list has drawn itself. */
+export const listWidth = 340;
+export const listMinHeight = 48;
+export const listMaxHeight = 300;
+const listFirstHeight = 64;
 
-/** The bar's size in the page. */
-const barWidth = 380;
-const barHeight = 104;
+/** The bar's size in the page, sized like the list (`tsm.sizeBar`). */
+export const barWidth = 380;
+export const barMinHeight = 48;
+export const barMaxHeight = 200;
+const barFirstHeight = 104;
+
+/** [height] as a frame's height: a whole number within [min] and [max]. */
+export function frameHeight(height: number, min: number, max: number): number {
+  if (!Number.isFinite(height)) return min;
+  return Math.min(max, Math.max(min, Math.ceil(height)));
+}
 
 /** A button whose click submits a login where the page has no form submit
  *  (single-page apps). */
@@ -53,6 +65,8 @@ export class ContentScript {
   private anchorField: HTMLInputElement | undefined;
   private barToken: string | undefined;
   private barHost: HTMLElement | undefined;
+  private listFrame: HTMLIFrameElement | undefined;
+  private barFrame: HTMLIFrameElement | undefined;
   private icons: FieldIcons | undefined;
   private observer: MutationObserver | undefined;
   private scheduled = false;
@@ -257,6 +271,18 @@ export class ContentScript {
       case 'tsm.closeBar':
         if (message.token === this.barToken) this.removeBar();
         return { closed: true };
+      case 'tsm.sizeList': {
+        if (message.token !== this.token || !this.listFrame) return null;
+        const height = frameHeight(message.height, listMinHeight, listMaxHeight);
+        this.listFrame.style.height = `${height}px`;
+        return { height };
+      }
+      case 'tsm.sizeBar': {
+        if (message.token !== this.barToken || !this.barFrame) return null;
+        const height = frameHeight(message.height, barMinHeight, barMaxHeight);
+        this.barFrame.style.height = `${height}px`;
+        return { height };
+      }
       case 'tsm.passkeyDone': {
         const pending = this.passkeyRequest;
         if (!pending || pending.token !== message.token) return null;
@@ -299,7 +325,7 @@ export class ContentScript {
     frame.src = barUrl;
     frame.title = 'Tom Secrets Manager';
     frame.style.cssText =
-      `width:${barWidth}px;height:${barHeight}px;border:0;` +
+      `width:${barWidth}px;height:${barFirstHeight}px;border:0;` +
       'border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.25);background:#fff;';
     root.appendChild(frame);
     host.style.cssText =
@@ -307,11 +333,13 @@ export class ContentScript {
     (this.doc.body ?? this.doc.documentElement).appendChild(host);
     this.barToken = token;
     this.barHost = host;
+    this.barFrame = frame;
   }
 
   private removeBar(): void {
     this.barHost?.remove();
     this.barHost = undefined;
+    this.barFrame = undefined;
     this.barToken = undefined;
   }
 
@@ -326,7 +354,7 @@ export class ContentScript {
     frame.title = 'Tom Secrets Manager';
     frame.setAttribute('allow', 'clipboard-write');
     frame.style.cssText =
-      `width:${listWidth}px;height:${listHeight}px;border:0;` +
+      `width:${listWidth}px;height:${listFirstHeight}px;border:0;` +
       'border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.25);background:#fff;';
     root.appendChild(frame);
     const rect = anchor?.getBoundingClientRect();
@@ -338,11 +366,13 @@ export class ContentScript {
       : `all:initial;position:absolute;z-index:2147483647;top:${top}px;left:${left}px;`;
     (this.doc.body ?? this.doc.documentElement).appendChild(host);
     this.host = host;
+    this.listFrame = frame;
   }
 
   private removeList(): void {
     this.host?.remove();
     this.host = undefined;
+    this.listFrame = undefined;
     this.token = undefined;
     this.anchorField = undefined;
   }

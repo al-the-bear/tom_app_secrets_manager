@@ -41,7 +41,11 @@ README is the developers' reference.
   Secrets Manager" and waits for the unlock. When the service is not
   running it offers "Open Tom Secrets Manager". When no host is installed it
   says so and points to the app's Settings › Integrations › Browsers.
-  Escape closes it.
+  Escape closes it. The list is as tall as what it shows, up to 300 px
+  (then the logins scroll): its page reports its height to the background,
+  which tells the content script that made the frame; the bar is sized the
+  same way. Their buttons are styled by `static/view.css`, in light and
+  dark.
 - **Matching** is the service's: the background sends the address of the
   page and of the frame as the browser reports them (`sender.url`,
   `tab.url`), never what the page says. A login form in a frame of another

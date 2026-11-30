@@ -124,6 +124,14 @@ export interface CloseRequest {
   token: string;
 }
 
+/** List / bar → background: how tall its content is, so its frame in the
+ *  page is made that tall (within the content script's limits). */
+export interface SizeRequest {
+  op: 'tsm.size';
+  token: string;
+  height: number;
+}
+
 /** Popup → background: the active tab's state and logins. */
 export interface PopupRequest {
   op: 'tsm.popup';
@@ -158,6 +166,8 @@ export type ToContent =
   | { op: 'tsm.doFillNew'; token: string; password: string }
   | { op: 'tsm.showBar'; token: string; barUrl: string }
   | { op: 'tsm.closeBar'; token: string }
+  | { op: 'tsm.sizeList'; token: string; height: number }
+  | { op: 'tsm.sizeBar'; token: string; height: number }
   | {
       op: 'tsm.passkeyDone';
       token: string;
@@ -187,6 +197,7 @@ export type ToBackground =
   | FillRequest
   | TotpRequest
   | CloseRequest
+  | SizeRequest
   | PopupRequest
   | OpenAppRequest
   | CapturedRequest

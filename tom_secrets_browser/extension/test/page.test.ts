@@ -11,11 +11,27 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 
-import { ContentScript } from '../src/content';
+import {
+  barMaxHeight,
+  ContentScript,
+  frameHeight,
+  listMaxHeight,
+  listMinHeight,
+} from '../src/content';
 import { loginFields } from '../src/detect';
 import { fillLogin } from '../src/fill';
 import type { Candidate } from '../src/messages';
-import { matchesFilter, renderList } from '../src/view';
+import { reportSize } from '../src/size';
+import {
+  describeError,
+  matchesFilter,
+  noHostText,
+  noSafariAppText,
+  renderBar,
+  renderBarOutcome,
+  renderList,
+  renderSuggestion,
+} from '../src/view';
 import { fakeApi } from './fakes';
 
 function dom(body: string): Document {
@@ -180,4 +196,149 @@ test('the filter matches title, user name and URL', () => {
   assert.equal(matchesFilter(candidates[0], 'MAIL'), true);
   assert.equal(matchesFilter(candidates[0], 'shop'), false);
   assert.equal(matchesFilter(candidates[0], ''), true);
+});
+
+test('the view\'s text: the no-host state is a sentence with where to turn the browser on', () => {
+  const noHost = describeError({
+    kind: 'unreachable',
+    message: 'the browser host is not installed for this browser: turn it on in …',
+  });
+  assert.equal(noHost, noHostText);
+  assert.equal(
+    noHost,
+    'This browser is not connected to Tom Secrets Manager. In the app, open ' +
+      'Settings › Integrations › Browsers and turn this browser on.',
+  );
+  // Whatever the host's own message says, the list does not show it.
+  assert.equal(describeError({ kind: 'unreachable', message: 'the host has ended' }), noHostText);
+  assert.equal(
+    describeError({ kind: 'unreachable', message: 'x', reason: 'safari_app' }),
+    noSafariAppText,
+  );
+  for (const text of [noHostText, noSafariAppText]) {
+    assert.match(text, /^[A-Z]/, 'starts as a sentence');
+    assert.match(text, /\.$/, 'ends as a sentence');
+  }
+  assert.equal(describeError({ kind: 'locked', message: 'x' }), 'Tom Secrets Manager is locked.');
+  assert.equal(
+    describeError({ kind: 'not_running', message: 'x' }),
+    'Tom Secrets Manager is not running.',
+  );
+
+  const d = dom('<main id="root"></main>');
+  const root = d.getElementById('root')!;
+  renderList(
+    root,
+    {
+      state: 'unreachable',
+      candidates: [],
+      site: 'mail.example.com',
+      error: { kind: 'unreachable', message: 'the browser host is not installed' },
+    },
+    { fill() {}, copyCode() {}, unlock() {}, openApp() {}, frameSite() {}, close() {} },
+  );
+  assert.equal(root.querySelector('#tsm-error')!.textContent, noHostText);
+  assert.equal(root.querySelector('header strong')!.textContent, 'Logins for mail.example.com');
+});
+
+test('the view\'s buttons carry their style: the one to choose, the others, the close', () => {
+  const d = dom('<main id="root"></main>');
+  const root = d.getElementById('root')!;
+  const actions = { fill() {}, copyCode() {}, unlock() {}, openApp() {}, frameSite() {}, close() {} };
+  const classOf = (id: string) => root.querySelector(`#${id}`)!.className;
+
+  renderList(root, { state: 'locked', candidates: [], site: 's' }, actions);
+  assert.equal(root.querySelector('#tsm-state')!.textContent, 'Tom Secrets Manager is locked.');
+  assert.equal(root.querySelector('#tsm-unlock')!.textContent, 'Unlock in Tom Secrets Manager');
+  assert.equal(classOf('tsm-unlock'), 'primary');
+  const close = root.querySelector('#tsm-close') as HTMLButtonElement;
+  assert.equal(close.className, 'close');
+  assert.equal(close.textContent, '×');
+  assert.equal(close.getAttribute('aria-label'), 'Close');
+
+  renderList(root, { state: 'not_running', candidates: [], site: 's' }, actions);
+  assert.equal(root.querySelector('#tsm-open-app')!.textContent, 'Open Tom Secrets Manager');
+  assert.equal(classOf('tsm-open-app'), 'primary');
+
+  renderList(root, { state: 'running', candidates, site: 'mail.example.com' }, actions);
+  assert.equal(classOf('tsm-fill-a\\/\\~1'), 'fill');
+  assert.equal(classOf('tsm-totp-a\\/\\~1'), '', 'a plain, outlined button');
+
+  renderSuggestion(root, 'shop.example.org', 'demo-suggested', { use() {}, another() {}, close() {} });
+  assert.equal(classOf('tsm-use-suggestion'), 'primary');
+  assert.equal(classOf('tsm-another'), '');
+  assert.equal(classOf('tsm-close'), 'close');
+
+  renderBar(root, { site: 'shop.example.org', userName: 'demo', state: 'new' }, {
+    save() {},
+    notNow() {},
+    never() {},
+  });
+  assert.equal(root.querySelector('#tsm-bar-what')!.textContent, 'Save the login demo for shop.example.org?');
+  assert.equal(classOf('tsm-bar-save'), 'primary');
+  assert.equal(classOf('tsm-bar-not-now'), '');
+  assert.equal(classOf('tsm-bar-never'), '');
+
+  renderBarOutcome(root, { kind: 'unreachable', message: 'x' });
+  assert.equal(root.querySelector('#tsm-bar-outcome')!.textContent, noHostText);
+});
+
+test('the list\'s frame takes the height its content reports, within its limits, for its own token only', async () => {
+  assert.equal(frameHeight(20, listMinHeight, listMaxHeight), listMinHeight);
+  assert.equal(frameHeight(132.2, listMinHeight, listMaxHeight), 133);
+  assert.equal(frameHeight(900, listMinHeight, listMaxHeight), listMaxHeight);
+  assert.equal(frameHeight(Number.NaN, listMinHeight, listMaxHeight), listMinHeight);
+  assert.equal(listMaxHeight, 300);
+
+  const window = new JSDOM(
+    '<!doctype html><body><input id="u" autocomplete="username"><input id="p" type="password"></body>',
+    { pretendToBeVisual: true },
+  ).window;
+  const api = fakeApi({
+    onSend: () => ({ token: 'tok', listUrl: 'chrome-extension://x/list.html#tok' }),
+  });
+  const script = new ContentScript(window.document, api);
+  script.install();
+  const listener = api.messageListeners[0];
+  const ask = (message: unknown) => new Promise((resolve) => listener(message, {}, resolve));
+  // No list open: nothing to size.
+  assert.equal(await ask({ op: 'tsm.sizeList', token: 'tok', height: 90 }), null);
+  assert.equal(await script.openList(), true);
+  assert.equal(await ask({ op: 'tsm.sizeList', token: 'other', height: 90 }), null);
+  assert.deepEqual(await ask({ op: 'tsm.sizeList', token: 'tok', height: 90.4 }), { height: 91 });
+  assert.deepEqual(await ask({ op: 'tsm.sizeList', token: 'tok', height: 4000 }), {
+    height: listMaxHeight,
+  });
+  assert.deepEqual(await ask({ op: 'tsm.sizeList', token: 'tok', height: 1 }), {
+    height: listMinHeight,
+  });
+  // The bar is sized the same way, for its own token.
+  await ask({ op: 'tsm.showBar', token: 'bar', barUrl: 'chrome-extension://x/bar.html#bar' });
+  assert.equal(await ask({ op: 'tsm.sizeBar', token: 'tok', height: 80 }), null);
+  assert.deepEqual(await ask({ op: 'tsm.sizeBar', token: 'bar', height: 80 }), { height: 80 });
+  assert.deepEqual(await ask({ op: 'tsm.sizeBar', token: 'bar', height: 4000 }), {
+    height: barMaxHeight,
+  });
+});
+
+test('the list page reports its content\'s height once per change', () => {
+  const d = dom('<main id="root"><p>x</p></main>');
+  const root = d.getElementById('root')!;
+  let height = 72.3;
+  root.getBoundingClientRect = () => ({ height }) as DOMRect;
+  const sent: unknown[] = [];
+  let observed: (() => void) | undefined;
+  (d.defaultView as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+    constructor(callback: () => void) {
+      observed = callback;
+    }
+    observe(): void {}
+  };
+  reportSize(fakeApi({ onSend: (m) => sent.push(m) }), 'tok', root);
+  assert.deepEqual(sent, [{ op: 'tsm.size', token: 'tok', height: 73 }]);
+  observed!();
+  assert.equal(sent.length, 1, 'the same height is not sent again');
+  height = 140;
+  observed!();
+  assert.deepEqual(sent[1], { op: 'tsm.size', token: 'tok', height: 140 });
 });

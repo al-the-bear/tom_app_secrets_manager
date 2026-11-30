@@ -8,6 +8,7 @@
 
 import { extensionApi } from './api';
 import type { BarAnswer, HostError } from './messages';
+import { reportSize } from './size';
 import { renderBar, renderBarOutcome } from './view';
 
 const api = extensionApi();
@@ -44,4 +45,6 @@ async function load(): Promise<void> {
   });
 }
 
+// The frame in the page follows the content's height.
+reportSize(api, token, root);
 void load();

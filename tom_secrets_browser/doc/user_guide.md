@@ -190,7 +190,7 @@ lists the logins of the frame's site, to be filled into that frame only.
 | "Asking Tom Secrets Manager… It may ask you to approve this browser." | the extension waits for the service, which may be asking you in the app | answer in the app |
 | "Tom Secrets Manager is locked." with "Unlock in Tom Secrets Manager" | the service is locked | choose it and unlock in the app; the list then shows the logins |
 | "Tom Secrets Manager is not running." with "Open Tom Secrets Manager" | the service is not running | choose it; the app opens and starts the service |
-| "the browser host is not installed for this browser: turn it on in Tom Secrets Manager › Settings › Integrations › Browsers" | the browser is not switched on in the app | switch it on there |
+| "This browser is not connected to Tom Secrets Manager. In the app, open Settings › Integrations › Browsers and turn this browser on." | the browser is not switched on in the app | switch it on there |
 | "No login of this site that this browser may use." | the vaults hold none for the site, the app is closed, or the browser was refused | add a login in the app, open the app, or revoke the refusal under Clients › Allow list |
 
 ![Locked](images/list-locked-light.png)

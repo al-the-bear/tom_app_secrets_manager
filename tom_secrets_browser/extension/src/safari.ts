@@ -51,14 +51,18 @@ export function safariPort(send: SafariSend, session: string = newSession()): Na
               ? (reply as Record<string, unknown>).answer
               : undefined;
           if (answer === undefined) {
-            emit({ error: { kind: 'unreachable', message: safariUnreachableMessage } });
+            emit({
+            error: { kind: 'unreachable', message: safariUnreachableMessage, reason: 'safari_app' },
+          });
             end();
             return;
           }
           emit(answer);
         },
         () => {
-          emit({ error: { kind: 'unreachable', message: safariUnreachableMessage } });
+          emit({
+            error: { kind: 'unreachable', message: safariUnreachableMessage, reason: 'safari_app' },
+          });
           end();
         },
       );
