@@ -125,8 +125,9 @@ void TomSecretsDesktopPlugin::HandleClipboardCall(
     auto it = args->find(flutter::EncodableValue(std::string("changeCount")));
     int64_t count = -1;
     if (it != args->end()) {
-      if (const auto *small = std::get_if<int32_t>(&it->second)) count = *small;
-      if (const auto *large = std::get_if<int64_t>(&it->second)) count = *large;
+      // The codec sends an int as 32 or 64 bits, by its size.
+      if (const auto *as32 = std::get_if<int32_t>(&it->second)) count = *as32;
+      if (const auto *as64 = std::get_if<int64_t>(&it->second)) count = *as64;
     }
     if (count < 0) {
       result->Error("bad_arguments", "changeCount");
