@@ -1,7 +1,26 @@
 # Changelog
 
-## 0.1.2
+## 0.1.3
 
+- A group (an imported category, for example) is deleted from its menu,
+  "Delete…": the question says whether it is empty and how many entries it
+  holds; its entries go to the recycle bin with it. The recycle bin's menu
+  empties it for good.
+- A vault is removed from its menu, "Remove the vault…": its file deleted
+  from GitHub or the disk on request, then on request its repository's
+  history cut so no commit keeps it; its keys kept in the primary for
+  adding it again, or forgotten (`tom_secrets_service` 0.29.0).
+- "New vault…" also adds an existing vault: the vault files found beside
+  your vaults and the vaults removed with their keys are listed, or its
+  location is typed in.
+- Quick unlock: a PIN undoes an idle or screen lock (at least 6
+  characters; 5 wrong PINs, a restart, "Lock completely" or 7 days end it),
+  and on the desktop Touch ID or Windows Hello does the same after the first
+  unlock; "Remember the master password" warns (`tom_secrets_service`
+  0.28.0).
+- "Run the service on its own" in Settings installs the service for you,
+  so it keeps running when the app quits, is ended or is updated
+  (`tom_secrets_service` 0.27.2).
 - The service keeps its identity key where the system keeps your other
   programs out: on macOS in a keychain item that trusts the service alone
   (an update asks once), on Windows protected with DPAPI; on a shared Linux
@@ -13,6 +32,9 @@
   it has not met shows its identity words to compare; a service whose key
   changed is refused. Status and the Pairing screen's device list show the
   words (`tom_secrets_service` 0.26.0, `tom_secrets_client` 0.2.25).
+
+## 0.1.2
+
 - Imported fields keep their own labels (`tom_secrets_core` 0.2.28): no
   section prefix such as `Weitere Details · `.
 - Attachments are shown in the app, from memory only: pictures (PNG, JPEG,

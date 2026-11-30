@@ -724,6 +724,90 @@ final class FakeService implements TomSecretsAdminChannel {
         }
         emit({'op': 'store_changed', 'store': s.name, 'revision': s.revision});
         return {'op': 'ok', 'location': to, 'revision': s.revision};
+      case 'vault.remove':
+        _unlocked();
+        removals.add(args);
+        final name = args['store']! as String;
+        if (name == stores.first.name) {
+          throw TomSecretsAdminException(
+            'malformed',
+            'the primary',
+            details: {'reason': 'store'},
+          );
+        }
+        final gone = stores.where((s) => s.name == name).firstOrNull;
+        if (gone == null) {
+          throw TomSecretsAdminException('not_found', 'no $name');
+        }
+        stores.remove(gone);
+        if (args['deleteFile'] == true) deletedFiles.add(gone.location);
+        if (args['keepKeys'] == true) keptVaults[gone.location] = gone;
+        final cut =
+            args['cutHistory'] == true && gone.location.startsWith('github:');
+        return {
+          'op': 'vaultRemoved',
+          'store': name,
+          'location': gone.location,
+          'historyCut': cut,
+        };
+      case 'vault.candidates':
+        _unlocked();
+        return {
+          'op': 'vaultCandidates',
+          'vaults': [
+            for (final k in keptVaults.values)
+              {'location': k.location, 'name': k.name, 'keysKept': true},
+            for (final f in strayFiles)
+              {'location': f.location, 'name': f.name, 'keysKept': false},
+          ],
+          'unreachable': const <String>[],
+        };
+      case 'vault.add':
+        _unlocked();
+        final name = args['store']! as String;
+        final location = args['location']! as String;
+        final keys = (args['keys'] as Map?)?.cast<String, Object?>();
+        final kept = keptVaults[location];
+        final stray = strayFiles
+            .where((f) => f.location == location)
+            .firstOrNull;
+        final file = kept ?? stray;
+        if (file == null) {
+          throw TomSecretsAdminException(
+            'not_found',
+            'no file',
+            details: {'reason': 'file'},
+          );
+        }
+        if (keys == null && kept == null) {
+          throw TomSecretsAdminException(
+            'malformed',
+            'keys',
+            details: {'reason': 'keys'},
+          );
+        }
+        if (keys != null && keys['password'] != file.password) {
+          throw TomSecretsAdminException(
+            'denied',
+            'bad password',
+            details: {'reason': 'bad_password'},
+          );
+        }
+        keptVaults.remove(location);
+        strayFiles.remove(stray);
+        final added = FakeStore(
+          name,
+          file.password,
+          file.stored,
+          location: location,
+        );
+        stores.add(added);
+        return {
+          'op': 'ok',
+          'store': name,
+          'location': location,
+          'revision': added.revision,
+        };
       case 'vault.create':
         _unlocked();
         creations.add(args);
@@ -1350,6 +1434,18 @@ final class FakeService implements TomSecretsAdminChannel {
 
   /// The `vault.create` requests.
   final List<Map<String, Object?>> creations = [];
+
+  /// `vault.remove` requests, in order.
+  final List<Map<String, Object?>> removals = [];
+
+  /// Vaults removed with their keys kept, by location.
+  final Map<String, FakeStore> keptVaults = {};
+
+  /// Vault files beside the listed vaults that no listed vault is at.
+  final List<FakeStore> strayFiles = [];
+
+  /// The locations whose files `vault.remove` deleted.
+  final Set<String> deletedFiles = {};
 
   /// **[C]** The recipients files beside the vaults, by vault locator.
   final Map<String, Uint8List> recipientsFiles = {};

@@ -1991,6 +1991,138 @@ class TomSecretsSession extends ChangeNotifier {
     await save(store);
   }
 
+  /// What [group] of [store] holds, at any depth: its entries and groups.
+  ({int entries, int groups}) groupContents(String store, KdbxUuid group) {
+    final g = groupOf(store, group);
+    if (g == null) return (entries: 0, groups: 0);
+    return (
+      entries: g.getAllEntries().length,
+      groups: g.getAllGroups().where((x) => x.uuid != g.uuid).length,
+    );
+  }
+
+  /// Whether [group] of [store] lies in its recycle bin.
+  bool inRecycleBin(String store, KdbxUuid group) {
+    final file = _vaultOf(store)?.file;
+    final bin = file?.recycleBin;
+    if (file == null || bin == null) return false;
+    return bin.getAllGroups().any((g) => g.uuid == group);
+  }
+
+  /// Deletes [group] of [store] with everything in it, and saves: its
+  /// entries go to the recycle bin (restorable from there) and the groups
+  /// are removed; a group already in the recycle bin is deleted for good.
+  Future<void> deleteGroup(String store, KdbxUuid group) async {
+    final file = _vaultOf(store)!.file;
+    final target = _groupOf(file, group);
+    if (target == null || identical(target, file.body.rootGroup)) return;
+    if (!inRecycleBin(store, group)) {
+      for (final entry in target.getAllEntries().toList()) {
+        file.deleteEntry(entry);
+      }
+    }
+    file.deleteGroupPermanently(target);
+    if (_selectedStore == store && _selectedGroup == group) {
+      _selectedGroup = null;
+    }
+    _marked.clear();
+    await save(store);
+  }
+
+  /// Empties the recycle bin of [store] for good, and saves.
+  Future<void> emptyRecycleBin(String store) async {
+    final file = _vaultOf(store)!.file;
+    final bin = file.recycleBin;
+    if (bin == null) return;
+    for (final g in bin.groups.toList()) {
+      file.deleteGroupPermanently(g);
+    }
+    for (final e in bin.entries.toList()) {
+      file.deletePermanently(e);
+    }
+    _marked.clear();
+    await save(store);
+  }
+
+  /// Removes the further vault [store] (`vault.remove`, protocol.md 6.4):
+  /// with [deleteFile] its file is deleted, with [cutHistory] the history of
+  /// its repository is cut, with [keepKeys] its keys stay in the primary for
+  /// adding it again. The vaults are read again. Throws
+  /// `TomSecretsAdminException` when the service refuses.
+  Future<({bool historyCut, String? historyError})> removeVault(
+    String store, {
+    required bool keepKeys,
+    required bool deleteFile,
+    required bool cutHistory,
+  }) async {
+    final answer = await connection.request('vault.remove', {
+      'store': store,
+      'keepKeys': keepKeys,
+      'deleteFile': deleteFile,
+      'cutHistory': cutHistory,
+    });
+    if (_selectedStore == store) {
+      _selectedStore = null;
+      _selectedGroup = null;
+    }
+    _selectedEntry = _selectedEntry?.store == store ? null : _selectedEntry;
+    await load();
+    return (
+      historyCut: answer['historyCut'] == true,
+      historyError: answer['historyError'] as String?,
+    );
+  }
+
+  /// The vaults that could be added (`vault.candidates`): those removed
+  /// with their keys kept first, then the vault files found beside the
+  /// listed vaults.
+  Future<({List<TomSecretsVaultCandidate> vaults, List<String> unreachable})>
+  vaultCandidates() async {
+    final answer = await connection.request('vault.candidates');
+    return (
+      vaults: [
+        for (final v in (answer['vaults'] as List? ?? const []).cast<Map>())
+          TomSecretsVaultCandidate(
+            location: v['location'] as String,
+            name: v['name'] as String,
+            keysKept: v['keysKept'] == true,
+          ),
+      ],
+      unreachable: [
+        for (final r in answer['unreachable'] as List? ?? const []) '$r',
+      ],
+    );
+  }
+
+  /// Adds the existing vault file at [location] as [store] (`vault.add`):
+  /// with its [password], [keyFile] and [outerKey], or with the keys kept
+  /// when it was removed (none given). The vaults are read again. Throws
+  /// `TomSecretsAdminException` (`denied` `bad_password`, `not_found`, ...).
+  Future<void> addExistingVault(
+    String store,
+    String location, {
+    String? password,
+    Uint8List? keyFile,
+    String? outerKey,
+    String? githubToken,
+  }) async {
+    final keys = password == null && keyFile == null && outerKey == null
+        ? null
+        : {
+            'password': ?password,
+            if (keyFile != null) 'keyFile': base64.encode(keyFile),
+            'outerKey': ?outerKey,
+          };
+    final token = githubToken?.trim();
+    await connection.request('vault.add', {
+      'store': store,
+      'location': location,
+      'keys': ?keys,
+      if (token != null && token.isNotEmpty) 'githubToken': token,
+    });
+    await load();
+  }
+
   /// The group [uuid] of [file], or null.
   static KdbxGroup? _groupOf(KdbxFile file, KdbxUuid uuid) => file
       .body
@@ -3717,3 +3849,23 @@ final class TomSecretsSharedVaultRead {
 
 /// The tag of an entry to rotate after a member left a shared vault.
 const String tomSecretsRotateTag = 'rotate';
+
+/// A vault that could be added (`vault.candidates`, protocol.md 6.4).
+@immutable
+final class TomSecretsVaultCandidate {
+  /// A candidate at [location], named [name] (kept, or a suggestion).
+  const TomSecretsVaultCandidate({
+    required this.location,
+    required this.name,
+    required this.keysKept,
+  });
+
+  /// Its locator.
+  final String location;
+
+  /// Its name: the one it had when it was removed, else a suggestion.
+  final String name;
+
+  /// Whether the primary kept its keys (nothing to type).
+  final bool keysKept;
+}

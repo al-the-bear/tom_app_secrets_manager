@@ -382,8 +382,32 @@ reminder step, "Open Keys" goes to the [Keys](#keys) screen.
   and the chosen entry's details.
 - **List** shows every entry, filtered by "Vault", "Type" and "Tag".
 
-The vault's menu has "New group"; a group's menu "New group in it",
-"Rename" and "Move…".
+The vault's menu has "New group" and, for every vault but the primary,
+"Remove the vault…" (below); a group's menu "New group in it", "Rename",
+"Move…", "Export…" and "Delete…"; the recycle bin's menu "Empty the
+recycle bin…".
+
+**To delete a group** (an imported category, for example): its menu,
+"Delete…". The question says whether the group is empty; when it is not,
+it says how many entries it holds, in it and in the groups below it, and
+"Delete the group and its N entries" deletes them with it. The entries go
+to the recycle bin, where they can be restored; a group already in the
+recycle bin is deleted for good. "Empty the recycle bin…" deletes
+everything in it for good.
+
+**To remove a vault:** its menu, "Remove the vault…". The vault leaves the
+primary's list, and no device serves it any more. The dialog asks:
+
+- **"Also delete its file"** from GitHub (in one commit) or from this disk.
+  Off, the file stays and the vault can be added again.
+- **"Also remove its history"** (a GitHub vault whose file is deleted):
+  the repository's history is cut to its current state, so no commit keeps
+  the file. Git cannot drop one file from the history alone, so every vault
+  in that repository keeps only its current state, as a compaction that
+  retains nothing does; other devices follow the new history by themselves.
+- **"Forget its keys"**: off by default. Its password, key file and
+  repository key then stay in the primary (in `.tom-secrets/removed-vaults`),
+  so adding the vault again asks for none of them.
 
 **To add an entry:**
 
@@ -432,6 +456,17 @@ Import screens) creates a further vault beside the primary:
 vault with its keys in the primary; every machine that opens the primary
 serves it from then on. Save copies of a new key file and repository key,
 and replace your emergency sheet.
+
+**To add an existing vault:** "New vault…", then "Add an existing vault".
+The dialog lists the vault files it finds in the repositories and folders
+of your vaults that no vault is listed at, and the vaults removed with their
+keys kept; or type the location: `owner/repository/path/vault.kdbx` on
+GitHub, or the path of a file on this disk. Give the name, and for a vault
+whose keys were not kept its master password (and its key file, and for a
+`.kdbx.tsmx` file its repository key); for a repository other than the
+primary's, a GitHub token unless this machine's keychain has one. "Add"
+opens the file with the keys before it is listed: wrong keys are said, and
+nothing changes.
 
 ### The entry editor
 

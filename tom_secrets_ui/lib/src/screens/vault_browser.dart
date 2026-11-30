@@ -28,6 +28,7 @@ import '../widgets/style.dart';
 import 'entry_editor.dart';
 import 'gate_screens.dart';
 import 'new_vault_dialog.dart';
+import 'remove_vault_dialog.dart';
 import 'rewritten_question.dart';
 import 'share_dialogs.dart';
 
@@ -74,6 +75,37 @@ class TomSecretsVaultBrowser extends StatelessWidget {
     );
   }
 }
+
+/// Asks [title] with [text]; answers whether [action] was chosen.
+Future<bool> _confirm(
+  BuildContext context, {
+  required String title,
+  required String text,
+  required String action,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(width: 420, child: Text(text)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('tsm-confirm'),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialog).colorScheme.error,
+              foregroundColor: Theme.of(dialog).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    ) ??
+    false;
 
 Future<String?> _ask(
   BuildContext context, {
@@ -326,6 +358,10 @@ class _VaultHeader extends StatelessWidget {
             await tomSecretsShowExportDialog(context, store: vault.store);
             return;
           }
+          if (v == 'remove') {
+            await tomSecretsRemoveVaultDialog(context, vault);
+            return;
+          }
           if (v == 'ssh-confirm') {
             await tomSecretsGuarded(
               context,
@@ -363,6 +399,12 @@ class _VaultHeader extends StatelessWidget {
             value: 'export',
             child: const Text('Export…'),
           ),
+          if (session.vaults.first.store != vault.store)
+            PopupMenuItem(
+              key: Key('tsm-vault-remove-${vault.store}'),
+              value: 'remove',
+              child: const Text('Remove the vault…'),
+            ),
         ],
       ),
     );
@@ -402,7 +444,34 @@ class _GroupRow extends StatelessWidget {
       title: Text(group.name.get() ?? ''),
       onTap: () => session.selectGroup(store, group.uuid),
       trailing: isRecycleBin
-          ? null
+          ? PopupMenuButton<String>(
+              key: Key('tsm-recycle-bin-menu-$store'),
+              onSelected: (v) async {
+                if (v != 'empty') return;
+                final contents = session.groupContents(store, group.uuid);
+                final sure = await _confirm(
+                  context,
+                  title: 'Empty the recycle bin?',
+                  text:
+                      'The ${contents.entries} entries and ${contents.groups} '
+                      'groups in the recycle bin of $store are deleted for '
+                      'good. They cannot be restored.',
+                  action: 'Empty it',
+                );
+                if (!sure || !context.mounted) return;
+                await tomSecretsGuarded(
+                  context,
+                  () => session.emptyRecycleBin(store),
+                );
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  key: Key('tsm-recycle-bin-empty'),
+                  value: 'empty',
+                  child: Text('Empty the recycle bin…'),
+                ),
+              ],
+            )
           : PopupMenuButton<String>(
               onSelected: (v) async {
                 switch (v) {
@@ -450,6 +519,29 @@ class _GroupRow extends StatelessWidget {
                       store: store,
                       group: group.uuid,
                     );
+                  case 'delete':
+                    final name = group.name.get() ?? '';
+                    final contents = session.groupContents(store, group.uuid);
+                    final binned = session.inRecycleBin(store, group.uuid);
+                    final empty = contents.entries == 0 && contents.groups == 0;
+                    final sure = await _confirm(
+                      context,
+                      title: 'Delete the group $name?',
+                      text: empty
+                          ? 'The group is empty.'
+                          : 'The group is not empty: it holds '
+                                '${contents.entries} entries'
+                                '${contents.groups == 0 ? '' : ' in it and in ${contents.groups} groups below it'}. '
+                                '${binned ? 'They are deleted for good with it: they cannot be restored.' : 'They are deleted with it: the entries go to the recycle bin, where they can be restored.'}',
+                      action: empty
+                          ? 'Delete the group'
+                          : 'Delete the group and its ${contents.entries} entries',
+                    );
+                    if (!sure || !context.mounted) return;
+                    await tomSecretsGuarded(
+                      context,
+                      () => session.deleteGroup(store, group.uuid),
+                    );
                 }
               },
               itemBuilder: (_) => const [
@@ -457,6 +549,11 @@ class _GroupRow extends StatelessWidget {
                 PopupMenuItem(value: 'rename', child: Text('Rename')),
                 PopupMenuItem(value: 'move', child: Text('Move…')),
                 PopupMenuItem(value: 'export', child: Text('Export…')),
+                PopupMenuItem(
+                  key: Key('tsm-group-delete'),
+                  value: 'delete',
+                  child: Text('Delete…'),
+                ),
               ],
             ),
     );
