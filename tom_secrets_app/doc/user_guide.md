@@ -68,13 +68,23 @@ archives). Check it against the release's `SHA256SUMS` first.
 [Windows passkeys](#settings)):
 
 1. Once per machine, an administrator trusts the project's signing
-   certificate, which the package carries in its signature: right-click the
-   `.msix` file › Properties › Digital Signatures, select the signature ›
-   Details › View Certificate › Install Certificate…, choose "Local Machine"
-   and the store "Trusted People". (With the certificate file
-   `tsm-signing.cer` at hand, `install_signing_certificate.ps1 -Certificate
-   tsm-signing.cer` of `tom_secrets_build/windows/`, in an administrator
-   PowerShell, does the same.)
+   certificate. The release holds it beside the package, as
+   `tom_secrets_manager-<version>-signing.cer` (the public certificate
+   alone, listed in `SHA256SUMS` like the package). Either:
+   - double-click the `.cer` file › Install Certificate…, choose "Local
+     Machine", then "Place all certificates in the following store" and
+     the store "Trusted People"; or
+   - in an administrator PowerShell, in the folder of the download:
+
+     ```powershell
+     Import-Certificate -FilePath (Get-Item *-signing.cer) `
+       -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+     ```
+
+   Without the `.cer` file, the package's own signature carries the same
+   certificate: right-click the `.msix` file › Properties › Digital
+   Signatures, select the signature › Details › View Certificate › Install
+   Certificate…, with the same choices.
 2. Double-click `tom_secrets_manager-<version>-windows-x64.msix`. Windows'
    App Installer names the app and its publisher; choose Install.
 3. Start "Tom Secrets Manager" from the Start menu.

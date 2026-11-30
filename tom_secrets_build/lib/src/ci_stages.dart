@@ -100,7 +100,8 @@ const Map<String, String> secretsCiStageDescriptions = {
   'release':
       'the release for this platform (not part of :all): the service bundle, '
       'tsm, the browser host, the app built with them in its tsm folder, the app and tools-only '
-      'archives and the browser extension\'s store packages with SHA256SUMS in '
+      'archives, on Windows the signed MSIX with its public signing '
+      'certificate, and the browser extension\'s store packages with SHA256SUMS in '
       'tom_secrets_build/release/<version>/, and '
       'a smoke run of the assembled tsm and service on a demo installation',
   'mobile':

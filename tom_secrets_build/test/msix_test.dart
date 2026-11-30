@@ -119,4 +119,143 @@ void main() {
       expect(secretsWindowsSdkTool('signtool.exe', kitsRoot: dir.path), isNull);
     });
   });
+
+  group('the public signing certificate beside the package', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('tsm_cer'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('its name; SHA256SUMS lists it with the MSIX and the archives', () {
+      expect(
+        secretsSigningCertificateName('0.1.6'),
+        'tom_secrets_manager-0.1.6-signing.cer',
+      );
+      for (final name in [
+        secretsMsixName('0.1.6', 'windows-x64'),
+        secretsSigningCertificateName('0.1.6'),
+        secretsAppArchiveName('0.1.6', 'windows-x64'),
+        secretsToolsArchiveName('0.1.6', 'windows-x64'),
+        'notes.txt',
+      ]) {
+        File(p.join(dir.path, name)).writeAsStringSync('demo $name');
+      }
+      secretsWriteSums(dir.path);
+      final listed = [
+        for (final line in File(
+          p.join(dir.path, 'SHA256SUMS'),
+        ).readAsLinesSync())
+          line.split('  ').last,
+      ];
+      expect(
+        listed,
+        unorderedEquals([
+          'tom_secrets_manager-0.1.6-windows-x64.msix',
+          'tom_secrets_manager-0.1.6-signing.cer',
+          secretsAppArchiveName('0.1.6', 'windows-x64'),
+          secretsToolsArchiveName('0.1.6', 'windows-x64'),
+        ]),
+      );
+    });
+
+    test('the export hands the .pfx and its password over in the '
+        'environment, never on the command line; a failure is told without '
+        'the password', () async {
+      const signing = SecretsWindowsSigning(
+        certificateFile: r'C:\demo\demo.pfx',
+        certificatePassword: 'demo-pfx-password',
+        publisher: 'CN=Tom Secrets Manager Demo',
+      );
+      final out = p.join(dir.path, 'demo.cer');
+      late List<String> arguments;
+      late Map<String, String> environment;
+      final written = await secretsExportSigningCertificate(
+        signing,
+        out,
+        run: (exe, args, env) async {
+          arguments = [exe, ...args];
+          environment = env;
+          File(env['TSM_SIGNING_CER']!).writeAsBytesSync([0x30, 0x82]);
+          return ProcessResult(1, 0, '', '');
+        },
+      );
+      expect(written, out);
+      expect(arguments.join(' '), isNot(contains('demo-pfx-password')));
+      expect(arguments.join(' '), isNot(contains('demo.pfx')));
+      expect(environment, {
+        'TSM_SIGNING_PFX': r'C:\demo\demo.pfx',
+        'TSM_SIGNING_PASSWORD': 'demo-pfx-password',
+        'TSM_SIGNING_CER': out,
+      });
+      File(out).deleteSync();
+      await expectLater(
+        secretsExportSigningCertificate(
+          signing,
+          out,
+          run: (_, _, _) async => ProcessResult(1, 1, '', 'cannot read it'),
+        ),
+        throwsA(
+          isA<ProcessException>()
+              .having((e) => e.message, 'message', 'cannot read it')
+              .having(
+                (e) => '$e',
+                'text',
+                isNot(contains('demo-pfx-password')),
+              ),
+        ),
+      );
+    });
+
+    test('on Windows: the certificate exported from a real .pfx is its public '
+        'certificate alone', () async {
+      // A demo certificate made for this test, removed again.
+      final pfx = p.join(dir.path, 'demo.pfx');
+      final made = await Process.run(
+        'powershell',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          r"$ErrorActionPreference = 'Stop'; "
+              r"$c = New-SelfSignedCertificate -Type Custom -Subject "
+              r"'CN=Tom Secrets Manager Demo' -KeyUsage DigitalSignature "
+              r"-CertStoreLocation 'Cert:\CurrentUser\My' -TextExtension "
+              r"@('2.5.29.37={text}1.3.6.1.5.5.7.3.3'); "
+              r"$s = ConvertTo-SecureString -String 'demo-pfx-password' "
+              r'-Force -AsPlainText; '
+              r'Export-PfxCertificate -Cert $c -FilePath $env:TSM_DEMO_PFX '
+              r'-Password $s | Out-Null; '
+              r'Remove-Item "Cert:\CurrentUser\My\$($c.Thumbprint)"; '
+              r'Write-Output $c.Thumbprint',
+        ],
+        environment: {'TSM_DEMO_PFX': pfx},
+      );
+      expect(made.exitCode, 0, reason: '${made.stderr}');
+      final thumbprint = '${made.stdout}'.trim();
+      final out = await secretsExportSigningCertificate(
+        const SecretsWindowsSigning(
+          certificateFile: '',
+          certificatePassword: 'demo-pfx-password',
+          publisher: 'CN=Tom Secrets Manager Demo',
+        ).at(pfx),
+        p.join(dir.path, secretsSigningCertificateName('0.0.1')),
+      );
+      final read = await Process.run(
+        'powershell',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          r'$c = New-Object System.Security.Cryptography.X509Certificates.'
+              r'X509Certificate2($env:TSM_DEMO_CER); '
+              r'Write-Output "$($c.Thumbprint) $($c.HasPrivateKey) '
+              r'$($c.Subject)"',
+        ],
+        environment: {'TSM_DEMO_CER': out},
+      );
+      expect(
+        '${read.stdout}'.trim(),
+        '$thumbprint False CN=Tom Secrets Manager Demo',
+      );
+    }, skip: Platform.isWindows ? null : 'needs Windows PowerShell');
+  });
 }

@@ -1,9 +1,10 @@
 # Lets this machine install the Tom Secrets Manager's MSIX package: puts the
-# package's self-signed certificate (tsm-signing.cer, made by
-# new_signing_certificate.ps1) into the machine's Trusted People store.
-# Run once per machine, by a person, in an administrator PowerShell:
+# package's self-signed certificate into the machine's Trusted People store.
+# The certificate is the release's tom_secrets_manager-<version>-signing.cer
+# (beside the .msix), or the tsm-signing.cer new_signing_certificate.ps1
+# made. Run once per machine, by a person, in an administrator PowerShell:
 #
-#   .\install_signing_certificate.ps1 -Certificate C:\path\tsm-signing.cer
+#   .\install_signing_certificate.ps1 -Certificate C:\path\<the .cer>
 #
 # Only the public certificate is installed; it trusts packages signed with
 # this one certificate and nothing else (Trusted People, not a root).

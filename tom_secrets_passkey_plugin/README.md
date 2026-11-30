@@ -40,8 +40,9 @@ copy is refused (`0x80073D54`).
 
 1. Install the package. The package is signed with a self-signed
    certificate, so each machine must trust it first. An administrator runs
-   `tom_secrets_build\windows\install_signing_certificate.ps1` with the
-   certificate once.
+   `tom_secrets_build\windows\install_signing_certificate.ps1` once with
+   the release's `tom_secrets_manager-<version>-signing.cer` (the app's
+   user guide has the steps without the script).
 2. In the app: Settings › Integrations › Windows passkeys, then Add to
    Windows.
 3. In Windows: Settings › Accounts › Passkeys › Advanced options, turn on

@@ -276,6 +276,10 @@ On Windows the release also has the passkey plugin and an MSIX package:
   `TSM_WINDOWS_SIGNING` names, and listed in `SHA256SUMS`. Without a
   complete properties file the step `msix signing` is red; the package is
   never unsigned.
+- the public certificate of that `.pfx` is written beside the package as
+  `tom_secrets_manager-<version>-signing.cer` and listed in `SHA256SUMS`:
+  what a machine trusts before it installs the package. It holds no
+  private key.
 
 The certificate is self-signed for now:
 
@@ -284,8 +288,9 @@ The certificate is self-signed for now:
   `.pfx`, the public `.cer` and the properties file (`certificateFile`,
   `certificatePassword`, `publisher`).
 - Each machine that installs the package trusts it once: an administrator
-  runs `windows\install_signing_certificate.ps1 -Certificate <the .cer>`,
-  which puts it into Trusted People.
+  runs `windows\install_signing_certificate.ps1 -Certificate <the .cer>`
+  with the release's `tom_secrets_manager-<version>-signing.cer`, which
+  puts it into Trusted People.
 
 `windows\check_clipboard_history.ps1` is a manual check for a Windows
 desktop session (not over SSH): it places a concealed copy as the app does

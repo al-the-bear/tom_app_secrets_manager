@@ -157,6 +157,7 @@ class SecretsRelease {
     required this.appDistribution,
     required this.toolsDistribution,
     this.msix,
+    this.signingCertificate,
   });
 
   /// The app archive.
@@ -174,6 +175,10 @@ class SecretsRelease {
 
   /// **[C]** The signed MSIX package (Windows), or null.
   final String? msix;
+
+  /// **[C]** The public certificate the MSIX package is signed with
+  /// ([secretsSigningCertificateName]), beside it, or null.
+  final String? signingCertificate;
 }
 
 /// Assembles the release of [inputs]: the app with `tsm` and the service in
@@ -266,19 +271,28 @@ Future<SecretsRelease> secretsAssembleRelease(
   await _archive(p.dirname(appDist), p.basename(appDist), appArchive);
   await _archive(p.dirname(toolsDist), toolsName, toolsArchive);
   String? msix;
+  String? certificate;
   if (windows &&
       inputs.msixPackaging != null &&
       inputs.windowsSigning != null) {
+    final signing = secretsWindowsSigningOf(inputs.windowsSigning!);
     msix = await secretsPackMsix(
       appDistribution: appDist,
       packagingDir: inputs.msixPackaging!,
       layoutDir: p.join(stage.path, 'msix'),
       version: inputs.version,
       platform: inputs.platform,
-      signing: secretsWindowsSigningOf(inputs.windowsSigning!),
+      signing: signing,
       outDir: inputs.outDir,
     );
     say('packed and signed ${p.basename(msix)}');
+    // The public certificate beside it: a machine trusts it (Trusted
+    // People) before it installs the package.
+    certificate = await secretsExportSigningCertificate(
+      signing,
+      p.join(inputs.outDir, secretsSigningCertificateName(inputs.version)),
+    );
+    say('wrote ${p.basename(certificate)}');
   }
   _writeSums(inputs.outDir);
   say(
@@ -290,6 +304,7 @@ Future<SecretsRelease> secretsAssembleRelease(
     appDistribution: appDist,
     toolsDistribution: toolsDist,
     msix: msix,
+    signingCertificate: certificate,
   );
 }
 
@@ -375,8 +390,8 @@ List<String> secretsCopyExtensionPackages(String packagesDir, String outDir) {
   return names..sort();
 }
 
-/// Writes `SHA256SUMS` over every archive, APK, MSIX package and signed
-/// Firefox package (`.xpi`) in [outDir].
+/// Writes `SHA256SUMS` over every archive, APK, MSIX package, its signing
+/// certificate (`.cer`) and signed Firefox package (`.xpi`) in [outDir].
 void secretsWriteSums(String outDir) => _writeSums(outDir);
 
 void _writeSums(String outDir) {
@@ -391,6 +406,7 @@ void _writeSums(String outDir) {
                 f.path.endsWith('.tar.gz') ||
                 f.path.endsWith('.apk') ||
                 f.path.endsWith('.msix') ||
+                f.path.endsWith('.cer') ||
                 f.path.endsWith('.xpi'),
           )
           .toList()

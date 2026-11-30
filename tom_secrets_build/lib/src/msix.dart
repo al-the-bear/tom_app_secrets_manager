@@ -29,6 +29,12 @@ const String secretsPasskeyPluginClassId =
 String secretsMsixName(String version, String platform) =>
     'tom_secrets_manager-$version-$platform.msix';
 
+/// The public signing certificate's file name in a release: what a machine
+/// puts into its Trusted People store before it installs the package
+/// (`windows/install_signing_certificate.ps1`).
+String secretsSigningCertificateName(String version) =>
+    'tom_secrets_manager-$version-signing.cer';
+
 /// [version] as MSIX takes it: four numbers (`0.1.0` → `0.1.0.0`), any
 /// pre-release or build suffix dropped.
 String secretsMsixVersion(String version) {
@@ -79,6 +85,13 @@ final class SecretsWindowsSigning {
 
   /// Its subject, the package's publisher.
   final String publisher;
+
+  /// This signing with the certificate at [file].
+  SecretsWindowsSigning at(String file) => SecretsWindowsSigning(
+    certificateFile: file,
+    certificatePassword: certificatePassword,
+    publisher: publisher,
+  );
 }
 
 /// Why the properties file [path] (the variable's value) cannot sign a
@@ -222,6 +235,58 @@ Future<String> secretsPackMsix({
   ]);
   return package;
 }
+
+/// Writes the public certificate of [signing]'s `.pfx` (DER, no private
+/// key) to [outPath]; answers [outPath]. The `.pfx` is read by Windows
+/// PowerShell (`X509Certificate2`), its path and password handed over in the
+/// environment, never on a command line. [run] runs the command (a test
+/// hands in its own).
+Future<String> secretsExportSigningCertificate(
+  SecretsWindowsSigning signing,
+  String outPath, {
+  Future<ProcessResult> Function(
+    String executable,
+    List<String> arguments,
+    Map<String, String> environment,
+  )?
+  run,
+}) async {
+  final result =
+      await (run ??
+          (exe, args, env) => Process.run(exe, args, environment: env))(
+        'powershell',
+        const [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          secretsExportCertificateScript,
+        ],
+        {
+          'TSM_SIGNING_PFX': signing.certificateFile,
+          'TSM_SIGNING_PASSWORD': signing.certificatePassword,
+          'TSM_SIGNING_CER': outPath,
+        },
+      );
+  if (result.exitCode != 0 || !File(outPath).existsSync()) {
+    throw ProcessException(
+      'powershell',
+      const ['export the signing certificate'],
+      '${result.stdout}${result.stderr}'.trim(),
+      result.exitCode,
+    );
+  }
+  return outPath;
+}
+
+/// What [secretsExportSigningCertificate] has PowerShell run: the `.pfx`
+/// opened without keeping its key anywhere, its certificate alone written.
+const String secretsExportCertificateScript =
+    r"$ErrorActionPreference = 'Stop'; "
+    r'$c = New-Object System.Security.Cryptography.X509Certificates.'
+    r'X509Certificate2($env:TSM_SIGNING_PFX, $env:TSM_SIGNING_PASSWORD, '
+    r"'EphemeralKeySet'); "
+    r'[IO.File]::WriteAllBytes($env:TSM_SIGNING_CER, $c.Export('
+    r"'Cert')); $c.Dispose()";
 
 void _copyTree(Directory from, Directory to) {
   to.createSync(recursive: true);

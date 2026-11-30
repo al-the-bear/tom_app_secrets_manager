@@ -239,10 +239,15 @@ certificate.
    ```
 
    Without a complete file the step `msix signing` is red; the package is
-   never left unsigned.
+   never left unsigned. The release holds the public certificate beside
+   the package, as `tom_secrets_manager-<version>-signing.cer`, listed in
+   `SHA256SUMS`.
 3. Each machine that installs the package trusts the certificate once, as
-   an administrator:
-   `.\windows\install_signing_certificate.ps1 -Certificate tsm-signing.cer`.
+   an administrator, with the release's `.cer`:
+
+   ```powershell
+   .\windows\install_signing_certificate.ps1 -Certificate <the .cer>
+   ```
 
 **macOS**: `:release` signs the app bundle ad-hoc (`codesign -s -`); it is
 not notarised, so users open it the first time with Control-click › Open.
