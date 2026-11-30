@@ -303,10 +303,10 @@ and `mod_ssl`), for the relay on the loopback port 47910:
 
   ProxyRequests Off
   ProxyPreserveHost On
-  # The WebSockets: pairing channels and approval links. A link carries
-  # nothing between prompts, so give it a long idle time.
-  ProxyPass /v1/pair/ http://127.0.0.1:47910/v1/pair/ upgrade=websocket timeout=86400
-  ProxyPass /v1/link/ http://127.0.0.1:47910/v1/link/ upgrade=websocket timeout=86400
+  # The WebSockets: pairing channels and approval links. The relay sends
+  # a keepalive frame on each every 30 s (link.pingSeconds).
+  ProxyPass /v1/pair/ http://127.0.0.1:47910/v1/pair/ upgrade=websocket
+  ProxyPass /v1/link/ http://127.0.0.1:47910/v1/link/ upgrade=websocket
   # Everything else: nameplates, the mailbox, the probes.
   ProxyPass        / http://127.0.0.1:47910/
   ProxyPassReverse / http://127.0.0.1:47910/
@@ -318,8 +318,13 @@ and `mod_ssl`), for the relay on the loopback port 47910:
   relay on the loopback the default is right. In a container with a
   published port, trust the address the proxy's requests arrive from
   inside the container instead.
-- **The idle time:** an approval link that the proxy closes is opened
-  again by the approving device, but a long `timeout` avoids the churn.
+- **The idle time:** an approval link carries nothing between prompts,
+  so the relay sends a keepalive frame on every pairing channel and link
+  every `relay.link.pingSeconds` (30 by default; 0 switches it off).
+  Behind a proxy whose idle timeout is shorter than that (Apache's is 60 s,
+  nginx's `proxy_read_timeout` 60 s), lower the interval instead of
+  raising the proxy's timeout. A link the proxy closes all the same is
+  opened again by the approving device.
 - **The container** behind such a proxy, with host networking and bound to
   the loopback:
 

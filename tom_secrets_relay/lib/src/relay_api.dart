@@ -199,6 +199,13 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
     _SocketPeer peer,
     TomSecretsRelayChannel channel,
   ) async {
+    // A keepalive frame at the configured interval (`link.pingSeconds`):
+    // a link carries nothing between prompts, and a reverse proxy closes a
+    // connection idle longer than its timeout. Clients ignore text frames.
+    final every = _config.keepaliveInterval;
+    final keepalive = every > Duration.zero
+        ? Timer.periodic(every, (_) => peer.keepalive())
+        : null;
     try {
       await for (final message in socket.messages) {
         if (peer.closed || channel.ended) break;
@@ -214,6 +221,8 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
       }
     } on Object {
       // A connection that broke is a side that left.
+    } finally {
+      keepalive?.cancel();
     }
   }
 
@@ -363,6 +372,10 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
   }
 }
 
+/// The keepalive frame the relay sends on every channel at
+/// `link.pingSeconds`: a text frame, which clients ignore.
+const String tomSecretsRelayKeepalive = 'ping';
+
 /// A WebSocket connection as a side of a channel.
 final class _SocketPeer implements TomSecretsRelayPeer {
   _SocketPeer(this.socket);
@@ -375,6 +388,16 @@ final class _SocketPeer implements TomSecretsRelayPeer {
     if (closed) return;
     try {
       socket.sendBytes(bytes);
+    } on Object {
+      closed = true;
+    }
+  }
+
+  /// The keepalive frame: the text [tomSecretsRelayKeepalive].
+  void keepalive() {
+    if (closed) return;
+    try {
+      socket.sendText(tomSecretsRelayKeepalive);
     } on Object {
       closed = true;
     }

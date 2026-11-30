@@ -57,6 +57,7 @@ final class TomSecretsRelayConfig {
     this.linksPerToken = 10,
     this.linkFrameBytes = 64 * 1024,
     this.linkAloneTimeout = const Duration(hours: 24),
+    this.keepaliveInterval = const Duration(seconds: 30),
     this.putsPerHour = 30,
     this.itemBytes = 1024 * 1024,
     this.itemsPerRecipient = 200,
@@ -214,6 +215,18 @@ final class TomSecretsRelayConfig {
       linkAloneTimeout: Duration(
         hours: number(link, 'link.', 'aloneHours', d.linkAloneTimeout.inHours),
       ),
+      keepaliveInterval: Duration(
+        seconds: switch (link['pingSeconds']) {
+          // 0 switches the keepalive off.
+          0 || '0' => 0,
+          _ => number(
+            link,
+            'link.',
+            'pingSeconds',
+            d.keepaliveInterval.inSeconds,
+          ),
+        },
+      ),
       putsPerHour: number(mailbox, 'mailbox.', 'putsPerHour', d.putsPerHour),
       itemBytes: number(mailbox, 'mailbox.', 'itemBytes', d.itemBytes),
       itemsPerRecipient: number(
@@ -303,6 +316,13 @@ final class TomSecretsRelayConfig {
   /// How long one side of a link waits alone for the other.
   final Duration linkAloneTimeout;
 
+  /// How often the relay sends a keepalive frame on every pairing channel
+  /// and approval link (`link.pingSeconds`; zero: never), so a reverse
+  /// proxy's idle timeout does not close a link that carries nothing
+  /// between prompts. The frame is the text `ping`, which clients ignore
+  /// (the relay carries binary frames only).
+  final Duration keepaliveInterval;
+
   /// Mailbox puts per instance token (open mode: per address) per hour.
   final int putsPerHour;
 
@@ -347,6 +367,7 @@ final class TomSecretsRelayConfig {
     linksPerToken: linksPerToken,
     linkFrameBytes: linkFrameBytes,
     linkAloneTimeout: linkAloneTimeout,
+    keepaliveInterval: keepaliveInterval,
     putsPerHour: putsPerHour,
     itemBytes: itemBytes,
     itemsPerRecipient: itemsPerRecipient,

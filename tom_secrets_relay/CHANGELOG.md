@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.2
+
+- A keepalive frame on every pairing channel and approval link
+  (`relay.link.pingSeconds`, 30 by default, 0 switches it off): the text
+  `ping`, which clients ignore, so a reverse proxy's idle timeout no
+  longer closes a link that carries nothing between prompts. The
+  operator's guide no longer asks for a long proxy `timeout`.
+
 ## 0.3.1
 
 - An instance token written as a `secret:` reference in `relay.tokens` is
