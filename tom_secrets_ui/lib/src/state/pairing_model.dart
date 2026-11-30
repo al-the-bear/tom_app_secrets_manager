@@ -258,18 +258,21 @@ class TomSecretsPairingModel extends ChangeNotifier {
     );
   }
 
-  /// **[C]** Revokes [device] (`device.change`, tsm_d15): another trusted
-  /// device approves it over the approval link, or, where there is none,
-  /// [password] (the master password) does. Answers `done`, or `pending`
-  /// with the devices that may approve it (the outcome comes as a
-  /// `device_change` event, [TomSecretsServiceConnection.deviceChangeOutcomes]).
-  /// Throws `TomSecretsAdminException`: reason `password_needed` when no
-  /// other device approves and no password was given, `bad_password`.
-  Future<({String state, List<String> approvers})> revoke(
+  /// **[C]** Prepares the device change [action] of [device]
+  /// (`device.change`, tsm_d15): `revoke`, or `forget` a revoked device.
+  /// Another trusted device approves it over the approval link, or, where
+  /// there is none, [password] (the master password) does. Answers `done`,
+  /// or `pending` with the devices that may approve it (the outcome comes
+  /// as a `device_change` event,
+  /// [TomSecretsServiceConnection.deviceChangeOutcomes]). Throws
+  /// `TomSecretsAdminException`: reason `password_needed` when no other
+  /// device approves and no password was given, `bad_password`.
+  Future<({String state, List<String> approvers})> changeDevice(
+    String action,
     String device, {
     String? password,
   }) async {
-    final fields = {'action': 'revoke', 'device': device};
+    final fields = {'action': action, 'device': device};
     final answer = password == null
         ? await connection.request('device.change', fields)
         : await connection.requestSealed(

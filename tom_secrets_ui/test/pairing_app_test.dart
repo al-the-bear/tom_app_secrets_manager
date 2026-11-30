@@ -359,6 +359,25 @@ void main() {
       find.textContaining('revoked 2026-11-16, approved by mbp'),
       findsOneWidget,
     );
+    // Revoked, it can be forgotten: the same approval.
+    await tester.tap(find.byKey(const Key('tsm-paired-forget-legiondary01')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-paired-forget-go')));
+    await wait(tester, 3);
+    expect(find.text('Forget legiondary01 with the master password'), findsOne);
+    await tester.enterText(
+      find.byKey(const Key('tsm-paired-revoke-password-field')),
+      demoPassword,
+    );
+    await tester.tap(find.byKey(const Key('tsm-paired-revoke-password-go')));
+    await wait(tester, 4);
+    expect(service.requests.where((r) => r['op'] == 'device.change').last, {
+      'op': 'device.change',
+      'action': 'forget',
+      'device': 'legiondary01',
+      'password': '(sealed)',
+    });
+    expect(find.byKey(const Key('tsm-paired-legiondary01')), findsNothing);
     expect(
       find.byKey(const Key('tsm-paired-revoke-legiondary01')),
       findsNothing,

@@ -1196,7 +1196,9 @@ change" on top, naming the device, and "Approve" carries the revocation out
 here ("Refuse" drops it). Until then the row says "revocation waiting for
 approval". So someone holding one of your devices cannot revoke the others.
 With no other device to approve it (a single device, or the one revoked is
-your only other one), the master password approves it instead. The device
+your only other one), the master password approves it instead. A revoked
+device's row has **"Forget"**, which removes its record, approved the same
+way. The device
 keeps the keys it received and what it already read: if it is lost or no
 longer trusted, rotate those keys on the [Keys](#keys) screen (the
 confirmation names them).

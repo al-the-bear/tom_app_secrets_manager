@@ -504,7 +504,11 @@ class _PairingState extends State<TomSecretsPairingView> {
               ].join(' · '),
             ),
             trailing: d.isRevoked
-                ? null
+                ? TextButton(
+                    key: Key('tsm-paired-forget-${d.device}'),
+                    onPressed: () => unawaited(_forget(d)),
+                    child: const Text('Forget'),
+                  )
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -567,33 +571,78 @@ class _PairingState extends State<TomSecretsPairingView> {
       ),
     );
     if (go != true) return;
+    await _change(d, 'revoke');
+  }
+
+  /// "Forget" on a revoked device: its record and pairing removed, a device
+  /// change approved like a revocation (tsm_d15).
+  Future<void> _forget(TomSecretsDeviceRecord d) async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('tsm-paired-forget'),
+        title: Text('Forget ${d.device}?'),
+        content: SizedBox(
+          width: 480,
+          child: Text(
+            'Its record goes from the primary vault. It is revoked already: '
+            'it has no slot in the vaults with per-device keys. Another of '
+            'your devices approves it (or, with no other, your master '
+            'password).',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('tsm-paired-forget-go'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Forget'),
+          ),
+        ],
+      ),
+    );
+    if (go != true) return;
+    await _change(d, 'forget');
+  }
+
+  /// Prepares the device change [action] of [d]: it waits for another
+  /// device's approval, or takes the master password where there is none.
+  Future<void> _change(TomSecretsDeviceRecord d, String action) async {
+    final what = action == 'revoke' ? 'revocation' : 'removal';
     try {
-      final started = await _model.revoke(d.device);
+      final started = await _model.changeDevice(action, d.device);
       if (mounted && started.state == 'pending') {
         setState(
           () => _error =
               'Waiting for ${started.approvers.join(' or ')} to approve '
-              'the revocation of ${d.device}.',
+              'the $what of ${d.device}.',
         );
       }
     } on TomSecretsAdminException catch (e) {
       if (e.details['reason'] == 'password_needed') {
-        await _revokeWithPassword(d);
+        await _changeWithPassword(d, action);
         return;
       }
       if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
     }
   }
 
-  /// No other trusted device approves the revocation: the master password
-  /// does (tsm_d15).
-  Future<void> _revokeWithPassword(TomSecretsDeviceRecord d) async {
+  /// No other trusted device approves the change: the master password does
+  /// (tsm_d15).
+  Future<void> _changeWithPassword(
+    TomSecretsDeviceRecord d,
+    String action,
+  ) async {
+    final verb = action == 'revoke' ? 'Revoke' : 'Forget';
     final password = TextEditingController();
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         key: const Key('tsm-paired-revoke-password'),
-        title: Text('Revoke ${d.device} with the master password'),
+        title: Text('$verb ${d.device} with the master password'),
         content: SizedBox(
           width: 480,
           child: Column(
@@ -623,7 +672,7 @@ class _PairingState extends State<TomSecretsPairingView> {
           FilledButton(
             key: const Key('tsm-paired-revoke-password-go'),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Revoke'),
+            child: Text(verb),
           ),
         ],
       ),
@@ -632,7 +681,7 @@ class _PairingState extends State<TomSecretsPairingView> {
     password.dispose();
     if (go != true) return;
     try {
-      await _model.revoke(d.device, password: text);
+      await _model.changeDevice(action, d.device, password: text);
       if (mounted) setState(() => _error = null);
     } on TomSecretsAdminException catch (e) {
       if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));

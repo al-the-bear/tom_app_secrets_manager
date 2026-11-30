@@ -1694,7 +1694,11 @@ final class FakeService implements TomSecretsAdminChannel {
           throw denied('bad_password');
         }
         final device = fields['device']! as String;
-        revokeDevice(device);
+        if (fields['action'] == 'forget') {
+          pairedDevices.removeWhere((d) => d.device == device);
+        } else {
+          revokeDevice(device);
+        }
         emit({
           'op': 'device_change',
           'changeId': 'dc-password',
