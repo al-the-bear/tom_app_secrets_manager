@@ -961,10 +961,10 @@ packages:
     dependency: transitive
     description:
       name: tom_host_ui
-      sha256: f7df7ad8895c37b021be6aad646bb11df78dd7d1b5e1d2116c3af7cb3ae3ad12
+      sha256: d94dccedcb007b7d9684f0d3704ea9e383eabdc4a19a95fbdfc77b196fcc7d86
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.0"
+    version: "0.1.1"
   tom_kdbx_store:
     dependency: transitive
     description:

@@ -33,7 +33,7 @@ dependencies:
   tom_biometric_storage: ^6.0.0-dev.10+tom.1
   # The key-file picker port and the desktop clipboard port.
   tom_credentials_ui: ^0.1.0
-  tom_host_ui: ^0.1.0
+  tom_host_ui: ^0.1.1
   tom_basics: ">=3.3.0"
   # DP-32: the desktop plugins, each behind a port. tray_manager and
   # window_manager at their 0.5 lines (the next ones need Flutter 3.50 and

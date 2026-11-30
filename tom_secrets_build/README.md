@@ -287,6 +287,11 @@ The certificate is self-signed for now:
   runs `windows\install_signing_certificate.ps1 -Certificate <the .cer>`,
   which puts it into Trusted People.
 
+`windows\check_clipboard_history.ps1` is a manual check for a Windows
+desktop session (not over SSH): it places a concealed copy as the app does
+and reads the clipboard history, which must not hold it. It replaces what
+the clipboard holds with demo text and removes it again.
+
 The version is `tom_secrets_app`'s. The archives are published as a release of
 the `al-the-bear/tom_binaries` repository on GitHub, tag
 `tom_secrets_manager-v<version>`, with `SHA256SUMS`.

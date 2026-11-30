@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6
+
+- On Windows a copied password or other protected value stays out of the
+  clipboard history (Win+V) and the cloud clipboard.
+
 ## 0.1.5
 
 - Per-device keys: Keys › "Use per-device keys…" writes a vault with outer

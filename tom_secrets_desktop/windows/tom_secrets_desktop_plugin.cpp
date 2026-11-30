@@ -7,9 +7,14 @@
 // and sends the desktop session's screen lock and sleep to Dart
 // (`tom_secrets_desktop/session`), which the app senses for the service;
 // and registers the global hotkeys of quick access and auto-type
-// (`tom_secrets_desktop/hotkeys`, RegisterHotKey and WM_HOTKEY).
+// (`tom_secrets_desktop/hotkeys`, RegisterHotKey and WM_HOTKEY); and
+// places a copied value on the clipboard concealed
+// (`tom_secrets_desktop/clipboard`: out of the clipboard history, the cloud
+// clipboard and clipboard monitors; ../native/clipboard_windows.cpp).
 
 #include "tom_secrets_desktop_plugin.h"
+
+#include "../native/clipboard_windows.h"
 
 // This must be included before many other Windows headers.
 #include <windows.h>
@@ -57,6 +62,13 @@ TomSecretsDesktopPlugin::TomSecretsDesktopPlugin(
   hotkeys_->SetMethodCallHandler([this](const auto &call, auto result) {
     HandleHotkeyCall(call, std::move(result));
   });
+  clipboard_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          registrar->messenger(), "tom_secrets_desktop/clipboard",
+          &flutter::StandardMethodCodec::GetInstance());
+  clipboard_->SetMethodCallHandler([this](const auto &call, auto result) {
+    HandleClipboardCall(call, std::move(result));
+  });
   window_proc_id_ = registrar->RegisterTopLevelWindowProcDelegate(
       [this](HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
         return HandleWindowProc(hwnd, message, wparam, lparam);
@@ -80,6 +92,51 @@ TomSecretsDesktopPlugin::~TomSecretsDesktopPlugin() {
       UnregisterHotKey(session_window_, entry.first);
     }
   }
+}
+
+void TomSecretsDesktopPlugin::HandleClipboardCall(
+    const flutter::MethodCall<flutter::EncodableValue> &method_call,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  const auto *args =
+      std::get_if<flutter::EncodableMap>(method_call.arguments());
+  if (args == nullptr) {
+    result->Error("bad_arguments", "a map");
+    return;
+  }
+  if (method_call.method_name() == "placeConcealed") {
+    auto it = args->find(flutter::EncodableValue(std::string("text")));
+    const auto *text =
+        it == args->end() ? nullptr : std::get_if<std::string>(&it->second);
+    if (text == nullptr) {
+      result->Error("bad_arguments", "text");
+      return;
+    }
+    const auto sequence = PlaceConcealed(session_window_, Utf8ToWide(*text));
+    if (!sequence) {
+      result->Error("clipboard", "the clipboard did not take the copy");
+      return;
+    }
+    // The clipboard sequence number: what clearIfUnchanged compares.
+    result->Success(
+        flutter::EncodableValue(static_cast<int64_t>(*sequence)));
+    return;
+  }
+  if (method_call.method_name() == "clearIfUnchanged") {
+    auto it = args->find(flutter::EncodableValue(std::string("changeCount")));
+    int64_t count = -1;
+    if (it != args->end()) {
+      if (const auto *small = std::get_if<int32_t>(&it->second)) count = *small;
+      if (const auto *large = std::get_if<int64_t>(&it->second)) count = *large;
+    }
+    if (count < 0) {
+      result->Error("bad_arguments", "changeCount");
+      return;
+    }
+    result->Success(flutter::EncodableValue(
+        ClearIfUnchanged(session_window_, static_cast<DWORD>(count))));
+    return;
+  }
+  result->NotImplemented();
 }
 
 void TomSecretsDesktopPlugin::HandleHotkeyCall(

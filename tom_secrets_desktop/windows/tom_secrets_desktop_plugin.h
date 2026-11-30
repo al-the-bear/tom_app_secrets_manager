@@ -50,6 +50,15 @@ class TomSecretsDesktopPlugin : public flutter::Plugin {
       const flutter::MethodCall<flutter::EncodableValue> &method_call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> hotkeys_;
+
+  // The concealed clipboard (`tom_secrets_desktop/clipboard`):
+  // `placeConcealed` (`text` -> the clipboard sequence number) and
+  // `clearIfUnchanged` (`changeCount` -> a bool), as the macOS runner
+  // answers them.
+  void HandleClipboardCall(
+      const flutter::MethodCall<flutter::EncodableValue> &method_call,
+      std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> clipboard_;
   std::map<int, std::string> hotkey_names_;
   int next_hotkey_ = 1;
 

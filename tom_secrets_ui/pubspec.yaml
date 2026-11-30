@@ -23,7 +23,7 @@ dependencies:
   tom_secrets_client: ^0.2.29
   # The key fields, notices, sync indicator and the masked editing surface.
   tom_ui_support: ^0.1.0
-  tom_host_ui: ^0.1.0
+  tom_host_ui: ^0.1.1
   tom_credentials_ui: ^0.1.0
   tom_sync_ui: ^0.1.0
   # The protected clipboard (cleared after a timeout).

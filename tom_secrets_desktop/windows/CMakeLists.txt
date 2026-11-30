@@ -22,6 +22,8 @@ list(APPEND PLUGIN_SOURCES
   "tom_secrets_desktop_plugin.h"
   "tom_secrets_qr_windows.cpp"
   "tom_secrets_qr_windows.h"
+  "../native/clipboard_windows.cpp"
+  "../native/clipboard_windows.h"
 )
 
 # Define the plugin library target. Its name must not be changed (see comment

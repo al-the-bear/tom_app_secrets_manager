@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// This package's own platform code (DP-32, DP-33): keeping the window out of
-/// screen capture, the protected clipboard on macOS, and starting at login
-/// on macOS.
+/// screen capture, the protected clipboard on macOS and Windows, and
+/// starting at login on macOS.
 library;
 
 import 'dart:async';
@@ -21,7 +21,8 @@ const MethodChannel tomSecretsCaptureChannel = MethodChannel(
   'tom_secrets_desktop/capture',
 );
 
-/// The channel of the macOS protected clipboard.
+/// The channel of the protected clipboard: the macOS and the Windows
+/// runner answer it.
 const MethodChannel tomSecretsClipboardChannel = MethodChannel(
   'tom_secrets_desktop/clipboard',
 );
@@ -117,8 +118,10 @@ final class TomSecretsPlatformCaptureGuard implements TomSecretsCaptureGuard {
   }
 }
 
-/// The clipboard protected values are copied to: concealed on macOS through
-/// this package's channel, plain elsewhere (`TomDesktopClipboardPort`).
+/// The clipboard protected values are copied to: concealed on macOS and
+/// Windows through this package's channel (on Windows: out of the clipboard
+/// history and the cloud clipboard), plain on Linux
+/// (`TomDesktopClipboardPort`).
 TomClipboardPort tomSecretsDesktopClipboard() =>
     const TomDesktopClipboardPort(channel: tomSecretsClipboardChannel);
 

@@ -548,7 +548,10 @@ their codes too; saving one writes the base32 form.
 "Save" (Cmd/Ctrl+S) writes the entry; "Discard" drops your edits.
 
 Protected values are masked. "Reveal for 30 seconds" shows one; "Copy"
-copies it to the clipboard, which is cleared after 30 seconds.
+copies it to the clipboard, which is cleared after 30 seconds. On macOS
+and Windows the copy is marked so that clipboard managers, the Windows
+clipboard history (Win+V) and the cloud clipboard leave it out; on Linux
+a clipboard manager may record it.
 
 When the entry changed elsewhere while you edit, the editor says so; your
 unsaved edits are saved over it field by field, or "Discard my edits".

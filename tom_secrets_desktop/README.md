@@ -15,7 +15,8 @@ close, shows notifications, registers start at login, keeps the window out
 of screen capture, opens file and print dialogs and web pages, and announces
 a pairing window on the LAN. Each third-party plugin sits behind a port, so
 it can be swapped (DP-32); the parts no plugin offers (capture exclusion,
-the macOS login item, the macOS clipboard markers) are this package's own
+the macOS login item, the macOS and Windows clipboard markers) are this
+package's own
 platform code.
 
 ```text
@@ -109,7 +110,15 @@ the app's, listed in [`tom_secrets_app`](../tom_secrets_app/README.md).
   Windows, Avahi over D-Bus on Linux (`avahi-daemon` must run).
 - **Clipboard**: `tomSecretsDesktopClipboard()`: `tom_host_ui`'s
   `TomDesktopClipboardPort`, its macOS half (the concealed and transient
-  pasteboard markers) in this package's code.
+  pasteboard markers) and its Windows half (the text with
+  `ExcludeClipboardContentFromMonitorProcessing`,
+  `CanIncludeInClipboardHistory` 0 and `CanUploadToCloudClipboard` 0, so it
+  stays out of Win+V and the cloud clipboard; cleared by the clipboard
+  sequence number) in this package's code. Linux has no such flag: plain
+  text. The Windows half is plain Win32 in `native/`, a CMake project with
+  its test against the real clipboard;
+  `tom_secrets_build/windows/check_clipboard_history.ps1` checks the
+  history itself in a desktop session.
 - **Preferences, files**: `TomSecretsFilePreferences` (`app-preferences.json` in
   the data directory, never synced), `TomSecretsDesktopFiles` (`file_selector`:
   key files, attachments, the First run's vault file and the copies of its new
@@ -142,8 +151,8 @@ the app's, listed in [`tom_secrets_app`](../tom_secrets_app/README.md).
 
 The platform code is in `macos/` (Swift, the channels
 `tom_secrets_desktop/capture`, `/clipboard`, `/login`, `/session`,
-`/autofill`, `/hotkeys`) and `windows/` (C++, `/capture`, `/session`,
-`/hotkeys`).
+`/autofill`, `/hotkeys`) and `windows/` (C++, `/capture`, `/clipboard`,
+`/session`, `/hotkeys`).
 
 ## Usage
 
