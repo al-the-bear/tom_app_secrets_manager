@@ -287,6 +287,18 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
             ),
             onTap: () => unawaited(_addFileVault()),
           ),
+        SwitchListTile(
+          key: const Key('tsm-mobile-show-product'),
+          title: const Text('Show the app\'s own groups'),
+          subtitle: const Text(
+            'The vault lists and the search also show what Tom Secrets '
+            'Manager keeps for itself (.tom-secrets, tsm.grants, '
+            'tsm.sharing), read-only. Off again after a lock.',
+          ),
+          value: context.watch<TomSecretsSession>().showProductGroups,
+          onChanged: (on) =>
+              context.read<TomSecretsSession>().showProductGroups = on,
+        ),
         const Divider(),
         ListTile(
           title: const Text('This device'),

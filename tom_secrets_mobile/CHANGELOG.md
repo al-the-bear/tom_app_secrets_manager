@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- The app's own groups (`.tom-secrets`, `tsm.grants`, `tsm.sharing`) and
+  each vault's `.tom-secrets` entry are in no list and no search; Settings
+  › "Show the app's own groups" shows them with a lock, read-only.
 - The read-only refresh in the background (DP-131, DP-151): while the
   process lives and the vaults are held, until the background lock, the
   copies in memory follow other devices; nothing is written to GitHub or

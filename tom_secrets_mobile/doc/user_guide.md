@@ -222,6 +222,11 @@ and Settings.
 
 ![Search](images/search-query-light.png)
 
+What the app keeps for itself in the vaults (the groups `.tom-secrets`,
+`tsm.grants` and `tsm.sharing`, each vault's `.tom-secrets` entry) is in
+no list and no search, unless [Settings](#settings) › "Show the app's own
+groups" is on.
+
 **To copy a password:** in the open entry, choose the copy button beside
 the password (or the user name, or the one-time code).
 
@@ -511,6 +516,10 @@ deleted on their own.
 - **"Vaults"**: every vault with where it is (`github:…` or a file; "not
   reachable on this device" for another phone's file), and "Add a vault from
   a file".
+- **"Show the app's own groups"**: off by default. On, the vaults' lists
+  and the search also show what the app keeps for itself (`.tom-secrets`,
+  `tsm.grants`, `tsm.sharing`), each with a lock and read-only. A lock
+  turns it off again.
 - **"This device"**: its name and the primary vault.
 - **"Kept on this device"**: what stays on the phone (the keys and the
   GitHub token, in the keychain).

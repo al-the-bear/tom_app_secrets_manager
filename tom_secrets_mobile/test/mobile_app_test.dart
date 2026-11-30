@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
 import 'package:tom_basics/utilities.dart'
     show TomClipboardPort, TomClipboardReceipt;
 import 'package:tom_core_storage/settings.dart';
@@ -244,6 +245,103 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-mobile-entry-Api')));
     await tester.pumpAndSettle();
     expect(find.byType(TomSecretsEntryEditor), findsOneWidget);
+  });
+
+  testWidgets('the app\'s own groups (.tom-secrets, the metadata entries) '
+      'are in no list and no search; Settings › "Show the app\'s own '
+      'groups" lists them with a lock, read-only', (tester) async {
+    size(tester, const Size(400, 860));
+    await setUpByPairing(tester);
+    await unlock(tester);
+    final session = Provider.of<TomSecretsSession>(
+      tester.element(find.byKey(const Key('tsm-mobile-tabs'))),
+      listen: false,
+    );
+    List<TomSecretsEntryView> product() => [
+      for (final v in session.browsable)
+        if (v.isProduct) v,
+    ];
+    // The lock an entry of the product's own carries in a list.
+    final row = find.byWidgetPredicate(
+      (w) =>
+          w is Icon &&
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith(
+            'tsm-mobile-entry-product-',
+          ),
+    );
+    expect(session.showProductGroups, isFalse);
+    expect(product(), isEmpty);
+    expect(session.index.where((v) => v.isProduct), isEmpty);
+
+    // The search lists every entry: none of the product's.
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('tsm-mobile-entry-$tomSecretsMetadataTitle')),
+      findsNothing,
+    );
+    expect(row, findsNothing);
+    for (final word in const ['tom-secrets', 'team', 'fleet']) {
+      await tester.enterText(find.byKey(const Key('tsm-mobile-search')), word);
+      await tester.pump();
+      expect(
+        session.listResults.where((v) => v.groups.isNotEmpty),
+        isEmpty,
+        reason: 'nothing out of a product group: $word',
+      );
+      expect(
+        session.listResults.map((v) => v.title),
+        isNot(contains(tomSecretsMetadataTitle)),
+      );
+    }
+    await tester.enterText(find.byKey(const Key('tsm-mobile-search')), '');
+
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const Key('tsm-mobile-show-product'));
+    await tester.dragUntilVisible(
+      toggle,
+      find.byKey(const Key('tsm-mobile-settings')),
+      const Offset(0, -100),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(session.showProductGroups, isTrue);
+    final shown = product();
+    expect(shown, isNotEmpty);
+    expect(
+      shown.map((v) => v.title),
+      contains(tomSecretsMetadataTitle),
+      reason: 'each vault\'s metadata entry',
+    );
+    expect(
+      shown.where((v) => v.groups.firstOrNull == tomSecretsProductGroup),
+      isNotEmpty,
+      reason: 'the further vaults\' keys in the primary',
+    );
+    expect(session.index.where((v) => v.isProduct), isEmpty);
+
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('tsm-mobile-search')),
+      tomSecretsProductGroup,
+    );
+    await tester.pumpAndSettle();
+    expect(row, findsWidgets);
+    await tester.tap(row.first);
+    await tester.pumpAndSettle();
+    expect(find.byType(TomSecretsEntryEditor), findsOneWidget);
+    expect(find.text(tomSecretsProductReadOnly), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('tsm-field-title')))
+          .readOnly,
+      isTrue,
+    );
   });
 
   testWidgets('the breach check runs at the unlock and says so with "Turn '

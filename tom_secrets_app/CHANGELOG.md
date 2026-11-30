@@ -4,6 +4,11 @@
 
 - On Windows a copied password or other protected value stays out of the
   clipboard history (Win+V) and the cloud clipboard.
+- The vault browser hides the app's own groups (`.tom-secrets`,
+  `tsm.grants`, `tsm.sharing`) and each vault's `.tom-secrets` entry: the
+  tree, the lists, the search and the places to move or import into leave
+  them out. "Show the app's own groups" (a vault's menu, the list view's
+  filters) shows them with a lock, read-only.
 
 ## 0.1.5
 

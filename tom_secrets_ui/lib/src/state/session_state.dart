@@ -135,6 +135,7 @@ final class TomSecretsEntryView {
     required this.groups,
     required this.overlays,
     required this.inRecycleBin,
+    required this.isProduct,
   });
 
   /// Which entry.
@@ -151,6 +152,11 @@ final class TomSecretsEntryView {
 
   /// Whether it is in the recycle bin.
   final bool inRecycleBin;
+
+  /// Whether it is the product's own data ([tomSecretsIsProductPath], or
+  /// the vault's metadata entry): hidden unless the user asks for it, and
+  /// then shown read-only.
+  final bool isProduct;
 
   /// The title.
   String get title => entry.label ?? '';
@@ -205,6 +211,22 @@ List<String> tomSecretsTagsOf(KdbxEntry entry) => (entry.tags.get() ?? '')
 
 /// Whether [name] is an overlay group (`@host:server1`, part-structure).
 bool tomSecretsIsOverlayGroup(String name) => name.startsWith('@');
+
+/// Whether the group at [groups] (its names below the root, outermost
+/// first) is one of the product's own, or lies in one: `.tom-secrets` (the
+/// further vaults' keys, the devices, the rotations) at any depth, the
+/// grants `tsm.grants` and the sharing group `tsm.sharing` at the root. The
+/// same groups references never resolve into (`TomSecretsStoreIndex`).
+bool tomSecretsIsProductPath(List<String> groups) =>
+    groups.contains(tomSecretsProductGroup) ||
+    (groups.isNotEmpty &&
+        (groups.first == tomSecretsGrantsGroup ||
+            groups.first == tomSecretsSharingGroup));
+
+/// What the browser says about an entry of the product's own.
+const String tomSecretsProductReadOnly =
+    'This entry is the app\'s own data and read-only here. Change it in '
+    'Keys, Clients, Pairing or Sharing.';
 
 /// The preference keys the session keeps per device.
 abstract final class TomSecretsPreferenceKeys {
@@ -276,6 +298,7 @@ class TomSecretsSession extends ChangeNotifier {
   bool _loading = false;
   bool _listView = false;
   bool _vaultAware = true;
+  bool _showProductGroups = false;
   TomSecretsResolutionModel? _resolution;
   final Map<String, TomSecretsOpenVault> _editOnly = {};
   List<TomSecretsUnservedVault> _unserved = const [];
@@ -1388,8 +1411,10 @@ class TomSecretsSession extends ChangeNotifier {
   /// The entries marked for a multi-select action.
   Set<TomSecretsEntryRef> get marked => Set.unmodifiable(_marked);
 
-  /// Marks or unmarks [ref].
+  /// Marks or unmarks [ref]; the product's own entries are never marked
+  /// (no action on marked entries applies to them).
   void toggleMarked(TomSecretsEntryRef ref) {
+    if (isProductEntry(ref)) return;
     if (!_marked.remove(ref)) _marked.add(ref);
     notifyListeners();
   }
@@ -1409,10 +1434,67 @@ class TomSecretsSession extends ChangeNotifier {
   int get indexRevision => _indexRevision;
   int _indexRevision = 0;
 
-  /// Every entry of the open vaults outside the overlay groups and the
-  /// recycle bin.
+  /// Every entry of the open vaults outside the overlay groups, the
+  /// recycle bin and the product's own groups.
   List<TomSecretsEntryView> get index =>
-      _index.where((e) => !e.inRecycleBin).toList();
+      _index.where((e) => !e.inRecycleBin && !e.isProduct).toList();
+
+  /// Whether the browser shows the product's own groups and entries
+  /// ([tomSecretsIsProductPath], each vault's metadata entry), read-only.
+  /// Off at every start and after a lock; turning it off leaves a
+  /// selection inside them.
+  bool get showProductGroups => _showProductGroups;
+  set showProductGroups(bool value) {
+    if (value == _showProductGroups) return;
+    _showProductGroups = value;
+    if (!value) {
+      if (_selectedEntry case final ref? when isProductEntry(ref)) {
+        _selectedEntry = null;
+      }
+      final store = _selectedStore;
+      final group = _selectedGroup;
+      if (store != null && group != null && isProductGroup(store, group)) {
+        _selectedGroup = null;
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Whether [ref] is the product's own entry.
+  bool isProductEntry(TomSecretsEntryRef ref) => view(ref)?.isProduct ?? false;
+
+  /// Whether [group] of [store] is one of the product's own groups, or lies
+  /// in one.
+  bool isProductGroup(String store, KdbxUuid group) {
+    final file = _vaultOf(store)?.file;
+    if (file == null) return false;
+    List<String>? find(KdbxGroup at, List<String> path) {
+      for (final child in at.groups) {
+        final here = [...path, child.name.get() ?? ''];
+        if (child.uuid == group) return here;
+        if (find(child, here) case final found?) return found;
+      }
+      return null;
+    }
+
+    final path = find(file.body.rootGroup, const []);
+    return path != null && tomSecretsIsProductPath(path);
+  }
+
+  /// Why the entry [ref] cannot be changed in the browser now, or null: it
+  /// is the product's own ([tomSecretsProductReadOnly]), or its vault is
+  /// read-only ([readOnlyReason]).
+  String? entryReadOnlyReason(TomSecretsEntryRef ref) {
+    if (isProductEntry(ref)) return tomSecretsProductReadOnly;
+    final reason = readOnlyReason(ref.store);
+    return reason == null ? null : 'This vault is $reason.';
+  }
+
+  /// What the browser lists and searches: [index], with the product's own
+  /// entries while [showProductGroups] is on.
+  List<TomSecretsEntryView> get browsable => _index
+      .where((e) => !e.inRecycleBin && (_showProductGroups || !e.isProduct))
+      .toList();
 
   /// Every tag of the open vaults, sorted.
   List<String> get allTags =>
@@ -1451,7 +1533,7 @@ class TomSecretsSession extends ChangeNotifier {
   }
 
   /// The entries the list view shows: the search, then its filters.
-  List<TomSecretsEntryView> get listResults => _search(index).where((e) {
+  List<TomSecretsEntryView> get listResults => _search(browsable).where((e) {
     if (_filterStore != null && e.ref.store != _filterStore) return false;
     if (_filterType != null && e.type != _filterType) return false;
     if (_filterTag != null && !e.tags.contains(_filterTag)) return false;
@@ -1461,7 +1543,7 @@ class TomSecretsSession extends ChangeNotifier {
   /// The entries the tree view's middle pane shows: the selected group's own
   /// entries, or, while a search is typed, the matches in every vault.
   List<TomSecretsEntryView> get groupResults {
-    if (_query.trim().isNotEmpty) return _search(index);
+    if (_query.trim().isNotEmpty) return _search(browsable);
     final store = _selectedStore;
     if (store == null) return const [];
     final file = _vaults[store]?.file;
@@ -1472,7 +1554,12 @@ class TomSecretsSession extends ChangeNotifier {
     if (group == null) return const [];
     final uuids = {for (final e in group.entries) e.uuid};
     return _index
-        .where((e) => e.ref.store == store && uuids.contains(e.ref.uuid))
+        .where(
+          (e) =>
+              e.ref.store == store &&
+              uuids.contains(e.ref.uuid) &&
+              (_showProductGroups || !e.isProduct),
+        )
         .toList();
   }
 
@@ -3891,6 +3978,9 @@ class TomSecretsSession extends ChangeNotifier {
             groups: path,
             overlays: overlays[[...path, entry.label ?? ''].join('/')] ?? 0,
             inRecycleBin: inBin,
+            isProduct:
+                tomSecretsIsProductPath(path) ||
+                (path.isEmpty && entry.label == tomSecretsMetadataTitle),
           ),
         );
       }
@@ -3914,6 +4004,7 @@ class TomSecretsSession extends ChangeNotifier {
     _marked.clear();
     _changedElsewhere = null;
     _query = '';
+    _showProductGroups = false;
     notifyListeners();
   }
 

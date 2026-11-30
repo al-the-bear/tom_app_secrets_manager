@@ -424,8 +424,24 @@ primary's list, and no device serves it any more. The dialog asks:
 1. Choose the vault and group in the tree.
 2. Choose "New entry" (Cmd/Ctrl+N) and give its title.
 3. Fill in the editor (below) and choose "Save".
+
 Overlay groups (named `@host:…`, `@env:…`) are not shown as folders: they
 appear as the entry's overlays.
+
+**The app's own groups** are hidden: `.tom-secrets` (the further vaults'
+keys, the devices, the rotations), `tsm.grants` (the signed grants),
+`tsm.sharing` (your member key and the members) and each vault's
+`.tom-secrets` entry (its kind and settings). The tree, the lists, the
+search and the places to move or import into leave them out. You change
+what they hold in Keys, Clients, Pairing and Sharing.
+
+**To look at them:** a vault's menu, "Show the app's own groups" (in the
+list view, the box of the same name under the filters). They are then
+shown with a lock and are read-only: a group has no menu, an entry cannot
+be ticked, edited, shared or given overlays, nothing can be created in or
+moved into them. Choose it again to hide them; a lock hides them too.
+
+![The app's own groups, shown read-only](images/vaults-owngroups-light.png)
 
 Tick entries to act on several at once: "Move…", "Tag…", "Move to the
 recycle bin", "Clear the marks".

@@ -5,9 +5,12 @@
 /// view (group tree, entry list, details) and the list view (one list with
 /// vault, type and tag filters, details beside it), each in the vault-aware
 /// or the uniform view (BP-25, [tomSecretsEntryDetails]). Overlay groups
-/// (`@host:…`) are not folders: they show as the entry's overlays. Multi-
-/// select moves, tags and deletes (to the recycle bin); groups are created,
-/// renamed and moved in the tree.
+/// (`@host:…`) are not folders: they show as the entry's overlays. The
+/// product's own groups (`.tom-secrets`, `tsm.grants`, `tsm.sharing`) and
+/// each vault's metadata entry are hidden; "Show the app's own groups" (a
+/// vault's menu, the list view's filters) shows them read-only, never as a
+/// place to move into. Multi-select moves, tags and deletes (to the recycle
+/// bin); groups are created, renamed and moved in the tree.
 library;
 
 import 'dart:async';
@@ -147,7 +150,12 @@ List<_GroupChoice> _groupsOf(TomSecretsSession session, {String? only}) => [
   for (final vault in session.vaults)
     if (only == null || vault.store == only) ...[
       (store: vault.store, group: null, path: vault.store),
-      for (final (group, path) in _walk(vault.file.body.rootGroup, const []))
+      // Never a place to move or import into: the product's own groups.
+      for (final (group, path) in _walk(
+        vault.file.body.rootGroup,
+        const [],
+        product: false,
+      ))
         if (vault.file.recycleBin?.uuid != group.uuid)
           (
             store: vault.store,
@@ -157,15 +165,20 @@ List<_GroupChoice> _groupsOf(TomSecretsSession session, {String? only}) => [
     ],
 ];
 
+/// The groups below [group] with their paths, without the overlay groups
+/// and, unless [product], without the product's own groups.
 Iterable<(KdbxGroup, List<String>)> _walk(
   KdbxGroup group,
-  List<String> path,
-) sync* {
+  List<String> path, {
+  required bool product,
+}) sync* {
   for (final child in group.groups) {
     final name = child.name.get() ?? '';
     if (tomSecretsIsOverlayGroup(name)) continue;
-    yield (child, [...path, name]);
-    yield* _walk(child, [...path, name]);
+    final here = [...path, name];
+    if (!product && tomSecretsIsProductPath(here)) continue;
+    yield (child, here);
+    yield* _walk(child, here, product: product);
   }
 }
 
@@ -282,12 +295,14 @@ class _GroupTree extends StatelessWidget {
           for (final (group, path) in _walk(
             vault.file.body.rootGroup,
             const [],
+            product: session.showProductGroups,
           ))
             _GroupRow(
               store: vault.store,
               group: group,
               depth: path.length,
               isRecycleBin: vault.file.recycleBin?.uuid == group.uuid,
+              isProduct: tomSecretsIsProductPath(path),
             ),
         ],
         if (session.vaults.isNotEmpty)
@@ -362,6 +377,10 @@ class _VaultHeader extends StatelessWidget {
             await tomSecretsRemoveVaultDialog(context, vault);
             return;
           }
+          if (v == 'product') {
+            session.showProductGroups = !session.showProductGroups;
+            return;
+          }
           if (v == 'ssh-confirm') {
             await tomSecretsGuarded(
               context,
@@ -405,11 +424,27 @@ class _VaultHeader extends StatelessWidget {
               value: 'remove',
               child: const Text('Remove the vault…'),
             ),
+          const PopupMenuDivider(),
+          CheckedPopupMenuItem(
+            key: Key('tsm-show-product-${vault.store}'),
+            value: 'product',
+            checked: session.showProductGroups,
+            child: const Text(_showProductLabel),
+          ),
         ],
       ),
     );
   }
 }
+
+/// The switch that shows the product's own groups, in every vault's menu
+/// and the list view's filters.
+const String _showProductLabel = 'Show the app\'s own groups';
+
+/// What the lock on a product group or entry says.
+const String _productTooltip =
+    'Kept by Tom Secrets Manager itself: read-only here. Change it in '
+    'Keys, Clients, Pairing or Sharing.';
 
 class _GroupRow extends StatelessWidget {
   const _GroupRow({
@@ -417,12 +452,16 @@ class _GroupRow extends StatelessWidget {
     required this.group,
     required this.depth,
     required this.isRecycleBin,
+    required this.isProduct,
   });
 
   final String store;
   final KdbxGroup group;
   final int depth;
   final bool isRecycleBin;
+
+  /// One of the product's own groups: shown read-only, without a menu.
+  final bool isProduct;
 
   @override
   Widget build(BuildContext context) {
@@ -435,15 +474,32 @@ class _GroupRow extends StatelessWidget {
       selected: selected,
       contentPadding: EdgeInsets.only(left: 18.0 + 14 * depth, right: 4),
       leading: Icon(
-        isRecycleBin ? Icons.delete_outline_rounded : Icons.folder_rounded,
+        isRecycleBin
+            ? Icons.delete_outline_rounded
+            : isProduct
+            ? Icons.folder_special_rounded
+            : Icons.folder_rounded,
         size: 18,
-        color: isRecycleBin
+        color: isRecycleBin || isProduct
             ? Theme.of(context).colorScheme.outline
             : tomSecretsOnSurface(context, tomSecretsVaultColour(store)),
       ),
       title: Text(group.name.get() ?? ''),
       onTap: () => session.selectGroup(store, group.uuid),
-      trailing: isRecycleBin
+      trailing: isProduct
+          ? Padding(
+              padding: const EdgeInsets.only(right: 14),
+              child: Tooltip(
+                message: _productTooltip,
+                child: Icon(
+                  Icons.lock_outline_rounded,
+                  key: Key('tsm-group-product-$store-${group.name.get()}'),
+                  size: 16,
+                  color: Theme.of(context).colorScheme.outline,
+                ),
+              ),
+            )
+          : isRecycleBin
           ? PopupMenuButton<String>(
               key: Key('tsm-recycle-bin-menu-$store'),
               onSelected: (v) async {
@@ -613,6 +669,17 @@ class _ListFilters extends StatelessWidget {
           ],
           onChanged: (t) => session.filterTag = t,
         ),
+        const SizedBox(height: 12),
+        CheckboxListTile(
+          key: const Key('tsm-show-product'),
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: const Text(_showProductLabel),
+          subtitle: const Text('read-only'),
+          value: session.showProductGroups,
+          onChanged: (v) => session.showProductGroups = v ?? false,
+        ),
       ],
     );
   }
@@ -682,16 +749,22 @@ Future<void> tomSecretsNewEntry(
   final store = session.selectedStore ?? session.vaults.firstOrNull?.store;
   if (store == null) return;
   if (session.readOnlyReason(store) != null) return;
+  final group = session.selectedStore == store ? session.selectedGroup : null;
+  if (group != null && session.isProductGroup(store, group)) {
+    tomShowNotice(
+      ScaffoldMessenger.maybeOf(context),
+      kind: 'vault-change',
+      message:
+          'This group is the app\'s own and read-only: choose another '
+          'group for the new entry.',
+    );
+    return;
+  }
   final title = await _ask(context, title: 'New entry', label: 'Title');
   if (title == null || title.isEmpty || !context.mounted) return;
   await tomSecretsGuarded(
     context,
-    () => session.createEntry(
-      store,
-      group: session.selectedStore == store ? session.selectedGroup : null,
-      title: title,
-      type: type,
-    ),
+    () => session.createEntry(store, group: group, title: title, type: type),
   );
 }
 
@@ -862,7 +935,9 @@ class _EntryRow extends StatelessWidget {
               value: marked,
               visualDensity: VisualDensity.compact,
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              onChanged: (_) => session.toggleMarked(view.ref),
+              onChanged: view.isProduct
+                  ? null
+                  : (_) => session.toggleMarked(view.ref),
             ),
           ),
           const SizedBox(width: 6),
@@ -897,6 +972,16 @@ class _EntryRow extends StatelessWidget {
       trailing: Wrap(
         spacing: 4,
         children: [
+          if (view.isProduct)
+            Tooltip(
+              message: _productTooltip,
+              child: Icon(
+                Icons.lock_outline_rounded,
+                key: Key('tsm-entry-product-${view.ref}'),
+                size: 18,
+                color: Theme.of(context).colorScheme.outline,
+              ),
+            ),
           if (view.overlays > 0)
             Tooltip(
               message: '${view.overlays} overlays',

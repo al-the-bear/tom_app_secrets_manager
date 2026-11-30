@@ -481,8 +481,8 @@ class _EntriesPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
     final entries = [
-      for (final e in session.index)
-        if (e.ref.store == store && !e.inRecycleBin) e,
+      for (final e in session.browsable)
+        if (e.ref.store == store) e,
     ]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     return Scaffold(
       appBar: AppBar(
@@ -528,10 +528,20 @@ class _EntryList extends StatelessWidget {
         key: Key('tsm-mobile-entry-${e.title}'),
         leading: TomSecretsTypeAvatar(e.type),
         title: Text(e.title.isEmpty ? '(untitled)' : e.title),
+        // The product's own entry (Settings › "Show the app's own
+        // groups"): read-only.
+        trailing: e.isProduct
+            ? Icon(
+                Icons.lock_outline_rounded,
+                key: Key('tsm-mobile-entry-product-${e.title}'),
+                size: 18,
+              )
+            : null,
         subtitle: Text(
           [
             if (e.userName.isNotEmpty) e.userName,
             if (e.url.isNotEmpty) e.url,
+            if (e.isProduct) [e.ref.store, ...e.groups].join(' / '),
           ].join(' · '),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,

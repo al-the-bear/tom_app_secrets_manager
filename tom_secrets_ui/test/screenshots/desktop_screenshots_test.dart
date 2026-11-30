@@ -375,6 +375,20 @@ Future<List<FakeStore>> _browserStores() async {
       passphrase: pgp.passphrase,
     );
     addEntry(f, 'Recovery codes', fields: {'tsm.type': 'note'});
+    // What the product keeps for itself (hidden unless asked for).
+    TomSecretsMetadata(
+      store: 'primary',
+      kind: TomSecretsVaultKind.personal,
+    ).writeTo(f);
+    addEntry(
+      f,
+      '$tomSecretsProductGroup/vaults/team',
+      password: 'team-demo-pw',
+      fields: {'URL': 'github:demo-owner/demo-vaults/team.kdbx'},
+    );
+    addEntry(f, '$tomSecretsProductGroup/devices/mbp');
+    addEntry(f, '$tomSecretsGrantsGroup/mbp/demo-grant');
+    addEntry(f, '$tomSecretsSharingGroup/Demo member');
   });
   final team = await demoVault('team', 'team-demo-pw', (f) {
     addEntry(f, 'Api/Token', password: 'demo-api-token').tags.set('prod;api');
@@ -838,6 +852,23 @@ void main() {
       await tester.pumpAndSettle();
       await openEntry(tester, 'Mail');
       await snap(tester, 'vaults', 'tree');
+    });
+
+    _shot('the app\'s own groups shown', (tester) async {
+      await browser(tester);
+      final s = session(tester);
+      s.showProductGroups = true;
+      await tester.pumpAndSettle();
+      final own = s.browsable.firstWhere(
+        (v) => v.groups.firstOrNull == tomSecretsProductGroup,
+      );
+      await tester.tap(
+        find.byKey(Key('tsm-group-${own.ref.store}-${own.groups.last}')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('tsm-entry-${own.ref}')));
+      await tester.pumpAndSettle();
+      await snap(tester, 'vaults', 'owngroups');
     });
 
     _shot('the list with a login', (tester) async {

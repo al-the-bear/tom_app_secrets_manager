@@ -334,6 +334,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
       );
 
   Future<void> _save() async {
+    if (_session.entryReadOnlyReason(widget.ref) != null) return;
     final keyError = _checkKey(_key.text.trim());
     TomSecretsTotp? totp;
     String? otpError;
@@ -926,7 +927,8 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
     if (entry == null || view == null) {
       return const Center(child: Text('This entry is no longer there.'));
     }
-    final readOnly = session.readOnlyReason(widget.ref.store);
+    // The product's own entry, or an entry of a read-only vault.
+    final readOnly = session.entryReadOnlyReason(widget.ref);
     final changed = session.changedElsewhere == widget.ref;
     final totp = TomSecretsTotp.fromEntry(entry);
     final pathReference = TomSecretReference.format(
@@ -950,7 +952,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
           if (readOnly != null)
             MaterialBanner(
               key: const Key('tsm-read-only'),
-              content: Text('This vault is $readOnly.'),
+              content: Text(readOnly),
               actions: const [SizedBox.shrink()],
             ),
           if (changed)
@@ -990,7 +992,8 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                     decoration: const InputDecoration(labelText: 'Title'),
                   ),
                 ),
-                if (context.read<TomSecretsHost>().sendsShares) ...[
+                if (context.read<TomSecretsHost>().sendsShares &&
+                    !view.isProduct) ...[
                   const SizedBox(width: 4),
                   IconButton(
                     key: const Key('tsm-entry-share'),
@@ -1438,13 +1441,15 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                     key: const Key('tsm-open-overlays'),
                     icon: const Icon(Icons.layers_rounded, size: 18),
                     label: const Text('Overlays…'),
-                    onPressed: () => unawaited(
-                      tomSecretsShowOverlayEditor(
-                        context,
-                        widget.ref,
-                        clipboard: widget.clipboard,
-                      ),
-                    ),
+                    onPressed: view.isProduct
+                        ? null
+                        : () => unawaited(
+                            tomSecretsShowOverlayEditor(
+                              context,
+                              widget.ref,
+                              clipboard: widget.clipboard,
+                            ),
+                          ),
                   ),
                 ],
               ),
