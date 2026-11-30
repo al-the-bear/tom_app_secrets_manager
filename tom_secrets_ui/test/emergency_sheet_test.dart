@@ -111,6 +111,8 @@ void main() {
             TomSecretsRepositoryKey.fromBase64(k.qrText).keyIdHex,
             k.keyId,
           );
+        case TomSecretsSheetKeyKind.recoveryKey:
+          fail('no recovery key on this sheet');
       }
     }
     expect(
@@ -158,5 +160,34 @@ void main() {
     expect(s.keys, isEmpty);
     expect(s.vaults.single.keyFileId, isNull);
     expect(s.lines, contains('Primary vault primary: file:/demo/primary.kdbx'));
+  });
+
+  test('a vault in format 2: its repository key from its key text, and the '
+      'recovery key just made printed once', () async {
+    final repository = TomSecretsRepositoryKey.generate();
+    final recovery = await TomSecretsSlotKeyPair.generate();
+    final s = TomSecretsEmergencySheet.of(
+      primaryName: 'primary',
+      primaryLocator: 'file:/demo/primary.kdbx',
+      listed: [
+        TomSecretsVaultKeys(
+          name: 'fleet',
+          locator: 'file:/demo/fleet.kdbx.tsmx',
+          outerKey: tomSecretsJoinOuterKeys([
+            repository.toBase64(),
+            TomSecretsOuterKeyText.recoveryItem(recovery.publicKey.toBase64()),
+          ]),
+        ),
+      ],
+      recoveryKeys: {'fleet': recovery},
+    );
+    expect(s.vaults.last.repositoryKeyId, repository.keyIdHex);
+    final key = s.keys.singleWhere(
+      (k) => k.kind == TomSecretsSheetKeyKind.recoveryKey,
+    );
+    expect(key.title, 'Recovery key ${recovery.keyIdHex}');
+    expect(key.usedBy, ['fleet']);
+    expect(key.qrText, recovery.secretBase64());
+    expect(key.restore, contains('printed only on this sheet'));
   });
 }

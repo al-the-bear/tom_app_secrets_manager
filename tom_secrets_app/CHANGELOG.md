@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.5
+
+- Per-device keys: Keys › "Use per-device keys…" writes a vault with outer
+  encryption with a slot for each of your devices and one for a new
+  recovery key, printed once on the emergency sheet; "Back to the shared
+  key…" writes it under its repository key again and cuts the history. A
+  revoked device opens nothing written afterwards.
+- Revoke on the Pairing screen needs another of your devices to approve it
+  (a prompt on top there: "Approve" or "Refuse"), or the master password
+  when there is no other; the row shows the revocation waiting and who
+  approved it.
+- The phone keeps its device key from the pairing and opens vaults with
+  per-device keys.
+- The release carries the service 0.31.0.
+
 ## 0.1.4
 
 - A paired host's device settings from this desktop: Pairing › Paired

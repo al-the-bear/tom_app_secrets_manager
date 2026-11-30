@@ -57,6 +57,7 @@ final class TomSecretsOpenVault {
     required this.outerKey,
     required this.cipher,
     this.previousOuterKey,
+    this.recovery,
   });
 
   /// The store's name.
@@ -84,9 +85,23 @@ final class TomSecretsOpenVault {
   /// slot for it after the new key's.
   String? previousOuterKey;
 
-  /// The repository keys a save writes slots for.
-  String? get writtenOuterKeys =>
-      tomSecretsJoinOuterKeys([outerKey, previousOuterKey]);
+  /// **[C]** The recovery public key of a format-2 `.tsmx` file (base64,
+  /// tsm_d15), from its header, or null: a save keeps the file in format 2
+  /// with it unless the keys move it ([outerKey] naming another recovery
+  /// key, or going back to format 1).
+  String? recovery;
+
+  /// The keys a save writes slots for (an outer key text).
+  String? get writtenOuterKeys {
+    final text = tomSecretsJoinOuterKeys([outerKey, previousOuterKey]);
+    final parsed = TomSecretsOuterKeyText.parse(text);
+    final keep = recovery;
+    if (keep == null || parsed.recovery != null || parsed.format1) return text;
+    return tomSecretsJoinOuterKeys([
+      text,
+      TomSecretsOuterKeyText.recoveryItem(keep),
+    ]);
+  }
 }
 
 /// An entry by its store and UUID.
@@ -761,7 +776,9 @@ class TomSecretsSession extends ChangeNotifier {
   /// further vault the primary lists with its key file and repository key,
   /// and the outer cipher of each file open here. No password is read into
   /// it.
-  Future<TomSecretsEmergencySheet> emergencySheet() async {
+  Future<TomSecretsEmergencySheet> emergencySheet({
+    Map<String, TomSecretsSlotKeyPair> recoveryKeys = const {},
+  }) async {
     final primary = _vaults.values.firstOrNull;
     if (primary == null) throw StateError('no primary is open');
     final keys = (await _heldKeys([primary.store]))[primary.store]!;
@@ -775,7 +792,111 @@ class TomSecretsSession extends ChangeNotifier {
       primaryCipher: primary.cipher,
       listed: listed,
       ciphers: {for (final v in listed) v.name: _vaultOf(v.name)?.cipher},
+      recoveryKeys: recoveryKeys,
     );
+  }
+
+  /// **[C]** The outer format of the `.tsmx` vault [store] as this app
+  /// holds it (1 or 2, tsm_d15), or null for a plain `.kdbx` or a vault not
+  /// open here.
+  int? outerFormatOf(String store) {
+    final vault = _vaultOf(store);
+    if (vault == null || !vault.location.endsWith(tomSecretsOuterSuffix)) {
+      return null;
+    }
+    return vault.recovery == null ? 1 : 2;
+  }
+
+  /// **[C]** "Use per-device keys" (tsm_d15): writes the `.tsmx` vault
+  /// [store] in format 2, a slot for every device whose record names a slot
+  /// key and for a new recovery key, re-keyed through the service. The
+  /// repository key stays in the vault's keys (the move back takes it). The
+  /// primary's entry (or, for the primary, the keys the service keeps) names
+  /// the recovery key. Answers the recovery key pair: its secret is on the
+  /// emergency sheet only, and nowhere else. Throws [ArgumentError] for a
+  /// vault without outer encryption or one in format 2 already.
+  Future<TomSecretsSlotKeyPair> useDeviceKeys(String store) async {
+    final primary = _vaults.values.firstOrNull;
+    if (primary == null) throw StateError('no primary is open');
+    final vault = _vaultOf(store);
+    if (vault == null) throw StateError('$store is not open');
+    if (outerFormatOf(store) != 1) {
+      throw ArgumentError.value(store, 'store', 'not a format-1 .tsmx vault');
+    }
+    await _vaultKeys(); // the devices of the moment
+    final recovery = await TomSecretsSlotKeyPair.generate();
+    final item = TomSecretsOuterKeyText.recoveryItem(
+      recovery.publicKey.toBase64(),
+    );
+    await _rekeyOuter(store, (outer) => tomSecretsJoinOuterKeys([outer, item]));
+    return recovery;
+  }
+
+  /// **[C]** "Back to the shared key" (tsm_d15): writes the format-2 vault
+  /// [store] in format 1 again, one slot for its repository key alone (the
+  /// one it had, which every device holds), re-keyed through the service,
+  /// and cuts the history of its GitHub repository (retention 0). Answers
+  /// the repositories cut. Throws [ArgumentError] for a vault not in format
+  /// 2 or without a repository key.
+  Future<List<String>> useSharedKey(String store) async {
+    final primary = _vaults.values.firstOrNull;
+    if (primary == null) throw StateError('no primary is open');
+    if (outerFormatOf(store) != 2) {
+      throw ArgumentError.value(store, 'store', 'not a format-2 vault');
+    }
+    final shared = await _rekeyOuter(store, (outer) {
+      final key = tomSecretsOuterKeyList(outer).firstOrNull;
+      if (key == null) {
+        throw ArgumentError.value(store, 'store', 'no repository key held');
+      }
+      return key;
+    }, format1: true);
+    final slug = tomSecretsGitHubRepositoryOf(shared);
+    if (slug == null) return const [];
+    await connection.request('compact', {
+      'repository': slug,
+      'retentionDays': 0,
+    });
+    return [slug];
+  }
+
+  /// Writes [store] again under the outer key text [change] makes of the
+  /// one it has ([format1]: a write back to format 1), its new text kept
+  /// in the primary's entry (or, for the primary, carried by its save's
+  /// `keys`). Answers the vault's locator.
+  Future<String> _rekeyOuter(
+    String store,
+    String? Function(String? outer) change, {
+    bool format1 = false,
+  }) async {
+    final primary = _vaults.values.firstOrNull!;
+    final vault = _vaultOf(store)!;
+    final isPrimary = store == primary.store;
+    final held = await _heldKeys([primary.store, if (!isPrimary) store]);
+    final list = TomSecretsPrimaryVaults(primary.file);
+    final listed = isPrimary ? null : list.byName(store);
+    final current = isPrimary
+        ? held[store]!['outerKey'] as String?
+        : listed!.outerKey;
+    final next = change(current);
+    vault.outerKey = format1
+        ? tomSecretsJoinOuterKeys([TomSecretsOuterKeyText.format1Item, next])
+        : next;
+    vault.recovery = null;
+    if (isPrimary) {
+      await save(
+        store,
+        keys: {..._heldKeysWire(held[store]!), 'outerKey': next},
+      );
+    } else {
+      list.put(listed!.copyWith(outerKey: next));
+      await save(primary.store);
+      await save(store);
+    }
+    // The vault as written: its format and recovery key read back.
+    vault.outerKey = next;
+    await _reopen(store);
+    return isPrimary ? primary.location : listed!.locator;
   }
 
   /// The repository keys the vaults in [store]'s repository already use
@@ -864,6 +985,7 @@ class TomSecretsSession extends ChangeNotifier {
       vault.file,
       outerKey: key,
       cipher: cipher,
+      slots: _slots,
     );
     _ownSaves.add(store);
     try {
@@ -980,6 +1102,7 @@ class TomSecretsSession extends ChangeNotifier {
       file,
       outerKey: outerKey,
       cipher: spec.cipher,
+      slots: _slots,
     );
     final device = await _deviceSettings();
     final at = (now ?? DateTime.now()).toUtc();
@@ -1102,11 +1225,33 @@ class TomSecretsSession extends ChangeNotifier {
           'keyFile': ?held['keyFile'],
         };
 
+  /// **[C]** This device's slot secret and the devices a format-2 write
+  /// carries (tsm_d15), as the last `vaultKeySet` named them: every decode
+  /// and encode of a `.tsmx` file takes them.
+  final TomSecretsSlotDirectory _slots = TomSecretsSlotDirectory();
+
+  /// `vaultKeys` with [args]; its `slots` go into [_slots].
+  Future<Map<String, Object?>> _vaultKeys([
+    Map<String, Object?> args = const {},
+  ]) async {
+    final set = await connection.request('vaultKeys', args);
+    final slots = (set['slots'] as Map?)?.cast<String, Object?>();
+    if (slots != null) {
+      final self = slots['self'];
+      if (self is String) _slots.selfSecret = base64.decode(self);
+      _slots.devices = [
+        for (final d in (slots['devices'] as List? ?? const []))
+          TomSecretsSlotPublicKey.fromBase64('$d'),
+      ];
+    }
+    return set;
+  }
+
   /// The keys the service holds for [stores] (`vaultKeys`), by store.
   Future<Map<String, Map<String, Object?>>> _heldKeys(
     List<String> stores,
   ) async {
-    final set = await connection.request('vaultKeys', {'stores': stores});
+    final set = await _vaultKeys({'stores': stores});
     return {
       for (final s in (set['stores'] as List).cast<Map>())
         s['store'] as String: (s['keys'] as Map? ?? const {})
@@ -1170,7 +1315,7 @@ class TomSecretsSession extends ChangeNotifier {
   /// other (`save`). Throws `TomSecretsAdminException` (`needs_unlock`,
   /// `offline`, `token_expired`, `unavailable`, `not_found`).
   Future<TomSecretsOpenVault> openUnserved(String store) async {
-    final set = await connection.request('vaultKeys', {
+    final set = await _vaultKeys({
       'stores': [store],
     });
     final s = (set['stores'] as List).cast<Map>().single;
@@ -1350,7 +1495,7 @@ class TomSecretsSession extends ChangeNotifier {
     _loading = true;
     notifyListeners();
     try {
-      final set = await connection.request('vaultKeys');
+      final set = await _vaultKeys();
       _vaults.clear();
       _editOnly.clear();
       _failures.clear();
@@ -1694,10 +1839,11 @@ class TomSecretsSession extends ChangeNotifier {
       stored,
       _credentialsOf(keys),
       outerKey: tomSecretsJoinOuterKeys([outerKey, previousOuterKey]),
+      slots: _slots,
     );
-    final cipher = location.endsWith(tomSecretsOuterSuffix)
-        ? tomSecretsOuterCipherOf(stored)
-        : null;
+    final outer = location.endsWith(tomSecretsOuterSuffix);
+    final cipher = outer ? tomSecretsOuterCipherOf(stored) : null;
+    final recovery = outer ? tomSecretsOuterRecoveryOf(stored) : null;
     stored.fillRange(0, stored.length, 0);
     return TomSecretsOpenVault._(
       store: store,
@@ -1707,11 +1853,12 @@ class TomSecretsSession extends ChangeNotifier {
       outerKey: outerKey,
       cipher: cipher,
       previousOuterKey: previousOuterKey,
+      recovery: recovery?.toBase64(),
     );
   }
 
   Future<void> _reopen(String store) async {
-    final set = await connection.request('vaultKeys', {
+    final set = await _vaultKeys({
       'stores': [store],
     });
     final s = (set['stores'] as List).cast<Map>().single;
@@ -1755,6 +1902,7 @@ class TomSecretsSession extends ChangeNotifier {
       vault.file,
       outerKey: vault.writtenOuterKeys,
       cipher: vault.cipher ?? TomSecretsOuterCipher.xchacha20Poly1305,
+      slots: _slots,
     );
     _ownSaves.add(store);
     try {
@@ -2376,6 +2524,7 @@ class TomSecretsSession extends ChangeNotifier {
       file,
       outerKey: keys.repositoryKey,
       cipher: spec.cipher,
+      slots: _slots,
     );
     final device = await _deviceSettings();
     final at = (now ?? DateTime.now()).toUtc();
@@ -3815,6 +3964,7 @@ class TomSecretsSession extends ChangeNotifier {
       vault.file,
       outerKey: vault.outerKey,
       cipher: vault.cipher ?? TomSecretsOuterCipher.xchacha20Poly1305,
+      slots: _slots,
     );
   }
 

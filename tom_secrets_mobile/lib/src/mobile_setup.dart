@@ -46,10 +46,15 @@ final class TomSecretsMobileSetup {
   /// bundle carries no token for. Throws [ArgumentError] for a bundle
   /// without the primary (refused before by
   /// `tomSecretsReceivePairingForSetup`).
+  ///
+  /// **[C]** [slotSecret], this phone's slot secret (base64, the trust the
+  /// pairing made), goes into the keychain: format-2 vaults open with it
+  /// (tsm_d15).
   Future<void> applyPairing(
     TomSecretsPairingBundle bundle, {
     required String device,
     Map<String, String> ownTokens = const {},
+    String? slotSecret,
   }) async {
     final primary = bundle.vaults.where((v) => v.primary).firstOrNull;
     if (primary == null) {
@@ -91,6 +96,9 @@ final class TomSecretsMobileSetup {
       expiries.remove(slug);
     }
     await settings.setPairedTokenExpiries(expiries);
+    if (slotSecret != null) {
+      await keychain.write(tomSecretsSlotKeyHandle(device), slotSecret);
+    }
     await preferences.write(TomSecretsMobileKeys.device, device);
     await preferences.write(TomSecretsMobileKeys.primary, primary.locator);
   }

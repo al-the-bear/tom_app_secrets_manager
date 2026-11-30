@@ -125,6 +125,7 @@ void main() {
       ownTokens: relay == null
           ? const <String, String>{}
           : {relay.address: relayToken!},
+      slotSecret: base64.encode(List.filled(32, 9)),
     );
   }
 
@@ -217,6 +218,11 @@ void main() {
         TomSecretsVaultLocator.parse(demoPrimary).keyFileHandle,
       ),
       base64.encode(demo.keyFile.toBytes()),
+    );
+    // The phone's slot secret (tsm_d15): format-2 vaults open with it.
+    expect(
+      await keychain.read(tomSecretsSlotKeyHandle('iphone')),
+      base64.encode(List.filled(32, 9)),
     );
     expect(find.byKey(const Key('tsm-unlock-passphrase')), findsOneWidget);
 
@@ -620,7 +626,9 @@ void main() {
       100,
     );
     // Clear of the bottom bar before the tap.
-    await tester.ensureVisible(find.byKey(const Key('tsm-mobile-add-file-vault')));
+    await tester.ensureVisible(
+      find.byKey(const Key('tsm-mobile-add-file-vault')),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tsm-mobile-add-file-vault')));
     await tester.pumpAndSettle();

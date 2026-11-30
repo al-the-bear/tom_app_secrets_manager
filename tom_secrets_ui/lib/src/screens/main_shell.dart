@@ -28,6 +28,7 @@ import '../state/service_connection.dart';
 import '../state/session_state.dart';
 import '../widgets/style.dart';
 import 'approval_prompt.dart';
+import 'device_change_prompt.dart';
 import 'clients_view.dart';
 import 'conflicts_view.dart';
 import 'import_view.dart';
@@ -263,14 +264,24 @@ class _MainShellState extends State<TomSecretsMainShell> {
     final next = c.prompts
         .where((p) => !_prompted.contains(p.approvalId))
         .firstOrNull;
-    if (next == null) return;
-    _prompted.add(next.approvalId);
+    // [C] A device change another machine asks this one to approve.
+    final change = next == null
+        ? c.deviceChangePrompts
+              .where((p) => !_prompted.contains(p.approvalId))
+              .firstOrNull
+        : null;
+    final id = next?.approvalId ?? change?.approvalId;
+    if (id == null) return;
+    _prompted.add(id);
     _promptOpen = true;
     unawaited(
-      tomSecretsShowApprovalPrompt(context, next.approvalId).whenComplete(() {
-        _promptOpen = false;
-        if (mounted) _onConnection();
-      }),
+      (next != null
+              ? tomSecretsShowApprovalPrompt(context, id)
+              : tomSecretsShowDeviceChangePrompt(context, id))
+          .whenComplete(() {
+            _promptOpen = false;
+            if (mounted) _onConnection();
+          }),
     );
   }
 

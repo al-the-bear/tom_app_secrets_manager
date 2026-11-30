@@ -466,6 +466,11 @@ final class FakeService implements TomSecretsAdminChannel {
           'unserved': [
             for (final s in unserved) {'store': s.name, 'location': s.location},
           ],
+          if (selfSlot case final self?)
+            'slots': {
+              'self': self.secretBase64(),
+              'devices': [for (final d in slotDevices) d.toBase64()],
+            },
         };
       case 'vaultFile':
         _unlocked();
@@ -1019,8 +1024,48 @@ final class FakeService implements TomSecretsAdminChannel {
               approverKeyId: args['approver'] == null ? null : 'a1b2c3d4',
               linkKeySince: DateTime.utc(2026, 11, 15),
               serviceKey: record?['serviceKey'] as String?,
+              outerKey: record?['slotKey'] as String?,
             ),
           );
+        return {'op': 'ok'};
+      // [C] Device changes (tsm_d15): with [changeApprovers] the change
+      // waits for one of them (resolved by [approveChange]); without, the
+      // master password (requestSealed) carries it out.
+      case 'device.change':
+        _unlocked();
+        deviceChanges.add(args);
+        if (!pairedDevices.any((d) => d.device == args['device'])) {
+          throw TomSecretsAdminException(
+            'not_found',
+            'no paired device',
+            details: {'device': args['device']},
+          );
+        }
+        if (changeApprovers.isEmpty) {
+          throw TomSecretsAdminException(
+            'denied',
+            'the master password does',
+            details: {'reason': 'password_needed'},
+          );
+        }
+        final changeId = 'dc-${deviceChanges.length}';
+        emit({
+          'op': 'device_change',
+          'changeId': changeId,
+          'action': args['action'],
+          'device': args['device'],
+          'state': 'pending',
+          'approvers': changeApprovers,
+        });
+        return {
+          'op': 'deviceChange',
+          'changeId': changeId,
+          'state': 'pending',
+          'approvers': changeApprovers,
+        };
+      case 'devicechange.approve':
+        _unlocked();
+        deviceChangeAnswers.add(args);
         return {'op': 'ok'};
       case 'pair.revoke':
         _unlocked();
@@ -1364,6 +1409,7 @@ final class FakeService implements TomSecretsAdminChannel {
           bytes,
           tomSecretsVaultCredentials(password: pw, keyFile: kf),
           outerKey: outer,
+          slots: _slotDirectory,
         );
       } on Object {
         return null;
@@ -1539,6 +1585,37 @@ final class FakeService implements TomSecretsAdminChannel {
   /// The approval links `status` reports (`statusReport.links`).
   List<Map<String, Object?>> links = [];
 
+  /// **[C]** This fake device's slot key pair (tsm_d15), handed to the app
+  /// with `vaultKeys`; null: none.
+  TomSecretsSlotKeyPair? selfSlot;
+
+  /// **[C]** The devices a format-2 write carries, as `vaultKeys` names
+  /// them.
+  List<TomSecretsSlotPublicKey> slotDevices = [];
+
+  TomSecretsSlotDirectory get _slotDirectory =>
+      TomSecretsSlotDirectory(devices: slotDevices)
+        ..selfSecret = selfSlot?.secret;
+
+  /// **[C]** The devices that approve a device change; none: the master
+  /// password does.
+  List<String> changeApprovers = [];
+
+  /// **[C]** The `device.change` requests, and the answers to device
+  /// changes another machine asked for (`devicechange.approve`).
+  final List<Map<String, Object?>> deviceChanges = [];
+  final List<Map<String, Object?>> deviceChangeAnswers = [];
+
+  /// **[C]** Marks [device] revoked (a device change carried out).
+  void revokeDevice(String device) {
+    final at = pairedDevices.indexWhere((d) => d.device == device);
+    if (at < 0) return;
+    pairedDevices[at] = pairedDevices[at].copy(
+      revoked: DateTime.utc(2026, 11, 16),
+      revocation: {'approver': 'mbp', 'by': 'device'},
+    );
+  }
+
   /// The device settings of the paired hosts reached over their approval
   /// links (`link.settings.get` / `.set`), by host.
   final Map<String, Map<String, Object?>> hostSettings = {};
@@ -1611,6 +1688,27 @@ final class FakeService implements TomSecretsAdminChannel {
         locked = false;
         emit({'op': 'unlocked'});
         return {'op': 'ok'};
+      case 'device.change':
+        _unlocked();
+        if (utf8.decode(sealed['password']!) != demoPassword) {
+          throw denied('bad_password');
+        }
+        final device = fields['device']! as String;
+        revokeDevice(device);
+        emit({
+          'op': 'device_change',
+          'changeId': 'dc-password',
+          'action': fields['action'],
+          'device': device,
+          'state': 'done',
+          'approver': 'mbp',
+          'rewritten': <String>[],
+        });
+        return {
+          'op': 'deviceChange',
+          'changeId': 'dc-password',
+          'state': 'done',
+        };
       case 'unlock' when sealed.containsKey('quick'):
         final token = quickToken;
         if (token == null) throw denied('no_quick_unlock');

@@ -173,6 +173,8 @@ class TomSecretsServiceConnection extends ChangeNotifier {
   String? _lockMode;
   final Map<String, TomSecretsStoreState> _stores = {};
   final Map<String, TomSecretsApprovalPrompt> _approvals = {};
+  final Map<String, TomSecretsDeviceChangePrompt> _deviceChanges = {};
+  final Map<String, Map<String, Object?>> _changeOutcomes = {};
   final Map<String, Map<String, Object?>> _expiring = {};
   final List<TomSecretsProposal> _proposals = [];
   int _nextProposal = 1;
@@ -203,8 +205,40 @@ class TomSecretsServiceConnection extends ChangeNotifier {
   /// The stores, by name, as the service reports them.
   Map<String, TomSecretsStoreState> get stores => Map.unmodifiable(_stores);
 
-  /// The approvals waiting for an answer (their ids).
-  int get pendingApprovals => _approvals.length;
+  /// The approvals waiting for an answer (their ids), device changes to
+  /// approve included.
+  int get pendingApprovals => _approvals.length + _deviceChanges.length;
+
+  /// **[C]** The device changes a paired host asks this device to approve
+  /// (`devicechange_needed`, tsm_d15), in the order they came.
+  List<TomSecretsDeviceChangePrompt> get deviceChangePrompts =>
+      _deviceChanges.values.toList();
+
+  /// **[C]** The waiting device change [approvalId], or null.
+  TomSecretsDeviceChangePrompt? deviceChangePrompt(String approvalId) =>
+      _deviceChanges[approvalId];
+
+  /// **[C]** Approves or refuses the device change [approvalId]
+  /// (`devicechange.approve`): approved, this device's service signs it and
+  /// sends it to the host, which carries it out. Throws
+  /// `TomSecretsAdminException` (`not_found` when it ended meanwhile).
+  Future<void> answerDeviceChange(
+    String approvalId, {
+    required bool approve,
+  }) async {
+    await request('devicechange.approve', {
+      'approvalId': approvalId,
+      'decision': approve ? 'approve' : 'never',
+    });
+    _deviceChanges.remove(approvalId);
+    notifyListeners();
+  }
+
+  /// **[C]** The last state of each device change this device prepared
+  /// (`device_change` events: `pending`, `done`, `refused`, `failed`), by
+  /// the device it is about.
+  Map<String, Map<String, Object?>> get deviceChangeOutcomes =>
+      Map.unmodifiable(_changeOutcomes);
 
   /// The prompts waiting for this app's answer, in the order they came.
   List<TomSecretsApprovalPrompt> get prompts => _approvals.values.toList();
@@ -708,6 +742,17 @@ class TomSecretsServiceConnection extends ChangeNotifier {
       case 'approval_closed':
         _approvals.remove(event['approvalId']);
         notifyListeners();
+      case 'devicechange_needed':
+        final prompt = TomSecretsDeviceChangePrompt.fromEvent(event);
+        if (prompt != null) _deviceChanges[prompt.approvalId] = prompt;
+        notifyListeners();
+      case 'devicechange_closed':
+        _deviceChanges.remove(event['approvalId']);
+        notifyListeners();
+      case 'device_change':
+        final device = event['device'];
+        if (device is String) _changeOutcomes[device] = event;
+        notifyListeners();
       case 'store_state':
         final state = TomSecretsStoreState.fromWire(event);
         _stores[state.name] = state;
@@ -736,6 +781,7 @@ class TomSecretsServiceConnection extends ChangeNotifier {
     if (_disposed) return;
     _channel = null;
     _approvals.clear();
+    _deviceChanges.clear();
     _proposals.clear();
     _setLocked(true, notify: false);
     _set(TomSecretsConnectionPhase.dropped);
@@ -1074,4 +1120,67 @@ enum TomSecretsPinStep {
   /// The PIN again after a restart or "Lock completely": no PIN is kept
   /// anywhere, so the service needs it once to seal the keys under it.
   rearm,
+}
+
+/// **[C]** A device change a paired host asks this device to approve
+/// (`devicechange_needed`, tsm_d15): what it does, to which device, and
+/// which machine asks.
+@immutable
+final class TomSecretsDeviceChangePrompt {
+  /// A prompt.
+  const TomSecretsDeviceChangePrompt({
+    required this.approvalId,
+    required this.host,
+    required this.action,
+    required this.device,
+    required this.preparedBy,
+    this.outerKey,
+  });
+
+  /// The prompt of [event], or null when it cannot be read.
+  static TomSecretsDeviceChangePrompt? fromEvent(Map<String, Object?> event) {
+    final id = event['approvalId'];
+    final host = event['host'];
+    final change = event['change'];
+    if (id is! String || host is! String || change is! Map) return null;
+    final action = change['action'];
+    final device = change['device'];
+    if (action is! String || device is! String) return null;
+    return TomSecretsDeviceChangePrompt(
+      approvalId: id,
+      host: host,
+      action: action,
+      device: device,
+      preparedBy: change['preparedBy'] as String? ?? host,
+      outerKey: change['outerKey'] as String?,
+    );
+  }
+
+  /// The prompt's id (the host qualifies it).
+  final String approvalId;
+
+  /// The machine that asks.
+  final String host;
+
+  /// `revoke`, `slot` or `forget`.
+  final String action;
+
+  /// The device it changes.
+  final String device;
+
+  /// The device it was prepared on.
+  final String preparedBy;
+
+  /// The slot key a `slot` change sets (base64), or null.
+  final String? outerKey;
+
+  /// What it does, in words.
+  String get what => switch (action) {
+    'revoke' =>
+      'Revoke $device: it approves nothing any more, and every vault with '
+          'per-device keys is written again without its slot.',
+    'slot' => 'Set the slot key of $device by hand.',
+    'forget' => 'Forget the revoked device $device and its record.',
+    _ => '$action $device',
+  };
 }

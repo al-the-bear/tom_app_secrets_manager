@@ -67,7 +67,36 @@ class _PairingState extends State<TomSecretsPairingView> {
       discovery: host.pairingDiscovery,
     )..addListener(_changed);
     _relays = TomSecretsRelaySettings(host.preferences);
+    _connection = context.read<TomSecretsServiceConnection>()
+      ..addListener(_outcomes);
     unawaited(_loadDevices());
+  }
+
+  late final TomSecretsServiceConnection _connection;
+  final Set<String> _doneSeen = {};
+
+  /// A device change carried out (`device_change` `done`): the records are
+  /// read again, and the waiting message goes.
+  void _outcomes() {
+    for (final MapEntry(:key, :value)
+        in _connection.deviceChangeOutcomes.entries) {
+      final id = '${value['changeId']}';
+      if (value['state'] != 'done' || !_doneSeen.add(id)) continue;
+      if (mounted) setState(() => _error = null);
+      unawaited(_loadDevices());
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              '${value['action'] == 'revoke' ? '$key is revoked' : '$key: ${value['action']} done'} '
+              '(approved by ${value['approver']}); '
+              '${(value['rewritten'] as List? ?? const []).length} vault(s) '
+              'written again without its slot.',
+            ),
+          ),
+        );
+      }
+    }
   }
 
   void _changed() {
@@ -106,6 +135,7 @@ class _PairingState extends State<TomSecretsPairingView> {
 
   @override
   void dispose() {
+    _connection.removeListener(_outcomes);
     _model
       ..removeListener(_changed)
       ..dispose();
@@ -403,7 +433,9 @@ class _PairingState extends State<TomSecretsPairingView> {
     // The hosts this device approves for, with a session open or tried
     // (status `links`, role `host`): their settings are reached over the
     // approval link.
-    final report = context.watch<TomSecretsServiceConnection>().report;
+    final connection = context.watch<TomSecretsServiceConnection>();
+    final report = connection.report;
+    final outcomes = connection.deviceChangeOutcomes;
     final approvedFor = {
       for (final l in (report['links'] as List? ?? const []))
         if (l is Map && l['role'] == 'host') '${l['device']}',
@@ -457,7 +489,15 @@ class _PairingState extends State<TomSecretsPairingView> {
                 else if (d.githubAuth == TomSecretsGitHubAuth.token)
                   'GitHub: a pasted token'
                       '${d.githubTokenExpires == null ? '' : ' until ${date(d.githubTokenExpires)}'}',
-                if (d.isRevoked) 'revoked ${date(d.revoked)}',
+                if (d.isRevoked)
+                  'revoked ${date(d.revoked)}'
+                      '${d.revocation?['approver'] == null ? '' : ', approved by ${d.revocation!['approver']}'}',
+                if (!d.isRevoked && d.outerKey == null)
+                  'no device key yet: per-device vaults have no slot for it',
+                if (outcomes[d.device]?['state'] == 'pending')
+                  'revocation waiting for approval',
+                if (outcomes[d.device]?['state'] == 'refused')
+                  'revocation refused',
                 // What that machine's `tsm status` and Status show.
                 if (_serviceWords(d) case final words?)
                   'service identity: $words',
@@ -502,7 +542,11 @@ class _PairingState extends State<TomSecretsPairingView> {
           width: 520,
           child: Text(
             'It no longer approves for this machine, and this machine no '
-            'longer approves for it. It keeps the keys it received: rotate '
+            'longer approves for it. Every vault with per-device keys is '
+            'written again without its slot, so it cannot open what is '
+            'written from then on. Another of your devices approves the '
+            'revocation (or, with no other, your master password). It keeps '
+            'the keys it received and what it already read: rotate '
             '${d.keyIds.isEmpty ? 'nothing it was given' : 'the keys ${d.keyIds.join(', ')}'} '
             'on the Keys screen if it is lost or no longer trusted.'
             '${tomSecretsLostDeviceGitHubAdvice(d.githubAuth)}',
@@ -524,7 +568,72 @@ class _PairingState extends State<TomSecretsPairingView> {
     );
     if (go != true) return;
     try {
-      await _model.revoke(d.device);
+      final started = await _model.revoke(d.device);
+      if (mounted && started.state == 'pending') {
+        setState(
+          () => _error =
+              'Waiting for ${started.approvers.join(' or ')} to approve '
+              'the revocation of ${d.device}.',
+        );
+      }
+    } on TomSecretsAdminException catch (e) {
+      if (e.details['reason'] == 'password_needed') {
+        await _revokeWithPassword(d);
+        return;
+      }
+      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+    }
+  }
+
+  /// No other trusted device approves the revocation: the master password
+  /// does (tsm_d15).
+  Future<void> _revokeWithPassword(TomSecretsDeviceRecord d) async {
+    final password = TextEditingController();
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('tsm-paired-revoke-password'),
+        title: Text('Revoke ${d.device} with the master password'),
+        content: SizedBox(
+          width: 480,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'No other trusted device can approve it, so the master '
+                'password does.',
+              ),
+              TextField(
+                key: const Key('tsm-paired-revoke-password-field'),
+                controller: password,
+                obscureText: true,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Master password'),
+                onSubmitted: (_) => Navigator.pop(context, true),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('tsm-paired-revoke-password-go'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Revoke'),
+          ),
+        ],
+      ),
+    );
+    final text = password.text;
+    password.dispose();
+    if (go != true) return;
+    try {
+      await _model.revoke(d.device, password: text);
+      if (mounted) setState(() => _error = null);
     } on TomSecretsAdminException catch (e) {
       if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
     }

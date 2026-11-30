@@ -24,6 +24,11 @@ enum TomSecretsSheetKeyKind {
 
   /// A repository's outer key (its QR code holds the key in base64).
   repositoryKey,
+
+  /// **[C]** A format-2 vault's recovery key (tsm_d15): its secret, which
+  /// only the sheet holds (its QR code holds it in base64; a device typing
+  /// it where a repository key is asked for opens the vault).
+  recoveryKey,
 }
 
 /// One key on the sheet, printed as a QR code.
@@ -54,6 +59,7 @@ final class TomSecretsSheetKey {
   String get title => switch (kind) {
     TomSecretsSheetKeyKind.keyFile => 'Key file $keyId',
     TomSecretsSheetKeyKind.repositoryKey => 'Repository key $keyId',
+    TomSecretsSheetKeyKind.recoveryKey => 'Recovery key $keyId',
   };
 
   /// How to restore it from the code.
@@ -62,6 +68,9 @@ final class TomSecretsSheetKey {
       'Scan the code and save its text as a .keyx file.',
     TomSecretsSheetKeyKind.repositoryKey =>
       'Scan the code: the text is the repository key (base64).',
+    TomSecretsSheetKeyKind.recoveryKey =>
+      'Scan the code: the text is the recovery key (base64); give it where '
+          'the repository key is asked for. It is printed only on this sheet.',
   };
 }
 
@@ -150,6 +159,7 @@ final class TomSecretsEmergencySheet {
     TomSecretsOuterCipher? primaryCipher,
     List<TomSecretsVaultKeys> listed = const [],
     Map<String, TomSecretsOuterCipher?> ciphers = const {},
+    Map<String, TomSecretsSlotKeyPair> recoveryKeys = const {},
     DateTime? created,
   }) {
     final keys = <String, TomSecretsSheetKey>{};
@@ -170,7 +180,10 @@ final class TomSecretsEmergencySheet {
       return id;
     }
 
-    String? repositoryKey(String vault, String? key) {
+    String? repositoryKey(String vault, String? text) {
+      // A key text may also name a format-2 vault's recovery key: only the
+      // repository key goes on the sheet.
+      final key = tomSecretsOuterKeyList(text).firstOrNull;
       if (key == null) return null;
       final id = TomSecretsRepositoryKey.fromBase64(key).keyIdHex;
       _add(
@@ -203,6 +216,18 @@ final class TomSecretsEmergencySheet {
           repositoryKeyId: repositoryKey(v.name, v.outerKey),
         ),
     ];
+    // [C] The recovery keys of the vaults just moved to format 2, the only
+    // place they are kept.
+    for (final MapEntry(key: vault, value: pair) in recoveryKeys.entries) {
+      _add(
+        keys,
+        'recoveryKey:${pair.keyIdHex}',
+        TomSecretsSheetKeyKind.recoveryKey,
+        pair.keyIdHex,
+        vault,
+        pair.secretBase64(),
+      );
+    }
     return TomSecretsEmergencySheet(
       vaults: vaults,
       keys: keys.values.toList(),

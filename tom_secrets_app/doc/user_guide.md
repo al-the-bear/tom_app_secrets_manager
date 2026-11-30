@@ -1069,6 +1069,29 @@ keeps working for 14 days for the hosts not reached yet.
 
 Some rows show their action as "Not available in this version yet".
 
+### Per-device keys
+
+A vault with outer encryption (`.kdbx.tsmx`) can give every device a key
+of its own. "Use per-device keys…" on its row writes it again with a slot
+for each of your devices and one for a new recovery key:
+
+- a device you revoke (Pairing) opens nothing written afterwards, and
+  your other devices need no new key;
+- the recovery key is shown once, on the emergency sheet offered right
+  away: print it or save it then, because it is kept nowhere else. On a
+  new machine without any of your devices, it is typed where the repository
+  key is asked for;
+- a device that has no device key yet (one not updated) opens the vault
+  once another device writes it after its update.
+
+"Back to the shared key…" writes the vault under its repository key alone
+again, which every device holds (a device revoked meanwhile holds it too:
+rotate the repository key afterwards if one was), and cuts the history of
+its GitHub repository.
+
+To lock a lost device out of the primary vault's new versions as well, give
+the primary per-device keys too.
+
 ### Rotation ages and reminders
 
 "Rotation ages and reminders (this machine)" sets the days before a GitHub
@@ -1166,8 +1189,16 @@ that machine's Status screen and its `tsm status` show. When the app or
 `tsm` on a machine asks ["Is this your secrets
 service?"](#is-this-your-secrets-service), this is where you look the
 words up. **"Revoke"** ends
-the mutual approvals. The device keeps the keys it received: if it is lost
-or no longer trusted, rotate those keys on the [Keys](#keys) screen (the
+the mutual approvals and writes every vault with
+[per-device keys](#per-device-keys) again without the device's slot. Another
+of your devices must approve it: it shows "… asks you to approve a device
+change" on top, naming the device, and "Approve" carries the revocation out
+here ("Refuse" drops it). Until then the row says "revocation waiting for
+approval". So someone holding one of your devices cannot revoke the others.
+With no other device to approve it (a single device, or the one revoked is
+your only other one), the master password approves it instead. The device
+keeps the keys it received and what it already read: if it is lost or no
+longer trusted, rotate those keys on the [Keys](#keys) screen (the
 confirmation names them).
 
 **"Settings…"** is shown for a device this one approves for (its approval

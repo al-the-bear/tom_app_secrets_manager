@@ -29,6 +29,8 @@ typedef TomSecretsMobileReceived = ({
   String giver,
   TomSecretsPairingBundle bundle,
   Map<String, String> ownTokens,
+  // [C] This phone's slot secret (base64, tsm_d15), or null.
+  String? slotSecret,
 });
 
 /// Receives a pairing: the address and code of the giving desktop, or the
@@ -48,8 +50,9 @@ typedef TomSecretsMobileReceive =
 /// bundle without the primary or its token): at [address]:[port] when
 /// given, else (or when nothing answers there) through [relay]: a relay
 /// server, or a GitHub repository reached with [relayToken] ([relayFor]
-/// builds it; a test hands in its own). The phone keeps no trust material: it approves
-/// nothing and is not an approval link's peer.
+/// builds it; a test hands in its own). The phone keeps no trust material:
+/// it approves nothing and is not an approval link's peer; only its slot
+/// secret (tsm_d15) is kept, in the keychain.
 Future<TomSecretsMobileReceived> tomSecretsMobileReceive({
   String? address,
   int? port,
@@ -72,6 +75,7 @@ Future<TomSecretsMobileReceived> tomSecretsMobileReceive({
         giver: receipt.giver,
         bundle: receipt.bundle,
         ownTokens: const <String, String>{},
+        slotSecret: receipt.trust.slotSecretBase64,
       );
     } on TomSecretsPairingException catch (e) {
       // Not reachable there: the relay next (part-relay: the network first).
@@ -101,6 +105,7 @@ Future<TomSecretsMobileReceived> tomSecretsMobileReceive({
     giver: receipt.giver,
     bundle: receipt.bundle,
     ownTokens: receipt.ownTokens,
+    slotSecret: receipt.trust.slotSecretBase64,
   );
 }
 
@@ -244,6 +249,7 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
         receipt.bundle,
         device: device,
         ownTokens: receipt.ownTokens,
+        slotSecret: receipt.slotSecret,
       );
       setState(
         () => _received =

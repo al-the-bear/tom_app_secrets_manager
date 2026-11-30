@@ -253,13 +253,38 @@ class TomSecretsPairingModel extends ChangeNotifier {
       githubAuth: TomSecretsGitHubAuth.of(m['githubAuth'] as String?),
       githubTokenExpires: time('githubTokenExpires'),
       serviceKey: m['serviceKey'] as String?,
+      outerKey: m['outerKey'] as String?,
+      revocation: (m['revocation'] as Map?)?.cast<String, Object?>(),
     );
   }
 
-  /// Revokes [device] (`pair.revoke`) and reads the records again.
-  Future<void> revoke(String device) async {
-    await connection.request('pair.revoke', {'device': device});
-    await loadDevices();
+  /// **[C]** Revokes [device] (`device.change`, tsm_d15): another trusted
+  /// device approves it over the approval link, or, where there is none,
+  /// [password] (the master password) does. Answers `done`, or `pending`
+  /// with the devices that may approve it (the outcome comes as a
+  /// `device_change` event, [TomSecretsServiceConnection.deviceChangeOutcomes]).
+  /// Throws `TomSecretsAdminException`: reason `password_needed` when no
+  /// other device approves and no password was given, `bad_password`.
+  Future<({String state, List<String> approvers})> revoke(
+    String device, {
+    String? password,
+  }) async {
+    final fields = {'action': 'revoke', 'device': device};
+    final answer = password == null
+        ? await connection.request('device.change', fields)
+        : await connection.requestSealed(
+            'device.change',
+            fields: fields,
+            sealed: {'password': utf8.encode(password)},
+          );
+    final state = answer['state'] as String? ?? 'pending';
+    if (state == 'done') await loadDevices();
+    return (
+      state: state,
+      approvers: [
+        for (final a in (answer['approvers'] as List? ?? const [])) '$a',
+      ],
+    );
   }
 
   /// Opens the pairing window: the vaults and their keys read
@@ -501,6 +526,8 @@ class TomSecretsPairingModel extends ChangeNotifier {
         'platform': ?given.receiverPlatform,
         // The identity key of the service that device will run.
         'serviceKey': ?keys.serviceKey,
+        // [C] Its slot key: format-2 vaults get a slot for it (tsm_d15).
+        'slotKey': ?keys.slotKey,
       },
       // The relay link both sides agreed on (part-relay).
       if (_identity != null)

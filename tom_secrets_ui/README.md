@@ -405,7 +405,9 @@ offering the import and the pairing.
   and the result; a wrong code, a window closed without a device and a decline
   each get their message. The paired devices (`pair.list`): name, platform,
   paired date, the key ids received, the key-pair dates, revoked or not, and
-  Revoke (`pair.revoke`, the confirmation naming the keys to rotate). Leaving
+  Revoke (`device.change`: approved by another trusted device, which shows
+  it as a prompt on top, or by the master password where there is none; the
+  confirmation naming the keys to rotate). Leaving
   the screen or locking the app closes the window.
 - `TomSecretsReminders`: The keys the service reports due, the snooze per key
   until its next step, the once-a-day notification.

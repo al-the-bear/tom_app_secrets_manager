@@ -181,6 +181,7 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
       baseUrl: githubBaseUrl,
       httpClient: httpClient,
       clock: _clock,
+      slots: _slots,
     );
     this.documents = documents;
     _vaults =
@@ -199,12 +200,19 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
               limit: kdfMemoryLimit,
             ),
             clock: _clock,
+            slots: _slots,
           )
           ..onPrimaryKeysChanged = _primaryKeysChanged
           // The phone keeps nothing on the disk: a save GitHub cannot take
           // waits in memory (part-mobile, Saving).
           ..keepUnwrittenSaves = true;
   }
+
+  /// **[C]** This phone's slot secret and the devices a format-2 write
+  /// carries (tsm_d15), shared by the vault set and the GitHub opener: the
+  /// secret from the keychain (kept at pairing), the devices from the
+  /// primary's device records.
+  final TomSecretsSlotDirectory _slots = TomSecretsSlotDirectory();
 
   /// The memory a vault's key derivation may take when the device's is not
   /// known: 256 MiB.
@@ -492,6 +500,7 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
 
   Future<void> _unlock(TomSecretsHeldKeys given, {bool bundle = false}) async {
     final keys = await _withKeychainKeys(given);
+    _slots.selfSecret = await _keychainSlotSecret();
     try {
       await _openPrimary(keys);
       await _vaults.openStores(
@@ -545,6 +554,19 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
     _emit({'op': 'unlocked'});
   }
 
+  /// **[C]** This phone's slot secret as the keychain keeps it (the pairing
+  /// put it there, tsm_d15), or null.
+  Future<Uint8List?> _keychainSlotSecret() async {
+    try {
+      final text = await keychain.read(tomSecretsSlotKeyHandle(device));
+      if (text == null || text.isEmpty) return null;
+      final bytes = base64.decode(text);
+      return bytes.length == 32 ? bytes : null;
+    } on Object {
+      return null;
+    }
+  }
+
   /// Opens the primary with [keys]; when they no longer open it because
   /// another device switched a guided rotation of its keys
   /// (part-key-rotation), with the next keys this phone took into its
@@ -581,6 +603,10 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
   Future<void> _takeNextKeys() async {
     final primary = _vaults.primary;
     if (primary == null) return;
+    // The devices a format-2 write carries (tsm_d15).
+    _slots.devices = await tomSecretsSlotDevices(
+      TomSecretsDeviceRecords(primary.file).list(),
+    );
     final next = TomSecretsPrimaryNextKeys.of(primary.file);
     _vaults.primaryNextKeys = next;
     final ids = <String>[];
@@ -733,6 +759,7 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
     _sizes.clear();
     if (isLocked) return;
     _vaults.lock();
+    _slots.clear();
     _emit({'op': 'locked'});
   }
 
@@ -1060,6 +1087,12 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
               for (final v in _vaults.unserved)
                 {'store': v.name, 'location': v.locator},
             ],
+            // [C] What opens and writes a format-2 file (tsm_d15).
+            if (_slots.selfSecret case final secret?)
+              'slots': {
+                'self': base64.encode(secret),
+                'devices': [for (final d in _slots.devices) d.toBase64()],
+              },
           };
         } on StateError catch (e) {
           _refuse('not_found', 'no open store ${e.message}', {

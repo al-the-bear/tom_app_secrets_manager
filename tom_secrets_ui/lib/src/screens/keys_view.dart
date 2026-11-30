@@ -33,6 +33,7 @@ import '../widgets/style.dart';
 import 'github_sign_in.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'renew_token_dialog.dart';
+import 'device_keys_dialog.dart';
 import 'rotate_dialog.dart';
 import 'vault_browser.dart' show tomSecretsGuarded;
 
@@ -546,6 +547,31 @@ class _KeysState extends State<TomSecretsKeysView> {
                         onPressed: () => unawaited(_rotate(store)),
                         child: const Text('Rotate…'),
                       ),
+                      // [C] The outer formats (tsm_d15).
+                      if (session.outerFormatOf(store) == 1)
+                        TextButton(
+                          key: Key('tsm-device-keys-$store'),
+                          onPressed: () => unawaited(
+                            tomSecretsShowDeviceKeysDialog(
+                              context,
+                              store,
+                              perDevice: true,
+                            ),
+                          ),
+                          child: const Text('Use per-device keys…'),
+                        ),
+                      if (session.outerFormatOf(store) == 2)
+                        TextButton(
+                          key: Key('tsm-shared-key-$store'),
+                          onPressed: () => unawaited(
+                            tomSecretsShowDeviceKeysDialog(
+                              context,
+                              store,
+                              perDevice: false,
+                            ),
+                          ),
+                          child: const Text('Back to the shared key…'),
+                        ),
                     ],
                   ),
           ),

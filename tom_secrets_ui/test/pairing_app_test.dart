@@ -330,11 +330,35 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('tsm-paired-revoke-go')));
     await wait(tester, 3);
-    expect(service.requests.where((r) => r['op'] == 'pair.revoke').single, {
-      'op': 'pair.revoke',
+    // No other device approves for this machine: the master password does.
+    expect(find.byKey(const Key('tsm-paired-revoke-password')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('tsm-paired-revoke-password-field')),
+      'not-it',
+    );
+    await tester.tap(find.byKey(const Key('tsm-paired-revoke-password-go')));
+    await wait(tester, 3);
+    expect(find.textContaining('revoked 2026-11-16'), findsNothing);
+    await tester.tap(find.byKey(const Key('tsm-paired-revoke-legiondary01')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-paired-revoke-go')));
+    await wait(tester, 3);
+    await tester.enterText(
+      find.byKey(const Key('tsm-paired-revoke-password-field')),
+      demoPassword,
+    );
+    await tester.tap(find.byKey(const Key('tsm-paired-revoke-password-go')));
+    await wait(tester, 4);
+    expect(service.requests.where((r) => r['op'] == 'device.change').last, {
+      'op': 'device.change',
+      'action': 'revoke',
       'device': 'legiondary01',
+      'password': '(sealed)',
     });
-    expect(find.textContaining('revoked 2026-11-16'), findsOneWidget);
+    expect(
+      find.textContaining('revoked 2026-11-16, approved by mbp'),
+      findsOneWidget,
+    );
     expect(
       find.byKey(const Key('tsm-paired-revoke-legiondary01')),
       findsNothing,
@@ -475,6 +499,102 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-paired-revoke-bigbeast')));
     await tester.pumpAndSettle();
     expect(find.textContaining("delete this device's token"), findsOneWidget);
+  });
+
+  testWidgets('with another trusted device, a revocation waits for its '
+      'approval and is carried out once it comes', (tester) async {
+    service.pairedDevices.add(
+      TomSecretsDeviceRecord(
+        device: 'laptop',
+        paired: DateTime.utc(2026, 11, 2),
+      ),
+    );
+    service.changeApprovers = ['bigbeast'];
+    await pairingScreen(tester);
+    await tester.tap(find.byKey(const Key('tsm-paired-revoke-laptop')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Another of your devices approves'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tsm-paired-revoke-go')));
+    await wait(tester, 3);
+    expect(
+      find.text('Waiting for bigbeast to approve the revocation of laptop.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('revocation waiting for approval'), findsOne);
+    expect(find.byKey(const Key('tsm-paired-revoke-password')), findsNothing);
+    // bigbeast approved: the service carried it out.
+    service.revokeDevice('laptop');
+    service.emit({
+      'op': 'device_change',
+      'changeId': 'dc-1',
+      'action': 'revoke',
+      'device': 'laptop',
+      'state': 'done',
+      'approver': 'bigbeast',
+      'rewritten': ['primary', 'team'],
+    });
+    await wait(tester, 4);
+    expect(
+      find.textContaining(
+        'laptop is revoked (approved by bigbeast); 2 vault(s)',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('revoked 2026-11-16'), findsOneWidget);
+  });
+
+  testWidgets('a device change another machine asks for is shown on top: '
+      'what it does and who asks; approved or refused here', (tester) async {
+    await pairingScreen(tester);
+    Map<String, Object?> asked(String id) => {
+      'op': 'devicechange_needed',
+      'approvalId': 'bigbeast/$id',
+      'host': 'bigbeast',
+      'change': {
+        'id': id,
+        'action': 'revoke',
+        'device': 'laptop',
+        'preparedBy': 'bigbeast',
+        'created': '2026-11-30T12:00:00Z',
+      },
+    };
+    service.emit(asked('dc-1'));
+    await wait(tester, 3);
+    expect(find.byKey(const Key('tsm-devicechange-prompt')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('tsm-devicechange-what'))).data,
+      startsWith('Revoke laptop'),
+    );
+    expect(find.text('bigbeast asks you to approve a device change'), findsOne);
+    await tester.tap(find.byKey(const Key('tsm-devicechange-approve')));
+    await wait(tester, 3);
+    expect(service.deviceChangeAnswers.single, {
+      'approvalId': 'bigbeast/dc-1',
+      'decision': 'approve',
+    });
+    expect(find.byKey(const Key('tsm-devicechange-prompt')), findsNothing);
+
+    service.emit(asked('dc-2'));
+    await wait(tester, 3);
+    await tester.tap(find.byKey(const Key('tsm-devicechange-refuse')));
+    await wait(tester, 3);
+    expect(service.deviceChangeAnswers.last['decision'], 'never');
+
+    // Answered elsewhere (closed): the dialog goes by itself.
+    service.emit(asked('dc-3'));
+    await wait(tester, 3);
+    service.emit({
+      'op': 'devicechange_closed',
+      'approvalId': 'bigbeast/dc-3',
+      'host': 'bigbeast',
+      'outcome': 'approved',
+    });
+    await wait(tester, 3);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tsm-devicechange-prompt')), findsNothing);
   });
 
   testWidgets('locking closes the window', (tester) async {

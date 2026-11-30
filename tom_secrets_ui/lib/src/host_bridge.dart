@@ -335,7 +335,10 @@ final class TomSecretsHostBridge {
       await remind();
       return;
     }
-    if (op != 'unlock_needed' && op != 'approval_needed' && op != 'proposal') {
+    if (op != 'unlock_needed' &&
+        op != 'approval_needed' &&
+        op != 'devicechange_needed' &&
+        op != 'proposal') {
       return;
     }
     final notifier = host.notifier;
@@ -355,6 +358,18 @@ final class TomSecretsHostBridge {
                   'of ${prompt.site}.'
             : '${prompt.who} on ${prompt.host} asks for '
                   '${prompt.refs.length == 1 ? 'a secret' : '${prompt.refs.length} secrets'}.',
+        onClick: window == null ? null : () => unawaited(window.show()),
+      );
+      return;
+    }
+    if (op == 'devicechange_needed') {
+      // [C] Only what is asked and by which machine; the decision is taken
+      // in the window.
+      final prompt = TomSecretsDeviceChangePrompt.fromEvent(event);
+      if (prompt == null) return;
+      await notifier.notify(
+        title: 'Approve a device change',
+        body: '${prompt.host} asks to ${prompt.action} ${prompt.device}.',
         onClick: window == null ? null : () => unawaited(window.show()),
       );
       return;
