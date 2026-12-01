@@ -51,8 +51,19 @@ std::wstring Text() {
   return copy;
 }
 
-void PlainCopy(const wchar_t* text) {
-  if (!OpenClipboard(nullptr)) return;
+// In a desktop session other programs (the clipboard history, a
+// clipboard manager) open the clipboard for a moment after each change:
+// opened with a few tries, as the code under test does.
+bool Open() {
+  for (int attempt = 0; attempt < 50; ++attempt) {
+    if (OpenClipboard(nullptr)) return true;
+    Sleep(20);
+  }
+  return false;
+}
+
+bool PlainCopy(const wchar_t* text) {
+  if (!Open()) return false;
   EmptyClipboard();
   const size_t size = (wcslen(text) + 1) * sizeof(wchar_t);
   HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, size);
@@ -62,6 +73,7 @@ void PlainCopy(const wchar_t* text) {
     SetClipboardData(CF_UNICODETEXT, memory);
   }
   CloseClipboard();
+  return true;
 }
 
 }  // namespace
@@ -87,7 +99,7 @@ int main(int argc, char** argv) {
   Check(GetClipboardSequenceNumber() == *sequence,
         "the sequence number answered is the clipboard's");
 
-  Check(OpenClipboard(nullptr) != FALSE, "the clipboard opens");
+  Check(Open(), "the clipboard opens");
   Check(Text() == demo, "the text is on the clipboard, Unicode kept");
   Check(Marker(tom_secrets_desktop::kExcludeFromMonitors) >= 0,
         "ExcludeClipboardContentFromMonitorProcessing is present");
@@ -98,10 +110,10 @@ int main(int argc, char** argv) {
   CloseClipboard();
 
   // Something else copied since: the clear leaves it.
-  PlainCopy(L"tsm-demo-something-else");
+  Check(PlainCopy(L"tsm-demo-something-else"), "the other copy is placed");
   Check(!ClearIfUnchanged(nullptr, *sequence),
         "a clipboard that changed is not cleared");
-  Check(OpenClipboard(nullptr) != FALSE, "the clipboard opens");
+  Check(Open(), "the clipboard opens");
   Check(Text() == L"tsm-demo-something-else", "the other copy stays");
   CloseClipboard();
 
@@ -110,7 +122,7 @@ int main(int argc, char** argv) {
   Check(again.has_value(), "placed again");
   if (again) {
     Check(ClearIfUnchanged(nullptr, *again), "the unchanged copy is cleared");
-    Check(OpenClipboard(nullptr) != FALSE, "the clipboard opens");
+    Check(Open(), "the clipboard opens");
     Check(Text().empty(), "no text is left");
     Check(CountClipboardFormats() == 0, "no format is left");
     CloseClipboard();
