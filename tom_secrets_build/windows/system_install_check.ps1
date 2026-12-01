@@ -278,6 +278,8 @@ try {
   sc.exe query $service | Out-Null
   Check 'the service is gone' ($LASTEXITCODE -eq 1060)
   Check 'its data folder is gone' (-not (Test-Path $data))
+  Check 'the programs, the record and the install''s folder are gone (the last user)' (
+    -not (Test-Path $prefix) -and -not (Test-Path (Split-Path $data)))
 }
 catch {
   Bad "the check stopped: $_ $($_.InvocationInfo.PositionMessage)"
