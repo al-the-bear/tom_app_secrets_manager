@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- A Windows system install (`tsm install --system`): the service host
+  starts the user's system service through the service control manager
+  (`TomSecretsDesktopServiceHost.systemUser`), takes it as not running
+  rather than not set up, and claims it with the master password.
 - The service host checks the service's identity key on every admin
   connection (protocol.md 6.1): the pins in the file it shares with `tsm`
   (`TomSecretsDesktopServiceHost.pins`, `TSM_CONFIG_DIR`), the primitives

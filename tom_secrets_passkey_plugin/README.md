@@ -106,7 +106,7 @@ The plugin writes what failed (never a value) to
 ## Building
 
 A CMake project in C++17 over the C client (`tsm::tsm`, fetched from its
-release tag `clients/c/v0.3.0`):
+release tag `clients/c/v0.3.1`):
 
 ```text
 cmake -S . -B build -DTSM_WERROR=ON

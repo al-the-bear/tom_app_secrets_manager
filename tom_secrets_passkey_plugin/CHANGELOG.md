@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+- Over the C client 0.3.1 (`clients/c/v0.3.1`): on Windows the account of
+  the user's system-installed service (`tsm install --system`) answers for
+  the user too.
+
 ## 0.1.1
 
 - Over the C client 0.3.0 (`clients/c/v0.3.0`), which checks before it

@@ -194,18 +194,34 @@ final class TomSecretsDesktopServiceHost
     return _keychain;
   }
 
+  /// This user's entry of a Windows system install (`tsm install
+  /// --system`), whose service runs under its own account and is started
+  /// through the service control manager, or null.
+  TomSecretsSystemUser? get systemUser {
+    if (!Platform.isWindows) return null;
+    final install = TomSecretsSystemInstall.read();
+    if (install == null || !install.windows) return null;
+    return install.userFor(tomSecretsOwnUser());
+  }
+
   /// The service installed on its own for this user (`tsm install`), or
   /// null.
   TomSecretsUserInstall? get userInstall =>
       TomSecretsUserInstall.read(environment: environment);
 
-  /// Where the service executable is: `TSM_SERVICE`, else the service
+  /// Where the service executable is: `TSM_SERVICE`, else a Windows system
+  /// install's that serves this user ([systemUser]; the browser host and
+  /// the helpers beside it are the ones it admits), else the service
   /// installed on its own for this user ([userInstall], which keeps running
   /// when the app quits, is ended or is updated), else the app's own
   /// ([distributionServiceExecutable]).
   String get serviceExecutable {
     final named = environment['TSM_SERVICE'];
     if (named != null) return named;
+    if (systemUser != null) {
+      final system = TomSecretsSystemInstall.read()?.serviceExecutable;
+      if (system != null) return system;
+    }
     return userInstall?.serviceExecutable ?? distributionServiceExecutable;
   }
 
@@ -253,9 +269,12 @@ final class TomSecretsDesktopServiceHost
     final info = await rt.readInfo();
     final start = info?['start'];
     if (start is! int) {
-      return await File(
-            tomSecretsBootstrapPath(environment: environment),
-          ).exists()
+      // A system install's service is set up by the administrator (`tsm
+      // pair --system`): its bootstrap is in its own data folder.
+      return systemUser != null ||
+              await File(
+                tomSecretsBootstrapPath(environment: environment),
+              ).exists()
           ? const TomSecretsNoService()
           : const TomSecretsNotSetUp();
     }
@@ -300,6 +319,15 @@ final class TomSecretsDesktopServiceHost
 
   @override
   Future<TomSecretsAttach> start() async {
+    if (systemUser case final user?) {
+      // Nobody holds its admin key: the app claims it with the master
+      // password, and its identity is compared by its words.
+      return switch (await tomSecretsStartSystemService(user, runtime)) {
+        TomSecretsStartFailed(:final code, :final message) =>
+          TomSecretsServiceStartFailed('$code: $message'),
+        _ => attach(),
+      };
+    }
     final bootstrap = tomSecretsBootstrapPath(environment: environment);
     if (!await File(bootstrap).exists()) return const TomSecretsNotSetUp();
     final exe = serviceExecutable;
@@ -329,7 +357,7 @@ final class TomSecretsDesktopServiceHost
           );
         }
         return attach();
-      case TomSecretsAlreadyStarted():
+      case TomSecretsAlreadyStarted() || TomSecretsStartedBySystem():
         return attach();
       case TomSecretsStartFailed(:final code, :final message):
         return TomSecretsServiceStartFailed('$code: $message');

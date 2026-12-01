@@ -63,6 +63,7 @@ class SecretsReleaseInputs {
     required this.tsm,
     required this.browserHost,
     this.passkeyPlugin,
+    this.serviceHost,
     this.msixPackaging,
     this.windowsSigning,
     required this.licenceFiles,
@@ -80,6 +81,7 @@ class SecretsReleaseInputs {
         tsm: json['tsm']! as String,
         browserHost: json['browserHost']! as String,
         passkeyPlugin: json['passkeyPlugin'] as String?,
+        serviceHost: json['serviceHost'] as String?,
         msixPackaging: json['msixPackaging'] as String?,
         windowsSigning: json['windowsSigning'] as String?,
         licenceFiles: (json['licenceFiles']! as List).cast<String>(),
@@ -112,6 +114,12 @@ class SecretsReleaseInputs {
   /// DP-120); null elsewhere.
   final String? passkeyPlugin;
 
+  /// Windows: the service host `tom-secrets-service-host.exe` (CMake),
+  /// which runs the service as a Windows service for a system install
+  /// (`tsm install --system`), beside the service in both archives; null
+  /// elsewhere.
+  final String? serviceHost;
+
   /// **[C]** Windows: the folder with the MSIX manifest template and its
   /// assets (`tom_secrets_app/windows/packaging`); with [windowsSigning]
   /// the app is also packed as a signed MSIX. Null elsewhere.
@@ -140,6 +148,7 @@ class SecretsReleaseInputs {
     'tsm': tsm,
     'browserHost': browserHost,
     'passkeyPlugin': ?passkeyPlugin,
+    'serviceHost': ?serviceHost,
     'msixPackaging': ?msixPackaging,
     'windowsSigning': ?windowsSigning,
     'licenceFiles': licenceFiles,
@@ -221,6 +230,12 @@ Future<SecretsRelease> secretsAssembleRelease(
     secretsPlaceFile(inputs.tsm, tsmTarget);
     final hostTarget = p.join(tools, 'bin', 'tsm-browser-host$exe');
     secretsPlaceFile(inputs.browserHost, hostTarget);
+    if (inputs.serviceHost case final serviceHost?) {
+      secretsPlaceFile(
+        serviceHost,
+        p.join(tools, 'bin', p.basename(serviceHost)),
+      );
+    }
     if (!windows) {
       await _run('chmod', ['755', tsmTarget]);
       await _run('chmod', ['755', hostTarget]);

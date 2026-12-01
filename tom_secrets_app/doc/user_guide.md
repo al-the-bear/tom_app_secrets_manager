@@ -1721,6 +1721,14 @@ ended in Task Manager or updated), and the section says so.
 The same from the command line: `tsm install` and `tsm uninstall` (the
 `tsm` user guide).
 
+**A Windows system install.** Where an administrator installed your
+service as a Windows service of its own (`tsm install --system`, the
+`tsm` user guide), the app starts that service and uses no other. Nobody
+holds its admin key: after each start the app shows "Is this your secrets
+service?" with its words, which you compare with those the administrator
+gave you, then asks for the master password to claim it. Its setup is the
+administrator's, so the First run does not appear.
+
 **Unlock** (the PIN in the service's memory; the device settings keep only
 the switch that it is on): the PIN's state ("The PIN is on: 5 attempts left,
 until …", or that it is typed once more since a restart), "Set a PIN",

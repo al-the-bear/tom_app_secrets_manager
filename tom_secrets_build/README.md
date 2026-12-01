@@ -267,8 +267,13 @@ browser both render with at `npm ci`.
    `tool/demo_installation.dart`), the assembled `tsm` starting and unlocking
    the service beside it, its status read, the service stopped.
 
-On Windows the release also has the passkey plugin and an MSIX package:
+On Windows the release also has the service host, the passkey plugin and
+an MSIX package:
 
+- the service host `tom-secrets-service-host.exe`
+  (`tom_secrets_service_host`, CMake, Release, warnings as errors) goes
+  beside the service in both archives' `bin`: it runs the service as a
+  Windows service for `tsm install --system`;
 - the plugin `tsm-passkey-plugin.exe` (`tom_secrets_passkey_plugin`,
   CMake, Release) goes beside the service in the app's `tsm\bin`; the
   tools alone do not carry it;
@@ -342,6 +347,35 @@ tools in `~/.local/lib/tom-secrets-manager`, the systemd user unit read by
 starting the installed service first, and `tsm uninstall`.
 
 It prints a PASS or FAIL line per check (`system.container.log`).
+
+On Windows the system install is checked by hand, by a person in an
+elevated PowerShell (over SSH an administrator's session is elevated) on a
+machine without a system install:
+
+```powershell
+.\windows\system_install_check.ps1 -Manager <tom_secrets_manager> `
+    -Clients <tom_secrets_clients>
+```
+
+It builds the service, `tsm` and the service host from the working trees,
+makes a scratch local user, and checks:
+
+- `tsm install --system --user` (the service, its account and its SID, the
+  record);
+- `tsm pair --system` from the installed `tsm` with a demo giver on the
+  loopback;
+- as the scratch user: `tsm start` through the service control manager,
+  the identity words (the same the pairing showed), `tsm trust`, the claim
+  with the master password, a `tsm get` that reaches the service and waits
+  for an approval (the two sides accepted each other), and that the
+  service's identity key and key store cannot be read;
+- that an administrator cannot read the identity key without taking the
+  folder over; `tsm stop`;
+- `tsm uninstall --system --purge`.
+
+It removes the user and every file it made; Windows keeps the scratch
+user's and the service account's profiles loaded until it restarts, and
+the next run removes them. It prints a PASS or FAIL line per check.
 
 
 ## The conformance suite as root

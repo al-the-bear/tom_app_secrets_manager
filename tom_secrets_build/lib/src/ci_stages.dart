@@ -871,8 +871,33 @@ extension on SecretsCiStages {
     // app's package, and the signed MSIX it registers from
     // (part-os-integration, DP-120).
     String? passkeyPlugin;
+    String? serviceHost;
     String? windowsSigning;
     if (windows) {
+      // The service host (C, CMake): the Windows service a system install
+      // runs the service under (`tsm install --system`).
+      final hostDir = p.join(workspace.managerRoot, 'tom_secrets_service_host');
+      final hostBuild = p.join(work, 'service_host');
+      serviceHost = p.join(
+        hostBuild,
+        'Release',
+        'tom-secrets-service-host.exe',
+      );
+      await run.step(stage, 'service host', 'release.service_host.log', [
+        CiCommand('cmake', [
+          '-S',
+          '.',
+          '-B',
+          hostBuild,
+          '-DTSM_WERROR=ON',
+        ], workingDirectory: hostDir),
+        CiCommand('cmake', [
+          '--build',
+          hostBuild,
+          '--config',
+          'Release',
+        ], workingDirectory: hostDir),
+      ], produces: serviceHost);
       final pluginDir = p.join(
         workspace.repoRoot,
         'tom_secrets_passkey_plugin',
@@ -925,6 +950,7 @@ extension on SecretsCiStages {
       tsm: tsm,
       browserHost: browserHost,
       passkeyPlugin: passkeyPlugin,
+      serviceHost: serviceHost,
       msixPackaging: windows
           ? p.join(appPackage, 'windows', 'packaging')
           : null,

@@ -81,6 +81,29 @@ void main() {
     );
   });
 
+  test('the inputs the stage hands the assembly carry the Windows service '
+      'host', () {
+    const inputs = SecretsReleaseInputs(
+      version: '0.1.0',
+      platform: 'windows-x64',
+      app: 'app',
+      serviceBundle: 'svc',
+      tsm: 'tsm.exe',
+      browserHost: 'tsm-browser-host.exe',
+      serviceHost: r'host\Release\tom-secrets-service-host.exe',
+      licenceFiles: [],
+      outDir: 'out',
+    );
+    final back = SecretsReleaseInputs.fromJson(inputs.toJson());
+    expect(back.serviceHost, inputs.serviceHost);
+    expect(
+      SecretsReleaseInputs.fromJson({
+        ...inputs.toJson(),
+      }..remove('serviceHost')).serviceHost,
+      isNull,
+    );
+  });
+
   test('the version from the pubspec, without a build number', () {
     final root = secretsScratchDir('release');
     secretsWriteFile(root, 'pubspec.yaml', 'name: x\nversion: 1.2.3+4\n');
