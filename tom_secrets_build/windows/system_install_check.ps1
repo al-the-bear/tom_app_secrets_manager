@@ -14,9 +14,12 @@
 # demo giver on the loopback), then as that user starts it through the
 # service control manager, compares its words (tsm trust), unlocks it
 # (the claim), asks for a demo secret (which waits for an approver, none
-# being paired: the two sides accepted each other), and tries to read the
-# service's identity key and key store, which must fail; then it stops, uninstalls with --purge, and
-# removes the user, its profile and every scratch file. Demo data only.
+# being paired: the two sides accepted each other), checks where its
+# identity key is kept (sealed to the TPM where one is ready), and tries to
+# read the service's identity key and key store, which must fail; taken
+# over by the administrators, the identity file holds no plain secret
+# key; then it stops, uninstalls with --purge, and removes the user, its
+# profile and every scratch file. Demo data only.
 # Prints PASS / FAIL lines; exits 1 on a FAIL. Started by a person, in an
 # elevated PowerShell (over SSH an administrator's session is elevated).
 param(
@@ -238,6 +241,14 @@ try {
   $r = As-User @('unlock', '--password-stdin') $master
   Check 'tsm unlock claims it with the master password' (
     $r.Code -eq 0 -and $r.Out -match 'unlocked') "(exit $($r.Code)) $($r.Out) $($r.Err)"
+  # The identity key is sealed to the TPM where one is ready, else it stays
+  # in the account's data folder.
+  $tpm = [bool](Get-Tpm -ErrorAction SilentlyContinue).TpmReady
+  $expectedKept = if ($tpm) { 'tpm' } else { 'system' }
+  $r = As-User @('status', '--json')
+  $kept = try { ($r.Out | ConvertFrom-Json).identity.kept } catch { $null }
+  Check "status says the identity key is kept: $expectedKept" (
+    $kept -eq $expectedKept) "(kept $kept) $($r.Err)"
   # A program's first read waits for an approver (none is paired here):
   # the client accepted the service's account and the service measured
   # the program as the user's, or neither would have got that far.
@@ -269,6 +280,22 @@ try {
   Start-Sleep -Seconds 3
   Check 'the service has stopped' (
     ((sc.exe query $service) -join ' ') -match ':\s*1\s+STOPPED')
+  # Copied by an administrator with the backup privilege (as anyone who
+  # takes the key away would): the file holds no plain secret key where a
+  # TPM sealed it. Only its field names are printed, never its content.
+  if ($tpm) {
+    $copy = "$Work\identity-copy"
+    robocopy $data $copy service-identity.json /B /NJH /NJS /NFL /NDL 2>&1 |
+      Out-Null
+    $stored = try {
+      Get-Content "$copy\service-identity.json" -Raw | ConvertFrom-Json
+    } catch { $null }
+    Remove-Item -Recurse -Force $copy -ErrorAction SilentlyContinue
+    Check 'service-identity.json holds the key sealed to the TPM, no plain secret' (
+      $stored -and -not $stored.secretKey -and $stored.secret.store -eq 'tpm' -and
+      $stored.secret.wrapped) "(its fields: $(@($stored.PSObject.Properties.Name) -join ', '))"
+  }
+
 
   # ── uninstall ──────────────────────────────────────────────────────────
   "== uninstall"
