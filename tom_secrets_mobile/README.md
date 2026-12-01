@@ -42,7 +42,10 @@ A phone runs no secrets service and keeps no copy of a vault:
 - **Unlocked with biometrics.** The first unlock types the master password;
   the app then keeps the primary's composite key under Face ID, Touch ID or
   the fingerprint (never the password), and the next unlocks ask only for
-  that. Settings turn it off.
+  that. Settings turn it off. A PIN (Settings › Unlock, at least 6
+  characters) is a quick unlock kept in the app's memory only: closing the
+  app, 5 wrong PINs, a re-keyed primary and 7 days after the last unlock
+  with the master password end it; a lock keeps it.
 - **Set up by pairing.** The phone scans the desktop's QR code (or the code
   is typed, found on the same network by the desktop's announcement, the
   address typed over the VPN), and the desktop app's Pairing screen gives
@@ -74,8 +77,9 @@ A phone runs no secrets service and keeps no copy of a vault:
   keys and keep them; a repository key rotated alone is taken up once the
   file has its slot and the old one dropped after the finish. Starting,
   switching and finishing a rotation is the desktop app's.
-- **Attachments** are added from the document picker and opened in another
-  app through the share sheet (the shared copy is removed when the sheet
+- **Attachments** are added from the document picker; pictures and text
+  files are shown in the app from memory, and any attachment is opened in
+  another app through the share sheet (the shared copy is removed when the sheet
   closes on iOS, at the next share or start on Android).
 - **Reminders.** Two weeks before this phone's GitHub token expires (the
   date the pairing delivered, or the one GitHub reports) a banner leads to

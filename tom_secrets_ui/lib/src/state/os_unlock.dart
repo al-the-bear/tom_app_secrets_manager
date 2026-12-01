@@ -200,8 +200,8 @@ class TomSecretsOsUnlock extends ChangeNotifier {
       offersQuick && preferences.read(TomSecretsOsUnlockKeys.quick) != 'off';
 
   /// Whether the biometric after a lock is offered here: the desktop. A host
-  /// that keeps the master password behind the biometric itself (the
-  /// phone, [TomSecretsOsUnlockHost.keepSaved]) unlocks with that.
+  /// that keeps the primary's composite key behind the biometric itself
+  /// (the phone, [TomSecretsOsUnlockHost.keepSaved]) unlocks with that.
   bool get offersQuick => host != null && host!.keepSaved == null;
 
   /// Records the choice of the biometric after a lock (the Unlock screen,

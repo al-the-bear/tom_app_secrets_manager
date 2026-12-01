@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// **[C]** The approval of a device change another machine asks for
-/// (tsm_d15, protocol.md 9.7 `devicechange_needed`): a revocation, a slot
+/// (protocol.md 9.7 `devicechange_needed`): a revocation, a slot
 /// key set by hand or a revoked device forgotten is carried out there only
 /// once this device approves it, so whoever holds that machine alone
 /// cannot lock the other devices out. Shown on top like an approval prompt.

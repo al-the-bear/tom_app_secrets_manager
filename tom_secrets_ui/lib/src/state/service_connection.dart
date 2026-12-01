@@ -210,7 +210,7 @@ class TomSecretsServiceConnection extends ChangeNotifier {
   int get pendingApprovals => _approvals.length + _deviceChanges.length;
 
   /// **[C]** The device changes a paired host asks this device to approve
-  /// (`devicechange_needed`, tsm_d15), in the order they came.
+  /// (`devicechange_needed`), in the order they came.
   List<TomSecretsDeviceChangePrompt> get deviceChangePrompts =>
       _deviceChanges.values.toList();
 
@@ -1123,7 +1123,7 @@ enum TomSecretsPinStep {
 }
 
 /// **[C]** A device change a paired host asks this device to approve
-/// (`devicechange_needed`, tsm_d15): what it does, to which device, and
+/// (`devicechange_needed`): what it does, to which device, and
 /// which machine asks.
 @immutable
 final class TomSecretsDeviceChangePrompt {

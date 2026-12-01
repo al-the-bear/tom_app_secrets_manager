@@ -15,9 +15,8 @@ close, shows notifications, registers start at login, keeps the window out
 of screen capture, opens file and print dialogs and web pages, and announces
 a pairing window on the LAN. Each third-party plugin sits behind a port, so
 it can be swapped (DP-32); the parts no plugin offers (capture exclusion,
-the macOS login item, the macOS and Windows clipboard markers) are this
-package's own
-platform code.
+the macOS login item, the macOS and Windows clipboard markers, the QR
+sources) are this package's own platform code.
 
 ```text
  tom_secrets_app
@@ -46,19 +45,23 @@ the app's, listed in [`tom_secrets_app`](../tom_secrets_app/README.md).
 
 - **Service host**: `TomSecretsDesktopServiceHost`: the runtime directory of
   this user's service; starting it (`tomSecretsStartService`, the service
-  executable from `TSM_SERVICE`, else the one installed on its own for the
-  user, else beside the app, `bootstrap.yaml` in the data directory); attaching with the admin key kept in the OS keychain under tsm's
-  handle (`tsm.admin.<start>`, service `tom-secrets-manager`, through
-  `tom_core_storage`'s `TomDesktopSecretStore`), so the app and tsm share it;
-  claiming with the master password. Before either, and before a claim is
-  offered at all, it checks who answers (`serviceTrust`, protocol.md 6.0):
-  the runtime directory and socket are the user's alone and the process
-  answering is the user's and the service expected (beside the app, in its
-  `tsm/bin`, installed on its own, or `TSM_SERVICE`); else it answers
-  `TomSecretsServiceUntrusted` and sends nothing. A machine without
-  `bootstrap.yaml` answers
-  not set up, and its first run (`TomSecretsFirstRun`) writes into the data
-  directory (`TSM_DATA_DIR`, else the platform's) and the OS keychain.
+  executable from `TSM_SERVICE`, else the one installed on its own for the user,
+  else beside the app, `bootstrap.yaml` in the data directory); attaching with
+  the admin key kept in the OS keychain under tsm's handle (`tsm.admin.<start>`,
+  service `tom-secrets-manager`, through `tom_core_storage`'s
+  `TomDesktopSecretStore`), so the app and tsm share it; claiming with the
+  master password. Before either, and before a claim is offered at all, it
+  checks who answers (`serviceTrust`, protocol.md 6.0): the runtime directory
+  and socket are the user's alone and the process answering is the user's and
+  the service expected (beside the app, in its `tsm/bin`, installed on its own,
+  or `TSM_SERVICE`); else it answers `TomSecretsServiceUntrusted` and sends
+  nothing. Then which service it is (`identityTrust`): the service must prove
+  the identity key pinned for it in the pin file `tsm` shares
+  (`tomSecretsPinFile()`); the key of a service the app started is pinned, an
+  unpinned one is pinned once the user compared its eight words, and a changed
+  key is refused. A machine without `bootstrap.yaml` answers not set up, and its
+  first run (`TomSecretsFirstRun`) writes into the data directory
+  (`TSM_DATA_DIR`, else the platform's) and the OS keychain.
 
 - **Service installer**: `TomSecretsDesktopServiceInstaller`: the service
   installed on its own for the user (Settings › This machine › "Run the
@@ -77,7 +80,8 @@ the app's, listed in [`tom_secrets_app`](../tom_secrets_app/README.md).
   and System Settings opened. The pending passkeys the extension made
   (`readPending` with the lasting pending key, made at the first unlock;
   `replacePending`, coordinated with the extension's writes and refused
-  when the file changed since it was read) are saved by `tom_secrets_ui`. The groups come from the app's Info.plist
+  when the file changed since it was read) are saved by `tom_secrets_ui`.
+  The groups come from the app's Info.plist
   (`TSMAutofillAppGroup`, `TSMAutofillKeychainGroup`); null on Windows and
   Linux.
 - **Tray**: `TomSecretsPluginTray` over `tray_manager`: the macOS menu bar
@@ -119,6 +123,12 @@ the app's, listed in [`tom_secrets_app`](../tom_secrets_app/README.md).
   its test against the real clipboard;
   `tom_secrets_build/windows/check_clipboard_history.ps1` checks the
   history itself in a desktop session.
+- **QR sources**: `TomSecretsDesktopQrSources`, a TOTP's QR code read from
+  the clipboard's picture or a capture of the screen through the system's
+  picker: this package's code on macOS (ScreenCaptureKit, macOS 14+) and
+  Windows (`Windows.Graphics.Capture`, Windows 10 1903+), on Linux
+  `wl-paste` or `xclip` and the XDG desktop portal's screenshot (its file
+  read and deleted at once). The image stays in memory.
 - **Preferences, files**: `TomSecretsFilePreferences` (`app-preferences.json` in
   the data directory, never synced), `TomSecretsDesktopFiles` (`file_selector`:
   key files, attachments, the First run's vault file and the copies of its new
@@ -151,8 +161,8 @@ the app's, listed in [`tom_secrets_app`](../tom_secrets_app/README.md).
 
 The platform code is in `macos/` (Swift, the channels
 `tom_secrets_desktop/capture`, `/clipboard`, `/login`, `/session`,
-`/autofill`, `/hotkeys`) and `windows/` (C++, `/capture`, `/clipboard`,
-`/session`, `/hotkeys`).
+`/autofill`, `/hotkeys`, `/qr`) and `windows/` (C++, `/capture`,
+`/clipboard`, `/session`, `/hotkeys`, `/qr`).
 
 ## Usage
 
@@ -179,6 +189,7 @@ final host = TomSecretsHost(
   printer: const TomSecretsDesktopPrinter(),
   openUrl: tomSecretsDesktopOpenUrl,
   clipboard: tomSecretsDesktopClipboard(),
+  qrSources: TomSecretsDesktopQrSources(),
   pairingDiscovery: const TomSecretsBonsoirPairingDiscovery(),
 );
 runApp(TomSecretsApp(host: host));
@@ -192,6 +203,7 @@ runApp(TomSecretsApp(host: host));
 - `TSM_SERVICE`: the service executable to start, instead of the one installed
   on its own or beside the app
 - `TSM_INSTALL_DIR`: the folder of the service installed on its own
+- `TSM_CONFIG_DIR`: the folder of the pin file `services`, shared with `tsm`
 
 The admin key is kept in the OS keychain under the service name
 `tom-secrets-manager`, where `tsm` finds it too.

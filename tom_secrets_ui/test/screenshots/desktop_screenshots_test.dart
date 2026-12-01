@@ -308,10 +308,26 @@ Future<List<FakeStore>> _passkeyStores() async {
   ];
 }
 
+/// A demo OpenVPN profile (no real host, no key).
+const _demoOvpn =
+    'client\n'
+    'dev tun\n'
+    'proto udp\n'
+    'remote vpn.example.com 1194\n'
+    'resolv-retry infinite\n'
+    'nobind\n'
+    'persist-key\n'
+    'persist-tun\n'
+    'remote-cert-tls server\n'
+    'cipher AES-256-GCM\n'
+    'auth-user-pass\n'
+    'verb 3\n';
+
 /// The vault browser's demo: `primary` with logins (one with a one-time
 /// code), an SSH key, a certificate, a PGP key, a note, an API token and an
-/// overlay; `team` with a tagged login. Demo keys only.
-Future<List<FakeStore>> _browserStores() async {
+/// overlay; `team` with a tagged login. With [attachment], a note with a
+/// demo VPN profile attached. Demo keys only.
+Future<List<FakeStore>> _browserStores({bool attachment = false}) async {
   final ssh = await tomSecretsGenerateSshKey(comment: 'deploy@demo');
   final certificate = tomSecretsGenerateCertificate(
     commonName: 'web.example.com',
@@ -375,6 +391,13 @@ Future<List<FakeStore>> _browserStores() async {
       passphrase: pgp.passphrase,
     );
     addEntry(f, 'Recovery codes', fields: {'tsm.type': 'note'});
+    if (attachment) {
+      addEntry(f, 'Office VPN', fields: {'tsm.type': 'note'}).createBinary(
+        isProtected: false,
+        name: 'demo.ovpn',
+        bytes: Uint8List.fromList(utf8.encode(_demoOvpn)),
+      );
+    }
     // What the product keeps for itself (hidden unless asked for).
     TomSecretsMetadata(
       store: 'primary',
@@ -890,6 +913,30 @@ void main() {
         await snap(tester, 'entry', state);
       });
     }
+
+    _shot('an attachment shown in the app', (tester) async {
+      await unlocked(
+        tester,
+        service: FakeService(
+          await tester.runAsync(() => _browserStores(attachment: true)) ?? [],
+        ),
+      );
+      await list(tester);
+      await openEntry(tester, 'Office VPN');
+      final button = find.byKey(const Key('tsm-attachment-view-demo.ovpn'));
+      final editor = find
+          .descendant(
+            of: find.byKey(const Key('tsm-entry-editor')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(button, 200, scrollable: editor);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tsm-attachment-viewer')), findsOneWidget);
+      await snap(tester, 'entry', 'attachment');
+    });
 
     _shot('the one-time code read from a QR code', (tester) async {
       await unlocked(

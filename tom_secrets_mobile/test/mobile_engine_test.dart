@@ -416,9 +416,12 @@ void main() {
   test('the refresh interval: 15 minutes by default, never below 5; the '
       'requests a phone does not do are unsupported', () async {
     expect(engine.settings.refreshMinutes, 15);
-    await engine.request('settings.set', {
+    final answer = await engine.request('settings.set', {
       'device': {'refreshMinutes': 1},
     });
+    // protocol.md 6.3: `ok {id, nextUnlock[]}`.
+    expect(answer['op'], 'ok');
+    expect(answer['nextUnlock'], isEmpty);
     expect(engine.settings.refreshMinutes, 5);
     await expectLater(
       engine.request('approvals.list'),

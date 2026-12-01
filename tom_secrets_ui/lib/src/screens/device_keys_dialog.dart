@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-/// **[C]** Moving a `.tsmx` vault between the outer formats (tsm_d15, the
+/// **[C]** Moving a `.tsmx` vault between the outer formats (the
 /// Keys screen): "Use per-device keys" writes it with a slot per device and
 /// one for a new recovery key, whose secret only the emergency sheet holds,
 /// so a revoked device opens nothing written afterwards; "Back to the shared

@@ -203,5 +203,7 @@ const Map<TomSecretsImportOutcome, String> tomSecretsImportOutcomeLabels = {
   TomSecretsImportOutcome.notInExport: 'no longer in the export, kept',
   TomSecretsImportOutcome.leftOut: 'left out (archived)',
   TomSecretsImportOutcome.notImported: 'not imported',
-  TomSecretsImportOutcome.passkeyKept: 'passkeys kept, not usable yet',
+  // Kept as KeePassXC keeps them (`KPEX_PASSKEY_*` in the login), where the
+  // passkey providers (AutoFill, Windows, the browser extension) find them.
+  TomSecretsImportOutcome.passkeyKept: 'passkeys kept in their logins',
 };

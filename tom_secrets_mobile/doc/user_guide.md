@@ -4,8 +4,9 @@ This guide is for the person who uses the Tom Secrets Manager on an iPhone,
 an iPad or an Android phone or tablet: to look up and copy logins, edit
 entries and generate passwords, with the vaults the desktop app keeps on
 GitHub. It goes task by task; the labels in quotes are the ones the app
-shows. The pictures show an Android phone with demo vaults; an iPhone
-looks the same, with Face ID in place of the fingerprint.
+shows. Most pictures show an Android phone with demo vaults; an iPhone
+looks the same, with Face ID in place of the fingerprint. The Face ID and
+reinstall pictures show an iPhone, the tablet pictures a tablet.
 
 ## Contents
 
@@ -32,7 +33,8 @@ memory; when it locks, they are gone from it. The phone keeps only what
 opens them: the key files, the repository keys and a GitHub token of its
 own, in the iOS keychain or the Android keystore, and — once you unlocked
 with the master password — the vault's key behind Face ID, Touch ID or your
-fingerprint. The master password itself is never stored.
+fingerprint (the Settings switch calls it "the master password"). The
+password as typed is never stored.
 
 So the phone needs a connection to unlock (a vault you keep in Files, such
 as iCloud Drive, is read from there instead). System vaults (the ones the
@@ -81,7 +83,8 @@ stay as they were.
 
 The first screen is "Set up Tom Secrets Manager". The usual way is
 **"Pair with a desktop"**: the desktop app sends the phone the vaults' keys
-and its GitHub token. The flows document draws
+and a GitHub token made for the phone (never the desktop's own token). The
+flows document draws
 [a phone scanning the QR code](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/flows.md#a-phone-scanning-the-qr-code)
 and the other routes.
 
@@ -99,15 +102,18 @@ and the other routes.
 4. Choose **"Pair"**. iOS asks once whether the app may find devices on
    the local network: allow it.
 5. On the desktop, tick the vaults the phone gets — the primary must be
-   among them — and paste "A GitHub token for this device": a separate
-   fine-grained token with read and write access to the vault repository,
-   so you can revoke the phone alone. "Pair *name*" sends them.
+   among them. Under "A GitHub token for this device (optional)", paste
+   into "Token for *owner/repo*" a separate fine-grained token with read
+   and write access to that repository, so you can revoke the phone alone.
+   The phone needs a token for the primary's repository. "Pair *name*"
+   sends them.
 
 **To pair by the code on the same network:** steps 1 and 2 as above, type
-the "Code" the desktop shows, leave the address empty and choose "Pair":
-the phone finds the desktop by the code. Then step 5.
+the "Code" the desktop shows, leave "Address (not needed on the same
+network)" and "Relay (optional)" empty and choose "Pair": the phone finds
+the desktop by the code. Then step 5.
 
-**To pair over the VPN:** as by the code, and type the "Address" too: one of
+**To pair over the VPN:** as by the code, and type the address too: one of
 the desktop's, with its port (e.g. `10.8.0.2:47900`).
 
 **To pair through a relay**, when the phone is neither on the desktop's
@@ -115,8 +121,8 @@ network nor on the VPN:
 
 1. On the desktop, choose the relay under "Also through a relay" before
    "Pair a device". Its QR code then names the relay.
-2. On the phone, scan the QR code (it fills the "Relay" field), or type the
-   relay and the code.
+2. On the phone, scan the QR code (it fills the "Relay (optional)" field),
+   or type the relay and the code.
 3. Choose "Pair", then finish on the desktop (step 5 above).
 
 ![Pairing through a relay](images/setup-relay-light.png)
@@ -153,6 +159,9 @@ way, the unlock screen then asks for the master password, once.
 ## Unlocking and locking
 
 **To unlock the first time:** type the master password and choose "Unlock".
+The screen also offers "Remember the master password with Face ID or Touch
+ID" (Android: "with your fingerprint"), with the warning that you may forget
+the password and that it is kept "On this device only".
 
 ![The first unlock](images/unlock-password-light.png)
 
@@ -160,7 +169,9 @@ After it, the phone keeps the vault's key behind Face ID, Touch ID or your
 fingerprint.
 
 **To unlock later:** open the app; the system's Face ID, Touch ID or
-fingerprint prompt appears at once on the unlock screen. Confirm it.
+fingerprint prompt appears at once on the unlock screen. Confirm it. If you
+dismissed it, choose "Unlock with Face ID or Touch ID" (Android: "Unlock
+with your fingerprint"), or type the master password below it.
 
 ![The unlock with the fingerprint](images/unlock-fingerprint-light.png)
 
@@ -173,9 +184,10 @@ another device, makes the phone ask for the password again.
 characters, letters allowed), or tick "Use a PIN next time" when you unlock
 with the master password. The Unlock screen then asks for the PIN when the
 fingerprint or face is not at hand; "Use the master password" switches. The
-PIN lives in the app's memory only: closing the app, "Lock completely", 5
-wrong PINs and 7 days after the last master-password unlock end it, and the
-next unlock with the master password asks for "Your PIN" once more.
+PIN lives in the app's memory only: closing the app, 5 wrong PINs and 7
+days after the last master-password unlock end it; the lock button and the
+lock in the background keep it. The next unlock with the master password
+then asks for "Your PIN" once more (or Settings › Unlock › "Type the PIN").
 
 **To lock:** choose the lock button at the top. The phone also locks:
 
@@ -193,9 +205,10 @@ leave the screen open; it opens once the phone is online (for ten minutes).
 
 ![The unlock without a connection](images/unlock-offline-light.png)
 
-If the unlock says a vault "needs N MiB of memory to open", its key
-derivation is set heavier than this phone can afford: open it in the desktop
-app and lower its memory setting.
+If the unlock says a vault "needs N MiB of memory to open (its Argon2
+setting), more than this device can spare", its key derivation asks more
+than a quarter of the phone's memory: open it in the desktop app and lower
+its key derivation memory.
 
 ![A vault too heavy for the phone](images/unlock-memory-light.png)
 
@@ -241,20 +254,31 @@ default). Android 13 and later hide it from the clipboard preview.
 
 ![The generator](images/generator-made-light.png)
 
-**On a tablet** the layout follows the width: up to 600 points it is the
-phone's; from 600 to 900 the entry list and the entry stand side by side,
-with a navigation rail; above 900 (an iPad upright, a tablet in landscape)
-the desktop's tree, list and entry are shown.
+**On a tablet** the layout follows the width: below 600 points it is the
+phone's; from 600 to 900 a navigation rail, a list searching every vault
+("Search every vault") and the entry stand side by side: the open entry is
+marked in the list, and "Pick an entry" shows until you choose one. Above
+900 (an iPad upright, a tablet in landscape) the desktop's tree, list and
+entry are shown.
 
 ![Two panes on a smaller tablet](images/vaults-smalltablet-unlocked-light.png)
 
 ![Three panes on a tablet](images/vaults-tablet-unlocked-light.png)
+
+In the dark theme:
+
+![The vaults on a phone, dark theme](images/vaults-phone-unlocked-dark.png)
+
+![Three panes on a tablet, dark theme](images/vaults-tablet-unlocked-dark.png)
 
 ## Editing
 
 Entries of your personal and shared vaults are edited as on the desktop:
 the fields, the password generator, the one-time code, tags and notes.
 System vaults are read-only on the phone: change them on a desktop.
+Auto-type is the desktop's: the phone types into no other app, so its
+entries show no Auto-type section (the setting stays in the entry for your
+desktops).
 
 **To add an entry:**
 
@@ -263,15 +287,18 @@ System vaults are read-only on the phone: change them on a desktop.
 3. Fill in the fields and choose "Save". The dice button beside the
    password opens the password generator.
 
+On a tablet from 600 to 900 points there is no **+**: turn the tablet to
+landscape (three panes) to add an entry.
+
 ![The password generator](images/generator-dialog-light.png)
 
 **To change an entry:** open it, change the fields and choose "Save".
 
 Each save is written to GitHub at once. When another device changed the
 vault meanwhile, both changes are merged; a change both made to the same
-field shows as "*N* conflicts to settle" at the top of the Vaults list. Tap
-it, then settle each field as on the desktop: keep one side's value or
-write the value.
+field shows as "*N* conflicts to settle" at the top of the Vaults list (on
+a phone). Tap it, choose "Resolve…" on a conflict, keep one side's value or
+write the value, and confirm.
 
 ![Conflicts to settle](images/vaults-conflicts-light.png)
 
@@ -281,8 +308,9 @@ write the value.
 
 1. Switch on two-factor sign-in at the service; it shows a QR code or a
    secret.
-2. In the entry's "One-time code" section, choose **"Scan a QR code"** and
-   point the camera at it, or paste the `otpauth://` URI or the secret
+2. In the entry's "One-time code (TOTP)" section, choose **"Scan a QR
+   code"** and point the camera at it, or paste the `otpauth://` URI or the
+   secret
    (the setup key: base32, or hex with `hex:` before it).
 3. Choose "Save". The entry shows the current code with a copy button.
 
@@ -303,6 +331,9 @@ it; the system's share sheet opens, to open or save it there. The shared
 copy is removed when you close the share sheet (iOS) or at the next share
 (Android).
 
+**To look at an attachment:** choose "Show" beside it (the first 2 MiB are
+shown).
+
 ![Attachments](images/entry-attachments-light.png)
 
 **A change not written yet.** Without a connection a save is kept in the
@@ -310,7 +341,9 @@ app's memory, and the vault shows "1 change not written to GitHub". The
 next time the app reaches GitHub it writes it, merged with what other
 devices changed meanwhile. Until then the change exists only in the running
 app: the lock button asks ("Not written to GitHub"): "Write now" tries
-again, "Discard" drops it (the phone keeps no copy).
+again, "Discard" drops it (the phone keeps no copy). The lock in the
+background asks nothing: a change not written when the app locks there (or
+is closed) is lost.
 
 ![A change not written yet](images/vaults-unwritten-light.png)
 
@@ -367,6 +400,11 @@ prepared, open and unlock the app once. After the desktop switched, the
 phone opens the vaults with the new key by itself. A phone that never took
 it opens no vault re-keyed under it: set it up again by pairing.
 
+**Per-device keys.** Pairing gives the phone a device key of its own, kept
+in the keychain. The phone opens and writes the vaults the desktop gave
+per-device keys with it; nothing is asked. A phone set up by hand has no
+device key: pair it to open such vaults.
+
 **New keys of a shared vault.** Shared vaults (vaults you share with other
 people) open on the phone like your own. When a member is removed from one
 and the vault gets a new key, the phone takes up the new key at its next
@@ -387,8 +425,8 @@ Android shows the app by its short name, "Tom Secrets".
 
 **To fill a login in an app or a browser:**
 
-1. Tap the login field. Android offers "Unlock Tom Secrets Manager" (in the
-   keyboard's strip where the keyboard shows suggestions).
+1. Tap the login field. Android offers "Unlock Tom Secrets Manager" below
+   the field (on Android 11 and later also in the keyboard's suggestions).
 2. Choose it:
    - with the app open and unlocked, your fingerprint (or the screen lock)
      confirms;
@@ -413,8 +451,9 @@ instead of a list.
 
 **To save a new login:** when you sign in with a login the vaults do not
 hold, Android asks whether to save it in Tom Secrets. The app opens with
-the banner "A login to save": choose "Review", then save it as a new login
-in a vault, update the existing one, or drop it.
+the banner "A login to save": choose "Review"; on "Proposals" choose "Save
+as a new login" (pick the vault), "Update the password" of a login it
+matches, or "Drop".
 
 ![A login to save](images/vaults-proposal-light.png)
 
@@ -442,7 +481,8 @@ vault's. An app may use a site's passkeys only when the site names that
 app; otherwise the app says which site does not name it.
 
 ![A passkey refused for an app the site does not name](images/passkey-refused-light.png)
- The flows document draws
+
+The flows document draws
 [passkeys on Android](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/flows.md#on-android).
 
 ## Health
@@ -462,6 +502,11 @@ phone runs no check in the background). Each run shows its result at the
 bottom of the screen with **"Turn off breach check"**. "Exclude" next to a
 breached login keeps it out of the check.
 
+At the top of Health, the **"Breach check"** card switches the check on or
+off, runs it at once with "Check now", and says when all passwords were
+last checked ("All passwords checked on *date*.") or why the last check
+failed. With several vaults, "All vaults" picks one.
+
 ## Shares
 
 Someone can share entries with you as an encrypted package (shares are sent
@@ -470,8 +515,9 @@ from the desktop app; its user guide has the details).
 **To import a share you were given:**
 
 1. Open Settings › **"Shares"** › **"Import a share…"**.
-2. Paste the text, open the file, or **"Scan QR code"** with the camera; a
-   share under a passphrase asks for it. The dialog says who sent it.
+2. Paste the text and choose "Open", choose "Open file…", or **"Scan QR
+   code"** with the camera; a share under a passphrase asks for it. The
+   dialog says who sent it.
 3. Choose **"Import into…"** and the vault and group.
 
 ![Importing a share](images/shares-import-light.png)
@@ -498,21 +544,23 @@ deleted on their own.
 
 ![Settings](images/settings-top-light.png)
 
-- **"Unlock with Face ID"** (or Touch ID, your fingerprint): on by default.
-  It keeps the master password's key behind the check, so it unlocks after
-  the app was closed too; you then seldom type the master password and may
-  forget it, so the switch warns you to type it now and then. Turned off,
+- **"Unlock with Face ID or Touch ID"** (Android: "Unlock with your
+  fingerprint"): on by default; disabled with "… is not set up on this
+  device." when none is enrolled. It keeps the master password's key
+  behind the check, so it unlocks after the app was closed too; you then
+  seldom type the master password and may forget it, so the switch warns
+  you to type it now and then. Turned off,
   the key kept behind it is forgotten and every unlock asks for the master
   password (or the PIN, after a lock).
 - **"Look for changes on GitHub every"**: 5, 15, 30 or 60 minutes.
-- **"Lock in the background after"**: at once, 30 seconds, 1 or 5 minutes.
-- **"Clear the clipboard after"**: 15, 30, 60 or 120 seconds.
+- **"Lock in the background after"**: at once, 30 s, 1 min or 5 min.
+- **"Clear the clipboard after"**: 15 s, 30 s, 1 min or 2 min.
 - **"Health"**: the [Health](#health) screen.
 - **"Check passwords against known breaches"**: the breach check, on by
   default.
 - **"Shares"**: importing a share, and your inbox ([Shares](#shares)).
-- **"Autofill service"** (Android): whether Tom Secrets fills logins in
-  apps and browsers, and "Turn on".
+- **"Autofill service"** (Android): "Turn on" while Tom Secrets is not the
+  autofill service; a check mark once it is.
 - **"Vaults"**: every vault with where it is (`github:…` or a file; "not
   reachable on this device" for another phone's file), and "Add a vault from
   a file".
@@ -524,8 +572,9 @@ deleted on their own.
 - **"Kept on this device"**: what stays on the phone (the keys and the
   GitHub token, in the keychain).
 - **"Set this device up again"**: locks and goes back to the setup screen.
-- **"Unlock"**: the PIN ("Set a PIN", "Change the PIN", "Remove the PIN",
-  the attempts left) and what it survives.
+- **"Unlock"**: the PIN ("Set a PIN", "Change the PIN", "Type the PIN"
+  after the app was closed, "Remove the PIN", the attempts left) and what
+  it survives.
 
 ![Settings, further down](images/settings-bottom-light.png)
 

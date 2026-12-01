@@ -425,7 +425,7 @@ Future<ProcessResult> _runProgram(
 ) => Process.run(executable, arguments, environment: environment);
 
 /// The desktop's [TomSecretsServiceInstaller]: the `tsm install` and `tsm
-/// uninstall` of the app's distribution (tsm_d12), the app named in the
+/// uninstall` of the app's distribution, the app named in the
 /// install record so the installed service admits it.
 final class TomSecretsDesktopServiceInstaller
     implements TomSecretsServiceInstaller {

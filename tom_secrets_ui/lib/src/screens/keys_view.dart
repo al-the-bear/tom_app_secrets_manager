@@ -547,7 +547,7 @@ class _KeysState extends State<TomSecretsKeysView> {
                         onPressed: () => unawaited(_rotate(store)),
                         child: const Text('Rotate…'),
                       ),
-                      // [C] The outer formats (tsm_d15).
+                      // [C] The outer formats.
                       if (session.outerFormatOf(store) == 1)
                         TextButton(
                           key: Key('tsm-device-keys-$store'),

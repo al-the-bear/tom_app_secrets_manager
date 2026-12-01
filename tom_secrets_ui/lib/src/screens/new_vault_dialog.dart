@@ -592,7 +592,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
             DropdownMenuItem(
               value: TomSecretsVaultKind.shared,
               enabled: false,
-              child: Text('Shared between people (phase C)'),
+              child: Text('Shared: made under Sharing'),
             ),
           ],
           onChanged: _running

@@ -270,6 +270,8 @@ Other screens you may meet before unlocking:
 
 - **"The service is not running"**: "Start the service".
 - **"Service stopped"**: the service ended; start it again to go on.
+- **"The service cannot be started"** or **"The service did not start"**:
+  the screen says why; "Look again" once it is fixed.
 - **"Take over the service"**: a service runs that this app holds no key
   for (it was started from the command line, or another admin took it
   over). Taking it over sends your master password to it. The app shows
@@ -279,6 +281,11 @@ Other screens you may meet before unlocking:
   service would be that is not it. The app sends it nothing and asks for no
   password; the screen says what is wrong and what to do. See
   ["This is not your secrets service"](#this-is-not-your-secrets-service).
+- **"Is this your secrets service?"**: a running service the app has not
+  met; compare its eight words (see ["Is this your secrets
+  service?"](#is-this-your-secrets-service)).
+- **"The service's identity changed"**: see ["The service's identity
+  changed"](#the-services-identity-changed).
 
 ![The service is not running](images/connect-noservice-light.png)
 
@@ -297,9 +304,10 @@ master password, then choose the PIN on the screen that follows; or choose
 "Set a PIN" under Settings › Unlock. A PIN has at least 6 characters;
 letters are allowed.
 
-**To unlock with it:** the Unlock screen asks for the PIN; "Use the master
-password" switches to the password. After a wrong PIN the screen says how
-many attempts are left.
+**To unlock with it:** the Unlock screen asks for the PIN (below "Unlock
+with Touch ID", when that is kept); "Use the master password" switches to
+the password, and "Use the PIN" back. After a wrong PIN the screen says how
+many attempts are left before the master password is needed.
 
 What the PIN survives:
 
@@ -361,6 +369,10 @@ OS unlock**: the master password and the PIN unlock there.
 
 ![The main window with the vaults](images/vaults-unlocked-light.png)
 
+The app follows the system's light or dark appearance:
+
+![The main window in the dark theme](images/vaults-unlocked-dark.png)
+
 The rail on the left holds the screens: **Vaults**, **Environments**,
 **Conflicts** (with the number of conflicted entries), **Clients** (with the
 number of approvals waiting), **Proposals** (with the number of logins
@@ -392,8 +404,11 @@ reminder step, "Open Keys" goes to the [Keys](#keys) screen.
   and the chosen entry's details.
 - **List** shows every entry, filtered by "Vault", "Type" and "Tag".
 
-The vault's menu has "New group" and, for every vault but the primary,
-"Remove the vault…" (below); a group's menu "New group in it", "Rename",
+The vault's menu has "New group", "Confirm every SSH signature" (see
+[The ssh-agent](#the-ssh-agent)), "Export…", "Remove the vault…" (every
+vault but the primary; below), "Show the app's own groups" (below), and
+"The rewritten branch…" while its branch on GitHub was rewritten; a group's
+menu "New group in it", "Rename",
 "Move…", "Export…" and "Delete…"; the recycle bin's menu "Empty the
 recycle bin…".
 
@@ -422,7 +437,9 @@ primary's list, and no device serves it any more. The dialog asks:
 **To add an entry:**
 
 1. Choose the vault and group in the tree.
-2. Choose "New entry" (Cmd/Ctrl+N) and give its title.
+2. Choose "New entry" (the + above the entries) and the type: "Login",
+   "API token", "Secure note" or "SSH key" (Cmd/Ctrl+N makes a login);
+   give its title.
 3. Fill in the editor (below) and choose "Save".
 
 Overlay groups (named `@host:…`, `@env:…`) are not shown as folders: they
@@ -443,8 +460,9 @@ moved into them. Choose it again to hide them; a lock hides them too.
 
 ![The app's own groups, shown read-only](images/vaults-owngroups-light.png)
 
-Tick entries to act on several at once: "Move…", "Tag…", "Move to the
-recycle bin", "Clear the marks".
+Tick entries to act on several at once: "Move…", "Share…" (see
+[Sharing](#sharing)), "Tag…", "Move to the recycle bin", "Clear the
+marks".
 
 ![The vault browser as a list, a login in the editor](images/vaults-list-light.png)
 
@@ -463,10 +481,11 @@ service stops or locks first). With the offline cache on, it is marked
 Import screens) creates a further vault beside the primary:
 
 - its **name** (the store name: lower-case letters, digits, `-` and `_`),
-  its **kind** ("Personal" for your own passwords, "System" for the
-  processes' secrets) and, for a system vault, **the environment it serves
-  in** (`env`; every entry of the vault is bound in it; left empty, it
-  serves in every environment);
+  its **kind** ("Personal: your own passwords" or "System: secrets for the
+  processes"; shared vaults are made under [Sharing](#sharing)), an
+  optional "Purpose" shown in the app and, for a system vault, **the
+  environment it serves in** (`env`; every entry of the vault is bound in
+  it; left empty, it serves in every environment);
 - **where it lives**: "Beside the primary" (its GitHub repository or its
   folder), "Another GitHub repository" (`owner/name`, an optional folder,
   and its token when this machine's keychain has none, kept with the vault's
@@ -496,10 +515,13 @@ nothing changes.
 
 ### The entry editor
 
-An entry is a "Login", an "API token", a "Secure note" or an "SSH key"
-(imported entries can also be a certificate or a PGP key). The editor holds:
+An entry is a "Login", an "API token", a "Secure note", an "SSH key", a
+"Certificate" or a "PGP key"; the type list at the top of the editor
+changes it. The editor holds:
 
-- "Title", "User name", "Password" (or "Token");
+- "Title", then the section "Sign-in" ("User name", "Password"); "Token"
+  for an API token, "Secret" for a secure note, "Passphrase" for a key or
+  certificate;
 - the password generator (the dice button, "Generate a password"): the
   length, "Lower case (a–z)", "Upper case (A–Z)", "Digits (0–9)",
   "Symbols", "Leave out look-alikes", and the strength in bits; "Use" puts
@@ -512,11 +534,14 @@ An entry is a "Login", an "API token", a "Secure note" or an "SSH key"
 - "Notes";
 - "Custom fields" ("Add a field"; each field can be protected);
 - "Tags and expiry": tags separated by commas, and "Expires" with a date;
-- "Attachments": "Attach a file", "Save as…", "Remove". A vault with many
-  megabytes of attachments takes some seconds to save: below "Save" a bar
-  then shows how much of the file has been sent to the service ("Saving
-  primary: 12.0 of 53.4 MB sent"), and "the service is writing" once it is
-  all there;
+- "Attachments": each with its name and size. A picture or a text file
+  opens with "Show" or a click on its row (see [Looking at an
+  attachment](#looking-at-an-attachment)); "Save as…" writes a copy where
+  you choose; "Remove" takes it out. "Attach a file" and "Remove" are saved
+  at once, without "Save". A save over 1 MiB (a vault with large
+  attachments) shows a bar below "Save" with how much of the vault's file
+  has been sent ("Saving primary: 12.0 of 53.4 MB sent"), then "Sent 53.4
+  MB; the service is writing primary…";
 - "How clients name it": the "Path" and the "Key (tsm.key)", the name a
   program asks for (lower-case dotted names, for example
   `telegram.bot_token`, unique in the vault);
@@ -581,6 +606,34 @@ a clipboard manager may record it.
 
 When the entry changed elsewhere while you edit, the editor says so; your
 unsaved edits are saved over it field by field, or "Discard my edits".
+
+#### Looking at an attachment
+
+![An attachment shown in the app](images/entry-attachment-light.png)
+
+An attachment that is a picture or a text file is shown in the app: choose
+"Show" (the eye) on its row, or click the row. The icon on the row tells
+the kind: a picture, a text page, or a clip for anything else.
+
+- **Pictures:** PNG, JPEG, GIF, WebP and BMP. The kind is read from the
+  file's bytes, not its name, so a renamed picture is still shown. Scroll or
+  pinch to zoom (up to eight times) and drag to move. A picture that cannot
+  be decoded says "This picture cannot be shown."
+- **Text:** any UTF-8 text without control characters: `.txt`, `.csv`,
+  `.md`, a PEM or OpenSSH key, an `.ovpn` profile, a configuration file. It
+  is shown in a monospaced font and can be selected and copied. Only the
+  first 2 MiB are shown; a longer file says so ("save the file to see it
+  all").
+- **Anything else** (a PDF, an archive, a `.p12` bundle) has no "Show":
+  use "Save as…".
+
+The viewer shows the attachment from memory only. It never writes a file:
+nothing goes to the downloads folder, a temporary folder or anywhere else
+on the disk, and the decoded picture is dropped when the viewer closes.
+"Close" (the ×) or Escape closes it. A private key shown this way is on the
+screen in plain text; Settings › This app › "Keep the window out of
+screenshots and screen sharing" keeps it out of captures (not on Linux).
+The viewer also opens in read-only entries, the app's own included.
 
 ### SSH keys
 
@@ -894,7 +947,8 @@ Open **Import** (also offered at the end of the First run wizard). It reads:
 - **Enpass**: File › Export, as JSON (recommended) or CSV, one vault per
   file; name the Enpass vault the file holds.
 - **Bitwarden**: Tools › Export vault, as JSON, or as "JSON (Encrypted)"
-  with "Password protected", whose password the screen asks for. The
+  with "Password protected", whose password the screen asks for ("The
+  password this export was protected with", then "Open"). The
   "Account restricted" kind is encrypted with your Bitwarden account's key
   and only Bitwarden reads it: export again as one of the others. Folders
   become groups, cards go into `Credit Cards` and identities into
@@ -917,17 +971,31 @@ plaintext.
    the "Group (a/b/c)" it goes to; "Into a new vault…" creates the vault
    first (see [A new vault](#a-new-vault)). Tick "Import the archived items
    too (into an Archive group)" if you want them.
-3. **"Preview"** shows what would happen without writing anything: the
-   counts (added, updated, imported as conflicts, unchanged, left out, not
-   imported), "What the format loses", the "Largest attachments" and every
-   item. **"Import"** writes it and shows the report. An export with large
-   attachments takes some seconds to save: a bar shows how much of the
+3. **"Preview"** shows, under "3. Preview (nothing written yet)", what
+   would happen: the counts (added; updated; imported as conflicts;
+   unchanged, skipped; no longer in the export, kept; left out (archived);
+   not imported; passkeys kept in their logins), "What the format loses",
+   the "Largest attachments" and every item. **"Import"** writes it and
+   shows "3. Report". An import over 1 MiB shows a bar with how much of the
    vault's file has been sent to the service, then that the service is
    writing it.
 
 Importing the same export again updates what changed and skips the rest; a
 CSV row is recognised by its title, address and user name, whichever app
 wrote the CSV. Afterwards, "Delete the export".
+
+**How imported fields are labelled.** Each field of an item becomes a
+custom field under the label it has in the export, without the section it
+was under (1Password's and Enpass's section titles are only headings). A
+label used twice in one item gets a number: `PIN`, `PIN (2)`. A field
+whose label is one of KeePass's standard fields (`Title`, `UserName`,
+`Password`, `URL`, `Notes`) gets the item's category after it, for example
+`Password (Credit Cards)`, so it never replaces the entry's own field. A
+field named like the app's own fields (`tsm.…`, `KPEX_PASSKEY_…`) gets
+`(imported)` in front of it. An item's further addresses go into
+`KP2A_URL_1`, `KP2A_URL_2`, …, which KeePassXC and KeePass2Android read as
+more URLs. A passkey an Enpass export holds is kept in its login, as
+KeePassXC keeps passkeys, and offered like the passkeys the app makes.
 
 ### A KeePass file
 
@@ -952,8 +1020,8 @@ file…" when it has one), and how to bring it in:
 
 1. Open its menu (the three dots beside it in the tree).
 2. Choose **"Export…"** and the format.
-3. For KDBX, give the new master password twice; for CSV and JSON, confirm
-   the plaintext warning.
+3. For KDBX, give "The copy's master password" (at least 8 characters)
+   and "Again"; for CSV and Bitwarden JSON, confirm the plaintext warning.
 4. Choose where the file goes.
 
 The formats:
@@ -1059,10 +1127,11 @@ If a re-keyed save failed, a banner says the rotation is not finished;
 
 ### The guided rotation
 
-**"Guided rotation…"** (next to "Rotate…" under "Rotate a vault's keys")
-rotates a vault's key file or, for a vault with an outer encryption, its
-repository key so that your other devices keep working in between. It runs
-in three steps, and the vault's row shows where it is, since when, by which
+**"Guided rotation…"** (next to "Rotate…" under "Rotate a vault's keys";
+not for a shared vault, whose key rotates with a migration period) rotates
+a vault's key file or, for a vault with an outer encryption, its repository
+key so that your other devices keep working in between. It runs in three
+steps, and the vault's row shows where it is, since when, by which
 device, and **which devices do not have the new key yet**:
 
 1. **Prepare:** tick "A new key file" and/or "A new repository key" and
@@ -1159,25 +1228,26 @@ it.
 
 **Through a relay.** "Also through a relay" above the button picks a relay
 from the [Relays](#relays) list (the default for pairing is preselected;
-"None" pairs on the network and the VPN only). With a relay server as the
-relay, the pairing also waits there for any machine that reaches the
-server: the server gives the code's number and carries the pairing's
-encrypted messages between the two machines over a WebSocket. A
-magic-wormhole server does the same in a mailbox it keeps while both sides
-are there: it gives the code's number, the pairing's messages are its
-mailbox messages, and the pairing waits there 10 minutes. With a GitHub
-repository as the relay, the pairing also waits there, for a machine that
-reaches neither this network nor the VPN but reaches the repository with
-its own token. The
-code's number is then the pairing's number in the repository, and the
-screen and the QR code name the relay. The pairing's messages travel as
-files under `relay/pair/<number>/` in the repository, polled every two
-seconds, through a vault this machine serves from that repository; they
-hold nothing secret and are deleted when both sides are done (an abandoned
-one after an hour). Whichever comes first, the network or the relay, takes
-the code. A relay that cannot carry the pairing is said in red ("The relay
-… cannot host: …"); the window then waits on the network and the VPN only,
-and the app never switches to another relay by itself.
+"None (the LAN and the VPN)" pairs on the network and the VPN only; with no
+relay known, the screen says "Add relays on the Sharing screen."). With a
+relay server as the relay, the pairing also waits there for any machine
+that reaches the server: the server gives the code's number and carries
+the pairing's encrypted messages between the two machines over a
+WebSocket. A magic-wormhole server does the same in a mailbox it keeps
+while both sides are there: it gives the code's number, the pairing's
+messages are its mailbox messages, and the pairing waits there 10 minutes.
+With a GitHub repository as the relay, the pairing also waits there, for a
+machine that reaches neither this network nor the VPN but reaches the
+repository with its own token. The code's number is then the pairing's
+number in the repository, and the screen and the QR code name the relay.
+The pairing's messages travel as files under `relay/pair/<number>/` in the
+repository, polled every two seconds, through a vault this machine serves
+from that repository; they hold nothing secret and are deleted when both
+sides are done (an abandoned one after an hour). Whichever comes first, the
+network or the relay, takes the code. A relay that cannot carry the
+pairing is said in red ("The relay … cannot host: …"); the window then
+waits on the network and the VPN only, and the app never switches to
+another relay by itself.
 
 **The approval link through the relay server.** When you pair through a
 relay server, it is also offered for the approval link: later, when the
@@ -1210,27 +1280,28 @@ gets:":
 "Pair *name*" sends it; "Decline" sends nothing. "Close the pairing window"
 ends it early; leaving the screen or locking closes it too.
 
-**"Paired devices"** lists each device with its platform, when it was
-paired, the key ids it received and its key-pair dates. A device that runs
+**"Paired devices"** lists each device with its platform, when and by
+whom it was paired, the key ids it received, its key-pair dates and how it
+reaches GitHub. "no device key yet" marks a device that vaults with
+per-device keys hold no slot for. A device that runs
 a secrets service also shows its **service identity**, eight words such as
 `harbor-violet-cedar-lantern-maple-orbit-pebble-quill`: the same words
 that machine's Status screen and its `tsm status` show. When the app or
 `tsm` on a machine asks ["Is this your secrets
 service?"](#is-this-your-secrets-service), this is where you look the
-words up. **"Revoke"** ends
-the mutual approvals and writes every vault with
-[per-device keys](#per-device-keys) again without the device's slot. Another
-of your devices must approve it: it shows "… asks you to approve a device
-change" on top, naming the device, and "Approve" carries the revocation out
-here ("Refuse" drops it). Until then the row says "revocation waiting for
-approval". So someone holding one of your devices cannot revoke the others.
-With no other device to approve it (a single device, or the one revoked is
-your only other one), the master password approves it instead. A revoked
-device's row has **"Forget"**, which removes its record, approved the same
-way. The device
-keeps the keys it received and what it already read: if it is lost or no
-longer trusted, rotate those keys on the [Keys](#keys) screen (the
-confirmation names them).
+words up. **"Revoke"** ends the mutual approvals and writes every vault
+with [per-device keys](#per-device-keys) again without the device's slot.
+Another of your devices must approve it: it shows "… asks you to approve a
+device change" on top, naming the device, and "Approve" carries the
+revocation out here ("Refuse" drops it). Until then the row says
+"revocation waiting for approval"; after it, "revocation refused" or
+"revoked …, approved by …". So someone holding one of your devices cannot
+revoke the others. With no other device to approve it (a single device, or
+the one revoked is your only other one), the master password approves it
+instead. A revoked device's row has **"Forget"**, which removes its record,
+approved the same way. The device keeps the keys it received and what it
+already read: if it is lost or no longer trusted, rotate those keys on the
+[Keys](#keys) screen (the confirmation names them).
 
 **"Settings…"** is shown for a device this one approves for (its approval
 link is in Status › Approval links). It reads that machine's device
@@ -1241,7 +1312,9 @@ desktop. A value the setting does not take is said before anything is
 sent; the machine refuses what it cannot take with the reason (a vault
 its primary does not list), and records every change in its audit log. On
 the machine itself, `tsm settings` does the same after asking for the
-master password.
+master password. The dialog "Settings of *name*" lists each setting by
+its name, as `tsm settings` does, with the vaults its primary lists;
+"Write the settings" sends what changed.
 
 ## Sharing
 
@@ -1270,9 +1343,9 @@ which brings it to your other devices when you pair them.
    you did.
 
 **Members** are the public keys other people gave you. **"Add a member…"**
-takes a key pasted into "Their public key", one from "Open file…" (a key
-file names its owner; a file with several keys adds each), or, where the
-machine has a camera, "Scan QR code". The dialog shows the key's
+takes a key pasted into "Their public key (age1pq1… or age1…)" or one
+from "Open file…" (a key file names its owner; a file with several keys
+adds each). The dialog shows the key's
 fingerprint: tick "I compared the fingerprint with them, by phone or in
 person" once you have. A key in the list, or your own, is refused.
 
@@ -1367,8 +1440,8 @@ The `age` command line (v1.3.0 or later) opens a share too: with the
 member's key, or `age -d` asking for the passphrase.
 
 **Receiving a share.** The **Shares** section of Sharing holds **"Import a
-share…"**: paste the text, open the file, or scan the QR code where the
-machine has a camera; a share under a passphrase asks for it. The dialog
+share…"**: paste the text and choose "Read it", or "Open file…"; a share
+under a passphrase asks for it. The dialog
 says who sent it: "From Bob, a member whose key you have", or only what the
 share claims when its key is not among your members. **"Import into…"**
 puts its entries, as new entries, into the vault and group you pick.
@@ -1603,11 +1676,12 @@ is kept in, is in the
 - "Serve every file the primary vault names", or only the ones you pick;
 - "Default environment";
 - "The service locks": "(b) when idle" after "Idle minutes before it locks",
-  "(a) never", or on macOS and Windows "(c) idle or screen lock" (the PIN
-  and Touch ID or Windows Hello undo every lock: [Unlocking with a
-  PIN](#unlocking-with-a-pin)); "Remember the master password with Touch
-  ID", with its warning; "Lock when the system sleeps"; and "Longest
-  unlocked time, hours (0: no limit)";
+  "(a) never", or "(c) idle or screen lock" where Touch ID or Windows
+  Hello is set up (the PIN and Touch ID or Windows Hello undo every lock:
+  [Unlocking with a PIN](#unlocking-with-a-pin); on Linux the section says
+  there is no OS unlock); "Remember the master password of *the primary*
+  with Touch ID", with its warning; "Lock when the system sleeps"; and
+  "Longest unlocked time, hours (0: no limit)";
 - "Seconds a request waits for an approval";
 - "Minutes an approval code is valid";
 - "Minutes between pulls of the GitHub vaults (0: off)";
@@ -1759,6 +1833,14 @@ personal and shared vaults (never a system vault's), in every browser and
 app. Its own [user guide](../../tom_secrets_passkey_plugin/doc/user_guide.md)
 has every step.
 
+The section reads "Tom Secrets Manager is not added to Windows.", then
+"Added to Windows. Turn it on in Windows Settings › Accounts › Passkeys ›
+Advanced options.", then "Added to Windows and turned on":
+
+![Windows passkeys: not added](images/settings-winpasskeys-notadded-light.png)
+
+![Windows passkeys: added, not turned on](images/settings-winpasskeys-off-light.png)
+
 ![Windows passkeys turned on](images/settings-winpasskeys-on-light.png)
 
 - **Turning it on.** "Add to Windows" adds Tom Secrets Manager to Windows.
@@ -1842,9 +1924,9 @@ turn the offline cache on in [Settings](#settings).
 
 ### "The vaults are now kept in memory only"
 
-Shown once on a device set up before this was the default: its offline
-copies were deleted. Settings › "Keep the last fetched vault files on this
-disk" turns them on again.
+Shown once when this device's offline copies were deleted because the
+offline cache is off. Settings › "Keep the last fetched vault files on this
+disk as an offline cache" turns it on again.
 
 ### A vault says "its key changed on another device"
 
@@ -1936,7 +2018,7 @@ to the service yet, and there is no password field.
 
 When the words differ, or you have nothing to compare with and did not
 start a service yourself, do not trust it: stop the service (`tsm stop`,
-or end its process) and choose "Start the service".
+or end its process), choose "Look again", then "Start the service".
 
 ### "The service's identity changed"
 

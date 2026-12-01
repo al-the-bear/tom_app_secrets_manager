@@ -95,9 +95,10 @@ final class TomSecretsMobileSettings {
   /// Seconds a copied value stays on the clipboard.
   int get clipboardSeconds => _int(TomSecretsMobileKeys.clipboardSeconds, 30);
 
-  /// Whether an unlock with the master password keeps it under the
-  /// biometric check (Face ID, Touch ID, the fingerprint), so the next
-  /// unlocks need no password (part-mobile; default on).
+  /// Whether an unlock with the master password keeps the primary's
+  /// composite key (never the password) under the biometric check (Face ID,
+  /// Touch ID, the fingerprint), so the next unlocks need no password
+  /// (part-mobile; default on).
   bool get biometric =>
       preferences.read(TomSecretsMobileKeys.biometric) != 'off';
 
@@ -209,7 +210,7 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
   }
 
   /// **[C]** This phone's slot secret and the devices a format-2 write
-  /// carries (tsm_d15), shared by the vault set and the GitHub opener: the
+  /// carries, shared by the vault set and the GitHub opener: the
   /// secret from the keychain (kept at pairing), the devices from the
   /// primary's device records.
   final TomSecretsSlotDirectory _slots = TomSecretsSlotDirectory();
@@ -291,8 +292,8 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
 
   /// The quick unlock (protocol.md 6.4): the primary's keys sealed in this
   /// process's memory under the PIN. The phone's biometric keeps the
-  /// master password itself, surviving the app's end (part-mobile; the
-  /// user's choice in tsm_d13), with a warning on its switch.
+  /// primary's composite key, surviving the app's end (part-mobile, the
+  /// user's choice), with a warning on its switch.
   final TomSecretsQuickUnlock quickUnlock;
 
   /// After an unlock with the master password (or the kept one): the quick
@@ -555,7 +556,7 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
   }
 
   /// **[C]** This phone's slot secret as the keychain keeps it (the pairing
-  /// put it there, tsm_d15), or null.
+  /// put it there), or null.
   Future<Uint8List?> _keychainSlotSecret() async {
     try {
       final text = await keychain.read(tomSecretsSlotKeyHandle(device));
@@ -603,7 +604,7 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
   Future<void> _takeNextKeys() async {
     final primary = _vaults.primary;
     if (primary == null) return;
-    // The devices a format-2 write carries (tsm_d15).
+    // The devices a format-2 write carries.
     _slots.devices = await tomSecretsSlotDevices(
       TomSecretsDeviceRecords(primary.file).list(),
     );
@@ -1087,7 +1088,7 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
               for (final v in _vaults.unserved)
                 {'store': v.name, 'location': v.locator},
             ],
-            // [C] What opens and writes a format-2 file (tsm_d15).
+            // [C] What opens and writes a format-2 file.
             if (_slots.selfSecret case final secret?)
               'slots': {
                 'self': base64.encode(secret),
@@ -1267,7 +1268,9 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
                 : minutes,
           );
         }
-        return {'op': 'deviceSettingsWritten', 'nextUnlock': const <String>[]};
+        // protocol.md 6.3: `ok {id, nextUnlock[]}`; nothing waits for an
+        // unlock on a phone.
+        return {'op': 'ok', 'nextUnlock': const <String>[]};
       default:
         _refuse('unsupported', '$op is not done on a phone');
     }

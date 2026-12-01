@@ -17,7 +17,9 @@ it asks for.
 - One instance per user; a second launch brings the window to the front.
 - Started at login with `--hidden` it starts in the tray; closing the window
   keeps it there, and it quits only from the tray menu (DP-30). Quitting
-  leaves the service running (BP-14).
+  leaves the service running (BP-14). Settings › "Run the service on its
+  own" installs it for the user (`tsm install --app`), started at login,
+  so it also keeps running when the app is ended or updated.
 - The window is kept out of screen capture by default (DP-33).
 
 The package is an application: nothing imports it, so it carries no
@@ -145,6 +147,7 @@ carries the browser extension's Safari build (`tom_secrets_browser/extension`,
 | `TSM_DATA_DIR` | the data directory (default `~/Library/Application Support/TomSecretsManager`, `%LOCALAPPDATA%\TomSecretsManager`, `~/.local/share/tom-secrets-manager`) |
 | `TSM_RUNTIME_DIR` | where the running service is found |
 | `TSM_SERVICE` | the service executable to start, instead of the one installed on its own or beside the app |
+| `TSM_CONFIG_DIR` | the folder of the pin file `services` (the service identities the app and `tsm` trust; default `~/.config/tsm`, `%APPDATA%\tsm`) |
 | `TSM_INSTALL_DIR` | the folder of the service installed on its own (Settings › "Run the service on its own", `tsm install`) |
 | `TSM_LOGIN_ITEM=off` | a development run does not register its build as a login item, and removes such a registration made before |
 
@@ -175,7 +178,7 @@ Everything else is set in the app: its Settings screen (see the
 
 ## Status
 
-Version 0.1.2. The app has no suite of its own: its screens are
+Version 0.1.6. The app has no suite of its own: its screens are
 tested in `tom_secrets_ui`, its host in `tom_secrets_desktop`, and the
 assembled release by the smoke run of `ci.sh :release`.
 

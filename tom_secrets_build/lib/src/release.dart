@@ -312,7 +312,7 @@ Future<SecretsRelease> secretsAssembleRelease(
 /// symbolic link, which is removed itself and never written through. The
 /// tools folder is copied with its links kept, and a `tsm` copied onto a
 /// link writes its target: a link to the Dart VM once had `tsm` written
-/// over the SDK's `dartvm` (tsm_d23).
+/// over the SDK's `dartvm`.
 void secretsPlaceFile(String source, String target) {
   final type = FileSystemEntity.typeSync(target, followLinks: false);
   if (type == FileSystemEntityType.link) {

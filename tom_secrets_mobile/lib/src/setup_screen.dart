@@ -29,7 +29,7 @@ typedef TomSecretsMobileReceived = ({
   String giver,
   TomSecretsPairingBundle bundle,
   Map<String, String> ownTokens,
-  // [C] This phone's slot secret (base64, tsm_d15), or null.
+  // [C] This phone's slot secret (base64), or null.
   String? slotSecret,
 });
 
@@ -52,7 +52,7 @@ typedef TomSecretsMobileReceive =
 /// server, or a GitHub repository reached with [relayToken] ([relayFor]
 /// builds it; a test hands in its own). The phone keeps no trust material:
 /// it approves nothing and is not an approval link's peer; only its slot
-/// secret (tsm_d15) is kept, in the keychain.
+/// secret is kept, in the keychain.
 Future<TomSecretsMobileReceived> tomSecretsMobileReceive({
   String? address,
   int? port,

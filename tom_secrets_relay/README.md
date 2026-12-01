@@ -38,6 +38,10 @@ is the [operator's guide](doc/user_guide.md).
   token, 4404 no such nameplate, 4408 its time ran out, 4409 two sides are
   there, 4413 a frame or channel too large, 4429 too many links, 4503 the
   relay stops.
+- Every `link.pingSeconds` (30 by default; 0 switches it off) the relay
+  sends the text frame `ping` on every pairing channel and approval link,
+  so a reverse proxy's idle timeout does not close a link that carries
+  nothing between prompts; clients ignore it.
 - Every other path, the framework's own services among them, answers 404.
 
 ## Protection

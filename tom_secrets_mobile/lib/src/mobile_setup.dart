@@ -49,7 +49,7 @@ final class TomSecretsMobileSetup {
   ///
   /// **[C]** [slotSecret], this phone's slot secret (base64, the trust the
   /// pairing made), goes into the keychain: format-2 vaults open with it
-  /// (tsm_d15).
+  ///.
   Future<void> applyPairing(
     TomSecretsPairingBundle bundle, {
     required String device,

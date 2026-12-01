@@ -575,7 +575,7 @@ class _PairingState extends State<TomSecretsPairingView> {
   }
 
   /// "Forget" on a revoked device: its record and pairing removed, a device
-  /// change approved like a revocation (tsm_d15).
+  /// change approved like a revocation.
   Future<void> _forget(TomSecretsDeviceRecord d) async {
     final go = await showDialog<bool>(
       context: context,
@@ -631,7 +631,7 @@ class _PairingState extends State<TomSecretsPairingView> {
   }
 
   /// No other trusted device approves the change: the master password does
-  /// (tsm_d15).
+  ///.
   Future<void> _changeWithPassword(
     TomSecretsDeviceRecord d,
     String action,

@@ -90,7 +90,7 @@ Future<void> main(List<String> args) async {
   }
   const files = TomSecretsDesktopFiles();
   final serviceHost = TomSecretsDesktopServiceHost();
-  // The service installed on its own (tsm install, tsm_d12): found first,
+  // The service installed on its own (tsm install): found first,
   // and this app named in its record so it stays admitted.
   final serviceInstaller = TomSecretsDesktopServiceInstaller(serviceHost)
     ..recordApp();

@@ -392,7 +392,7 @@ final class TomSecretsHost {
   /// The secrets service.
   final TomSecretsServiceHost service;
 
-  /// Installs the service on its own (tsm_d12), or null where the host has
+  /// Installs the service on its own, or null where the host has
   /// no install (the phone, a test).
   final TomSecretsServiceInstaller? serviceInstaller;
 

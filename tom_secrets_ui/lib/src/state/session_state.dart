@@ -85,8 +85,8 @@ final class TomSecretsOpenVault {
   /// slot for it after the new key's.
   String? previousOuterKey;
 
-  /// **[C]** The recovery public key of a format-2 `.tsmx` file (base64,
-  /// tsm_d15), from its header, or null: a save keeps the file in format 2
+  /// **[C]** The recovery public key of a format-2 `.tsmx` file
+  /// (base64), from its header, or null: a save keeps the file in format 2
   /// with it unless the keys move it ([outerKey] naming another recovery
   /// key, or going back to format 1).
   String? recovery;
@@ -820,7 +820,7 @@ class TomSecretsSession extends ChangeNotifier {
   }
 
   /// **[C]** The outer format of the `.tsmx` vault [store] as this app
-  /// holds it (1 or 2, tsm_d15), or null for a plain `.kdbx` or a vault not
+  /// holds it (1 or 2), or null for a plain `.kdbx` or a vault not
   /// open here.
   int? outerFormatOf(String store) {
     final vault = _vaultOf(store);
@@ -830,7 +830,7 @@ class TomSecretsSession extends ChangeNotifier {
     return vault.recovery == null ? 1 : 2;
   }
 
-  /// **[C]** "Use per-device keys" (tsm_d15): writes the `.tsmx` vault
+  /// **[C]** "Use per-device keys": writes the `.tsmx` vault
   /// [store] in format 2, a slot for every device whose record names a slot
   /// key and for a new recovery key, re-keyed through the service. The
   /// repository key stays in the vault's keys (the move back takes it). The
@@ -855,7 +855,7 @@ class TomSecretsSession extends ChangeNotifier {
     return recovery;
   }
 
-  /// **[C]** "Back to the shared key" (tsm_d15): writes the format-2 vault
+  /// **[C]** "Back to the shared key": writes the format-2 vault
   /// [store] in format 1 again, one slot for its repository key alone (the
   /// one it had, which every device holds), re-keyed through the service,
   /// and cuts the history of its GitHub repository (retention 0). Answers
@@ -1249,7 +1249,7 @@ class TomSecretsSession extends ChangeNotifier {
         };
 
   /// **[C]** This device's slot secret and the devices a format-2 write
-  /// carries (tsm_d15), as the last `vaultKeySet` named them: every decode
+  /// carries, as the last `vaultKeySet` named them: every decode
   /// and encode of a `.tsmx` file takes them.
   final TomSecretsSlotDirectory _slots = TomSecretsSlotDirectory();
 

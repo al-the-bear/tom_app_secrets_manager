@@ -112,9 +112,9 @@ and `propose` against the real service are the service's own tests
 
 ## Limits
 
-- The extension ids of the Chrome Web Store and Edge Add-ons are added when
-  the extension is published there; until then the development build's id
-  (fixed by its key) is the only Chromium id served.
+- The only Chromium id served is the development build's (fixed by its
+  key); a build from the Chrome Web Store or Edge Add-ons, with another id,
+  is refused.
 - Safari has no stdio host. The macOS app's Safari Web Extension starts
   this host from the app's tools folder through its Swift handler, with the
   origin `safari-web-extension://com.althebear.tomSecretsApp.safari/`

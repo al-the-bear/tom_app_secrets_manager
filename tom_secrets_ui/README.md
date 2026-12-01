@@ -3,7 +3,7 @@
 > Part of the Tom Secrets Manager by Peter Nicolai Alexis Kyaw, BSD-3-Clause.
 
 The screens and state of the Tom Secrets Manager's manager app, shared by the
-desktop app and (phase B) the mobile app.
+desktop app and the mobile app.
 
 ## Overview
 
@@ -186,7 +186,13 @@ offering the import and the pairing.
   starting a service that is not running; "This is not your secrets service"
   (`TomSecretsServiceUntrusted`, the phase `untrusted`) when what answers on
   the admin endpoint is not the user's service, with what is wrong and what
-  to do and no password field (protocol.md 6.0).
+  to do and no password field (protocol.md 6.0); a service whose identity
+  key is not pinned or differs from the pin, with its eight words to
+  compare. After an unlock with the master password the PIN step offers a
+  quick unlock (`TomSecretsPinStepScreen`): a PIN of at least 6 characters,
+  or the biometric's token, undoes the next idle or screen lock; 5 wrong
+  PINs, "Lock completely", a re-keyed primary, a restart and 7 days after
+  the last unlock with the master password end it.
 - `TomSecretsMainShell`: The rail (Vaults, Environments, Conflicts with the
   count of conflicted entries, Clients with the count of waiting approvals,
   Proposals with the count of proposed logins, Health, Keys with the count
@@ -201,14 +207,20 @@ offering the import and the pairing.
   the list view (vault, type and tag filters); overlay groups (`@host:…`) shown
   as the entry's overlays, not folders; multi-select move, tag, delete to the
   recycle bin; groups created, renamed and moved; an offline vault marked with
-  its reason and age. In the vault-aware view a system vault's entry shows its
-  key, the dimensions it is bound in and which clients read it and when (the
+  its reason and age. The product's own groups (`.tom-secrets`, `tsm.grants`,
+  `tsm.sharing`) and each vault's metadata entry are hidden; "Show the app's own
+  groups" (a vault's menu, the list view's filters) shows them read-only, never
+  as a place to move into. In the vault-aware view a system vault's entry shows
+  its key, the dimensions it is bound in and which clients read it and when (the
   grants of every host), a personal or shared vault's entry its login, URL and
   TOTP; the uniform view shows each of them the entry has
   (`tomSecretsEntryDetails`).
 - `TomSecretsEntryEditor`: Login, API token, secure note, SSH key, certificate
-  and PGP key: title, user name, the password with the generator, URLs, TOTP with its countdown (the
-  secret pasted, or its QR code scanned where the host has a camera), notes,
+  and PGP key: title, user name, the password with the generator, URLs, TOTP
+  with its countdown (an `otpauth://` URI, an `otpauth-migration://` export,
+  a base32 or hex secret pasted; its QR code scanned with a camera, or on a
+  desktop "Read a QR code…" from an image file, the clipboard's picture or
+  the screen, `tomSecretsReadQr`, `TomSecretsHost.qrSources`), notes,
   custom fields (protected or not), tags, expiry, attachments (pictures and
   text files shown in the app from memory, `showTomSecretsAttachment`; any
   file saved or shared), "How clients name
@@ -279,10 +291,16 @@ offering the import and the pairing.
 - `TomSecretsSettingsView`: Each setting says whose it is. This machine
   (`settings.get` / `settings.set`): the files served, the default environment,
   the lock mode and its times, the approval timeout and the code's validity, the
-  pull interval, the offline cache (off by default), the reminder period, the approval link;
-  command-line approvals (DP-19). This app: screen capture (DP-33; Linux cannot
-  exclude a window), start at login, stopping the service. Shared: `tsm.config`
-  in the primary vault, checked before it is saved.; Integrations (with
+  pull interval, the offline cache (off by default: the vaults are held in
+  memory only), the reminder period, the approval link; command-line
+  approvals (DP-19). Unlock: the quick unlock's PIN (set, change, remove,
+  the attempts left) and the biometric after a lock. This app: screen
+  capture (DP-33; Linux cannot exclude a window), start at login, stopping
+  the service. Run the service on its own
+  (`TomSecretsHost.serviceInstaller`): installed for this user and started
+  at login, so it keeps running when the app quits, is ended or is
+  updated. Shared: `tsm.config` in the primary vault, checked before it is
+  saved. Integrations (with
   `TomSecretsHost.integrationPaths`): ssh using the agent and git's credential
   helper, switched on and off, their host patterns and problems; **[C]** AWS
   profiles (a profile and the reference of its key entry added, each removed)
@@ -323,46 +341,46 @@ offering the import and the pairing.
   devices still without the new key and Switch / Cancel, then Finish /
   Finish now with the result and the emergency sheet; at the top
   "GitHub sign-in (this machine)" (`TomSecretsGitHubSignInSection`): the GitHub
-  App named once, the device flow's code, signed in or a pasted token instead
+  App named once, the device flow's code, signed in or a pasted token
+  instead; for a `.tsmx` vault "Use per-device keys" (format 2: a slot per
+  device and a recovery key, written on a new emergency sheet) or "Back to
+  the shared key" (`tomSecretsShowDeviceKeysDialog`)
 - `TomSecretsSharingView`: The Sharing screen (part-sharing, phase C; desktop
   only): the member key made into the primary vault's `tsm.sharing` group the
   first time the screen opens (`TomSecretsSession.createMemberKey`, a hybrid
   `age` v1.3 key), shown as its fingerprint, the `age1pq1…` text and a QR code,
-  copied or saved as an `age` recipients file with the user's name; the
-  members (`TomSecretsSession.members`, `addMember`, `markMemberChecked`,
+  copied or saved as an `age` recipients file with the user's name; the members
+  (`TomSecretsSession.members`, `addMember`, `markMemberChecked`,
   `removeMember`): a key pasted, opened from a file (several keys at once) or
   scanned, its fingerprint compared, a classical `age1…` key marked for exports
   only, a duplicate or the own key refused; and the shared vaults
   (`TomSecretsSharedVaultsSection`): a new shared vault for chosen members
-  (`TomSecretsSession.createSharedVault`, a key file alone, the recipients
-  file beside it), another person's vault opened by its location
-  (`joinSharedVault`), per vault its mailbox relay
-  (`TomSecretsSession.setVaultMailboxRelay`, `tsm.mailbox-relay` in the
-  vault's metadata), the relay settings (`TomSecretsRelaysSection` over
-  `TomSecretsRelaySettings`: the relays in order with their services, the
-  default for pairing, a relay server's instance token kept in the keychain
-  through the service, `tomSecretsKeepRelayToken` /
-  `tomSecretsRelayTokensKept`), and per vault its members from the recipients file
-  (`readSharedVault`), a member added (`addSharedVaultMember`) or removed
-  (`removeSharedVaultMember`: new keys listed in the primary, the vault
-  re-keyed with its recipients file in one commit) with the offer to rotate
-  its entries (`markForRotation`: the tag `rotate`, expiring today); a vault
-  another member re-keyed takes up its new keys at the next load
-  (`refreshSharedVaultKeys`); the rotations with a migration period: the
-  member key ("Rotate my member key…": a new key beside the old one, the
-  recipients files written for both, Finish or Finish now dropping the old
-  one) and a shared vault's key ("Rotate the vault's key…": new keys for
-  the same members, the record in the vault, Finish compacting its
-  history); the Shares section (`TomSecretsSharesSection`, single-entry
-  exports): "Import a share…" and the packages of the user's inbox folders
-  (`TomSecretsSession.inbox`, read at each load by `checkInbox`, which also
-  deletes every package older than 30 days); a shared vault whose mailbox
-  is a relay server is read on the relay instead
-  (`TomSecretsServerRelay` list, fetch and delete with each member key's
-  proof, the relay built by `TomSecretsHost.mailboxRelayFor`; the package's
-  `TomSecretsInboxPackage.relay`). A store whose key changed on
-  another device is served read-only from its old copy
-  (`TomSecretsStoreState.keyChanged`).
+  (`TomSecretsSession.createSharedVault`, a key file alone, the recipients file
+  beside it), another person's vault opened by its location (`joinSharedVault`),
+  per vault its mailbox relay (`TomSecretsSession.setVaultMailboxRelay`,
+  `tsm.mailbox-relay` in the vault's metadata), the relay settings
+  (`TomSecretsRelaysSection` over `TomSecretsRelaySettings`: the relays in order
+  with their services, the default for pairing, a relay server's instance token
+  kept in the keychain through the service, `tomSecretsKeepRelayToken` /
+  `tomSecretsRelayTokensKept`), and per vault its members from the recipients
+  file (`readSharedVault`), a member added (`addSharedVaultMember`) or removed
+  (`removeSharedVaultMember`: new keys listed in the primary, the vault re-keyed
+  with its recipients file in one commit) with the offer to rotate its entries
+  (`markForRotation`: the tag `rotate`, expiring today); a vault another member
+  re-keyed takes up its new keys at the next load (`refreshSharedVaultKeys`);
+  the rotations with a migration period: the member key ("Rotate my member
+  key…": a new key beside the old one, the recipients files written for both,
+  Finish or Finish now dropping the old one) and a shared vault's key ("Rotate
+  the vault's key…": new keys for the same members, the record in the vault,
+  Finish compacting its history); the Shares section (`TomSecretsSharesSection`,
+  single-entry exports): "Import a share…" and the packages of the user's inbox
+  folders (`TomSecretsSession.inbox`, read at each load by `checkInbox`, which
+  also deletes every package older than 30 days); a shared vault whose mailbox
+  is a relay server is read on the relay instead (`TomSecretsServerRelay` list,
+  fetch and delete with each member key's proof, the relay built by
+  `TomSecretsHost.mailboxRelayFor`; the package's
+  `TomSecretsInboxPackage.relay`). A store whose key changed on another device
+  is served read-only from its old copy (`TomSecretsStoreState.keyChanged`).
 - `tomSecretsShowShareDialog`, `tomSecretsShowImportShareDialog`:
   Single-entry exports (part-sharing, BP-34). Share (from the marked
   entries' bar and the entry editor, where the host `sendsShares`; a phone
@@ -390,7 +408,8 @@ offering the import and the pairing.
   (part-relay: `TomSecretsPairingModel.pairingRelay`, a relay server or a
   magic-wormhole mailbox server (`TomSecretsWormholeRelay`) reached
   directly or a GitHub repository reached through the service's `relay.*`
-  requests, by `tomSecretsAppRelay` and `TomSecretsAdminRelayFolder`; the code's number is the relay's nameplate; a
+  requests, by `tomSecretsAppRelay` and `TomSecretsAdminRelayFolder`; the
+  code's number is the relay's nameplate; a
   relay that cannot host or fails is said, `relayProblem`), the countdown
   and that macOS and Windows Defender Firewall ask once whether the app may
   accept connections; with the host's `pairingDiscovery` it announces the window
@@ -407,7 +426,9 @@ offering the import and the pairing.
   paired date, the key ids received, the key-pair dates, revoked or not, and
   Revoke (`device.change`: approved by another trusted device, which shows
   it as a prompt on top, or by the master password where there is none; the
-  confirmation naming the keys to rotate). Leaving
+  confirmation naming the keys to rotate); a device's settings read and
+  changed over its approval link (`tomSecretsHostSettingsDialog`,
+  `link.settings.get` / `link.settings.set`). Leaving
   the screen or locking the app closes the window.
 - `TomSecretsReminders`: The keys the service reports due, the snooze per key
   until its next step, the once-a-day notification.
@@ -416,7 +437,9 @@ offering the import and the pairing.
   `.kdbx.tsmx`) and outer cipher; a blank line for the master password; every
   key file and repository key once, with its key id (the `.keyx` Hash, the
   repository key's id) and a QR code holding the `.keyx` file's text or the key
-  in base64. It is made from locators and keys only, never from a password;
+  in base64; for a vault with per-device keys (`.tsmx` format 2) its
+  recovery key, whose secret only the sheet holds. It is made from locators
+  and keys only, never from a password;
   `toPdf` renders it to an A4 PDF (`pdf`). `TomSecretsSession.emergencySheet`
   makes it as the keys are now, `TomSecretsFirstRunModel.emergencySheet` for the
   primary being created.
@@ -498,10 +521,12 @@ pairing on the LAN (`pairingDiscovery`, `TomSecretsPairingDiscovery`: advertise
 an open window, browse for one; `TomSecretsBonsoirPairingDiscovery` over
 `bonsoir` for both apps), the camera's QR reader (`scanner`,
 `TomSecretsCodeScanner`: the entry editor's "Scan a QR code" for a TOTP secret,
-the mobile app's pairing code), the clipboard, whether an attachment's save is a
-share (`attachmentsShare`), what stands below the unlock form (`unlockFooter`),
-the unlocked screen in place of the main shell (`shell`), system vaults
-read-only (`systemVaultsReadOnly`), the clipboard timeout
+the mobile app's pairing code), the desktop's QR sources (`qrSources`,
+`TomSecretsQrSources`: the clipboard's picture and a capture of the screen), the
+service install (`serviceInstaller`), the clipboard, whether an attachment's
+save is a share (`attachmentsShare`), what stands below the unlock form
+(`unlockFooter`), the unlocked screen in place of the main shell (`shell`),
+system vaults read-only (`systemVaultsReadOnly`), the clipboard timeout
 (`clipboardClearAfter`) and what the First run wizard's last step offers.
 `tom_secrets_desktop` implements them on macOS, Windows and Linux,
 `tom_secrets_mobile` on iOS and Android; a test uses fakes.
@@ -556,7 +581,8 @@ merge view, the sync indicator), `tom_basics` (the protected clipboard),
 `tom_core_storage` (the token prompt's types), `tom_core_sync` (the sync
 states), `pdf` (the emergency sheet), `qr` (the QR codes of the pairing
 window, the member key and shares), `bonsoir` (the pairing window's mDNS
-announcement), `cryptography` (the macOS AutoFill snapshot's sealing),
+announcement), `zxing2` (a TOTP's QR code read from an image),
+`cryptography` (the macOS AutoFill snapshot's sealing),
 `provider`; all from pub.dev.
 
 ## Further documentation
@@ -576,7 +602,9 @@ Version 0.1.0 (phase A of the product). The suite covers the First run wizard
 (set up here and by pairing), the shell, the vault browser and entry editor,
 overlays and their resolution, conflicts, clients and approvals, proposals,
 keys, rotation (by hand and with a migration period), token renewal, the
-import, pairing, sharing, shares and the inbox, and the force-push question; it runs with `flutter test` and needs no service, network or GitHub.
+import, pairing, sharing, shares and the inbox, and the force-push
+question; it runs with `flutter test` and needs no service, network or
+GitHub.
 
 ## Licence
 

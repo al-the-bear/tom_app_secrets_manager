@@ -116,7 +116,9 @@ Log and step names are paths relative to the folder that holds all three.
   (`conformance/tool/conformance.py all`): the reference table current, the
   coverage gate, every runner against every case table; a runner without its
   toolchain is red here (Python 3 with `jsonschema` needed, and each
-  runner's toolchain: Dart, Node.js, Python, Go, Rust, Java, CMake).
+  runner's toolchain: Dart, Node.js, Python, Go, Rust, Java, CMake). The
+  driver and the Python runner speak UTF-8 whatever the console's code
+  page, so the stage runs on Windows as elsewhere.
 - `:standalone`: the standalone check (`test/standalone_test.dart`), below.
 - `:docs`: the documentation check, below.
 - `:all`: the stages above, in that order.
@@ -178,7 +180,8 @@ An exception is named in `secretsLicenceExceptions`, by package, with its
 reason; the check prints each one on every run and turns red when one is no
 longer needed. One is in force: `dbus` (MPL-2.0, file-level copyleft), which
 `tom_secrets_ui`, `tom_secrets_desktop` and `tom_secrets_app` link on Linux
-through `flutter_local_notifications_linux` and `bonsoir_linux`, unmodified
+through `flutter_local_notifications_linux` and `bonsoir_linux`, and
+`tom_secrets_desktop` itself for the XDG screenshot portal, unmodified
 and stated in `THIRD_PARTY.md` with its source; `tom_secrets_mobile` has it
 in its closure through `bonsoir` but never builds it into a phone app. Every
 other closure is permissive.
@@ -251,8 +254,8 @@ browser both render with at `npm ci`.
    the app, `flutter build <platform> --release`;
 4. the release (`bin/assemble_release.dart`): the app with `tsm`, the
    browser host and the service in its `tsm` folder (the layout of
-   `tom_secrets_client`'s `distribution.dart`: `Tom Secrets Manager.app/Contents/Resources/tsm` on
-   macOS, `<folder>/tsm` elsewhere; on macOS the bundle is signed again,
+   `tom_secrets_client`'s `distribution.dart`:
+   `Tom Secrets Manager.app/Contents/Resources/tsm` on macOS, `<folder>/tsm` elsewhere; on macOS the bundle is signed again,
    ad-hoc), `LICENSE` and `THIRD_PARTY.md` with it, and the tools alone for a
    server; archived as `tom_secrets_manager-<version>-<platform>.zip`
    (`.tar.gz` on Linux) and `tom_secrets_tsm-<version>-<platform>…`, with
@@ -281,7 +284,7 @@ On Windows the release also has the passkey plugin and an MSIX package:
   what a machine trusts before it installs the package. It holds no
   private key.
 
-The certificate is self-signed for now:
+The certificate is self-signed:
 
 - `windows\new_signing_certificate.ps1 -OutDir <folder outside the
   repositories>` makes it once (no administrator needed). It writes the

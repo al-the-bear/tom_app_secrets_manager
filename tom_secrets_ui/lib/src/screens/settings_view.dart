@@ -14,7 +14,7 @@
 ///   survives.
 /// - **This machine's app**: screen capture (DP-33), start at login (DP-30),
 ///   stopping the service.
-/// - **Run the service on its own** (tsm_d12): the service installed for
+/// - **Run the service on its own**: the service installed for
 ///   this user and started at login, so it keeps running when the app quits,
 ///   is ended or is updated; installed, updated and removed here.
 /// - **Shared**, in the primary vault: the dimensions with their priority and
@@ -1447,7 +1447,7 @@ Future<void> _dropEveryRegistry(TomSecretsIntegrations i) async {
   }
 }
 
-/// Settings › This machine › "Run the service on its own" (tsm_d12).
+/// Settings › This machine › "Run the service on its own".
 class _ServiceInstallTile extends StatefulWidget {
   const _ServiceInstallTile({required this.installer});
 

@@ -25,7 +25,7 @@ enum TomSecretsSheetKeyKind {
   /// A repository's outer key (its QR code holds the key in base64).
   repositoryKey,
 
-  /// **[C]** A format-2 vault's recovery key (tsm_d15): its secret, which
+  /// **[C]** A format-2 vault's recovery key: its secret, which
   /// only the sheet holds (its QR code holds it in base64; a device typing
   /// it where a repository key is asked for opens the vault).
   recoveryKey,

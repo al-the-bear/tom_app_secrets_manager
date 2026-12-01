@@ -155,8 +155,9 @@ in Safari go through the app's AutoFill provider, so the Safari build has
 no page-world WebAuthn script. `tom_secrets_build`'s `ci.sh :release`
 copies them beside the release archives, listed in `SHA256SUMS`.
 
-The extension has no runtime dependency: the small `browser ?? chrome` shim in `src/api.ts` takes the
-place of `webextension-polyfill`, which is MPL-2.0.
+The extension has no runtime dependency: the small `browser ?? chrome` shim
+in `src/api.ts` takes the place of `webextension-polyfill`, which is
+MPL-2.0.
 
 To try a build, load it unpacked:
 

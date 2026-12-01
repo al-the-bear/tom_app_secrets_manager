@@ -259,7 +259,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   }
 
   /// **[C]** Prepares the device change [action] of [device]
-  /// (`device.change`, tsm_d15): `revoke`, or `forget` a revoked device.
+  /// (`device.change`): `revoke`, or `forget` a revoked device.
   /// Another trusted device approves it over the approval link, or, where
   /// there is none, [password] (the master password) does. Answers `done`,
   /// or `pending` with the devices that may approve it (the outcome comes
@@ -529,7 +529,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
         'platform': ?given.receiverPlatform,
         // The identity key of the service that device will run.
         'serviceKey': ?keys.serviceKey,
-        // [C] Its slot key: format-2 vaults get a slot for it (tsm_d15).
+        // [C] Its slot key: format-2 vaults get a slot for it.
         'slotKey': ?keys.slotKey,
       },
       // The relay link both sides agreed on (part-relay).
