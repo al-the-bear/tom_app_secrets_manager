@@ -502,6 +502,11 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
   Future<void> _unlock(TomSecretsHeldKeys given, {bool bundle = false}) async {
     final keys = await _withKeychainKeys(given);
     _slots.selfSecret = await _keychainSlotSecret();
+    if (_slots.selfSecret case final secret?) {
+      _slotPublicKey = (await TomSecretsSlotKeyPair.fromSecret(
+        secret,
+      )).publicKey;
+    }
     try {
       await _openPrimary(keys);
       await _vaults.openStores(
@@ -984,6 +989,10 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
     return served?.metadata.kind == TomSecretsVaultKind.system;
   }
 
+  /// **[C]** This phone's slot public key, what another device sets for it
+  /// by hand; null until it is known. Not secret.
+  TomSecretsSlotPublicKey? _slotPublicKey;
+
   Map<String, Object?> _statusReport() => {
     'op': 'statusReport',
     'locked': isLocked,
@@ -994,6 +1003,10 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
       pinOn: !isLocked && settings.quickUnlockPin,
     ),
     'stores': [for (final s in _vaults.status) _stateOf(s)],
+    if (_slotPublicKey case final key?) ...{
+      'slotKey': key.toBase64(),
+      'slotKeyId': key.keyIdHex,
+    },
     'expiring': _expiring(),
     'admins': 1,
     'hardening': const <String, Object?>{},

@@ -259,7 +259,8 @@ class TomSecretsPairingModel extends ChangeNotifier {
   }
 
   /// **[C]** Prepares the device change [action] of [device]
-  /// (`device.change`): `revoke`, or `forget` a revoked device.
+  /// (`device.change`): `revoke`, `slot` (its slot public key [outerKey],
+  /// set by hand), or `forget` a revoked device.
   /// Another trusted device approves it over the approval link, or, where
   /// there is none, [password] (the master password) does. Answers `done`,
   /// or `pending` with the devices that may approve it (the outcome comes
@@ -271,8 +272,9 @@ class TomSecretsPairingModel extends ChangeNotifier {
     String action,
     String device, {
     String? password,
+    String? outerKey,
   }) async {
-    final fields = {'action': action, 'device': device};
+    final fields = {'action': action, 'device': device, 'outerKey': ?outerKey};
     final answer = password == null
         ? await connection.request('device.change', fields)
         : await connection.requestSealed(

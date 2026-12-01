@@ -379,6 +379,15 @@ class TomSecretsServiceConnection extends ChangeNotifier {
   String? get identityWords =>
       (_report['identity'] as Map?)?['words'] as String?;
 
+  /// **[C]** This device's slot public key in base64 (`statusReport.slotKey`,
+  /// protocol.md 6.6), what another device sets for it by hand; null until
+  /// the service has one.
+  String? get deviceKey => _report['slotKey'] as String?;
+
+  /// **[C]** The short id of [deviceKey] (`statusReport.slotKeyId`, 16 hex
+  /// digits), or null.
+  String? get deviceKeyId => _report['slotKeyId'] as String?;
+
   /// Gives the service a new identity key (`keys.rotate {identity}`): the
   /// old key signs the new one, so this app and `tsm` follow at their next
   /// connection. Answers the new words.

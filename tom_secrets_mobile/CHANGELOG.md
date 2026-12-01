@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- The engine's `status` names the phone's device key (`slotKey`,
+  `slotKeyId`) once its slot secret is in the keychain; Settings shows it
+  (Device key, "Copy").
 - Screens: text fields on the setup screen and in "Add a vault from a
   file" stand clear of each other; no debug banner on the setup screen; on
   a tablet the list marks the open entry; the memory guard's message

@@ -494,10 +494,13 @@ class _PairingState extends State<TomSecretsPairingView> {
                       '${d.revocation?['approver'] == null ? '' : ', approved by ${d.revocation!['approver']}'}',
                 if (!d.isRevoked && d.outerKey == null)
                   'no device key yet: per-device vaults have no slot for it',
-                if (outcomes[d.device]?['state'] == 'pending')
-                  'revocation waiting for approval',
-                if (outcomes[d.device]?['state'] == 'refused')
-                  'revocation refused',
+                if (_deviceKeyId(d) case final id?) 'device key $id',
+                if (outcomes[d.device] case final o?
+                    when o['state'] == 'pending')
+                  '${_changeName(o['action'])} waiting for approval',
+                if (outcomes[d.device] case final o?
+                    when o['state'] == 'refused')
+                  '${_changeName(o['action'])} refused',
                 // What that machine's `tsm status` and Status show.
                 if (_serviceWords(d) case final words?)
                   'service identity: $words',
@@ -523,6 +526,12 @@ class _PairingState extends State<TomSecretsPairingView> {
                             ),
                           ),
                           child: const Text('Settings…'),
+                        ),
+                      if (d.outerKey == null)
+                        TextButton(
+                          key: Key('tsm-paired-slot-${d.device}'),
+                          onPressed: () => unawaited(_setDeviceKey(d)),
+                          child: const Text('Set its device key…'),
                         ),
                       TextButton(
                         key: Key('tsm-paired-revoke-${d.device}'),
@@ -574,6 +583,19 @@ class _PairingState extends State<TomSecretsPairingView> {
     await _change(d, 'revoke');
   }
 
+  /// "Set its device key…" on a device whose record has none: the key that
+  /// device's Status (or `tsm status --device-key`) shows, pasted; a device
+  /// change approved like a revocation, after which every vault with
+  /// per-device keys is written again with its slot.
+  Future<void> _setDeviceKey(TomSecretsDeviceRecord d) async {
+    final key = await showDialog<String>(
+      context: context,
+      builder: (context) => _DeviceKeyDialog(device: d.device),
+    );
+    if (key == null) return;
+    await _change(d, 'slot', outerKey: key);
+  }
+
   /// "Forget" on a revoked device: its record and pairing removed, a device
   /// change approved like a revocation.
   Future<void> _forget(TomSecretsDeviceRecord d) async {
@@ -610,10 +632,18 @@ class _PairingState extends State<TomSecretsPairingView> {
 
   /// Prepares the device change [action] of [d]: it waits for another
   /// device's approval, or takes the master password where there is none.
-  Future<void> _change(TomSecretsDeviceRecord d, String action) async {
-    final what = action == 'revoke' ? 'revocation' : 'removal';
+  Future<void> _change(
+    TomSecretsDeviceRecord d,
+    String action, {
+    String? outerKey,
+  }) async {
+    final what = _changeName(action);
     try {
-      final started = await _model.changeDevice(action, d.device);
+      final started = await _model.changeDevice(
+        action,
+        d.device,
+        outerKey: outerKey,
+      );
       if (mounted && started.state == 'pending') {
         setState(
           () => _error =
@@ -623,7 +653,7 @@ class _PairingState extends State<TomSecretsPairingView> {
       }
     } on TomSecretsAdminException catch (e) {
       if (e.details['reason'] == 'password_needed') {
-        await _changeWithPassword(d, action);
+        await _changeWithPassword(d, action, outerKey: outerKey);
         return;
       }
       if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
@@ -634,15 +664,20 @@ class _PairingState extends State<TomSecretsPairingView> {
   ///.
   Future<void> _changeWithPassword(
     TomSecretsDeviceRecord d,
-    String action,
-  ) async {
-    final verb = action == 'revoke' ? 'Revoke' : 'Forget';
+    String action, {
+    String? outerKey,
+  }) async {
+    final (verb, title) = switch (action) {
+      'revoke' => ('Revoke', 'Revoke ${d.device}'),
+      'slot' => ('Set', 'Set the device key of ${d.device}'),
+      _ => ('Forget', 'Forget ${d.device}'),
+    };
     final password = TextEditingController();
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         key: const Key('tsm-paired-revoke-password'),
-        title: Text('$verb ${d.device} with the master password'),
+        title: Text('$title with the master password'),
         content: SizedBox(
           width: 480,
           child: Column(
@@ -681,7 +716,12 @@ class _PairingState extends State<TomSecretsPairingView> {
     password.dispose();
     if (go != true) return;
     try {
-      await _model.changeDevice(action, d.device, password: text);
+      await _model.changeDevice(
+        action,
+        d.device,
+        password: text,
+        outerKey: outerKey,
+      );
       if (mounted) setState(() => _error = null);
     } on TomSecretsAdminException catch (e) {
       if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
@@ -714,6 +754,117 @@ String tomSecretsPlatformLabel(String platform) => switch (platform) {
   'fuchsia' => 'Fuchsia',
   _ => platform,
 };
+
+/// The dialog of "Set its device key…": the key of [device] pasted,
+/// answered (without white space) once it reads as a device key.
+class _DeviceKeyDialog extends StatefulWidget {
+  const _DeviceKeyDialog({required this.device});
+
+  final String device;
+
+  @override
+  State<_DeviceKeyDialog> createState() => _DeviceKeyDialogState();
+}
+
+class _DeviceKeyDialogState extends State<_DeviceKeyDialog> {
+  final TextEditingController _field = TextEditingController();
+  String? _problem;
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final text = _field.text.replaceAll(RegExp(r'\s'), '');
+    try {
+      TomSecretsSlotPublicKey.fromBase64(text);
+    } on Object {
+      setState(
+        () => _problem =
+            'That is not a device key: copy it whole from that device\'s '
+            'Status (Device key, Copy) or from `tsm status --device-key` '
+            'there.',
+      );
+      return;
+    }
+    Navigator.pop(context, text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final device = widget.device;
+    return AlertDialog(
+      key: const Key('tsm-paired-slot'),
+      title: Text('Set the device key of $device'),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '$device has no device key in its record yet, so the vaults '
+                'with per-device keys have no slot for it. On $device, copy '
+                'its key from Status (Device key) or run `tsm status '
+                '--device-key`, and paste it here. Every vault with '
+                'per-device keys is then written again with its slot. '
+                'Another of your devices approves it (or, with no other, '
+                'your master password).',
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('tsm-paired-slot-field'),
+                controller: _field,
+                autofocus: true,
+                minLines: 3,
+                maxLines: 6,
+                decoration: InputDecoration(
+                  labelText: 'Its device key',
+                  errorText: _problem,
+                  errorMaxLines: 3,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('tsm-paired-slot-go'),
+          onPressed: _submit,
+          child: const Text('Set'),
+        ),
+      ],
+    );
+  }
+}
+
+/// What a device change [action] is called in a sentence.
+String _changeName(Object? action) => switch (action) {
+  'revoke' => 'revocation',
+  'slot' => 'device key',
+  'forget' => 'removal',
+  _ => 'change',
+};
+
+/// The short id of [d]'s device key (its slot public key), or null when it
+/// has none or it cannot be read.
+String? _deviceKeyId(TomSecretsDeviceRecord d) {
+  final key = d.outerKey;
+  if (key == null) return null;
+  try {
+    return TomSecretsSlotPublicKey.fromBase64(key).keyIdHex;
+  } on Object {
+    return null;
+  }
+}
 
 /// The words of the identity key [d]'s service presents, or null for a
 /// device that runs none (a phone) or has not said it yet.

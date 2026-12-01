@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
+- Pairing: "Set its device key…" on a device with none (`device.change`
+  `slot`, the revocation's approval flow); a row with a key shows its id.
+  `TomSecretsDeviceKeyTile` (Status, the phone's Settings) shows this
+  device's key by its id and copies it; `TomSecretsServiceConnection`
+  `deviceKey` / `deviceKeyId`.
 - `tom_secrets_service` 0.27.0: the service's identity key in the macOS
   keychain (its signature alone), with DPAPI on Windows, or a Linux system
   install's directory.

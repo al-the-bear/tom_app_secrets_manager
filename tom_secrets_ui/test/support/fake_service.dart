@@ -392,6 +392,8 @@ final class FakeService implements TomSecretsAdminChannel {
             'attemptsLeft': quickAttempts,
           },
           'identity': {'words': identityWords, 'fingerprint': '5c1e' * 16},
+          'slotKey': ?slotKey,
+          'slotKeyId': ?slotKeyId,
           'stores': [
             if (!locked)
               for (final s in stores)
@@ -1597,6 +1599,11 @@ final class FakeService implements TomSecretsAdminChannel {
       TomSecretsSlotDirectory(devices: slotDevices)
         ..selfSecret = selfSlot?.secret;
 
+  /// **[C]** This device's slot public key (base64) and its id, as
+  /// `status` reports them; null: none yet.
+  String? slotKey;
+  String? slotKeyId;
+
   /// **[C]** The devices that approve a device change; none: the master
   /// password does.
   List<String> changeApprovers = [];
@@ -1696,6 +1703,11 @@ final class FakeService implements TomSecretsAdminChannel {
         final device = fields['device']! as String;
         if (fields['action'] == 'forget') {
           pairedDevices.removeWhere((d) => d.device == device);
+        } else if (fields['action'] == 'slot') {
+          final at = pairedDevices.indexWhere((d) => d.device == device);
+          pairedDevices[at] = pairedDevices[at].copy(
+            outerKey: fields['outerKey'],
+          );
         } else {
           revokeDevice(device);
         }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.7
+
+- Pairing: a device with "no device key yet" gets "Set its device key…":
+  its key pasted (from its Status › Device key or `tsm status
+  --device-key`), approved like a revocation, then every vault with
+  per-device keys written again with its slot. A row with a key shows its
+  id.
+- Status shows this device's key (Device key: its id, "Copy").
+
 ## 0.1.6
 
 - `tom_secrets_core` 0.2.43: when you decline a device on the Pairing

@@ -307,6 +307,9 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
             '${widget.engine.primaryLocator}',
           ),
         ),
+        // Its key for its slot in the vaults with per-device keys, which a
+        // desktop sets by hand when the phone's record has none.
+        const TomSecretsDeviceKeyTile(),
         const ListTile(
           title: Text('Kept on this device'),
           subtitle: Text(

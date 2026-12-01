@@ -520,6 +520,98 @@ void main() {
     expect(find.textContaining("delete this device's token"), findsOneWidget);
   });
 
+  testWidgets('a device with no device key yet: "Set its device key…" takes '
+      'the key pasted, refuses one that is none; with another trusted '
+      'device it waits for its approval', (tester) async {
+    final key = (await tester.runAsync(
+      TomSecretsSlotKeyPair.generate,
+    ))!.publicKey;
+    service.pairedDevices.add(
+      TomSecretsDeviceRecord(
+        device: 'laptop',
+        paired: DateTime.utc(2026, 11, 2),
+      ),
+    );
+    service.changeApprovers = ['bigbeast'];
+    await pairingScreen(tester);
+    expect(find.textContaining('no device key yet'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-paired-slot-laptop')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tsm-paired-slot')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('tsm-paired-slot-field')),
+      'not a key',
+    );
+    await tester.tap(find.byKey(const Key('tsm-paired-slot-go')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('That is not a device key'), findsOneWidget);
+    expect(service.requests.where((r) => r['op'] == 'device.change'), isEmpty);
+    // Pasted with the line breaks a terminal adds.
+    final text = key.toBase64();
+    await tester.enterText(
+      find.byKey(const Key('tsm-paired-slot-field')),
+      '${text.substring(0, 60)}\n${text.substring(60)}\n',
+    );
+    await tester.tap(find.byKey(const Key('tsm-paired-slot-go')));
+    await wait(tester, 3);
+    expect(service.requests.where((r) => r['op'] == 'device.change').last, {
+      'op': 'device.change',
+      'action': 'slot',
+      'device': 'laptop',
+      'outerKey': text,
+    });
+    expect(
+      find.text('Waiting for bigbeast to approve the device key of laptop.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('device key waiting for approval'), findsOne);
+    expect(find.byKey(const Key('tsm-paired-revoke-password')), findsNothing);
+  });
+
+  testWidgets('with no other trusted device, the master password sets the '
+      'device key; the row then shows its id and no longer offers it', (
+    tester,
+  ) async {
+    final key = (await tester.runAsync(
+      TomSecretsSlotKeyPair.generate,
+    ))!.publicKey;
+    service.pairedDevices.add(
+      TomSecretsDeviceRecord(
+        device: 'laptop',
+        paired: DateTime.utc(2026, 11, 2),
+      ),
+    );
+    await pairingScreen(tester);
+    await tester.tap(find.byKey(const Key('tsm-paired-slot-laptop')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('tsm-paired-slot-field')),
+      key.toBase64(),
+    );
+    await tester.tap(find.byKey(const Key('tsm-paired-slot-go')));
+    await wait(tester, 3);
+    expect(
+      find.text('Set the device key of laptop with the master password'),
+      findsOne,
+    );
+    await tester.enterText(
+      find.byKey(const Key('tsm-paired-revoke-password-field')),
+      demoPassword,
+    );
+    await tester.tap(find.byKey(const Key('tsm-paired-revoke-password-go')));
+    await wait(tester, 4);
+    expect(service.requests.where((r) => r['op'] == 'device.change').last, {
+      'op': 'device.change',
+      'action': 'slot',
+      'device': 'laptop',
+      'outerKey': key.toBase64(),
+      'password': '(sealed)',
+    });
+    expect(find.textContaining('device key ${key.keyIdHex}'), findsOneWidget);
+    expect(find.textContaining('no device key yet'), findsNothing);
+    expect(find.byKey(const Key('tsm-paired-slot-laptop')), findsNothing);
+  });
+
   testWidgets('with another trusted device, a revocation waits for its '
       'approval and is carried out once it comes', (tester) async {
     service.pairedDevices.add(

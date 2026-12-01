@@ -569,6 +569,10 @@ deleted on their own.
   `tsm.grants`, `tsm.sharing`), each with a lock and read-only. A lock
   turns it off again.
 - **"This device"**: its name and the primary vault.
+- **"Device key"**: the phone's key for its slot in the vaults with
+  per-device keys, by its id; "Copy" puts it on the clipboard. When a
+  desktop's Pairing screen lists the phone with "no device key yet", paste
+  it there ("Set its device key…").
 - **"Kept on this device"**: what stays on the phone (the keys and the
   GitHub token, in the keychain).
 - **"Set this device up again"**: locks and goes back to the setup screen.

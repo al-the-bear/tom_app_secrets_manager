@@ -1180,7 +1180,9 @@ for each of your devices and one for a new recovery key:
   new machine without any of your devices, it is typed where the repository
   key is asked for;
 - a device that has no device key yet (one not updated) opens the vault
-  once another device writes it after its update.
+  once another device writes it after its update, or once you set its key
+  by hand from another device
+  ([Pairing](#pairing-another-device), "Set its device key…").
 
 "Back to the shared key…" writes the vault under its repository key alone
 again, which every device holds (a device revoked meanwhile holds it too:
@@ -1283,7 +1285,16 @@ ends it early; leaving the screen or locking closes it too.
 **"Paired devices"** lists each device with its platform, when and by
 whom it was paired, the key ids it received, its key-pair dates and how it
 reaches GitHub. "no device key yet" marks a device that vaults with
-per-device keys hold no slot for. A device that runs
+per-device keys hold no slot for; a device that has one shows "device key"
+and its id, the same id that device's Status (Device key) and `tsm status`
+show. **"Set its device key…"** on a row without one takes that device's
+key: on that device, choose Status › Device key › "Copy" (a phone:
+Settings › Device key) or run `tsm status --device-key`, and paste it here
+(line breaks do not matter; anything that is not a device key is refused).
+It is approved like a revocation (below; the row says "device key waiting
+for approval"), and then every vault with
+[per-device keys](#per-device-keys) is written again with its slot. A
+device that runs
 a secrets service also shows its **service identity**, eight words such as
 `harbor-violet-cedar-lantern-maple-orbit-pebble-quill`: the same words
 that machine's Status screen and its `tsm status` show. When the app or
@@ -1888,10 +1899,10 @@ stores:
 ![The Status screen](images/status-report-light.png)
 
 **Status** shows the service ("Running since", "Version and protocol",
-"Identity", "Lock mode", "Admins attached"), each vault with its state,
-source, last fetch and changes not yet on GitHub, the approval links, and
-the hardening the service achieved. "Fetch every vault now" pulls the
-GitHub vaults at once.
+"Identity", "Device key", "Lock mode", "Admins attached"), each vault with its
+state, source, last fetch and changes not yet on GitHub, the approval links, and
+the hardening the service achieved. "Fetch every vault now" pulls the GitHub
+vaults at once.
 
 **"Identity"** is the service's identity key, shown as eight words. The
 app and `tsm` remember it and talk only to the service that proves it
@@ -1901,6 +1912,12 @@ old key vouches for the new one, so the app and `tsm` on this machine
 follow by themselves, and the words your other devices show change after
 their next sync. You need this only when you think the key file in the
 service's data directory was copied.
+
+**"Device key"** is this device's key for its slot in the vaults with
+per-device keys, shown by its id; "Copy" puts the whole key on the
+clipboard. Another of your devices needs it only when its Pairing screen
+lists this one with "no device key yet": paste it there in "Set its device
+key…". It appears after the service's first unlock.
 
 **Approval links** lists every paired machine this one approves for
 ("Approving for bigbeast") and every machine that approves for this one

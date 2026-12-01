@@ -7,6 +7,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_basics/utilities.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
@@ -46,6 +47,89 @@ void main() {
       tomSecretsLinkStateText({'state': 'connected', 'via': 'address'}),
       'connected over the network or the VPN',
     );
+  });
+
+  Future<String?> statusWithDeviceKey(
+    WidgetTester tester, {
+    String? key,
+    String? id,
+  }) async {
+    final service = FakeService(await demoStores())
+      ..slotKey = key
+      ..slotKeyId = id;
+    final host = TomSecretsHost(
+      service: FakeHost(service),
+      preferences: TomSecretsMemoryPreferences(),
+      clipboard: _Clipboard(),
+    );
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    tester.view.physicalSize = const Size(1700, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(TomSecretsApp(host: host));
+    Future<void> wait([int rounds = 3]) async {
+      for (var i = 0; i < rounds; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump();
+      }
+    }
+
+    await wait(1);
+    await tester.enterText(
+      find.byKey(const Key('tsm-unlock-passphrase')),
+      demoPassword,
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-unlock')));
+    await wait(10);
+    await tester.tap(find.text('Status'));
+    await tester.pumpAndSettle();
+    if (key == null) return null;
+    await tester.tap(find.byKey(const Key('tsm-device-key-copy')));
+    await wait(2);
+    return copied;
+  }
+
+  testWidgets('Status shows this device\'s key by its id and copies it '
+      'whole', (tester) async {
+    final copied = await statusWithDeviceKey(
+      tester,
+      key: 'ZGVtby1kZXZpY2Uta2V5',
+      id: '0a1b2c3d4e5f6a7b',
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('tsm-device-key')),
+        matching: find.textContaining('0a1b2c3d4e5f6a7b'),
+      ),
+      findsOneWidget,
+    );
+    expect(copied, 'ZGVtby1kZXZpY2Uta2V5');
+  });
+
+  testWidgets('no device key on Status before the service has one', (
+    tester,
+  ) async {
+    await statusWithDeviceKey(tester);
+    expect(find.text('Version and protocol'), findsOneWidget);
+    expect(find.byKey(const Key('tsm-device-key')), findsNothing);
   });
 
   testWidgets('the Status screen lists the approval links', (tester) async {

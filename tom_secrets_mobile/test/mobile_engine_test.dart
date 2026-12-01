@@ -99,6 +99,22 @@ void main() {
     );
   });
 
+  test('status names this phone\'s device key (its slot public key and its '
+      'id) once its slot secret is in the keychain', () async {
+    await engine.request('unlock', {'password': demoPassword});
+    expect((await engine.request('status')).containsKey('slotKey'), isFalse);
+    await engine.request('lock');
+    final pair = await TomSecretsSlotKeyPair.generate();
+    await keychain.write(
+      tomSecretsSlotKeyHandle('demo-phone'),
+      base64.encode(pair.secret),
+    );
+    await engine.request('unlock', {'password': demoPassword});
+    final status = await engine.request('status');
+    expect(status['slotKey'], pair.publicKey.toBase64());
+    expect(status['slotKeyId'], pair.publicKey.keyIdHex);
+  });
+
   test('the quick-unlock PIN: set after the master password, it opens the '
       'next lock (the vaults fetched again); 5 wrong PINs wipe it; "Lock '
       'completely" ends it; only the switch is kept', () async {

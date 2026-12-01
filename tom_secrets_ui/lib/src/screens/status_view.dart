@@ -13,6 +13,7 @@ import 'package:provider/provider.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../state/service_connection.dart';
+import '../widgets/device_key_tile.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'rewritten_question.dart';
 import 'vault_browser.dart' show tomSecretsAge;
@@ -121,6 +122,7 @@ class TomSecretsStatusView extends StatelessWidget {
               child: const Text('New key…'),
             ),
           ),
+        const TomSecretsDeviceKeyTile(),
         ListTile(
           title: const Text('Lock mode'),
           subtitle: Text(switch (c.lockMode) {
