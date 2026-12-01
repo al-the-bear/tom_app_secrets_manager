@@ -34,11 +34,8 @@ class TomSecretsRelayServerConfiguration extends TomBaseServerConfiguration {
     isolateCount = 1;
   }
 
-  /// The `relay:` section of the configuration file, taken out of the
-  /// resources before they are installed
-  /// ([tomSecretsRelayInstallConfiguration]), so `tom_core_server`'s
-  /// configuration does not take it for a misspelled key of its own.
-  static Map<Object?, Object?> relaySection = const {};
+  /// The `relay:` section of the configuration file, as read.
+  Map<String, dynamic> relay = {};
 
   /// The relay's settings (`relay:`); a test or a program may replace them.
   TomSecretsRelayConfig relaySettings = const TomSecretsRelayConfig();
@@ -49,10 +46,7 @@ class TomSecretsRelayServerConfiguration extends TomBaseServerConfiguration {
       this,
       values,
     );
-    final section = values['relay'];
-    relaySettings = TomSecretsRelayConfig.fromMap(
-      section is Map ? section : relaySection,
-    );
+    relaySettings = TomSecretsRelayConfig.fromMap(relay);
   }
 }
 
@@ -179,17 +173,11 @@ void tomSecretsRelayInitialize({String? configFile}) {
   tomSecretsRelayInstallConfiguration(resources);
 }
 
-/// Installs [resources] (a configuration file's content) as the server's
-/// configuration resources, its `relay:` section kept apart for
-/// [TomSecretsRelayServerConfiguration.relaySection].
+/// Installs [resources] (a configuration file's content, its `relay:`
+/// section included) as the server's configuration resources.
 void tomSecretsRelayInstallConfiguration(Map<String, dynamic> resources) {
-  final rest = {...resources};
-  final relay = rest.remove('relay');
-  TomSecretsRelayServerConfiguration.relaySection = relay is Map
-      ? relay
-      : const {};
   TomServerConfigResourceProvider.setServerConfigProvider(
-    TomServerConfigResourceProvider.from(rest),
+    TomServerConfigResourceProvider.from(resources),
   );
 }
 

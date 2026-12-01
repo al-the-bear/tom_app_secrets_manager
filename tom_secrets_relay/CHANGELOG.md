@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.3
+
+- On `tom_core_server` 1.5.2 and `tom_core_kernel` 1.2.1 (resolved to the
+  newest 1.x): an anonymous request no longer logs `bindParameters`
+  warnings, and the configuration's `relay:` section binds as a
+  `Map<String, dynamic>` field (`TomSecretsRelayServerConfiguration.relay`)
+  instead of being taken out of the resources. The reflection is
+  regenerated.
+
 ## 0.3.2
 
 - A keepalive frame on every pairing channel and approval link
