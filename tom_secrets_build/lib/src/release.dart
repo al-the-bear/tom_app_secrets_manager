@@ -218,9 +218,9 @@ Future<SecretsRelease> secretsAssembleRelease(
       await _copyTree(lib, p.join(tools, 'lib'));
     }
     final tsmTarget = p.join(tools, 'bin', 'tsm$exe');
-    File(inputs.tsm).copySync(tsmTarget);
+    secretsPlaceFile(inputs.tsm, tsmTarget);
     final hostTarget = p.join(tools, 'bin', 'tsm-browser-host$exe');
-    File(inputs.browserHost).copySync(hostTarget);
+    secretsPlaceFile(inputs.browserHost, hostTarget);
     if (!windows) {
       await _run('chmod', ['755', tsmTarget]);
       await _run('chmod', ['755', hostTarget]);
@@ -229,7 +229,7 @@ Future<SecretsRelease> secretsAssembleRelease(
   // The passkey plugin serves the app's package only: the tools alone are
   // for a server.
   if (inputs.passkeyPlugin case final plugin?) {
-    File(plugin).copySync(p.join(appTools, 'bin', p.basename(plugin)));
+    secretsPlaceFile(plugin, p.join(appTools, 'bin', p.basename(plugin)));
   }
   for (final f in inputs.licenceFiles) {
     File(f).copySync(p.join(docsDir, p.basename(f)));
@@ -306,6 +306,23 @@ Future<SecretsRelease> secretsAssembleRelease(
     msix: msix,
     signingCertificate: certificate,
   );
+}
+
+/// Copies [source] to [target], replacing what is there: a file, or a
+/// symbolic link, which is removed itself and never written through. The
+/// tools folder is copied with its links kept, and a `tsm` copied onto a
+/// link writes its target: a link to the Dart VM once had `tsm` written
+/// over the SDK's `dartvm` (tsm_d23).
+void secretsPlaceFile(String source, String target) {
+  final type = FileSystemEntity.typeSync(target, followLinks: false);
+  if (type == FileSystemEntityType.link) {
+    Link(target).deleteSync();
+  } else if (type == FileSystemEntityType.directory) {
+    throw FileSystemException('a folder is in the way', target);
+  } else if (type != FileSystemEntityType.notFound) {
+    File(target).deleteSync();
+  }
+  File(source).copySync(target);
 }
 
 /// Copies the tree [from] to [to] (created), keeping symbolic links and

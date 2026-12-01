@@ -4,6 +4,7 @@
 library;
 
 import 'dart:ffi' show Abi;
+import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -84,5 +85,44 @@ void main() {
     final root = secretsScratchDir('release');
     secretsWriteFile(root, 'pubspec.yaml', 'name: x\nversion: 1.2.3+4\n');
     expect(secretsPubspecVersion(p.join(root.path, 'pubspec.yaml')), '1.2.3');
+  });
+
+  test('a tool placed in the tools folder replaces a link there and never '
+      'writes through it (a link to the Dart VM, tsm_d23)', () {
+    final dir = Directory.systemTemp.createTempSync('tsm_place');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final vm = File(p.join(dir.path, 'sdk', 'dartvm'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('demo vm');
+    final built = File(p.join(dir.path, 'built', 'tsm'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('demo tsm');
+    final bin = Directory(p.join(dir.path, 'tools', 'bin'))
+      ..createSync(recursive: true);
+    final target = p.join(bin.path, 'tsm');
+
+    Link(target).createSync(vm.path);
+    secretsPlaceFile(built.path, target);
+    expect(vm.readAsStringSync(), 'demo vm', reason: 'the link\'s target');
+    expect(
+      FileSystemEntity.typeSync(target, followLinks: false),
+      FileSystemEntityType.file,
+    );
+    expect(File(target).readAsStringSync(), 'demo tsm');
+
+    // A file there is replaced; nothing there is simply written.
+    built.writeAsStringSync('demo tsm 2');
+    secretsPlaceFile(built.path, target);
+    expect(File(target).readAsStringSync(), 'demo tsm 2');
+    final fresh = p.join(bin.path, 'tsm-browser-host');
+    secretsPlaceFile(built.path, fresh);
+    expect(File(fresh).readAsStringSync(), 'demo tsm 2');
+
+    // A folder in the way is said, not removed.
+    Directory(p.join(bin.path, 'blocked')).createSync();
+    expect(
+      () => secretsPlaceFile(built.path, p.join(bin.path, 'blocked')),
+      throwsA(isA<FileSystemException>()),
+    );
   });
 }
