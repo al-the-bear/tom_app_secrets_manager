@@ -307,6 +307,15 @@ desktop session (not over SSH): it places a concealed copy as the app does
 and reads the clipboard history, which must not hold it. It replaces what
 the clipboard holds with demo text and removes it again.
 
+`windows\in_app_msix_check.ps1` checks the app's own service inside the
+MSIX package after `ci.ps1 :release`: it packs a copy of the release's
+layout under its own identity (`TomSecretsManagerCheck`, without the
+passkey plugin's COM server, so the installed app is left alone), signs it
+with `TSM_WINDOWS_SIGNING`, installs it, runs the app's `--check-service`
+inside the package over a scratch data directory with a demo bootstrap (the
+service started as the app's child, the in-app lock held, no endpoint, the
+service ended with its channel), and removes the package again.
+
 The version is `tom_secrets_app`'s. The archives are published as a release of
 the `al-the-bear/tom_binaries` repository on GitHub, tag
 `tom_secrets_manager-v<version>`, with `SHA256SUMS`.
