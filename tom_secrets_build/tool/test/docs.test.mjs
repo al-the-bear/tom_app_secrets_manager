@@ -226,3 +226,35 @@ describe('the check and the export, with the real renderer', () => {
     assert.notEqual(sourceHash(good), '0000000000000000');
   });
 });
+
+describe('the renderer\'s page load', () => {
+  const timeout = () => Object.assign(new Error('Navigation timeout of 30000 ms exceeded'), { name: 'TimeoutError' });
+
+  test('a load that times out is tried once more', async () => {
+    let calls = 0;
+    const render = async () => {
+      calls += 1;
+      if (calls === 1) throw timeout();
+      return { data: Buffer.from('<svg><g/></svg>') };
+    };
+    assert.equal(await renderSvg(null, 'graph TD; A-->B', { render }), '<svg><g/></svg>');
+    assert.equal(calls, 2);
+  });
+
+  test('a second timeout, or another error, is not hidden', async () => {
+    let calls = 0;
+    const always = async () => {
+      calls += 1;
+      throw timeout();
+    };
+    await assert.rejects(renderSvg(null, 'graph TD; A-->B', { render: always }), /Navigation timeout/);
+    assert.equal(calls, 2);
+    calls = 0;
+    const broken = async () => {
+      calls += 1;
+      throw new Error('no such diagram type');
+    };
+    await assert.rejects(renderSvg(null, 'x', { render: broken }), /no such diagram type/);
+    assert.equal(calls, 1);
+  });
+});

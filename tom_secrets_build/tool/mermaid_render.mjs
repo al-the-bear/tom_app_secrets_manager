@@ -21,13 +21,26 @@ export async function withBrowser(work) {
 }
 
 /** [source] rendered to SVG text in the export's theme; throws on a source
- *  Mermaid cannot render. */
-export async function renderSvg(browser, source) {
-  const { data } = await renderMermaid(browser, withClassDefs(source), 'svg', {
-    backgroundColor: 'transparent',
-    mermaidConfig,
-    fontEmbed: false,
-  });
+ *  Mermaid cannot render. The renderer first loads its own page from disk
+ *  within puppeteer's 30 s; on a loaded Windows machine (the CI's long run)
+ *  that load has taken longer, so a load that times out is tried once more,
+ *  and only that. [render] is mermaid-cli's renderMermaid (a test's stand-in
+ *  otherwise). */
+export async function renderSvg(browser, source, { render = renderMermaid } = {}) {
+  const once = () =>
+    render(browser, withClassDefs(source), 'svg', {
+      backgroundColor: 'transparent',
+      mermaidConfig,
+      fontEmbed: false,
+    });
+  let result;
+  try {
+    result = await once();
+  } catch (e) {
+    if (e?.name !== 'TimeoutError') throw e;
+    result = await once();
+  }
+  const { data } = result;
   const svg = Buffer.from(data).toString('utf8');
   // Mermaid answers a syntax error with an SVG that says so.
   if (/class="error-icon"|Syntax error in text/.test(svg)) {
