@@ -9,6 +9,7 @@ It goes task by task; the labels in quotes are the ones the app shows.
 
 - [The idea in one page](#the-idea-in-one-page)
 - [Installing and first start](#installing-and-first-start)
+- [Which service the app uses](#which-service-the-app-uses)
 - [The First run wizard](#the-first-run-wizard)
 - [Unlocking and locking](#unlocking-and-locking)
 - [The main window](#the-main-window)
@@ -36,11 +37,14 @@ It goes task by task; the labels in quotes are the ones the app shows.
   repository holds nothing GitHub or anyone else can read.
 - The **primary vault** holds your own secrets and the keys of every other
   vault: unlocking it with your **master password** opens them all.
-- The **secrets service** runs in the background for your user. It holds the
-  unlocked vaults and answers the programs on your machine (through the
-  command line `tsm` and the client libraries). The app starts it, unlocks
-  and locks it, and edits the vaults through it. Quitting the app leaves the
-  service running.
+- The **secrets service** holds the unlocked vaults; the app unlocks and
+  locks it and edits the vaults through it. By default the app runs a
+  service of its own, which ends with the app and which only the app
+  reaches. A service running on its own (Settings › This machine › "Run
+  the service on its own") also answers the programs on your machine
+  (through the command line `tsm`, the client libraries, ssh and git) and
+  keeps running when the app quits. See [Which service the app
+  uses](#which-service-the-app-uses).
 - A program that asks for a secret for the first time waits for your
   **approval**: you allow it once, always, for a folder, or never.
 - **Overlays** give one secret different values per host, platform or
@@ -108,12 +112,46 @@ Closing the window keeps the app in the tray (the menu bar on macOS). The
 tray menu has "Open", "Quick access" (while unlocked), "Lock" or "Unlock…",
 "Lock completely (the master password next)" while a PIN or the OS unlock
 would undo the lock,
-the number of approvals waiting, "Quit the app (the service keeps running)"
-and "Stop the service".
+the number of approvals waiting, and "Quit the app": with the app's own
+service "Quit the app (its service ends with it)", with a service running
+on its own "Quit the app (the service keeps running)" and "Stop the
+service".
 
 The command line `tsm` comes inside the app (on macOS in
 `Tom Secrets Manager.app/Contents/Resources/tsm/bin`, elsewhere in the app
 folder's `tsm/bin`). Link it onto your `PATH` to use it from a shell.
+
+## Which service the app uses
+
+At its start the app asks which secrets service it uses:
+
+- **"Run the service in this app"** (the default): the app starts the
+  service as part of itself. It opens no port and no socket; only the app
+  talks to it, and it ends when the app quits. Programs on this machine
+  (`tsm get`, `tsm run`, ssh, git, the browser) cannot reach it, and `tsm`
+  says that the service runs inside the manager app.
+- **The services used before**, last used first, with their identity
+  words and the date they were last used.
+- **"Connect to another running service…"**: a service running on this
+  machine on its own (`tsm install`, `tsm start`). The first time, the app
+  shows its identity as eight words for you to compare with what `tsm
+  status` prints, and sends it nothing before you say they are the same.
+  If none runs, the app offers to start one.
+
+**"Remember my choice"** (on by default) skips the question from then on.
+To be asked again, hold **Shift** (on Windows **Alt**) while the app
+starts, or use Settings › This machine › "The service this app uses":
+"Change…" asks now, "Ask at every start" forgets the choice. A remembered
+service that does not come up (it cannot be started, or its identity
+changed) brings the question back with the reason.
+
+The app's own service and a service running on its own may run at the
+same time. They are the same device: the same vaults, settings,
+approvals and identity words. The service running on its own serves the
+programs and keeps the links to your paired devices.
+
+A machine that is not set up yet goes straight to the First run wizard,
+which sets it up with the app's own service.
 
 ## The First run wizard
 
@@ -1708,11 +1746,17 @@ which. **"Command-line approvals"** lets `tsm allow` and `tsm approve-code`
 on this machine pre-approve clients and make approval tokens without a
 person; it is off by default and switched only here.
 
+**"The service this app uses"** says which service the app uses and
+whether that choice is remembered: "Change…" shows the start-up question
+again, "Ask at every start" forgets the remembered choice (see [Which
+service the app uses](#which-service-the-app-uses)).
+
 **"Run the service on its own"** installs the service for you, so it
-starts at login and keeps running when the app quits, is ended or is
-updated. Without it the service runs from the app's own folder; on Windows
-the app's package then ends the service with the app (when the app is
-ended in Task Manager or updated), and the section says so.
+starts at login, keeps running when the app quits, is ended or is updated,
+and serves the programs on this machine, which the app's own service does
+not. A service the app starts from its own folder ("This machine's running
+service" with none running) ends with the app's package on Windows (when
+the app is ended in Task Manager or updated), and the section says so.
 
 - **"Install"** copies the service and `tsm` into a folder of yours
   (macOS `~/Library/Application Support/TomSecretsManagerService`, Linux

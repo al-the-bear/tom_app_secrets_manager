@@ -8,6 +8,7 @@
 /// (`tsm.admin.<start>`), so the app and tsm share it.
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -436,6 +437,164 @@ final class TomSecretsDesktopServiceHost
       // Tried again the next time a key is kept or used.
     }
   }
+}
+
+/// The app's own service (protocol.md 6.7): the service executable the app
+/// brings (or `TSM_SERVICE`), started as the app's child process, which
+/// opens no endpoint and is administered over its standard input and output
+/// alone. It ends with the app, or when the connection to it is closed.
+final class TomSecretsInAppServiceHost
+    implements TomSecretsServiceIdentityHost {
+  /// The app's own service on [machine] (its environment, data directory,
+  /// pins and First run).
+  TomSecretsInAppServiceHost(this.machine);
+
+  /// This machine's host: where the bootstrap, the executable and the pins
+  /// are.
+  final TomSecretsDesktopServiceHost machine;
+
+  TomSecretsInAppService? _service;
+  TomSecretsAdminChannel? _channel;
+
+  /// The executable started: `TSM_SERVICE`, else the app's own.
+  String get serviceExecutable =>
+      machine.environment['TSM_SERVICE'] ??
+      machine.distributionServiceExecutable;
+
+  @override
+  Future<TomSecretsAttach> attach() => start();
+
+  @override
+  Future<TomSecretsAttach> start() async {
+    if (_channel case final channel?) return TomSecretsAttached(channel);
+    final bootstrap = tomSecretsBootstrapPath(environment: machine.environment);
+    if (!await File(bootstrap).exists()) return const TomSecretsNotSetUp();
+    final exe = serviceExecutable;
+    if (!await File(exe).exists()) {
+      return TomSecretsCannotStart(
+        'No service executable at $exe (TSM_SERVICE names another).',
+      );
+    }
+    if (await machine.runtime.inAppRunning()) {
+      return const TomSecretsServiceStartFailed(
+        'The app\'s own service runs already: another copy of the app runs '
+        'it.',
+      );
+    }
+    final started = await tomSecretsStartInAppService(
+      executable: exe,
+      bootstrap: bootstrap,
+      crypto: const TomSecretsPqcIdentityCrypto(),
+      environment: machine.environment,
+      client: tomSecretsAppClient,
+    );
+    switch (started) {
+      case TomSecretsInAppFailed(:final code, :final message):
+        return TomSecretsServiceStartFailed(
+          message.isEmpty ? code : '$code: $message',
+        );
+      case TomSecretsInAppStarted(:final service):
+        // The process this app started named its key on its pipe: it is
+        // this device's identity, which a service of its own on this
+        // machine presents too.
+        await machine.pins.pin(
+          machine.identityTrust.host,
+          machine.runtime.directory,
+          service.identity,
+          TomSecretsPinSource.start,
+        );
+        final channel = _InAppChannel(service);
+        _service = service;
+        _channel = channel;
+        unawaited(
+          service.exitCode.then((_) {
+            if (identical(_service, service)) {
+              _service = null;
+              _channel = null;
+            }
+          }),
+        );
+        return TomSecretsAttached(channel);
+    }
+  }
+
+  @override
+  Future<TomSecretsAttach> claim(String password, {Uint8List? keyFile}) =>
+      // The app holds the admin key of the service it started.
+      start();
+
+  @override
+  Future<TomSecretsFirstRun> firstRun() => machine.firstRun();
+
+  @override
+  Future<void> serviceStopped() async {
+    _service = null;
+    _channel = null;
+  }
+
+  @override
+  Future<TomSecretsAttach> trustService(String words) => start();
+
+  @override
+  Future<TomSecretsAttach> forgetServicePin() => start();
+
+  @override
+  Future<void> pinDevices(List<Object?> devices) => machine.pinDevices(devices);
+
+  /// Stops the app's own service (the app quits).
+  Future<void> stop() async {
+    final service = _service;
+    _service = null;
+    _channel = null;
+    await service?.stop();
+  }
+}
+
+/// The admin channel of the app's own service: closing it stops the
+/// service, whose one channel it is.
+final class _InAppChannel extends TomSecretsAdminClientChannel {
+  _InAppChannel(this.service) : super(service.admin);
+
+  final TomSecretsInAppService service;
+
+  @override
+  Future<void> close() => service.stop();
+}
+
+/// The desktop's [TomSecretsServiceHosts]: the app's own service and this
+/// machine's running one.
+final class TomSecretsDesktopServiceHosts implements TomSecretsServiceHosts {
+  /// The hosts on [machine].
+  TomSecretsDesktopServiceHosts(this.machine)
+    : inApp = TomSecretsInAppServiceHost(machine);
+
+  /// This machine's running service.
+  final TomSecretsDesktopServiceHost machine;
+
+  /// The app's own service.
+  final TomSecretsInAppServiceHost inApp;
+
+  @override
+  TomSecretsServiceHost hostFor(TomSecretsServiceKind kind) => switch (kind) {
+    TomSecretsServiceKind.inApp => inApp,
+    TomSecretsServiceKind.local => machine,
+  };
+
+  @override
+  List<TomSecretsServiceKind> get kinds => [
+    // A Windows system install's service is another account's, with its
+    // own setup: the user's app runs no service of its own beside it.
+    if (machine.systemUser == null) TomSecretsServiceKind.inApp,
+    TomSecretsServiceKind.local,
+  ];
+
+  @override
+  Future<bool> isSetUp() async =>
+      machine.systemUser != null ||
+      await File(
+        tomSecretsBootstrapPath(environment: machine.environment),
+      ).exists() ||
+      await machine.runtime.readInfo() != null;
 }
 
 /// Runs a program: [executable] with [arguments] in [environment].

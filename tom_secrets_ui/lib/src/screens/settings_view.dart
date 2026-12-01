@@ -56,6 +56,7 @@ import '../state/auto_type.dart';
 import '../state/autofill.dart';
 import '../state/integrations.dart';
 import '../state/os_unlock.dart';
+import '../state/service_choice.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
 import '../state/windows_passkeys.dart';
@@ -598,6 +599,10 @@ class _SettingsState extends State<TomSecretsSettingsView> {
           value: report.cliApprovals,
           onChanged: (on) => unawaited(_setCli(on)),
         ),
+        if (context.watch<TomSecretsServiceChoice?>() case final choice?) ...[
+          const Divider(),
+          _ServiceChoiceTile(choice: choice),
+        ],
         if (context.read<TomSecretsHost>().serviceInstaller
             case final installer?) ...[
           const Divider(),
@@ -1447,6 +1452,62 @@ Future<void> _dropEveryRegistry(TomSecretsIntegrations i) async {
   }
 }
 
+/// Settings › This machine › "The service this app uses": the kind in use,
+/// whether it is remembered, and the start-up choice again.
+class _ServiceChoiceTile extends StatelessWidget {
+  const _ServiceChoiceTile({required this.choice});
+
+  final TomSecretsServiceChoice choice;
+
+  static String _name(TomSecretsServiceKind kind) => switch (kind) {
+    TomSecretsServiceKind.inApp => 'the app\'s own service',
+    TomSecretsServiceKind.local => 'this machine\'s running service',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final remembered = choice.remembered;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('The service this app uses', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 4),
+        Text(
+          'This app uses ${_name(choice.current)}. '
+          '${remembered == null ? 'It asks at every start.' : 'It uses '
+                    '${_name(remembered)} at every start (hold Shift, Alt '
+                    'on Windows, while it starts to choose).'}'
+          '${choice.current == TomSecretsServiceKind.inApp ? ' The app\'s '
+                    'own service runs while the app runs and opens no '
+                    'endpoint: programs on this machine (tsm get, ssh, git, '
+                    'the browser) need a service of its own.' : ''}',
+          key: const Key('tsm-settings-service-choice-state'),
+          style: TextStyle(color: theme.hintColor),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.tonal(
+              key: const Key('tsm-settings-service-choice-change'),
+              onPressed: choice.ask,
+              child: const Text('Change…'),
+            ),
+            if (remembered != null)
+              OutlinedButton(
+                key: const Key('tsm-settings-service-choice-forget'),
+                onPressed: () => unawaited(choice.forgetRemembered()),
+                child: const Text('Ask at every start'),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 /// Settings › This machine › "Run the service on its own".
 class _ServiceInstallTile extends StatefulWidget {
   const _ServiceInstallTile({required this.installer});
@@ -1518,9 +1579,11 @@ class _ServiceInstallTileState extends State<_ServiceInstallTile> {
                     'It starts at login and keeps running when the app '
                     'quits, is ended or is updated; the app starts it when '
                     'it does not run.'
-              : 'The service runs from the app\'s own folder. Installed on '
-                    'its own, it starts at login and keeps running when the '
-                    'app quits, is ended or is updated.',
+              : 'Installed on its own, the service starts at login, keeps '
+                    'running when the app quits, is ended or is updated, '
+                    'and serves the programs on this machine (tsm get, ssh, '
+                    'git, the browser), which the app\'s own service does '
+                    'not.',
           key: const Key('tsm-settings-service-install-state'),
           style: muted,
         ),

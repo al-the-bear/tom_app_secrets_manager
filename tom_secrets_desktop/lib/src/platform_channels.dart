@@ -225,3 +225,7 @@ final class TomSecretsDesktopLoginItem implements TomSecretsLoginItem {
 
 /// The argument a start at login passes: the app starts hidden in the tray.
 const String tomSecretsHiddenArgument = '--hidden';
+
+/// The argument that shows the choice of the service at the start whatever
+/// is remembered, as Shift (Alt on Windows) held at the start does.
+const String tomSecretsChooseServiceArgument = '--choose-service';

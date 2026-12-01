@@ -236,6 +236,7 @@ final class TomSecretsHostBridge {
     if (tray == null) return;
     final c = connection;
     final attached = c.phase == TomSecretsConnectionPhase.attached;
+    final inApp = attached && c.report['inApp'] == true;
     final state = !attached || c.locked
         ? (c.needsAttention
               ? TomSecretsTrayState.attention
@@ -291,10 +292,13 @@ final class TomSecretsHostBridge {
           const TomSecretsTrayItem.separator(),
           if (window != null)
             TomSecretsTrayItem(
-              'Quit the app (the service keeps running)',
+              // The app's own service ends with the app (protocol.md 6.7).
+              inApp
+                  ? 'Quit the app (its service ends with it)'
+                  : 'Quit the app (the service keeps running)',
               onSelected: () => unawaited(window.quit()),
             ),
-          if (attached)
+          if (attached && !inApp)
             TomSecretsTrayItem(
               'Stop the service',
               onSelected: () => unawaited(stopService()),

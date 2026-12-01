@@ -313,6 +313,23 @@ class TomSecretsServiceConnection extends ChangeNotifier {
     await _take(await _guard(host.attach));
   }
 
+  /// Ends the connection to the service in use, before another is chosen
+  /// (the app's own service ends with it, protocol.md 6.7).
+  Future<void> disconnect() async {
+    await _subscription?.cancel();
+    _subscription = null;
+    final channel = _channel;
+    _channel = null;
+    _report = const {};
+    _stores.clear();
+    _approvals.clear();
+    _deviceChanges.clear();
+    _proposals.clear();
+    _setLocked(true, notify: false);
+    await channel?.close();
+    _set(TomSecretsConnectionPhase.connecting);
+  }
+
   bool _firstRunOpen = false;
 
   /// Whether the First run wizard is shown: from the moment the machine was
@@ -715,7 +732,9 @@ class TomSecretsServiceConnection extends ChangeNotifier {
 
   Future<void> _attach(TomSecretsAdminChannel channel) async {
     await _subscription?.cancel();
-    await _channel?.close();
+    // The app's own service answers attaching again with its one channel,
+    // whose end would end the service.
+    if (!identical(_channel, channel)) await _channel?.close();
     _channel = channel;
     _message = null;
     _devicesPinned = false;

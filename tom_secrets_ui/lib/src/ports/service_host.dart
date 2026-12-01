@@ -250,3 +250,92 @@ final class TomSecretsServiceInstallException implements Exception {
   @override
   String toString() => message;
 }
+
+/// Which service the desktop app uses (part-app, "Which service"):
+/// [inApp], the app's own service, its child process, which opens no
+/// endpoint (protocol.md 6.7); [local], a service running on this machine
+/// on its own (`tsm install`, `tsm start`), which programs reach too.
+enum TomSecretsServiceKind {
+  /// The app's own service.
+  inApp,
+
+  /// This machine's running service.
+  local,
+}
+
+/// The hosts of the services the app can use, one per kind.
+abstract interface class TomSecretsServiceHosts {
+  /// The host of [kind].
+  TomSecretsServiceHost hostFor(TomSecretsServiceKind kind);
+
+  /// The kinds this app offers: [TomSecretsServiceKind.inApp] only where it
+  /// brings a service executable and the user's own setup is its (not under
+  /// a Windows system install, whose service is another account's).
+  List<TomSecretsServiceKind> get kinds;
+
+  /// Whether this machine is set up for the app's own service (a bootstrap
+  /// in the user's data directory) or has a service of its own; a machine
+  /// that is not goes to the First run, without asking.
+  Future<bool> isSetUp();
+}
+
+/// The [TomSecretsServiceHost] the connection uses: the host of the kind
+/// [select]ed (by the start-up choice, Settings › This machine).
+final class TomSecretsSwitchingServiceHost
+    implements TomSecretsServiceIdentityHost {
+  /// A host over [hosts], first of [initial].
+  TomSecretsSwitchingServiceHost(this.hosts, {required this.initial})
+    : _kind = initial;
+
+  /// The hosts.
+  final TomSecretsServiceHosts hosts;
+
+  /// The kind before any [select].
+  final TomSecretsServiceKind initial;
+
+  TomSecretsServiceKind _kind;
+
+  /// The kind in use.
+  TomSecretsServiceKind get kind => _kind;
+
+  /// Uses [kind] from the next [attach] or [start] on.
+  void select(TomSecretsServiceKind kind) => _kind = kind;
+
+  /// The host in use.
+  TomSecretsServiceHost get current => hosts.hostFor(_kind);
+
+  @override
+  Future<TomSecretsAttach> attach() => current.attach();
+
+  @override
+  Future<TomSecretsAttach> start() => current.start();
+
+  @override
+  Future<TomSecretsAttach> claim(String password, {Uint8List? keyFile}) =>
+      current.claim(password, keyFile: keyFile);
+
+  @override
+  Future<TomSecretsFirstRun> firstRun() => current.firstRun();
+
+  @override
+  Future<void> serviceStopped() => current.serviceStopped();
+
+  @override
+  Future<TomSecretsAttach> trustService(String words) => switch (current) {
+    final TomSecretsServiceIdentityHost h => h.trustService(words),
+    final h => h.attach(),
+  };
+
+  @override
+  Future<TomSecretsAttach> forgetServicePin() => switch (current) {
+    final TomSecretsServiceIdentityHost h => h.forgetServicePin(),
+    final h => h.attach(),
+  };
+
+  @override
+  Future<void> pinDevices(List<Object?> devices) async {
+    if (current case final TomSecretsServiceIdentityHost h) {
+      await h.pinDevices(devices);
+    }
+  }
+}

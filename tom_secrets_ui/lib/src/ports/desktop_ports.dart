@@ -342,6 +342,8 @@ final class TomSecretsHost {
     this.handheld = false,
     this.mailboxRelayFor,
     this.serviceInstaller,
+    this.serviceHosts,
+    this.askServiceAtStart = false,
   });
 
   /// A host with the service only, for tests and a host without desktop
@@ -389,8 +391,17 @@ final class TomSecretsHost {
   /// (auto-type, the browser extension's and git's proposals).
   final bool handheld;
 
-  /// The secrets service.
+  /// The secrets service; with [serviceHosts] the host of the kind the
+  /// start-up choice takes first (it is not used then).
   final TomSecretsServiceHost service;
+
+  /// The services the app chooses from at start-up (the desktop: its own
+  /// service and this machine's running one), or null: [service] alone.
+  final TomSecretsServiceHosts? serviceHosts;
+
+  /// Whether this start shows the choice of the service whatever is
+  /// remembered (Shift, Alt on Windows, held at the start).
+  final bool askServiceAtStart;
 
   /// Installs the service on its own, or null where the host has
   /// no install (the phone, a test).

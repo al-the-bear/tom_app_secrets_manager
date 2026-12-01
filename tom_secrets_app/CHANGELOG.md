@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.8
+
+- The app runs a service of its own by default, as its child process
+  with no endpoint; the start-up question chooses it or this machine's
+  running service, "Remember my choice" keeps the answer, Shift (Alt on
+  Windows) or `--choose-service` asks again, Settings › This machine
+  changes it.
+
 ## 0.1.7
 
 - Pairing: a device with "no device key yet" gets "Set its device key…":

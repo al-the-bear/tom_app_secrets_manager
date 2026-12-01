@@ -2,6 +2,12 @@
 
 ## 0.1.0
 
+- The app's own service (protocol.md 6.7): `TomSecretsInAppServiceHost`
+  starts the service as the app's child process over its standard input
+  and output, pins its identity from its status line, and ends it with
+  its channel; `TomSecretsDesktopServiceHosts` offers it beside this
+  machine's running service (not under a Windows system install);
+  `--choose-service` (`tomSecretsChooseServiceArgument`).
 - A Windows system install (`tsm install --system`): the service host
   starts the user's system service through the service control manager
   (`TomSecretsDesktopServiceHost.systemUser`), takes it as not running

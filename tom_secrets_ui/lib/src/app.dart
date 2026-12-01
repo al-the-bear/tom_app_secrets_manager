@@ -15,15 +15,18 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
 
 import 'host_bridge.dart';
 import 'ports/desktop_ports.dart';
+import 'ports/service_host.dart';
 import 'screens/first_run_wizard.dart';
 import 'screens/gate_screens.dart';
 import 'screens/pin_fields.dart';
 import 'screens/main_shell.dart';
+import 'screens/service_choice_screen.dart';
 import 'state/auto_type.dart';
 import 'state/autofill.dart';
 import 'state/first_run_model.dart';
 import 'state/health.dart';
 import 'state/os_unlock.dart';
+import 'state/service_choice.dart';
 import 'state/service_connection.dart';
 import 'state/session_state.dart';
 import 'state/windows_passkeys.dart';
@@ -46,8 +49,26 @@ class TomSecretsApp extends StatefulWidget {
 }
 
 class _TomSecretsAppState extends State<TomSecretsApp> {
+  // The host of the kind chosen at start-up, where the app chooses.
+  late final TomSecretsSwitchingServiceHost? _switching =
+      widget.host.serviceHosts == null
+      ? null
+      : TomSecretsSwitchingServiceHost(
+          widget.host.serviceHosts!,
+          initial: widget.host.serviceHosts!.kinds.first,
+        );
   late final TomSecretsServiceConnection _connection =
-      widget.connection ?? TomSecretsServiceConnection(widget.host.service);
+      widget.connection ??
+      TomSecretsServiceConnection(_switching ?? widget.host.service);
+  late final TomSecretsServiceChoice? _choice = _switching == null
+      ? null
+      : TomSecretsServiceChoice(
+          hosts: widget.host.serviceHosts!,
+          switching: _switching,
+          connection: _connection,
+          preferences: widget.host.preferences,
+          askAtStart: widget.host.askServiceAtStart,
+        );
   late final TomSecretsSession _session = TomSecretsSession(
     _connection,
     widget.host.preferences,
@@ -108,7 +129,10 @@ class _TomSecretsAppState extends State<TomSecretsApp> {
     _bridge.start();
     _health.start();
     unawaited(_quickAccess.registerHotkeys());
-    if (widget.connection == null) _connection.connect();
+    if (widget.connection == null) {
+      final choice = _choice;
+      unawaited(choice == null ? _connection.connect() : choice.start());
+    }
     unawaited(_autofill?.refresh());
     unawaited(_windowsPasskeys?.refresh());
   }
@@ -123,6 +147,7 @@ class _TomSecretsAppState extends State<TomSecretsApp> {
     _windowsPasskeys?.dispose();
     _osUnlock.dispose();
     _session.dispose();
+    _choice?.dispose();
     if (widget.connection == null) _connection.dispose();
     super.dispose();
   }
@@ -132,6 +157,9 @@ class _TomSecretsAppState extends State<TomSecretsApp> {
     providers: [
       Provider<TomSecretsHost>.value(value: widget.host),
       ChangeNotifierProvider.value(value: _connection),
+      // Null where the app does not choose its service (watched as
+      // nullable).
+      ChangeNotifierProvider<TomSecretsServiceChoice?>.value(value: _choice),
       ChangeNotifierProvider.value(value: _session),
       ChangeNotifierProvider.value(value: _osUnlock),
       ChangeNotifierProvider.value(value: _health),
@@ -162,6 +190,13 @@ class _Gate extends StatelessWidget {
     final c = context.watch<TomSecretsServiceConnection>();
     final keyFiles = context.read<TomSecretsHost>().keyFiles;
     if (c.firstRunOpen) return const _FirstRunGate();
+    final choice = context.watch<TomSecretsServiceChoice?>();
+    if (choice != null && choice.asking) {
+      return ChangeNotifierProvider<TomSecretsServiceChoice>.value(
+        value: choice,
+        child: const TomSecretsServiceChoiceScreen(),
+      );
+    }
     return switch (c.phase) {
       TomSecretsConnectionPhase.attached =>
         c.locked
@@ -195,7 +230,7 @@ class _FirstRunGateState extends State<_FirstRunGate> {
     super.initState();
     final host = context.read<TomSecretsHost>();
     final connection = context.read<TomSecretsServiceConnection>();
-    host.service.firstRun().then(
+    connection.host.firstRun().then(
       (firstRun) {
         if (!mounted) return;
         setState(

@@ -13,6 +13,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:tom_secrets_client/admin.dart'
     show
         TomSecretsDataDirectoryException,
@@ -25,8 +26,17 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 const String appName = 'Tom Secrets Manager';
 
 Future<void> main(List<String> args) async {
+  // The self-check of the app's own service (`--check-service <data
+  // directory>`): no window, its result written there.
+  if (await tomSecretsRunServiceCheck(args)) exit(0);
   WidgetsFlutterBinding.ensureInitialized();
   final hidden = args.contains(tomSecretsHiddenArgument);
+  // Shift (Alt on Windows) held at the start, or `--choose-service`: the
+  // choice of the service, whatever is remembered.
+  final keys = HardwareKeyboard.instance;
+  final askService =
+      args.contains(tomSecretsChooseServiceArgument) ||
+      (Platform.isWindows ? keys.isAltPressed : keys.isShiftPressed);
   final data = tomSecretsDataDirectory(environment: Platform.environment);
   // The app's own files (its preferences, the one-instance port) go there:
   // the folder is the user's alone first (0700, files 0600; Windows the
@@ -90,6 +100,9 @@ Future<void> main(List<String> args) async {
   }
   const files = TomSecretsDesktopFiles();
   final serviceHost = TomSecretsDesktopServiceHost();
+  // The app's own service (the default) and this machine's running one,
+  // chosen at the start (part-app, "Which service").
+  final serviceHosts = TomSecretsDesktopServiceHosts(serviceHost);
   // The service installed on its own (tsm install): found first,
   // and this app named in its record so it stays admitted.
   final serviceInstaller = TomSecretsDesktopServiceInstaller(serviceHost)
@@ -98,6 +111,8 @@ Future<void> main(List<String> args) async {
       Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
   final host = TomSecretsHost(
     service: serviceHost,
+    serviceHosts: serviceHosts,
+    askServiceAtStart: askService,
     serviceInstaller: serviceInstaller,
     tray: tray,
     window: window,

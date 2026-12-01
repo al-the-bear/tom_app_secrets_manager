@@ -2,6 +2,14 @@
 
 ## 0.1.0
 
+- Which service the desktop app uses: the start-up choice
+  (`TomSecretsServiceChoice`, `TomSecretsServiceChoiceScreen`) of the
+  app's own service (the default) or this machine's running service, the
+  services used before listed first, "Remember my choice", asked again
+  when the remembered one fails or the host asks at the start; Settings ›
+  This machine › "The service this app uses"; `TomSecretsServiceKind`,
+  `TomSecretsServiceHosts`, `TomSecretsSwitchingServiceHost`; the tray's
+  Quit names whether the service ends with the app.
 - Pairing: "Set its device key…" on a device with none (`device.change`
   `slot`, the revocation's approval flow); a row with a key shows its id.
   `TomSecretsDeviceKeyTile` (Status, the phone's Settings) shows this
