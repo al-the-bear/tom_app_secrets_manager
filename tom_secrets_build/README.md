@@ -127,6 +127,8 @@ Log and step names are paths relative to the folder that holds all three.
 - `:relay`: not part of `:all`: the relay server's container image, below.
 - `:system`: not part of `:all`: the Linux system install and the install
   for one user checked in a container, below.
+- `:conformance-root`: not part of `:all`: the conformance suite as root in
+  a container, below.
 
 The packages are found, never listed: every directory with a `pubspec.yaml`
 (an npm package: a `package.json` with its `package-lock.json`; a Cargo
@@ -340,6 +342,21 @@ tools in `~/.local/lib/tom-secrets-manager`, the systemd user unit read by
 starting the installed service first, and `tsm uninstall`.
 
 It prints a PASS or FAIL line per check (`system.container.log`).
+
+
+## The conformance suite as root
+
+`./ci.sh :conformance-root` runs the conformance suite of
+`tom_secrets_clients` as root in a throwaway container, never on this
+machine. A running Docker is needed. `tool/conformance_root_check.sh` runs
+in `dart:stable` with that repository mounted read-only: it installs every
+runner's toolchain (Python with `jsonschema`, Node.js with `ss`, Go, Rust,
+a JDK, CMake), copies the working tree and runs every runner over every
+table. As root the driver has a second user (nobody), so the cases that
+need one run too: a runtime directory or `client.sock` of another user, and
+a fake service answering as another user, each refused as
+`service_untrusted` (protocol.md 3.3). `RUNNERS` narrows the runners when
+the script is started by hand.
 
 ## The relay image
 

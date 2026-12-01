@@ -28,15 +28,18 @@ const List<String> secretsCiStages = [
   'mobile',
   'relay',
   'system',
+  'conformance-root',
 ];
 
 /// The stages `:all` leaves out: the releases and the relay's image are
-/// built when one is made; the system install's check needs Docker.
+/// built when one is made; the system install's check and the conformance
+/// suite as root need Docker.
 const Set<String> secretsCiStagesNotInAll = {
   'release',
   'mobile',
   'relay',
   'system',
+  'conformance-root',
 };
 
 /// The image the system install is checked in: Debian with the Dart SDK.
@@ -121,10 +124,16 @@ const Map<String, String> secretsCiStageDescriptions = {
       'out of their reach, the group dropped, LD_PRELOAD ignored, a key '
       'from before the install signing the new one), uninstall; needs a '
       'running Docker',
+  'conformance-root':
+      'the conformance suite as root in a throwaway Linux container (not '
+      'part of :all; tool/conformance_root_check.sh in the image '
+      '$secretsSystemCheckImage): every runner over every table, with the '
+      'cases that need a second user (a runtime directory or client.sock of '
+      'another user, a service answering as another user: protocol.md 3.3); '
+      'needs a running Docker',
   'all':
-      'every stage above but :release, :mobile, :relay and :system, in that '
-      'order, '
-      'continuing past a red',
+      'every stage above but :release, :mobile, :relay, :system and '
+      ':conformance-root, in that order, continuing past a red',
 };
 
 /// The documents `:docs` checks: the documentation set of
@@ -597,6 +606,8 @@ class SecretsCiStages {
         await _relayImage(run);
       case 'system':
         await _systemInstall(run);
+      case 'conformance-root':
+        await _conformanceRoot(run);
       default:
         throw ArgumentError.value(stage, 'stage', 'not a stage');
     }
@@ -681,6 +692,25 @@ extension on SecretsCiStages {
         secretsSystemCheckImage,
         'bash',
         '/mnt/tool/system_install_check.sh',
+      ], workingDirectory: workspace.buildPackageDir),
+    ]);
+  }
+
+  /// The conformance suite as root in a throwaway container, where the
+  /// cases that need a second user run (never on this machine).
+  Future<void> _conformanceRoot(CiRun run) async {
+    const stage = 'conformance-root';
+    await run.step(stage, 'container', 'conformance-root.container.log', [
+      CiCommand('docker', [
+        'run',
+        '--rm',
+        '-v',
+        '${workspace.clientsRoot}:/mnt/clients:ro',
+        '-v',
+        '${p.join(workspace.buildPackageDir, 'tool')}:/mnt/tool:ro',
+        secretsSystemCheckImage,
+        'bash',
+        '/mnt/tool/conformance_root_check.sh',
       ], workingDirectory: workspace.buildPackageDir),
     ]);
   }

@@ -9,7 +9,7 @@
 # The C client comes from its release tag. A local checkout is used with
 #   -DFETCHCONTENT_SOURCE_DIR_TSM_C=<a tom_secrets_clients checkout>
 cmake_minimum_required(VERSION 3.18)
-project(tom_secrets_passkey_plugin VERSION 0.1.0 LANGUAGES C CXX)
+project(tom_secrets_passkey_plugin VERSION 0.1.1 LANGUAGES C CXX)
 
 option(TSM_WERROR "Treat warnings as errors" OFF)
 option(TSM_PLUGIN_BUILD_TESTS "Build the plugin's tests" ${PROJECT_IS_TOP_LEVEL})
@@ -18,7 +18,7 @@ include(FetchContent)
 set(TSM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(tsm_c
   GIT_REPOSITORY https://github.com/al-the-bear/tom_secrets_clients.git
-  GIT_TAG clients/c/v0.2.0
+  GIT_TAG clients/c/v0.3.0
   GIT_SHALLOW TRUE
   SOURCE_SUBDIR clients/c)
 FetchContent_MakeAvailable(tsm_c)

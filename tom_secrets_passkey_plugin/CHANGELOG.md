@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- Over the C client 0.3.0 (`clients/c/v0.3.0`), which checks before it
+  sends anything that the process answering on the service's port runs as
+  this user (protocol.md 3.3); a process of another user there is refused
+  (`TSM_ERR_SERVICE_UNTRUSTED`, reported like any other failure).
+
 ## 0.1.0
 
 - The Windows 11 passkey plugin `tsm-passkey-plugin.exe`: the COM server
