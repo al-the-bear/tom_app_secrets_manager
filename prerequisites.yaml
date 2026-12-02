@@ -1,0 +1,115 @@
+# What the Tom Secrets Manager's applications need beyond Dart: Flutter for the apps, the release signing keys
+# of the mobile (Android) and Windows (MSIX) builds, and the toolchains tom_secrets_build's stages call (the
+# conformance runners, the licence check, the documentation check, the passkey plugin, the relay image).
+# Secrets are named, never stored here.
+# Format: _agent_guidelines/prerequisites_yaml.md (root guidelines); schema: the Tom AI extension's
+# prerequisites.schema.json.
+formatVersion: 1
+sections:
+  - id: apps
+    title: The apps
+    description: >-
+      tom_secrets_app, tom_secrets_desktop, tom_secrets_mobile and tom_secrets_ui are Flutter packages; the
+      desktop app is signed ad hoc, the iOS app is built from Xcode under the user's personal team (TSM_TEAM_ID in
+      the macOS app's Autofill.xcconfig, empty until a team signs it).
+    secrets: []
+    tools:
+      - id: flutter
+        title: Flutter 3.38 or later
+        command: flutter
+        description: >-
+          Builds and tests the apps; tom_secrets_build takes FLUTTER_ROOT when set, else `flutter` on the PATH.
+        obtain: Install Flutter (https://docs.flutter.dev/get-started/install) and put its bin folder on the PATH.
+      - id: android_sdk
+        title: The Android SDK
+        command: adb
+        required: false
+        description: "`./ci.sh :mobile` builds the Android release (`flutter build apk --release`)."
+        obtain: Android Studio, or the command-line tools; `flutter doctor --android-licenses` afterwards.
+        check: flutter doctor -v 2>/dev/null | grep -q 'Android toolchain - develop for Android devices (Android SDK'
+  - id: release_signing
+    title: The release signing keys (tom_secrets_build)
+    description: >-
+      `:mobile` signs the Android release with the key TSM_ANDROID_SIGNING names; `:release` on Windows signs the
+      MSIX package with the certificate TSM_WINDOWS_SIGNING names. Each variable holds the path of a properties
+      file outside the repository, kept with its key in the user's vault.
+    secrets:
+      - id: android_signing
+        title: The Android release key
+        type: signing_key
+        required: false
+        description: >-
+          The properties file (storeFile, storePassword, keyAlias, keyPassword) of the release keystore. Without a
+          complete one `:mobile` is red; it never signs a release with the debug key.
+        obtain: >-
+          The keystore and its properties file from the vault entry of the Android release key; a new key with
+          `keytool -genkeypair -v -keystore … -keyalg RSA -validity 10000` only for a new app.
+        options:
+          - via: env
+            name: TSM_ANDROID_SIGNING
+            description: The properties file's path, exported in the shell profile.
+      - id: windows_signing
+        title: The Windows signing certificate (MSIX)
+        type: signing_key
+        required: false
+        description: >-
+          The properties file naming the .pfx certificate and its password for `:release` on Windows. Without it
+          the MSIX package is not signed and Windows does not install it.
+        obtain: The certificate and its properties file from the vault entry of the Windows signing certificate.
+        options:
+          - via: env
+            name: TSM_WINDOWS_SIGNING
+            description: The properties file's path (Windows only).
+    tools: []
+  - id: build_stages
+    title: The toolchains of tom_secrets_build's stages
+    description: >-
+      `:conformance` runs every client's conformance runner (a runner without its toolchain is red, not
+      skipped); the licence check reads the Cargo and npm packages; `:docs` renders the Mermaid diagrams in
+      Node.js; the passkey plugin is a CMake project; `:relay` builds the relay's container image.
+    secrets: []
+    tools:
+      - id: python3
+        title: Python 3.9 or later with jsonschema
+        command: python3
+        required: false
+        description: The conformance suite's checks and the Python runner.
+        obtain: macOS ships python3 with the Xcode command line tools; then `python3 -m pip install jsonschema referencing`.
+        check: python3 -c 'import jsonschema'
+      - id: node
+        title: Node.js with npm
+        command: node
+        required: false
+        description: The documentation check and diagram export (tool/*.mjs), the browser extension's tests (`npm test` in tom_secrets_browser/extension) and the TypeScript runner.
+        obtain: Install nvm, then `nvm install 22`; or https://nodejs.org.
+      - id: go
+        title: Go
+        command: go
+        required: false
+        description: The Go conformance runner.
+        obtain: https://go.dev/dl/ or the distribution's golang package.
+      - id: cargo
+        title: Rust (cargo, clippy)
+        command: cargo
+        required: false
+        description: The Rust runner, and the licence check of the Cargo packages (`cargo metadata`).
+        obtain: https://rustup.rs
+      - id: java
+        title: A JDK 16 or later
+        command: javac
+        required: false
+        description: The Java runner.
+        obtain: "`brew install openjdk`, or any JDK 16+ distribution."
+      - id: cmake
+        title: CMake 3.16 or later with a C / C++ compiler
+        command: cmake
+        required: false
+        description: The C runner, and tom_secrets_passkey_plugin (C++17; Visual Studio's compiler on Windows).
+        obtain: "`brew install cmake` plus the Xcode command line tools; on Windows Visual Studio with the C++ workload."
+      - id: docker
+        title: Docker
+        command: docker
+        required: false
+        description: "`:relay` builds tom_secrets_relay's image (`docker build`); without a running Docker the stage is red."
+        obtain: Docker Desktop (macOS, Windows) or the distribution's docker engine.
+        check: docker info --format '{{.ID}}'
