@@ -18,7 +18,7 @@ include(FetchContent)
 set(TSM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(tsm_c
   GIT_REPOSITORY https://github.com/al-the-bear/tom_secrets_clients.git
-  GIT_TAG clients/c/v0.3.1
+  GIT_TAG clients/c/v0.3.2
   GIT_SHALLOW TRUE
   SOURCE_SUBDIR clients/c)
 FetchContent_MakeAvailable(tsm_c)
