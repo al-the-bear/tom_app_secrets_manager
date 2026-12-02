@@ -21,21 +21,72 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
 
+final class _Remotes implements TomSecretsRemoteServices {
+  _Remotes(this.hostOf);
+
+  final FakeHost Function() hostOf;
+  final Map<String, FakeHost> hosts = {};
+  final List<TomSecretsRemoteService> paired = [];
+  final List<String> forgotten = [];
+
+  @override
+  List<TomSecretsRemoteService> get services => List.of(paired);
+
+  TomSecretsRemoteService add(String service, {DateTime? at}) {
+    final r = TomSecretsRemoteService(
+      id: 'r${paired.length + 1}',
+      service: service,
+      address: '10.8.0.${paired.length + 6}:47740',
+      words: '$service-harbor-violet',
+      pairedAt: at ?? DateTime.utc(2026, 12, 1),
+    );
+    paired.add(r);
+    hosts[r.id] = hostOf();
+    return r;
+  }
+
+  @override
+  Future<TomSecretsRemoteService> pair(String address, String code) async {
+    if (code != '7-guitar-orbit') {
+      throw const TomSecretsRemotePairingException(
+        'wrong code: run tsm remote pair again',
+      );
+    }
+    return add('bigbeast', at: DateTime.utc(2026, 12, 2));
+  }
+
+  @override
+  Future<void> forget(String id) async {
+    forgotten.add(id);
+    paired.removeWhere((r) => r.id == id);
+  }
+}
+
 final class _Hosts implements TomSecretsServiceHosts {
-  _Hosts(this.inApp, this.local, {this.setUp = true});
+  _Hosts(this.inApp, this.local, {this.setUp = true, _Remotes? remotes})
+    : remotes = remotes ?? _Remotes(() => local);
 
   final FakeHost inApp;
   final FakeHost local;
   bool setUp;
 
   @override
-  TomSecretsServiceHost hostFor(TomSecretsServiceKind kind) => switch (kind) {
-    TomSecretsServiceKind.inApp => inApp,
-    TomSecretsServiceKind.local => local,
-  };
+  final _Remotes remotes;
 
   @override
-  List<TomSecretsServiceKind> get kinds => TomSecretsServiceKind.values;
+  TomSecretsServiceHost hostFor(TomSecretsServiceKind kind) =>
+      kind == TomSecretsServiceKind.inApp
+      ? inApp
+      : kind == TomSecretsServiceKind.local
+      ? local
+      : remotes.hosts[kind.remoteId]!;
+
+  @override
+  List<TomSecretsServiceKind> get kinds => [
+    TomSecretsServiceKind.inApp,
+    TomSecretsServiceKind.local,
+    for (final r in remotes.services) r.kind,
+  ];
 
   @override
   Future<bool> isSetUp() async => setUp;
@@ -149,6 +200,105 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-service-choice-continue')));
     await wait(tester);
     expect(find.byKey(const Key('tsm-unlock-passphrase')), findsOneWidget);
+  });
+
+  testWidgets('remote services are listed by name and address, last used '
+      'first; "Pair with a service…" pairs, shows the words and selects it; a '
+      'wrong code says why', (tester) async {
+    final older = hosts.remotes.add('nas');
+    final newer = hosts.remotes.add('fleet', at: DateTime.utc(2026, 11, 20));
+    await preferences.write(
+      TomSecretsServiceChoice.historyKey,
+      jsonEncode([
+        {'kind': newer.kind.name, 'lastUsed': '2026-12-02T08:00:00Z'},
+        {'kind': older.kind.name, 'lastUsed': '2026-11-25T08:00:00Z'},
+      ]),
+    );
+    await pumpApp(tester);
+    expect(find.text('fleet (10.8.0.7:47740)'), findsOneWidget);
+    expect(find.text('nas (10.8.0.6:47740)'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('fleet (10.8.0.7:47740)')).dy,
+      lessThan(tester.getTopLeft(find.text('nas (10.8.0.6:47740)')).dy),
+    );
+
+    await tester.tap(find.byKey(const Key('tsm-service-choice-pair')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('tsm-remote-pair-address')),
+      '10.8.0.9:47740',
+    );
+    await tester.enterText(
+      find.byKey(const Key('tsm-remote-pair-code')),
+      '1-guitar-orbit',
+    );
+    await tester.tap(find.byKey(const Key('tsm-remote-pair-go')));
+    await wait(tester);
+    expect(find.byKey(const Key('tsm-remote-pair-error')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('tsm-remote-pair-code')),
+      '7-guitar-orbit',
+    );
+    await tester.tap(find.byKey(const Key('tsm-remote-pair-go')));
+    await wait(tester);
+    expect(
+      tester
+          .widget<SelectableText>(
+            find.byKey(const Key('tsm-remote-pair-words')),
+          )
+          .data,
+      'bigbeast-harbor-violet',
+    );
+    await tester.tap(find.byKey(const Key('tsm-remote-pair-done')));
+    await tester.pumpAndSettle();
+    final paired = hosts.remotes.paired.last;
+    expect(find.text('bigbeast (${paired.address})'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-service-choice-continue')));
+    await wait(tester);
+    expect(find.byKey(const Key('tsm-unlock-passphrase')), findsOneWidget);
+    // Used now: first in the history (not remembered: the user asks at
+    // every start, as before).
+    final history =
+        jsonDecode(preferences.read(TomSecretsServiceChoice.historyKey)!)
+            as List;
+    expect((history.first as Map)['kind'], paired.kind.name);
+  });
+
+  testWidgets('Forget drops a remote service from the choice, its history '
+      'and the remembered choice', (tester) async {
+    final remote = hosts.remotes.add('nas');
+    await preferences.write(
+      TomSecretsServiceChoice.rememberedKey,
+      remote.kind.name,
+    );
+    await pumpApp(tester, ask: true);
+    await tester.tap(find.byKey(Key('tsm-service-choice-forget-${remote.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('tsm-service-choice-forget-confirm')),
+    );
+    await wait(tester);
+    expect(hosts.remotes.forgotten, [remote.id]);
+    expect(find.textContaining('nas ('), findsNothing);
+    expect(preferences.read(TomSecretsServiceChoice.rememberedKey), isNull);
+  });
+
+  testWidgets('a remembered remote service that does not answer brings the '
+      'choice back with the reason', (tester) async {
+    final remote = hosts.remotes.add('nas');
+    hosts.remotes.hosts[remote.id] = FakeHost(localService)
+      ..untrusted = TomSecretsAdminException(
+        'service_key_changed',
+        'the service at 10.8.0.6:47740 refused the link',
+        details: const {'pinned': 'a-b', 'presented': 'c-d'},
+      );
+    await preferences.write(
+      TomSecretsServiceChoice.rememberedKey,
+      remote.kind.name,
+    );
+    await pumpApp(tester);
+    expect(find.byKey(const Key('tsm-service-choice-reason')), findsOneWidget);
+    expect(find.textContaining('refused the link'), findsOneWidget);
   });
 
   test('a machine not set up goes to the First run with the app\'s own '

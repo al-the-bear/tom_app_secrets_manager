@@ -9,6 +9,8 @@ library;
 
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show immutable;
+
 import 'package:tom_secrets_client/admin.dart' show TomSecretsUnlockBundle;
 import 'package:tom_secrets_core/tom_secrets_core.dart' show TomSecretsFirstRun;
 
@@ -254,13 +256,115 @@ final class TomSecretsServiceInstallException implements Exception {
 /// Which service the desktop app uses (part-app, "Which service"):
 /// [inApp], the app's own service, its child process, which opens no
 /// endpoint (protocol.md 6.7); [local], a service running on this machine
-/// on its own (`tsm install`, `tsm start`), which programs reach too.
-enum TomSecretsServiceKind {
+/// on its own (`tsm install`, `tsm start`), which programs reach too; a
+/// [TomSecretsServiceKind.remote] service, on another machine, paired for
+/// remote admin (protocol.md 6.9).
+@immutable
+final class TomSecretsServiceKind {
+  const TomSecretsServiceKind._(this.name, [this.remoteId]);
+
+  /// The remote service paired as [id] ([TomSecretsRemoteService.id]).
+  factory TomSecretsServiceKind.remote(String id) =>
+      TomSecretsServiceKind._('$_remotePrefix$id', id);
+
   /// The app's own service.
-  inApp,
+  static const TomSecretsServiceKind inApp = TomSecretsServiceKind._('inApp');
 
   /// This machine's running service.
-  local,
+  static const TomSecretsServiceKind local = TomSecretsServiceKind._('local');
+
+  static const String _remotePrefix = 'remote:';
+
+  /// The kind [name] names ([TomSecretsServiceKind.name]), or null.
+  static TomSecretsServiceKind? parse(Object? name) {
+    if (name == inApp.name) return inApp;
+    if (name == local.name) return local;
+    if (name is String &&
+        name.startsWith(_remotePrefix) &&
+        name.length > _remotePrefix.length) {
+      return TomSecretsServiceKind.remote(name.substring(_remotePrefix.length));
+    }
+    return null;
+  }
+
+  /// Its name, as the preferences keep it: `inApp`, `local`,
+  /// `remote:<id>`.
+  final String name;
+
+  /// The id of a remote service, else null.
+  final String? remoteId;
+
+  /// Whether it is a remote service.
+  bool get isRemote => remoteId != null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TomSecretsServiceKind && other.name == name;
+
+  @override
+  int get hashCode => name.hashCode;
+
+  @override
+  String toString() => name;
+}
+
+/// A service on another machine this app device is paired with for remote
+/// admin (protocol.md 6.9), as the start-up choice shows it.
+@immutable
+final class TomSecretsRemoteService {
+  /// The service [service] at [address], paired as [id].
+  const TomSecretsRemoteService({
+    required this.id,
+    required this.service,
+    required this.address,
+    required this.words,
+    required this.pairedAt,
+  });
+
+  /// The id the app keeps it under.
+  final String id;
+
+  /// The service's name (its host).
+  final String service;
+
+  /// Where it listens (`address:port`).
+  final String address;
+
+  /// The words of its identity key.
+  final String words;
+
+  /// When it was paired.
+  final DateTime pairedAt;
+
+  /// Its kind.
+  TomSecretsServiceKind get kind => TomSecretsServiceKind.remote(id);
+}
+
+/// A pairing with a remote service that failed: [message] says why.
+final class TomSecretsRemotePairingException implements Exception {
+  /// A failure.
+  const TomSecretsRemotePairingException(this.message);
+
+  /// Why, for the user.
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// The remote services this app device is paired with (protocol.md 6.9).
+abstract interface class TomSecretsRemoteServices {
+  /// The services, in the order paired.
+  List<TomSecretsRemoteService> get services;
+
+  /// Pairs with the service listening at [address] (`address:port`) by the
+  /// one-time [code] `tsm remote pair` printed there. Throws
+  /// [TomSecretsRemotePairingException].
+  Future<TomSecretsRemoteService> pair(String address, String code);
+
+  /// Forgets the service [id]: revokes this device on the service when it
+  /// can still be reached, and drops what the app kept of it.
+  Future<void> forget(String id);
 }
 
 /// The hosts of the services the app can use, one per kind.
@@ -270,8 +374,12 @@ abstract interface class TomSecretsServiceHosts {
 
   /// The kinds this app offers: [TomSecretsServiceKind.inApp] only where it
   /// brings a service executable and the user's own setup is its (not under
-  /// a Windows system install, whose service is another account's).
+  /// a Windows system install, whose service is another account's); then
+  /// [TomSecretsServiceKind.local] and the remote services paired.
   List<TomSecretsServiceKind> get kinds;
+
+  /// The remote services paired, where the app offers remote admin.
+  TomSecretsRemoteServices? get remotes;
 
   /// Whether this machine is set up for the app's own service (a bootstrap
   /// in the user's data directory) or has a service of its own; a machine

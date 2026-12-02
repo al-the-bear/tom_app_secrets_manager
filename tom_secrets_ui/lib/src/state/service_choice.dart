@@ -30,9 +30,7 @@ final class TomSecretsUsedService {
   /// From its preferences entry, or null when it cannot be read.
   static TomSecretsUsedService? fromJson(Object? json) {
     if (json is! Map) return null;
-    final kind = TomSecretsServiceKind.values
-        .where((k) => k.name == json['kind'])
-        .firstOrNull;
+    final kind = TomSecretsServiceKind.parse(json['kind']);
     final at = DateTime.tryParse('${json['lastUsed']}');
     if (kind == null || at == null) return null;
     final words = json['words'];
@@ -174,6 +172,60 @@ class TomSecretsServiceChoice extends ChangeNotifier {
     _reason = null;
     notifyListeners();
     await _use(kind);
+  }
+
+  /// The remote services paired (protocol.md 6.9), or null where the app
+  /// offers none.
+  TomSecretsRemoteServices? get remotes => hosts.remotes;
+
+  /// The remote service of [kind], or null.
+  TomSecretsRemoteService? remoteOf(TomSecretsServiceKind kind) =>
+      remotes?.services.where((s) => s.kind == kind).firstOrNull;
+
+  /// Pairs with the remote service at [address] by its one-time [code]
+  /// (`tsm remote pair`): it is offered from now on. Throws
+  /// [TomSecretsRemotePairingException].
+  Future<TomSecretsRemoteService> pairRemote(
+    String address,
+    String code,
+  ) async {
+    final remotes = this.remotes;
+    if (remotes == null) {
+      throw const TomSecretsRemotePairingException(
+        'This app does not pair with remote services.',
+      );
+    }
+    final service = await remotes.pair(address, code);
+    notifyListeners();
+    return service;
+  }
+
+  /// Forgets the remote service of [kind] ("Forget"): this device is
+  /// revoked there when it can be reached, and it is no longer offered.
+  /// The service in use is let go and the choice asked again.
+  Future<void> forgetRemote(TomSecretsServiceKind kind) async {
+    final id = kind.remoteId;
+    final remotes = this.remotes;
+    if (id == null || remotes == null) return;
+    final inUse = current == kind;
+    if (inUse) await connection.disconnect();
+    await remotes.forget(id);
+    if (preferences.read(rememberedKey) == kind.name) {
+      await preferences.write(rememberedKey, null);
+    }
+    await preferences.write(
+      historyKey,
+      jsonEncode([
+        for (final s in history)
+          if (s.kind != kind) s.toJson(),
+      ]),
+    );
+    if (inUse) {
+      switching.select(kinds.first);
+      _ask(null);
+      return;
+    }
+    notifyListeners();
   }
 
   /// Asks the user for the service again (Settings › This machine,

@@ -100,9 +100,19 @@ Future<void> main(List<String> args) async {
   }
   const files = TomSecretsDesktopFiles();
   final serviceHost = TomSecretsDesktopServiceHost();
-  // The app's own service (the default) and this machine's running one,
-  // chosen at the start (part-app, "Which service").
-  final serviceHosts = TomSecretsDesktopServiceHosts(serviceHost);
+  final preferences = await TomSecretsFilePreferences.open(
+    File('$data${Platform.pathSeparator}app-preferences.json'),
+  );
+  // The app's own service (the default), this machine's running one and
+  // the remote services paired (protocol.md 6.9), chosen at the start
+  // (part-app, "Which service").
+  final serviceHosts = TomSecretsDesktopServiceHosts(
+    serviceHost,
+    remotes: TomSecretsDesktopRemoteServices(
+      preferences: preferences,
+      keychain: serviceHost.keychainStore,
+    ),
+  );
   // The service installed on its own (tsm install): found first,
   // and this app named in its record so it stays admitted.
   final serviceInstaller = TomSecretsDesktopServiceInstaller(serviceHost)
@@ -136,9 +146,7 @@ Future<void> main(List<String> args) async {
     keyboard: tomSecretsDesktopKeyboard(),
     hotkeys: tomSecretsDesktopHotkeys(),
     macOS: Platform.isMacOS,
-    preferences: await TomSecretsFilePreferences.open(
-      File('$data${Platform.pathSeparator}app-preferences.json'),
-    ),
+    preferences: preferences,
     keyFiles: files,
     files: files,
     // A TOTP's QR code from the clipboard's picture or the screen (an image

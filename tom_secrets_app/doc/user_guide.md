@@ -137,6 +137,8 @@ At its start the app asks which secrets service it uses:
   shows its identity as eight words for you to compare with what `tsm
   status` prints, and sends it nothing before you say they are the same.
   If none runs, the app offers to start one.
+- **The services on other machines** you paired with, by name and
+  address, last used first (see below).
 
 **"Remember my choice"** (on by default) skips the question from then on.
 To be asked again, hold **Shift** (on Windows **Alt**) while the app
@@ -152,6 +154,35 @@ programs and keeps the links to your paired devices.
 
 A machine that is not set up yet goes straight to the First run wizard,
 which sets it up with the app's own service.
+
+### A service on another machine
+
+The app can manage the secrets service of another machine, a server
+without a desktop for example: unlock and lock it, change its settings,
+edit its vaults. That service must run on its own there and listen for the
+app:
+
+1. On that machine, with its service unlocked, run `tsm remote enable
+   --listen <address:port>` (an address of it your desktop reaches) and
+   open that port in its firewall for your desktop.
+2. Still there, run `tsm remote pair`. It prints the address and a code
+   such as `7-guitar-orbit`, valid 5 minutes for one device.
+3. In the app's start-up question choose **"Pair with a service…"**,
+   enter the address and the code, and **Pair**. The app shows the
+   service's eight words: compare them with what `tsm status` prints
+   there (`identity`).
+
+From then on the service is offered by its name and address. The app
+reaches it over an encrypted link only a paired device opens, and asks
+for its master password when it is locked; the password never crosses
+the network unencrypted. Programs on that machine are still served by its
+own service only.
+
+**Forget** (the icon beside it) removes the service from the list and
+revokes this device there when it can be reached; otherwise revoke it
+there with `tsm remote revoke <device>` (`tsm remote list` names the
+devices). A remembered service on another machine that does not answer
+brings the start-up question back with the reason.
 
 ## The First run wizard
 

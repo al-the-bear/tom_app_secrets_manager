@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.10
+
+- A service on another machine (protocol.md 6.9): "Pair with a service…"
+  in the start-up question pairs this device with the code `tsm remote
+  pair` printed there and shows the service's words; the paired services
+  are offered by name and address, last used first, administered over the
+  admin link; Forget revokes this device there. A remembered one that does
+  not answer brings the question back with the reason.
+
 ## 0.1.9
 
 - An older vault file put back (protocol.md 6.8): the vault and Status say

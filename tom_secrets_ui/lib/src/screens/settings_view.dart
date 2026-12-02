@@ -1459,10 +1459,16 @@ class _ServiceChoiceTile extends StatelessWidget {
 
   final TomSecretsServiceChoice choice;
 
-  static String _name(TomSecretsServiceKind kind) => switch (kind) {
-    TomSecretsServiceKind.inApp => 'the app\'s own service',
-    TomSecretsServiceKind.local => 'this machine\'s running service',
-  };
+  String _name(TomSecretsServiceKind kind) {
+    if (kind == TomSecretsServiceKind.inApp) return 'the app\'s own service';
+    if (kind == TomSecretsServiceKind.local) {
+      return 'this machine\'s running service';
+    }
+    final remote = choice.remoteOf(kind);
+    return remote == null
+        ? 'a remote service'
+        : 'the service on ${remote.service} (${remote.address})';
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -20,6 +20,8 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
     show TomSecretsFirstRun, TomSecretsPqcIdentityCrypto;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
+import 'remote_service.dart';
+
 /// How the app names itself to the service (shown, never trusted: the
 /// service measures the executable).
 const Map<String, Object?> tomSecretsAppClient = {
@@ -186,6 +188,9 @@ final class TomSecretsDesktopServiceHost
   /// The runtime directory of this user's service.
   TomSecretsRuntime get runtime =>
       TomSecretsRuntime.current(environment: environment);
+
+  /// The OS keychain, or null where none answers (an SSH session).
+  Future<TomSecretStore?> keychainStore() => _store();
 
   Future<TomSecretStore?> _store() async {
     if (_keychainChecked || _keychain != null) return _keychain;
@@ -561,11 +566,12 @@ final class _InAppChannel extends TomSecretsAdminClientChannel {
   Future<void> close() => service.stop();
 }
 
-/// The desktop's [TomSecretsServiceHosts]: the app's own service and this
-/// machine's running one.
+/// The desktop's [TomSecretsServiceHosts]: the app's own service, this
+/// machine's running one, and the remote services paired ([remotes],
+/// protocol.md 6.9).
 final class TomSecretsDesktopServiceHosts implements TomSecretsServiceHosts {
   /// The hosts on [machine].
-  TomSecretsDesktopServiceHosts(this.machine)
+  TomSecretsDesktopServiceHosts(this.machine, {this.remotes})
     : inApp = TomSecretsInAppServiceHost(machine);
 
   /// This machine's running service.
@@ -575,10 +581,18 @@ final class TomSecretsDesktopServiceHosts implements TomSecretsServiceHosts {
   final TomSecretsInAppServiceHost inApp;
 
   @override
-  TomSecretsServiceHost hostFor(TomSecretsServiceKind kind) => switch (kind) {
-    TomSecretsServiceKind.inApp => inApp,
-    TomSecretsServiceKind.local => machine,
-  };
+  final TomSecretsDesktopRemoteServices? remotes;
+
+  final Map<String, TomSecretsRemoteServiceHost> _remoteHosts = {};
+
+  @override
+  TomSecretsServiceHost hostFor(TomSecretsServiceKind kind) {
+    if (kind == TomSecretsServiceKind.inApp) return inApp;
+    final id = kind.remoteId;
+    final remotes = this.remotes;
+    if (id == null || remotes == null) return machine;
+    return _remoteHosts[id] ??= TomSecretsRemoteServiceHost(remotes, id);
+  }
 
   @override
   List<TomSecretsServiceKind> get kinds => [
@@ -586,6 +600,8 @@ final class TomSecretsDesktopServiceHosts implements TomSecretsServiceHosts {
     // own setup: the user's app runs no service of its own beside it.
     if (machine.systemUser == null) TomSecretsServiceKind.inApp,
     TomSecretsServiceKind.local,
+    for (final r in remotes?.services ?? const <TomSecretsRemoteService>[])
+      r.kind,
   ];
 
   @override
