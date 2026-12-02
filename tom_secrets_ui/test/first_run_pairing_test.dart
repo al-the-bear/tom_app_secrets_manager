@@ -387,7 +387,17 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('tsm-fr-setup')), findsOneWidget);
     await tester.tap(find.byKey(const Key('tsm-fr-setup')));
-    await settle(30);
+    // The setup's file work completes in real time, step by step (the
+    // device settings container is written under its lock).
+    for (var i = 0; i < 300; i++) {
+      if (find
+          .textContaining('set up by pairing with mbp')
+          .evaluate()
+          .isNotEmpty) {
+        break;
+      }
+      await settle(1);
+    }
     expect(find.textContaining('set up by pairing with mbp'), findsOneWidget);
     await tester.runAsync(() => expectSetUp('newdesk'));
 

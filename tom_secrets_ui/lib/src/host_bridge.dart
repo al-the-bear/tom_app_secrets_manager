@@ -339,6 +339,21 @@ final class TomSecretsHostBridge {
       await remind();
       return;
     }
+    if (op == 'store_state' && event['state'] == 'rolled_back') {
+      // Shown whether the window is open or not: someone may hold the
+      // repository's token (protocol.md 6.8).
+      final notifier = host.notifier;
+      final window = host.window;
+      await notifier?.notify(
+        title: 'An older vault file was put back',
+        body:
+            '${event['store']} on its store is older than the version this '
+            'machine has seen. It serves its copy and writes nothing until '
+            'you choose.',
+        onClick: window == null ? null : () => unawaited(window.show()),
+      );
+      return;
+    }
     if (op != 'unlock_needed' &&
         op != 'approval_needed' &&
         op != 'devicechange_needed' &&

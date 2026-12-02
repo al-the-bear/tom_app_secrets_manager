@@ -159,6 +159,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   final Map<String, String> tokens = {};
   Completer<TomSecretsPairingBundle?>? _decision;
   TomSecretsPairingPeerKeys? _identity;
+  Map<String, int> _vaultVersions = const {};
   List<TomSecretsDeviceRecord> _devices = const [];
 
   /// Where the pairing stands.
@@ -310,6 +311,9 @@ class TomSecretsPairingModel extends ChangeNotifier {
       'relay': ?linkRelay,
     });
     _identity = TomSecretsPairingPeerKeys.fromJson(identity);
+    _vaultVersions = TomSecretsKnownVersions.fromJson(
+      identity['vaultVersions'],
+    ).all;
     final device = identity['device']! as String;
     await _readChoices();
     final addresses = await _addresses();
@@ -463,6 +467,13 @@ class TomSecretsPairingModel extends ChangeNotifier {
         ],
         giverKeys: identity,
         configYaml: includeConfig ? _configYaml : null,
+        // The versions this device has seen (protocol.md 6.8): of the
+        // vaults sent only.
+        vaultVersions: {
+          for (final c in _choices)
+            if (_vaultVersions[c.vault.locator] case final v? when c.chosen)
+              c.vault.locator: v,
+        },
         tokens: [
           for (final r in repositories)
             if ((tokens[r] ?? '').trim().isNotEmpty)

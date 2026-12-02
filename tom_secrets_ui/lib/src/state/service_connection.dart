@@ -77,6 +77,8 @@ final class TomSecretsStoreState {
     this.fetchedBytes,
     this.keyChanged = false,
     this.reason,
+    this.rollbackKnown,
+    this.rollbackFound,
   });
 
   /// Read from a `statusReport` store or a `store_state` event.
@@ -92,8 +94,23 @@ final class TomSecretsStoreState {
       fetchedBytes: m['fetchedBytes'] is int ? m['fetchedBytes']! as int : null,
       keyChanged: m['keyChanged'] == true,
       reason: m['reason'] as String?,
+      rollbackKnown: (m['rollback'] as Map?)?['known'] as int?,
+      rollbackFound: (m['rollback'] as Map?)?['found'] as int?,
     );
   }
+
+  /// In `rolled_back` (protocol.md 6.8): the version this device has seen,
+  /// and the older one found.
+  final int? rollbackKnown;
+
+  /// The version of the older file found.
+  final int? rollbackFound;
+
+  /// Whether its file is older than the version this device has seen:
+  /// someone who can write its store put an earlier file back. The copy
+  /// held is served read-only until the user answers
+  /// ([TomSecretsServiceConnection.resolveRollback]).
+  bool get rolledBack => state == 'rolled_back';
 
   /// Why an `unavailable` store waits for GitHub: `offline` (GitHub cannot
   /// be reached) or `token_expired`, while no copy of it is held (the
@@ -108,7 +125,8 @@ final class TomSecretsStoreState {
   /// The store's name.
   final String name;
 
-  /// `current`, `offline`, `token_expired`, `needs_unlock` or `unavailable`.
+  /// `current`, `offline`, `token_expired`, `needs_unlock`, `unavailable`
+  /// or `rolled_back`.
   final String state;
 
   /// `github`, `file` or `cache`.
@@ -302,7 +320,10 @@ class TomSecretsServiceConnection extends ChangeNotifier {
   /// Whether something needs the user: an unlock or approval waiting, a key
   /// due.
   bool get needsAttention =>
-      _unlockNeeded || _approvals.isNotEmpty || _expiring.isNotEmpty;
+      _unlockNeeded ||
+      _approvals.isNotEmpty ||
+      _expiring.isNotEmpty ||
+      _stores.values.any((s) => s.rolledBack);
 
   /// The service's events, after the connection's own handling.
   Stream<Map<String, Object?>> get events => _events.stream;
@@ -619,6 +640,19 @@ class TomSecretsServiceConnection extends ChangeNotifier {
     });
     await refreshStatus();
     return answer['conflicts'] is int ? answer['conflicts']! as int : 0;
+  }
+
+  /// Answers a rolled-back [store] (`history.resolve`, protocol.md 6.8):
+  /// [keepLocal] writes the copy this machine holds back over the older
+  /// file; otherwise the older file is taken and its version becomes the
+  /// one known. Throws `TomSecretsAdminException` (`denied`, reason
+  /// `rolled_back`, when this machine holds no newer copy to keep).
+  Future<void> resolveRollback(String store, {required bool keepLocal}) async {
+    await request('history.resolve', {
+      'store': store,
+      'take': keepLocal ? 'merge' : 'remote',
+    });
+    await refreshStatus();
   }
 
   /// Reads `status` again.

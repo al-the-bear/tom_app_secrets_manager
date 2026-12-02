@@ -63,6 +63,10 @@ abstract final class TomSecretsMobileKeys {
   /// The GitHub tokens' expiries the pairing delivered, JSON
   /// (`owner/repository` → ISO 8601).
   static const tokenExpires = 'mobile.tokenExpires';
+
+  /// The highest version this phone has seen of each vault, JSON (locator
+  /// → version, protocol.md 6.8): no older file is taken as current.
+  static const vaultVersions = 'mobile.vaultVersions';
 }
 
 /// The mobile app's settings (device preferences, never synced).
@@ -207,6 +211,20 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
           // The phone keeps nothing on the disk: a save GitHub cannot take
           // waits in memory (part-mobile, Saving).
           ..keepUnwrittenSaves = true;
+    // The versions this phone has seen (protocol.md 6.8), kept in its
+    // preferences.
+    _vaults.knownVersions.merge(
+      TomSecretsKnownVersions.parse(
+        preferences.read(TomSecretsMobileKeys.vaultVersions),
+      ),
+    );
+    Future<void> keep() => preferences.write(
+      TomSecretsMobileKeys.vaultVersions,
+      jsonEncode(_vaults.knownVersions.toJson()),
+    );
+    _vaults
+      ..onVersionsSeen = ((_) => unawaited(keep()))
+      ..onVersionAccepted = ((_, _) => keep());
   }
 
   /// **[C]** This phone's slot secret and the devices a format-2 write
@@ -1242,6 +1260,34 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
         // expired ones); sending them is the desktop app's (BP-32).
         _unlocked();
         return _inbox(op, args);
+      case 'history.resolve':
+        _unlocked();
+        final store = args['store'];
+        final take = args['take'];
+        if (store is! String || (take != 'remote' && take != 'merge')) {
+          _refuse(
+            'malformed',
+            'history.resolve names a store and take: remote or merge',
+            {'reason': 'history'},
+          );
+        }
+        // A rolled-back store (protocol.md 6.8): `remote` takes the older
+        // file, `merge` writes this phone's copy back over it.
+        final TomSecretsSaveResult result;
+        try {
+          result = await _vaults.resolveRollback(
+            store,
+            keepLocal: take == 'merge',
+          );
+        } on TomSecretsSaveException catch (e) {
+          _refuse(e.kind, e.message, {'reason': ?e.reason});
+        }
+        _emit({
+          'op': 'store_changed',
+          'store': store,
+          'revision': result.revision,
+        });
+        return {'op': 'ok', 'revision': result.revision};
       case 'reload':
         _unlocked();
         await refresh(force: true);

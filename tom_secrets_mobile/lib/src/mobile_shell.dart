@@ -412,6 +412,16 @@ class _VaultsPane extends StatelessWidget {
               subtitle: Text(
                 _stateLine(connection.stores[v.store], session, v),
               ),
+              // An older file was put back (protocol.md 6.8): the phone
+              // writes nothing to the vault until the user chooses.
+              trailing: (connection.stores[v.store]?.rolledBack ?? false)
+                  ? TextButton(
+                      key: Key('tsm-mobile-rolled-back-${v.store}'),
+                      onPressed: () =>
+                          tomSecretsShowRolledBackQuestion(context, v.store),
+                      child: const Text('Choose…'),
+                    )
+                  : null,
               onTap: () {
                 session.selectGroup(v.store, null);
                 unawaited(
@@ -441,6 +451,8 @@ class _VaultsPane extends StatelessWidget {
     TomSecretsOpenVault vault,
   ) {
     final parts = <String>[
+      if (state?.rolledBack ?? false)
+        'an older file was put back: choose how to go on',
       ?session.readOnlyReason(vault.store),
       if (state?.state == 'token_expired')
         'GitHub refused this device\'s token: Settings › Set this device up '

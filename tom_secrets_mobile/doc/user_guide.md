@@ -612,6 +612,14 @@ while this phone did not take them.
 
 ## Troubleshooting
 
+- **"An older file was put back"**: the vault's file is older than the
+  version this phone has seen (a phone set up by pairing starts with the
+  desktop's), so someone who can write its repository put an earlier file
+  back. The phone serves what it holds and writes nothing to the vault
+  until you choose ("Choose…" on the vault): keep this phone's copy
+  (written back over it, when the phone holds a newer one) or take the
+  older file. If you did not restore it, check who can write the
+  repository and renew its tokens.
 - **"No connection: the vaults are only on GitHub"**: connect to the
   internet; the phone has no copy to open, and the unlock is tried again by
   itself.

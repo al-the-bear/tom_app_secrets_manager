@@ -296,6 +296,18 @@ void main() {
       }
     }
 
+    // The setup's file work completes in real time, step by step (the
+    // device settings container is written under its lock): wait for the
+    // summary rather than for a number of rounds.
+    Future<void> settleUntilDone(WidgetTester tester) async {
+      for (var i = 0; i < 300; i++) {
+        if (find.byKey(const Key('tsm-fr-summary')).evaluate().isNotEmpty) {
+          return;
+        }
+        await settle(tester, rounds: 1);
+      }
+    }
+
     testWidgets('not set up: the wizard; the three steps, the key file '
         'copy saved, set up, then the vaults', (tester) async {
       await tester.runAsync(prepare);
@@ -354,7 +366,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('tsm-fr-host')), 'demo-host');
       await tester.pump();
       await tester.tap(find.byKey(const Key('tsm-fr-setup')));
-      await settle(tester, rounds: 30);
+      await settleUntilDone(tester);
       expect(find.byKey(const Key('tsm-fr-error')), findsNothing);
       expect(find.byKey(const Key('tsm-fr-summary')), findsOneWidget);
       expect(find.text('Not available in this version yet.'), findsNWidgets(2));
@@ -462,7 +474,7 @@ void main() {
       await tester.tap(find.byKey(const Key('tsm-fr-next')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('tsm-fr-setup')));
-      await settle(tester, rounds: 30);
+      await settleUntilDone(tester);
       expect(find.text('Not available in this version yet.'), findsOneWidget);
       await tester.tap(find.byKey(const Key('tsm-fr-offer-import')));
       await tester.pump();

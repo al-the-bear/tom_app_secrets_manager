@@ -142,7 +142,14 @@ class TomSecretsStatusView extends StatelessWidget {
           ListTile(
             key: Key('tsm-status-store-${s.name}'),
             leading: Icon(s.isOffline ? Icons.cloud_off : Icons.cloud_done),
-            trailing: s.rewrittenHead == null
+            trailing: s.rolledBack
+                ? FilledButton.tonal(
+                    key: Key('tsm-status-rolled-back-${s.name}'),
+                    onPressed: () =>
+                        tomSecretsShowRolledBackQuestion(context, s.name),
+                    child: const Text('Choose…'),
+                  )
+                : s.rewrittenHead == null
                 ? null
                 : FilledButton.tonal(
                     key: Key('tsm-status-rewritten-${s.name}'),
@@ -156,6 +163,10 @@ class TomSecretsStatusView extends StatelessWidget {
                 switch (s.state) {
                   'current' => 'synced',
                   'needs_unlock' => 'needs its own password',
+                  'rolled_back' =>
+                    'an older file was put back (version '
+                        '${s.rollbackFound ?? '?'}, this machine knew '
+                        '${s.rollbackKnown ?? '?'}): a choice is needed',
                   'unavailable' => switch (s.reason) {
                     'offline' => 'waiting for GitHub',
                     'token_expired' => 'waiting: GitHub refused the token',

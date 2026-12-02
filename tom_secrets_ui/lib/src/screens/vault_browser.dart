@@ -331,6 +331,7 @@ class _VaultHeader extends StatelessWidget {
         session.selectedStore == vault.store && session.selectedGroup == null;
     final offline = (state?.isOffline ?? false) || (state?.keyChanged ?? false);
     final rewritten = state?.rewrittenHead != null;
+    final rolledBack = state?.rolledBack ?? false;
     return ListTile(
       key: Key('tsm-vault-${vault.store}'),
       selected: selected,
@@ -345,7 +346,13 @@ class _VaultHeader extends StatelessWidget {
         vault.store,
         style: const TextStyle(fontWeight: FontWeight.w600),
       ),
-      subtitle: rewritten
+      subtitle: rolledBack
+          ? Text(
+              'an older file was put back: choose how to go on',
+              key: Key('tsm-rolled-back-${vault.store}'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            )
+          : rewritten
           ? Text(
               'the branch on GitHub was rewritten: choose how to go on',
               key: Key('tsm-rewritten-${vault.store}'),
@@ -367,6 +374,10 @@ class _VaultHeader extends StatelessWidget {
         onSelected: (v) async {
           if (v == 'rewritten') {
             await tomSecretsShowRewrittenQuestion(context, vault.store);
+            return;
+          }
+          if (v == 'rolled-back') {
+            await tomSecretsShowRolledBackQuestion(context, vault.store);
             return;
           }
           if (v == 'export') {
@@ -412,6 +423,11 @@ class _VaultHeader extends StatelessWidget {
             const PopupMenuItem(
               value: 'rewritten',
               child: Text('The rewritten branch…'),
+            ),
+          if (rolledBack)
+            const PopupMenuItem(
+              value: 'rolled-back',
+              child: Text('The older file…'),
             ),
           PopupMenuItem(
             key: Key('tsm-vault-export-${vault.store}'),

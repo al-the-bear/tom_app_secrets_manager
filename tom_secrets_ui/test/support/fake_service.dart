@@ -64,6 +64,12 @@ final class FakeStore {
   /// The rewritten head reported while the service waits for an answer.
   String? rewrittenHead;
 
+  /// In `rolled_back` (protocol.md 6.8): `{known, found}`.
+  Map<String, Object?>? rollback;
+
+  /// Whether the service holds no newer copy: `take: merge` is refused.
+  bool rollbackNoCopy = false;
+
   /// The refused edit the service holds meanwhile.
   Uint8List? held;
 
@@ -291,6 +297,7 @@ final class FakeService implements TomSecretsAdminChannel {
     'source': 'github',
     'notPushed': 0,
     if (s.rewrittenHead != null) 'rewritten': {'head': s.rewrittenHead},
+    'rollback': ?s.rollback,
   };
 
   /// How many times `reload` was asked for.
@@ -405,6 +412,7 @@ final class FakeService implements TomSecretsAdminChannel {
                   'notPushed': 0,
                   if (s.rewrittenHead != null)
                     'rewritten': {'head': s.rewrittenHead},
+                  'rollback': ?s.rollback,
                 },
           ],
           'admins': 1,
@@ -626,6 +634,21 @@ final class FakeService implements TomSecretsAdminChannel {
       case 'history.resolve':
         _unlocked();
         final s = store(args['store']! as String);
+        if (s.state == 'rolled_back') {
+          if (args['take'] == 'merge' && s.rollbackNoCopy) {
+            throw TomSecretsAdminException(
+              'denied',
+              'no newer copy held',
+              details: {'reason': 'rolled_back'},
+            );
+          }
+          resolutions.add(args);
+          s
+            ..state = 'current'
+            ..rollback = null;
+          emit(_storeState(s));
+          return {'op': 'ok', 'revision': s.revision, 'conflicts': 0};
+        }
         if (s.rewrittenHead == null) {
           throw TomSecretsAdminException('not_found', 'nothing waits');
         }

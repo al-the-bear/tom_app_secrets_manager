@@ -10,6 +10,9 @@
 /// the phone's inbox folder is found at the unlock, imported and deleted
 /// with an expired one. Joining, managing members and sending shares stay
 /// the desktop app's. Demo keys only.
+// Each test unlocks and opens several vaults (Argon2id): longer than the
+// default 30 s when the CI runs every package at once.
+@Timeout(Duration(minutes: 2))
 library;
 
 import 'dart:convert';

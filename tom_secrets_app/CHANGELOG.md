@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.9
+
+- An older vault file put back (protocol.md 6.8): the vault and Status say
+  so, a notification tells it, and "The older file…" keeps this machine's
+  copy or takes the older file; a pairing hands the new device the
+  versions this machine has seen.
+
 ## 0.1.8
 
 - The app runs a service of its own by default, as its child process

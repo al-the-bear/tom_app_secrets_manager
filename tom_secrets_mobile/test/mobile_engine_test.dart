@@ -99,6 +99,73 @@ void main() {
     );
   });
 
+  test('the versions seen are kept in the preferences; a primary older than '
+      'them is rolled_back at the unlock, and history.resolve takes it '
+      '(protocol.md 6.8)', () async {
+    final preferences = TomSecretsMemoryPreferences();
+    TomSecretsMobileEngine engineWith() => TomSecretsMobileEngine(
+      primaryLocator: demoPrimary,
+      device: 'demo-phone',
+      platform: 'ios',
+      keychain: keychain,
+      preferences: preferences,
+      httpClient: server.client,
+      githubBaseUrl: FakeGitHubServer.baseUrl,
+      quickUnlockKdf: const TomSecretsPinKdf(memoryKiB: 256, iterations: 1),
+    );
+    final first = engineWith();
+    addTearDown(first.close);
+    await first.request('unlock', {'password': demoPassword});
+    // A save raises the team vault's version; the phone keeps it.
+    final file = await first.request('vaultFile', {'store': 'team'});
+    final opened = await KdbxFormat().read(
+      base64.decode(file['bytes']! as String),
+      teamCredentials(),
+    );
+    await first.request('save', {
+      'store': 'team',
+      'bytes': base64.encode(await tomSecretsSaveVersioned(opened)),
+      'baseRevision': file['revision'],
+    });
+    await settle();
+    final kept = TomSecretsKnownVersions.parse(
+      preferences.read(TomSecretsMobileKeys.vaultVersions),
+    );
+    expect(kept.of(demoTeam), greaterThan(0));
+    first.lock();
+
+    // Another device had seen a newer primary than the one on GitHub now.
+    final higher = TomSecretsKnownVersions(kept.all)
+      ..see(demoPrimary, kept.of(demoPrimary) + 5);
+    await preferences.write(
+      TomSecretsMobileKeys.vaultVersions,
+      jsonEncode(higher.toJson()),
+    );
+    final second = engineWith();
+    addTearDown(second.close);
+    await second.request('unlock', {'password': demoPassword});
+    final status = await second.request('status');
+    final primary = (status['stores']! as List).cast<Map>().firstWhere(
+      (s) => s['name'] == 'primary',
+    );
+    expect(primary['state'], 'rolled_back');
+    expect(primary['rollback'], {
+      'known': kept.of(demoPrimary) + 5,
+      'found': kept.of(demoPrimary),
+    });
+    await second.request('history.resolve', {
+      'store': 'primary',
+      'take': 'remote',
+    });
+    final after = await second.request('status');
+    expect(
+      (after['stores']! as List).cast<Map>().firstWhere(
+        (s) => s['name'] == 'primary',
+      )['state'],
+      'current',
+    );
+  });
+
   test('status names this phone\'s device key (its slot public key and its '
       'id) once its slot secret is in the keychain', () async {
     await engine.request('unlock', {'password': demoPassword});

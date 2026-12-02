@@ -445,7 +445,8 @@ reminder step, "Open Keys" goes to the [Keys](#keys) screen.
 The vault's menu has "New group", "Confirm every SSH signature" (see
 [The ssh-agent](#the-ssh-agent)), "Export…", "Remove the vault…" (every
 vault but the primary; below), "Show the app's own groups" (below), and
-"The rewritten branch…" while its branch on GitHub was rewritten; a group's
+"The rewritten branch…" while its branch on GitHub was rewritten, "The
+older file…" while an older file of it was put back (below); a group's
 menu "New group in it", "Rename",
 "Move…", "Export…" and "Delete…"; the recycle bin's menu "Empty the
 recycle bin…".
@@ -2031,6 +2032,31 @@ rewritten branch…" (or "Choose…" on the Status screen):
   included, into the file on GitHub and commit it on top; fields changed on
   both sides wait under [Conflicts](#conflicts);
 - **"Later"**: decide another time.
+
+### "An older file was put back"
+
+Every save raises a vault's version, which lies inside its encrypted file,
+and this machine remembers the highest version it has seen of each vault
+(a machine set up by pairing starts with the giving machine's). When the
+vault's file is older than that, someone who can write its GitHub
+repository or its folder put an earlier file back: no one holding the
+vault's keys ever writes an older version. The vault's row and Status say
+"an older file was put back", a notification says it once, and the app
+serves the copy this machine holds and writes nothing to the vault until
+you choose (the vault's menu "The older file…", or "Choose…" on the Status
+screen):
+
+- **"Keep this machine's copy"**: write the copy this machine holds back
+  over the older file, as a new version. A machine that only opened the
+  vault after the older file was put back holds no newer copy and says so:
+  keep it on a machine that has one.
+- **"Take the older file"**: follow the older file as it is, when you
+  restored it yourself; changes made since are gone from the vault.
+- **"Later"**: decide another time.
+
+If you did not restore the vault, check who can write its repository and
+renew its tokens. Grants of programs end after a year unless used, and a
+grant you revoked stays revoked on this machine whatever the vault says.
 
 ### "Wrong master password or key file"
 

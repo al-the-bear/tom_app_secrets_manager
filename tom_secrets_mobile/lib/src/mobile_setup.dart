@@ -101,6 +101,17 @@ final class TomSecretsMobileSetup {
     }
     await preferences.write(TomSecretsMobileKeys.device, device);
     await preferences.write(TomSecretsMobileKeys.primary, primary.locator);
+    // The giver's known versions (protocol.md 6.8): no older file of them
+    // is taken from the first fetch on.
+    if (bundle.vaultVersions.isNotEmpty) {
+      final known = TomSecretsKnownVersions.parse(
+        preferences.read(TomSecretsMobileKeys.vaultVersions),
+      )..merge(TomSecretsKnownVersions(bundle.vaultVersions));
+      await preferences.write(
+        TomSecretsMobileKeys.vaultVersions,
+        jsonEncode(known.toJson()),
+      );
+    }
   }
 
   /// Sets the phone up by hand: the primary at [locator] (a `github:` vault

@@ -139,3 +139,141 @@ class _RewrittenDialogState extends State<_RewrittenDialog> {
     );
   }
 }
+
+/// Asks what to do with the rolled-back [store] (protocol.md 6.8): its file
+/// is older than the version this machine has seen, so someone who can
+/// write its repository or folder put an earlier file back. Keep this
+/// machine's copy (written back over it), or take the older file.
+Future<void> tomSecretsShowRolledBackQuestion(
+  BuildContext context,
+  String store,
+) {
+  final connection = context.read<TomSecretsServiceConnection>();
+  return showDialog<void>(
+    context: context,
+    builder: (_) => _RolledBackDialog(store: store, connection: connection),
+  );
+}
+
+class _RolledBackDialog extends StatefulWidget {
+  const _RolledBackDialog({required this.store, required this.connection});
+
+  final String store;
+  final TomSecretsServiceConnection connection;
+
+  @override
+  State<_RolledBackDialog> createState() => _RolledBackDialogState();
+}
+
+class _RolledBackDialogState extends State<_RolledBackDialog> {
+  bool _sending = false;
+  String? _error;
+
+  Future<void> _answer({required bool keepLocal}) async {
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      await widget.connection.resolveRollback(
+        widget.store,
+        keepLocal: keepLocal,
+      );
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      Navigator.of(context).pop();
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(
+            keepLocal
+                ? 'This machine\'s copy of ${widget.store} was written back.'
+                : '${widget.store} follows the older file now.',
+          ),
+        ),
+      );
+    } on TomSecretsAdminException catch (e) {
+      if (mounted) {
+        setState(() {
+          _sending = false;
+          _error = e.details['reason'] == 'rolled_back'
+              ? 'This machine holds no newer copy of ${widget.store} (it '
+                    'was opened only after the older file was put back): '
+                    'take the older file, or keep the vault untouched and '
+                    'open it on a device that has the newer copy.'
+              : tomSecretsDescribeAdminError(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final state = widget.connection.stores[widget.store];
+    final known = state?.rollbackKnown;
+    final found = state?.rollbackFound;
+    return AlertDialog(
+      key: const Key('tsm-rolled-back-question'),
+      title: Text('${widget.store}: an older file was put back'),
+      content: SizedBox(
+        width: 520,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'The vault\'s file is older than the one this machine has '
+              'seen${known == null || found == null ? '' : ' (version $found, where this machine knew version $known)'}. '
+              'Only someone who can write its repository or folder can put '
+              'an earlier file back; no one holding its keys writes an '
+              'older version. This machine serves the copy it holds and '
+              'writes nothing to the vault until you choose. If you did not '
+              'restore the vault yourself, check who can write its '
+              'repository and renew its tokens.',
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Keep this machine\'s copy',
+              style: theme.textTheme.titleSmall,
+            ),
+            const Text(
+              'Write the copy this machine holds back over the older file, '
+              'as a new version.',
+            ),
+            const SizedBox(height: 8),
+            Text('Take the older file', style: theme.textTheme.titleSmall),
+            const Text(
+              'Follow the older file as it is (you restored it on purpose): '
+              'changes made since are gone from this vault.',
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _error!,
+                  key: const Key('tsm-rolled-back-error'),
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _sending ? null : () => Navigator.of(context).pop(),
+          child: const Text('Later'),
+        ),
+        OutlinedButton(
+          key: const Key('tsm-rolled-back-remote'),
+          onPressed: _sending ? null : () => _answer(keepLocal: false),
+          child: const Text('Take the older file'),
+        ),
+        FilledButton(
+          key: const Key('tsm-rolled-back-keep'),
+          onPressed: _sending ? null : () => _answer(keepLocal: true),
+          child: const Text('Keep this machine\'s copy'),
+        ),
+      ],
+    );
+  }
+}

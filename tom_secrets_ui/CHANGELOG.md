@@ -2,6 +2,12 @@
 
 ## 0.1.0
 
+- Rolled-back stores (protocol.md 6.8): `TomSecretsStoreState.rolledBack`
+  with `rollbackKnown` / `rollbackFound`,
+  `TomSecretsServiceConnection.resolveRollback`,
+  `tomSecretsShowRolledBackQuestion`; the vault header, Status, the tray's
+  attention and a notification; the pairing bundle carries the versions
+  `pair.identity` names.
 - Which service the desktop app uses: the start-up choice
   (`TomSecretsServiceChoice`, `TomSecretsServiceChoiceScreen`) of the
   app's own service (the default) or this machine's running service, the

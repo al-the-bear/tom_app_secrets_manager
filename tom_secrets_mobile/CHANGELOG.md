@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- The phone keeps the highest version it has seen of each vault
+  (`mobile.vaultVersions`, also from the pairing bundle); a rolled-back
+  vault (protocol.md 6.8) is flagged on the vault list and answered with
+  `history.resolve`.
 - The engine's `status` names the phone's device key (`slotKey`,
   `slotKeyId`) once its slot secret is in the keychain; Settings shows it
   (Device key, "Copy").
