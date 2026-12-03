@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.12
+
+- macOS: the app keeps its admin keys and its remote-admin link key in its
+  own keychain item (`tsm.keys.app`), which only the app reads without a
+  prompt; the items an older version kept with the `security` command line
+  move into it once. The First run hands the secrets it makes (key files,
+  repository keys, the container key, GitHub tokens, the slot key) to the
+  service (`keychain.take`) and keeps none of them (tsm_vuln3).
+
 ## 0.1.11
 
 - Only the published browser extensions are served (tsm_vuln3): an

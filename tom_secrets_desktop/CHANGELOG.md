@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
+- macOS: the host's keychain is the app's own item (`tsm.keys.app`,
+  `TomSecretsKeychainBundleStore`), the legacy `security`-made admin keys
+  moved into it once; the First run's keychain is a
+  `TomSecretsStagedSecretStore` for the service (tsm_vuln3).
+
 - The app's own service (protocol.md 6.7): `TomSecretsInAppServiceHost`
   starts the service as the app's child process over its standard input
   and output, pins its identity from its status line, and ends it with

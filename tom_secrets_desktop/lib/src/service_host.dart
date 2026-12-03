@@ -17,7 +17,11 @@ import 'package:tom_core_storage/settings.dart'
     show TomSecretStore, TomSecretStoreAvailability, TomSecretStoreException;
 import 'package:tom_secrets_client/admin.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart'
-    show TomSecretsFirstRun, TomSecretsPqcIdentityCrypto;
+    show
+        TomSecretsFirstRun,
+        TomSecretsKeychainBundleStore,
+        TomSecretsPqcIdentityCrypto,
+        TomSecretsStagedSecretStore;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'remote_service.dart';
@@ -195,8 +199,31 @@ final class TomSecretsDesktopServiceHost
   Future<TomSecretStore?> _store() async {
     if (_keychainChecked || _keychain != null) return _keychain;
     _keychainChecked = true;
-    final store = TomDesktopSecretStore(service: tomSecretsKeychainService);
-    _keychain = await store.isAvailable() ? store : null;
+    final TomSecretStore store;
+    final TomSecretStoreAvailability check;
+    if (Platform.isMacOS) {
+      // The app's own item, trusting the app alone (configuration.md, The
+      // keychain): its admin keys and the remote-admin link key. The items
+      // an older version made with the security command line move into it
+      // once, for this user's own data directory only (a test's app never
+      // takes them).
+      final own = TomSecretsKeychainBundleStore(
+        TomSecretsKeychainBundle(
+          account: tomSecretsAppKeychainAccount,
+          label: 'Tom Secrets Manager',
+        ),
+      );
+      if ((environment['TSM_DATA_DIR'] ?? '').isEmpty) {
+        await own.migrate(tomSecretsIsAdminProgramHandle);
+      }
+      store = own;
+      check = own;
+    } else {
+      final os = TomDesktopSecretStore(service: tomSecretsKeychainService);
+      store = os;
+      check = os;
+    }
+    _keychain = await check.isAvailable() ? store : null;
     return _keychain;
   }
 
@@ -389,10 +416,17 @@ final class TomSecretsDesktopServiceHost
   }
 
   @override
-  Future<TomSecretsFirstRun> firstRun() async => TomSecretsFirstRun(
-    dataDirectory: tomSecretsDataDirectory(environment: environment),
-    keychain: await _store(),
-  );
+  Future<TomSecretsFirstRun> firstRun() async {
+    // The First run's secrets are the service's: held here in memory and
+    // handed over once it runs (`keychain.take`), never kept by the app.
+    final available = await _store() != null;
+    return TomSecretsFirstRun(
+      dataDirectory: tomSecretsDataDirectory(environment: environment),
+      keychain: available
+          ? TomSecretsStagedSecretStore(available: () async => true)
+          : null,
+    );
+  }
 
   @override
   Future<void> serviceStopped() async {

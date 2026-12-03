@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- The First run hands the secrets it made to the service before the
+  unlock (`keychain.take`) when its keychain is a
+  `TomSecretsStagedSecretStore` (tsm_vuln3).
+
 - The browser extensions (tsm_vuln3, protocol.md 5.5): the manifests allow
   the development extension only in a development build
   (`tomSecretsDevelopmentBuild`), which also offers "Trust the development

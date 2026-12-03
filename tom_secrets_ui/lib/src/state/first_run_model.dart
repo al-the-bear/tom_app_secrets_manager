@@ -727,11 +727,21 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
       return;
     }
     try {
+      // The secrets the First run made (key files, repository keys, the
+      // container key, the GitHub tokens, the slot key) are the service's:
+      // handed over before the unlock, which reads them, and kept in its own
+      // keychain item, never in one of the app's (configuration.md, The
+      // keychain).
+      final staged = firstRun.keychain;
+      if (staged is TomSecretsStagedSecretStore && !staged.isEmpty) {
+        await connection.request('keychain.take', {'secrets': staged.entries});
+        staged.clear();
+      }
       if (connection.locked) {
         await connection.unlock(
           password,
-          // The key file chosen to open the primary was kept in the
-          // keychain; the service takes it from there.
+          // The key file chosen to open the primary is in the service's
+          // keychain now; it takes it from there.
         );
       }
     } on TomSecretsAdminException catch (e) {
