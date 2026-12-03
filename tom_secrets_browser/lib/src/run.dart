@@ -8,6 +8,7 @@ library;
 
 import 'dart:async';
 
+import 'package:tom_secrets_client/admin.dart' show tomSecretsDevelopmentBuild;
 import 'package:tom_secrets_client/tom_secrets_client.dart';
 
 import 'caller.dart';
@@ -19,16 +20,18 @@ import 'host.dart';
 /// the client library, named for the caller). Answers the exit code: 0 when
 /// the browser closed the port, 1 for a caller that is not the product's
 /// extension (one `denied` answer is written first), 2 for input that
-/// breaks the framing.
+/// breaks the framing. The development extension is served only when
+/// [development] (default: compiled with `-Dtsm.development=true`).
 Future<int> tomSecretsRunBrowserHost(
   List<String> arguments, {
   required Stream<List<int>> input,
   required StreamSink<List<int>> output,
   TomSecretsBrowserService Function(TomSecretsBrowserCaller caller)? serviceFor,
   TomSecretsBrowserHost Function(TomSecretsBrowserService service)? hostFor,
+  bool development = tomSecretsDevelopmentBuild,
 }) async {
   final caller = TomSecretsBrowserCaller.fromArguments(arguments);
-  if (caller == null || !caller.isProducts) {
+  if (caller == null || !caller.isProducts(development: development)) {
     output.add(
       tomSecretsBrowserFrame({
         'error': {

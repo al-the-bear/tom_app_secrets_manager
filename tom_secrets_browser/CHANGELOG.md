@@ -2,6 +2,13 @@
 
 ## 0.1.0
 
+- The extensions served (tsm_vuln3, protocol.md 5.5): the published
+  Chromium extension, the Firefox and the Safari extension; the development
+  build's id, whose key is public, only by a host compiled with
+  `-Dtsm.development=true`. The caller is read with `tom_secrets_client`'s
+  `TomSecretsBrowserExtension`; `TomSecretsBrowserCaller.isProducts` takes
+  the development switch.
+
 - The in-page list and the bar are as tall as what they show (the list up
   to 300 px), their buttons are styled in light and dark, and the list of
   a browser that is not switched on in the app says "This browser is not

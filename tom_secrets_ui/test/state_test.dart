@@ -48,6 +48,24 @@ void main() {
     }
   }
 
+  test('a browser grant is shown by its browser and its extension', () {
+    final grant = TomSecretsGrant.fromWire({
+      'subject':
+          'exe-from-extension firefox:tom-secrets@enterprise-flutter.dev '
+          '/Applications/Firefox.app/Contents/MacOS/firefox => '
+          '/Applications/Tom Secrets Manager.app/tsm/bin/tsm-browser-host',
+    });
+    expect(
+      grant.group,
+      'Browser /Applications/Firefox.app/Contents/MacOS/firefox for the '
+      'extension firefox:tom-secrets@enterprise-flutter.dev',
+    );
+    expect(
+      TomSecretsGrant.fromWire({'subject': 'exe-from-extension x'}).group,
+      'exe-from-extension x',
+    );
+  });
+
   group('connection', () {
     test('attach subscribes and reads the status; locked at first', () async {
       await connection.connect();

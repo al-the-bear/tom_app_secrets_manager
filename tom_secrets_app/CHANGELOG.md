@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.11
+
+- Only the published browser extensions are served (tsm_vuln3): an
+  unpacked extension, the development build included, is refused by the
+  release's browser host and service; a browser approval names the
+  extension. A development build (`--dart-define=tsm.development=true`)
+  offers to trust the development extension in Settings › Integrations ›
+  Browsers.
+
 ## 0.1.10
 
 - A service on another machine (protocol.md 6.9): "Pair with a service…"

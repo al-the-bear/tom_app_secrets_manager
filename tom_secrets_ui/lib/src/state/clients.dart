@@ -84,6 +84,17 @@ final class TomSecretsGrant {
   /// The kind of its subject (`exe`, `script`, `folder`, …).
   String get subjectKind => subject.split(' ').first;
 
+  /// A browser grant's group: the browser host started by its browser for
+  /// its extension (`<family>:<id> <browser> => <host>`, protocol.md 5.5).
+  String _extensionGroup(String rest) {
+    final space = rest.indexOf(' ');
+    final cut = rest.indexOf(' => ');
+    if (space <= 0 || cut <= space) return subject;
+    final extension = rest.substring(0, space);
+    final browser = rest.substring(space + 1, cut);
+    return 'Browser $browser for the extension $extension';
+  }
+
   /// The group the allow list shows it in (part-app, Clients): by
   /// executable (a token grant under its executable), by interpreter and
   /// script, by folder, by interpreter, by `tsm` command.
@@ -98,6 +109,7 @@ final class TomSecretsGrant {
             ? 'Executable ${rest.substring(rest.indexOf(' => ') + 4)} '
                   'started by ${rest.substring(0, rest.indexOf(' => '))}'
             : subject,
+      'exe-from-extension' => _extensionGroup(rest),
       'exe-token' =>
         'Executable ${rest.contains(' ') ? rest.substring(0, rest.lastIndexOf(' ')) : rest}',
       'script' => 'Script $rest',

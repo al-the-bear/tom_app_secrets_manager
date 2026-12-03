@@ -59,7 +59,14 @@ TomSecretsBrowserHosts? tomSecretsBrowserHostsOf(TomSecretsHost host) {
   final paths = host.integrationPaths;
   final browserHost = paths?.browserHostExecutable;
   if (paths == null || browserHost == null) return null;
-  return TomSecretsBrowserHosts(home: paths.home, hostExecutable: browserHost);
+  return TomSecretsBrowserHosts(
+    home: paths.home,
+    hostExecutable: browserHost,
+    // A development build's manifests allow the extension's development
+    // build too (its key is public; the service still asks for the device
+    // setting, protocol.md 5.5).
+    developmentExtension: tomSecretsDevelopmentBuild,
+  );
 }
 
 /// The check at every start for the browsers: rewrites each installed

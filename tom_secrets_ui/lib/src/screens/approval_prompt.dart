@@ -301,6 +301,7 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                   children: [
                     line('Page', prompt.url),
                     line(startedBy, prompt.parentExe),
+                    line('Extension', prompt.browserExtension),
                     for (final r in prompt.resolved)
                       line(
                         prompt.passkey ? 'Passkey' : 'Login',
@@ -431,9 +432,10 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                                 'browser and app. System vaults are never '
                                 'given to it.'
                           : 'This holds for '
-                                '${prompt.parentExe ?? 'this browser'} only; '
-                                'another browser asks on its own. System '
-                                'vaults are never given to a browser.',
+                                '${prompt.parentExe ?? 'this browser'} and '
+                                'this extension only; another browser or '
+                                'extension asks on its own. System vaults '
+                                'are never given to a browser.',
                       key: const Key('tsm-approval-browser-lasting'),
                       style: label,
                     ),

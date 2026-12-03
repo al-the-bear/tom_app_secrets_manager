@@ -42,6 +42,8 @@ import 'package:tom_secrets_client/admin.dart'
         TomSecretsAdminException,
         TomSecretsBrowser,
         TomSecretsBrowserHostState,
+        tomSecretsChromiumDevelopmentId,
+        tomSecretsDevelopmentBuild,
         TomSecretsIntegration,
         TomSecretsIntegrationState,
         TomSecretsIntegrations;
@@ -1241,6 +1243,36 @@ class _SettingsState extends State<TomSecretsSettingsView> {
         const Text(
           'No Chrome, Chromium, Edge, Brave or Firefox found for this user.',
           key: Key('tsm-browsers-none'),
+        ),
+      // The extension's development build: its key is public, so only a
+      // development build offers to trust it, and says so while it does
+      // (protocol.md 5.5).
+      if (tomSecretsDevelopmentBuild)
+        SwitchListTile(
+          key: const Key('tsm-browser-development-extension'),
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Trust the development extension'),
+          subtitle: const Text(
+            'Development builds only. Its key is public: any extension built '
+            'with it gets the same id.',
+          ),
+          value: _draft['browserDevelopmentExtension'] == true,
+          onChanged: _report == null
+              ? null
+              : (v) {
+                  _set('browserDevelopmentExtension', v ? true : null);
+                  unawaited(_saveDevice());
+                },
+        ),
+      if (tomSecretsDevelopmentBuild &&
+          _draft['browserDevelopmentExtension'] == true)
+        Text(
+          'This machine trusts the browser extension\'s development build '
+          '($tomSecretsChromiumDevelopmentId), whose key is public. Turn it '
+          'off when you are not developing the extension.',
+          key: const Key('tsm-browser-development-trusted'),
+          style: TextStyle(color: theme.colorScheme.error),
         ),
       for (final b in shown)
         if (b.sandboxed case final reason?)

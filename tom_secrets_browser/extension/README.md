@@ -122,11 +122,18 @@ and `contextMenus`, with host permission `<all_urls>` for the content
 script (DP-45). The ids are fixed:
 
 - Chromium: the manifest's `key` gives the development build the id
-  `lcejninmlbnhfnpedlgjjfeelhbgmach`;
+  `lcejninmlbnhfnpedlgjjfeelhbgmach`; the store packages leave the key out
+  and get the stores' ids;
 - Firefox: the gecko id `tom-secrets@enterprise-flutter.dev`.
 
-The host admits only these (`tom_secrets_client`'s
-`tomSecretsChromiumExtensionIds`, `tomSecretsFirefoxExtensionId`);
+The development build's key is public, so anyone can build an extension
+with its id. A release build of the host and the service admits only the
+published ids (`tom_secrets_client`'s `tomSecretsChromiumStoreExtensionIds`,
+`tomSecretsFirefoxExtensionId`); the development id only a development
+build (`-Dtsm.development=true`, see Building) whose user turned on the
+development extension in the app (Settings › Integrations › Browsers,
+device setting `browserDevelopmentExtension`). A browser's approval names
+the extension, so it never covers another extension in that browser.
 `test/extension_ids_test.dart` in the package checks that the source names
 the same ones.
 
@@ -168,6 +175,17 @@ To try a build, load it unpacked:
 
 Then turn the browser on in the desktop app's Settings › Integrations ›
 Browsers, which installs the host's manifest for it.
+
+An unpacked Chromium build is the development build. The released app,
+host and service refuse it; only a development build serves it, one whose
+browser host is compiled with
+`dart compile exe -Dtsm.development=true bin/tsm_browser_host.dart`, whose
+app runs with `--dart-define=tsm.development=true`, and whose service runs
+with `-Dtsm.development=true`, with "Trust the development extension"
+turned on in the app's Settings. The service is built with
+`dart build cli`, which takes no defines, so a compiled service never
+serves it: the service's tests do (`lookup_test.dart`). The Firefox
+temporary add-on keeps the published id and is served.
 
 ## Testing
 

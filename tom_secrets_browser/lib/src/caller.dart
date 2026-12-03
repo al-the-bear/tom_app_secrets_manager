@@ -7,34 +7,21 @@
 /// passes the manifest's path and the extension's id; in Safari the macOS
 /// app's extension handler starts it with the extension's origin
 /// (`safari-web-extension://<bundle id>`). The host serves only the
-/// product's own extensions, compiled in (`tom_secrets_client`'s
-/// [tomSecretsChromiumExtensionIds] and [tomSecretsFirefoxExtensionId], and
-/// [tomSecretsSafariExtensionId]).
+/// product's published extensions (`tom_secrets_client`'s
+/// [TomSecretsBrowserExtension.admitted]); the development build's id, whose
+/// key is public, only when the host is compiled with
+/// `-Dtsm.development=true` ([tomSecretsDevelopmentBuild]). The service
+/// checks the same from the host's measured arguments (protocol.md 5.5).
 library;
 
 import 'package:tom_secrets_client/admin.dart'
-    show tomSecretsChromiumExtensionIds, tomSecretsFirefoxExtensionId;
+    show
+        TomSecretsBrowserExtension,
+        TomSecretsBrowserFamily,
+        tomSecretsDevelopmentBuild;
 
-/// The browser family of a caller.
-enum TomSecretsBrowserFamily {
-  /// Chrome, Chromium, Edge, Brave and the other Chromium browsers.
-  chromium('a Chromium browser'),
-
-  /// Firefox.
-  firefox('Firefox'),
-
-  /// Safari, through the macOS app's Safari Web Extension.
-  safari('Safari');
-
-  const TomSecretsBrowserFamily(this.label);
-
-  /// For the user.
-  final String label;
-}
-
-/// The bundle id of the macOS app's Safari Web Extension
-/// (`tom_secrets_app/macos/TomSecretsSafari`).
-const String tomSecretsSafariExtensionId = 'com.althebear.tomSecretsApp.safari';
+export 'package:tom_secrets_client/admin.dart'
+    show TomSecretsBrowserFamily, tomSecretsSafariExtensionId;
 
 /// The origin scheme the Safari handler passes.
 const String tomSecretsSafariOriginScheme = 'safari-web-extension://';
@@ -42,27 +29,22 @@ const String tomSecretsSafariOriginScheme = 'safari-web-extension://';
 /// The extension that started the host.
 final class TomSecretsBrowserCaller {
   /// The extension [origin] of [family].
-  const TomSecretsBrowserCaller(this.family, this.origin);
+  const TomSecretsBrowserCaller(this.family, this.origin, this.extension);
 
   /// From the host's command-line [arguments], or null when they name no
   /// extension (the host was started by something other than a browser).
   static TomSecretsBrowserCaller? fromArguments(List<String> arguments) {
-    for (final a in arguments) {
-      if (a.startsWith('chrome-extension://')) {
-        return TomSecretsBrowserCaller(TomSecretsBrowserFamily.chromium, a);
-      }
-      if (a.startsWith(tomSecretsSafariOriginScheme)) {
-        return TomSecretsBrowserCaller(TomSecretsBrowserFamily.safari, a);
-      }
-    }
-    // Firefox: <manifest path> <extension id>.
-    if (arguments.length >= 2 && arguments[0].endsWith('.json')) {
-      return TomSecretsBrowserCaller(
-        TomSecretsBrowserFamily.firefox,
-        arguments[1],
-      );
-    }
-    return null;
+    final extension = TomSecretsBrowserExtension.fromArguments(arguments);
+    if (extension == null) return null;
+    final origin = switch (extension.family) {
+      TomSecretsBrowserFamily.firefox => extension.id,
+      _ => arguments.firstWhere(
+        (a) =>
+            a.startsWith('chrome-extension://') ||
+            a.startsWith(tomSecretsSafariOriginScheme),
+      ),
+    };
+    return TomSecretsBrowserCaller(extension.family, origin, extension);
   }
 
   /// The browser family.
@@ -72,32 +54,21 @@ final class TomSecretsBrowserCaller {
   /// browser passed it.
   final String origin;
 
-  /// The extension's id.
-  String get extensionId => switch (family) {
-    TomSecretsBrowserFamily.chromium =>
-      origin
-          .substring('chrome-extension://'.length)
-          .replaceAll(RegExp(r'/+$'), ''),
-    TomSecretsBrowserFamily.safari =>
-      origin
-          .substring(tomSecretsSafariOriginScheme.length)
-          .replaceAll(RegExp(r'/+$'), ''),
-    TomSecretsBrowserFamily.firefox => origin,
-  };
+  /// The extension.
+  final TomSecretsBrowserExtension extension;
 
-  /// Whether it is one of the product's own extensions.
-  bool get isProducts => switch (family) {
-    TomSecretsBrowserFamily.chromium => tomSecretsChromiumExtensionIds.contains(
-      extensionId,
-    ),
-    TomSecretsBrowserFamily.firefox =>
-      extensionId == tomSecretsFirefoxExtensionId,
-    TomSecretsBrowserFamily.safari =>
-      extensionId == tomSecretsSafariExtensionId,
-  };
+  /// The extension's id.
+  String get extensionId => extension.id;
+
+  /// Whether it is one of the product's extensions this build serves: the
+  /// published ones, and the development build's only in a development
+  /// build ([development], default [tomSecretsDevelopmentBuild]).
+  bool isProducts({bool development = tomSecretsDevelopmentBuild}) =>
+      extension.admitted(development: development);
 
   /// The name `hello` gives the host: shown in the approval prompt, never
-  /// trusted (the service matches the measured executable and its parent).
+  /// trusted (the service matches the measured executable, its parent and
+  /// its arguments).
   String get clientName =>
       'Tom Secrets Manager browser extension in ${family.label} ($origin)';
 }

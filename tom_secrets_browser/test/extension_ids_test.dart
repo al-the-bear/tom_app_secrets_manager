@@ -8,7 +8,6 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:tom_secrets_browser/tom_secrets_browser.dart';
 import 'package:tom_secrets_client/admin.dart';
 
 String _source(String name) => File('extension/src/$name').readAsStringSync();
@@ -35,8 +34,13 @@ void main() {
       _constant(manifest, 'chromiumDevelopmentKey'),
       tomSecretsChromiumDevelopmentKey,
     );
+    // The development id is admitted only by a development build.
     expect(
-      tomSecretsChromiumExtensionIds,
+      tomSecretsChromiumExtensionIdsFor(development: false),
+      isNot(contains(tomSecretsChromiumDevelopmentId)),
+    );
+    expect(
+      tomSecretsChromiumExtensionIdsFor(development: true),
       contains(tomSecretsChromiumDevelopmentId),
     );
     expect(

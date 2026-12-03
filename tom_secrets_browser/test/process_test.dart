@@ -15,7 +15,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:tom_secrets_browser/tom_secrets_browser.dart';
 import 'package:tom_secrets_client/admin.dart'
-    show tomSecretsChromiumDevelopmentId;
+    show tomSecretsChromiumDevelopmentId, tomSecretsFirefoxExtensionId;
 
 void main() {
   late Directory runtime;
@@ -25,11 +25,17 @@ void main() {
 
   Future<(int, List<Map<String, Object?>>)> host(
     List<String> arguments,
-    List<Map<String, Object?>> requests,
-  ) async {
+    List<Map<String, Object?>> requests, {
+    bool development = false,
+  }) async {
     final process = await Process.start(
       Platform.resolvedExecutable,
-      ['run', 'bin/tsm_browser_host.dart', ...arguments],
+      [
+        'run',
+        if (development) '-Dtsm.development=true',
+        'bin/tsm_browser_host.dart',
+        ...arguments,
+      ],
       // No service in this runtime directory.
       environment: {'TSM_RUNTIME_DIR': runtime.path},
     );
@@ -49,7 +55,7 @@ void main() {
   test('status over standard input and output: no service is running; the '
       'host ends when the port closes', () async {
     final (code, answers) = await host(
-      ['chrome-extension://$tomSecretsChromiumDevelopmentId/'],
+      ['/x/net.tom.secrets.json', tomSecretsFirefoxExtensionId],
       [
         {'id': 1, 'op': 'status'},
         {'id': 2, 'op': 'match', 'url': 'https://mail.example.com/'},
@@ -69,5 +75,19 @@ void main() {
     );
     expect(code, 1);
     expect(answers.single['error'], containsPair('reason', 'origin'));
+  });
+
+  test('a release build refuses the development extension (its key is '
+      'public); a development build serves it', () async {
+    final dev = ['chrome-extension://$tomSecretsChromiumDevelopmentId/'];
+    final request = [
+      {'id': 1, 'op': 'status'},
+    ];
+    final (code, answers) = await host(dev, request);
+    expect(code, 1);
+    expect(answers.single['error'], containsPair('reason', 'origin'));
+    final (devCode, devAnswers) = await host(dev, request, development: true);
+    expect(devCode, 0);
+    expect(devAnswers.single['state'], 'not_running');
   });
 }

@@ -922,12 +922,13 @@ credentials](#gits-credentials)): pick one of the host's logins and answer
 **The browser extension asks for logins** the first time a browser's
 extension looks up a site and nothing of yours allows it (the notification
 reads "The browser extension on … asks for the logins of …"). "The logins
-of <site>" names the page, the browser that started the extension's host
-and the site's logins in your personal and shared vaults. Answer "This
-time" (the extension may list them and fill each once in the next ten
-minutes), "Always in this browser" or "Never". A lasting answer "Covers"
-"These logins", "Their vaults" or "All logins" (preset), and holds for that
-browser only: another browser asks on its own. System vaults are never
+of <site>" names the page, the browser that started the extension's host,
+the extension and the site's logins in your personal and shared vaults.
+Answer "This time" (the extension may list them and fill each once in the
+next ten minutes), "Always in this browser" or "Never". A lasting answer
+"Covers" "These logins", "Their vaults" or "All logins" (preset), and holds
+for that browser and that extension only: another browser, or another
+extension in the same browser, asks on its own. System vaults are never
 given to a browser. The same prompt asks for a site's passkeys ("The
 browser extension asks for passkeys"). **"Save a passkey for <site>?"**
 asks when a site creates a passkey through the extension: it names the
@@ -1868,6 +1869,14 @@ not offered: its sandbox cannot start the host. At every start the app checks
 that each manifest still names its own host (after an update or a move it
 rewrites it and tells you). The extension's "Open Tom Secrets Manager"
 brings the app to the front.
+
+Only the published extension is served: from the Chrome Web Store or Edge
+Add-ons, Firefox's, and the app's own Safari extension. An extension loaded
+unpacked is refused, the development build included: its signing key is in
+the source repository, so anyone can build one with its id. A development
+build of the app and the service (compiled with `-Dtsm.development=true`)
+offers "Trust the development extension" under Browsers and says in red
+while it is on.
 
 **The browser extension** (Chrome, Chromium, Edge, Brave, Firefox) and
 **Safari** (macOS, the team-signed app, which carries the extension): with

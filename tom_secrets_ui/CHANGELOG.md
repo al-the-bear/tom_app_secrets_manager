@@ -2,6 +2,15 @@
 
 ## 0.1.0
 
+- The browser extensions (tsm_vuln3, protocol.md 5.5): the manifests allow
+  the development extension only in a development build
+  (`tomSecretsDevelopmentBuild`), which also offers "Trust the development
+  extension" in Settings › Integrations › Browsers (the device setting
+  `browserDevelopmentExtension`) and says in red while it is on; the
+  browser prompt names the extension and holds for that browser and
+  extension; the allow list shows a browser grant by its browser and
+  extension (`exe-from-extension`).
+
 - Rolled-back stores (protocol.md 6.8): `TomSecretsStoreState.rolledBack`
   with `rollbackKnown` / `rollbackFound`,
   `TomSecretsServiceConnection.resolveRollback`,

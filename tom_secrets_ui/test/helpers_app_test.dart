@@ -174,6 +174,7 @@ void main() {
         'args': ['chrome-extension://lcejninmlbnhfnpedlgjjfeelhbgmach/'],
         'cwd': '/',
         'parent': {'exe': chrome},
+        'browserExtension': 'chromium:lcejninmlbnhfnpedlgjjfeelhbgmach',
       },
       'refs': ['team/~01'],
       'resolved': [
@@ -186,6 +187,11 @@ void main() {
     expect(find.text('The browser extension asks for logins'), findsOneWidget);
     expect(find.text('The logins of mail.example.com'), findsOneWidget);
     expect(find.text('team/Web/Mail'), findsOneWidget);
+    // The extension that asks is named: the grant holds for it alone.
+    expect(
+      find.text('chromium:lcejninmlbnhfnpedlgjjfeelhbgmach'),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('tsm-approval-decision-folder')), findsNothing);
     expect(find.byKey(const Key('tsm-approval-browser-once')), findsOneWidget);
     await tester.tap(find.byKey(const Key('tsm-approval-decision-always')));
@@ -196,7 +202,10 @@ void main() {
       find.byKey(const Key('tsm-approval-browser-lasting')),
       findsOneWidget,
     );
-    expect(find.textContaining('This holds for $chrome only'), findsOneWidget);
+    expect(
+      find.textContaining('This holds for $chrome and this extension only'),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const Key('tsm-approval-answer')));
     await wait(tester);
     expect(service.approvals.single, {
@@ -487,6 +496,12 @@ void main() {
     await wait(tester);
     // Only the browser found is offered.
     expect(find.byKey(const Key('tsm-browser-chrome')), findsNothing);
+    // A release build (this test is one) never offers to trust the
+    // extension's development build, whose key is public.
+    expect(
+      find.byKey(const Key('tsm-browser-development-extension')),
+      findsNothing,
+    );
     final firefox = find.byKey(const Key('tsm-browser-firefox'));
     await tester.ensureVisible(firefox);
     await tester.pumpAndSettle();

@@ -112,9 +112,13 @@ and `propose` against the real service are the service's own tests
 
 ## Limits
 
-- The only Chromium id served is the development build's (fixed by its
-  key); a build from the Chrome Web Store or Edge Add-ons, with another id,
-  is refused.
+- A release build serves the published Chromium extension only (its Chrome
+  Web Store and Edge Add-ons ids, `tomSecretsChromiumStoreExtensionIds`,
+  which join when it is published), the Firefox extension and the Safari
+  extension. The development build's id, whose key is public, is served
+  only by a development build (`-Dtsm.development=true`) whose user turned
+  on the device setting `browserDevelopmentExtension`; the service checks
+  the same from the host's measured arguments (protocol.md 5.5).
 - Safari has no stdio host. The macOS app's Safari Web Extension starts
   this host from the app's tools folder through its Swift handler, with the
   origin `safari-web-extension://com.althebear.tomSecretsApp.safari/`

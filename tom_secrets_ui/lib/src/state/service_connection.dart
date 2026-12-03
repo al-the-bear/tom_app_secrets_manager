@@ -1107,6 +1107,10 @@ final class TomSecretsApprovalPrompt {
   /// Its parent process's executable, or null.
   String? get parentExe => (identity['parent'] as Map?)?['exe'] as String?;
 
+  /// The browser extension a browser prompt comes from (`<family>:<id>`,
+  /// protocol.md 5.5), or null.
+  String? get browserExtension => identity['browserExtension'] as String?;
+
   /// Who asks, in one line: the script with its interpreter, or the
   /// executable.
   String get who => script != null

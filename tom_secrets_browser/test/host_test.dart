@@ -256,7 +256,10 @@ void main() {
       ])!;
       expect(chromium.family, TomSecretsBrowserFamily.chromium);
       expect(chromium.extensionId, tomSecretsChromiumDevelopmentId);
-      expect(chromium.isProducts, isTrue);
+      // The development id, whose key is public: a release build (this
+      // test is compiled without -Dtsm.development=true) never serves it.
+      expect(chromium.isProducts(), isFalse);
+      expect(chromium.isProducts(development: true), isTrue);
       expect(chromium.clientName, contains('a Chromium browser'));
 
       final firefox = TomSecretsBrowserCaller.fromArguments([
@@ -264,7 +267,7 @@ void main() {
         tomSecretsFirefoxExtensionId,
       ])!;
       expect(firefox.family, TomSecretsBrowserFamily.firefox);
-      expect(firefox.isProducts, isTrue);
+      expect(firefox.isProducts(), isTrue);
     });
 
     test('Safari: the macOS app\'s handler passes the extension\'s origin', () {
@@ -273,12 +276,12 @@ void main() {
       ])!;
       expect(safari.family, TomSecretsBrowserFamily.safari);
       expect(safari.extensionId, tomSecretsSafariExtensionId);
-      expect(safari.isProducts, isTrue);
+      expect(safari.isProducts(), isTrue);
       expect(safari.clientName, contains('in Safari'));
       expect(
         TomSecretsBrowserCaller.fromArguments([
           '${tomSecretsSafariOriginScheme}com.example.other',
-        ])!.isProducts,
+        ])!.isProducts(),
         isFalse,
       );
     });
@@ -287,14 +290,14 @@ void main() {
       expect(
         TomSecretsBrowserCaller.fromArguments([
           'chrome-extension://abcdefghijklmnopabcdefghijklmnop/',
-        ])!.isProducts,
+        ])!.isProducts(development: true),
         isFalse,
       );
       expect(
         TomSecretsBrowserCaller.fromArguments([
           '/x/net.tom.secrets.json',
           'other@example.com',
-        ])!.isProducts,
+        ])!.isProducts(development: true),
         isFalse,
       );
       expect(TomSecretsBrowserCaller.fromArguments(const []), isNull);
@@ -620,8 +623,9 @@ void main() {
   group('the run', () {
     Future<(int, List<Map<String, Object?>>)> run(
       List<String> arguments,
-      List<Map<String, Object?>> requests,
-    ) async {
+      List<Map<String, Object?>> requests, {
+      bool development = false,
+    }) async {
       final output = StreamController<List<int>>();
       final answers = tomSecretsBrowserMessages(output.stream).toList();
       final code = await tomSecretsRunBrowserHost(
@@ -632,6 +636,7 @@ void main() {
         output: output.sink,
         serviceFor: (_) => service,
         hostFor: (_) => host,
+        development: development,
       );
       await output.close();
       return (code, await answers);
@@ -645,10 +650,23 @@ void main() {
           {'id': 1, 'op': 'status'},
           {'id': 2, 'op': 'match', 'url': 'https://mail.example.com/'},
         ],
+        development: true,
       );
       expect(code, 0);
       expect(answers.map((a) => a['id']), [1, 2]);
       expect(service.closed, isTrue);
+    });
+
+    test('a release build refuses the development extension, whose key is '
+        'public', () async {
+      final (code, answers) = await run(
+        [chromiumOrigin],
+        [
+          {'id': 1, 'op': 'match', 'url': 'https://mail.example.com/'},
+        ],
+      );
+      expect(code, 1);
+      expect(answers.single['error'], containsPair('reason', 'origin'));
     });
 
     test('another extension gets one refusal and the host ends', () async {
