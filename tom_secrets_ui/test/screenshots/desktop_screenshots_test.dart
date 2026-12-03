@@ -177,7 +177,8 @@ final class _Keyboard implements TomSecretsKeyboard {
   @override
   Future<bool> requestPermission() async => true;
   @override
-  String? activeWindowTitle() => 'Demo Terminal';
+  TomSecretsWindow? activeWindow() =>
+      const TomSecretsWindow(title: 'Demo Terminal', id: '7', pid: 4242);
   @override
   bool secureInputActive() => false;
   @override

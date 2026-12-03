@@ -8,8 +8,10 @@
 ///   (`KEYEVENTF_UNICODE`, each UTF-16 unit), so the keyboard layout does
 ///   not matter; a key with modifiers (`^v`) uses the virtual key
 ///   `VkKeyScanW` gives for the character on the current layout.
-/// - **The active window's title:** `GetForegroundWindow` and
-///   `GetWindowTextW`.
+/// - **The active window:** `GetForegroundWindow` (its handle, which
+///   auto-type binds to), `GetWindowTextW`, the owning process
+///   (`GetWindowThreadProcessId`) and its executable
+///   (`QueryFullProcessImageNameW`).
 /// - **Limits:** Windows drops input into a window of a program running as
 ///   administrator (UIPI) when this app is not; `SendInput` then sends
 ///   fewer events, and typing stops with that said.
@@ -57,6 +59,24 @@ final class TomSecretsWindowsKeyboard implements TomSecretsKeyboard {
         Int32 Function(IntPtr, Pointer<Uint16>, Int32),
         int Function(int, Pointer<Uint16>, int)
       >('GetWindowTextW');
+  late final _windowProcess = _user32
+      .lookupFunction<
+        Uint32 Function(IntPtr, Pointer<Uint32>),
+        int Function(int, Pointer<Uint32>)
+      >('GetWindowThreadProcessId');
+  late final DynamicLibrary _kernel32 = DynamicLibrary.open('kernel32.dll');
+  late final _openProcess = _kernel32
+      .lookupFunction<
+        IntPtr Function(Uint32, Int32, Uint32),
+        int Function(int, int, int)
+      >('OpenProcess');
+  late final _imageName = _kernel32
+      .lookupFunction<
+        Int32 Function(IntPtr, Uint32, Pointer<Uint16>, Pointer<Uint32>),
+        int Function(int, int, Pointer<Uint16>, Pointer<Uint32>)
+      >('QueryFullProcessImageNameW');
+  late final _closeHandle = _kernel32
+      .lookupFunction<Int32 Function(IntPtr), int Function(int)>('CloseHandle');
   late final _vkKeyScan = _user32
       .lookupFunction<Int16 Function(Uint16), int Function(int)>('VkKeyScanW');
 
@@ -113,17 +133,50 @@ final class TomSecretsWindowsKeyboard implements TomSecretsKeyboard {
   @override
   bool secureInputActive() => false;
 
+  static const _queryLimitedInformation = 0x1000;
+
   @override
-  String? activeWindowTitle() {
+  TomSecretsWindow? activeWindow() {
     final window = _foreground();
     if (window == 0) return null;
-    final length = _textLength(window);
-    final buffer = calloc<Uint16>(length + 1);
+    final process = calloc<Uint32>();
     try {
-      final read = _text(window, buffer, length + 1);
-      return String.fromCharCodes(buffer.asTypedList(read));
+      if (_windowProcess(window, process) == 0 || process.value == 0) {
+        return null;
+      }
+      final length = _textLength(window);
+      final buffer = calloc<Uint16>(length + 1);
+      try {
+        final read = _text(window, buffer, length + 1);
+        return TomSecretsWindow(
+          title: String.fromCharCodes(buffer.asTypedList(read)),
+          id: 'hwnd$window',
+          pid: process.value,
+          program: _programOf(process.value),
+        );
+      } finally {
+        calloc.free(buffer);
+      }
     } finally {
-      calloc.free(buffer);
+      calloc.free(process);
+    }
+  }
+
+  /// The executable of [pid], or null (a process this user may not query).
+  String? _programOf(int pid) {
+    final handle = _openProcess(_queryLimitedInformation, 0, pid);
+    if (handle == 0) return null;
+    final buffer = calloc<Uint16>(1024);
+    final size = calloc<Uint32>()..value = 1024;
+    try {
+      return _imageName(handle, 0, buffer, size) == 0
+          ? null
+          : String.fromCharCodes(buffer.asTypedList(size.value));
+    } finally {
+      _closeHandle(handle);
+      calloc
+        ..free(buffer)
+        ..free(size);
     }
   }
 

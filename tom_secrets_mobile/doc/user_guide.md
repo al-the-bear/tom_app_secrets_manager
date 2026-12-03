@@ -438,9 +438,11 @@ Android shows the app by its short name, "Tom Secrets".
 ![The Autofill service's own unlock](images/autofill-unlock-light.png)
 
 Only logins of your personal and shared vaults are offered, never a system
-vault's. A login found by the app's name alone is marked "unverified app"
-unless the site the login belongs to names that app (its Digital Asset
-Links): check that it is the app you think.
+vault's. In a browser, a site's login is offered only in a browser Google
+lists for password managers (Chrome, Firefox, Edge, ...), and only for the
+site of the field you are in. In an app, a login is offered only when the
+site the login belongs to names that app (its Digital Asset Links); an app
+it does not name gets nothing, whatever site it claims to show.
 
 When nothing matches, or the app is not set up yet, the service says so
 instead of a list.

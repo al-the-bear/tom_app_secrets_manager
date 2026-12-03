@@ -12,13 +12,18 @@
 /// - **The permission:** posting into other applications needs the
 ///   Accessibility permission (`AXIsProcessTrusted`); the app asks for it
 ///   with the system prompt (`AXIsProcessTrustedWithOptions`).
-/// - **The active window's title:** the focused application's focused
-///   window's `AXTitle` (the Accessibility API; the same permission).
+/// - **The active window:** the focused application's focused window (the
+///   Accessibility API; the same permission): its `AXTitle`, its window
+///   number (`_AXUIElementGetWindow`, else the element's `CFHash`), the
+///   owning process (`AXUIElementGetPid`) and its executable
+///   (`proc_pidpath`). Auto-type binds to the window number and the
+///   process.
 /// - **Secure input:** `IsSecureEventInputEnabled` (Carbon) tells when a
 ///   password field or a terminal's secure keyboard entry refuses typed
 ///   keys.
 library;
 
+import 'dart:convert';
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
@@ -108,6 +113,33 @@ final class TomSecretsMacKeyboard implements TomSecretsKeyboard {
         Int32 Function(Pointer<Void>, Pointer<Void>, Pointer<Pointer<Void>>),
         int Function(Pointer<Void>, Pointer<Void>, Pointer<Pointer<Void>>)
       >('AXUIElementCopyAttributeValue');
+  late final _getPid = _app
+      .lookupFunction<
+        Int32 Function(Pointer<Void>, Pointer<Int32>),
+        int Function(Pointer<Void>, Pointer<Int32>)
+      >('AXUIElementGetPid');
+  // Not in the headers, but what every window manager uses for an AX
+  // window's CGWindowID; the element's hash where it is missing.
+  late final int Function(Pointer<Void>, Pointer<Uint32>)? _windowId = () {
+    try {
+      return _app.lookupFunction<
+        Int32 Function(Pointer<Void>, Pointer<Uint32>),
+        int Function(Pointer<Void>, Pointer<Uint32>)
+      >('_AXUIElementGetWindow');
+    } on ArgumentError {
+      return null;
+    }
+  }();
+  late final _hash = _cf
+      .lookupFunction<
+        UnsignedLong Function(Pointer<Void>),
+        int Function(Pointer<Void>)
+      >('CFHash');
+  late final _pidPath = DynamicLibrary.open('/usr/lib/libSystem.B.dylib')
+      .lookupFunction<
+        Int32 Function(Int32, Pointer<Uint8>, Uint32),
+        int Function(int, Pointer<Uint8>, int)
+      >('proc_pidpath');
   late final _release = _cf
       .lookupFunction<
         Void Function(Pointer<Void>),
@@ -214,7 +246,7 @@ final class TomSecretsMacKeyboard implements TomSecretsKeyboard {
   String? takeRefusal() => null;
 
   @override
-  String? activeWindowTitle() {
+  TomSecretsWindow? activeWindow() {
     final system = _systemWide();
     try {
       final app = _attribute(system, 'AXFocusedApplication');
@@ -223,12 +255,33 @@ final class TomSecretsMacKeyboard implements TomSecretsKeyboard {
         final window = _attribute(app, 'AXFocusedWindow');
         if (window == null) return null;
         try {
-          final title = _attribute(window, 'AXTitle');
-          if (title == null) return null;
+          final pid = calloc<Int32>();
+          final number = calloc<Uint32>();
           try {
-            return _string(title);
+            if (_getPid(app, pid) != 0 || pid.value <= 0) return null;
+            final getWindow = _windowId;
+            final id = getWindow != null && getWindow(window, number) == 0
+                ? 'w${number.value}'
+                : 'h${_hash(window)}';
+            final title = _attribute(window, 'AXTitle');
+            String text = '';
+            if (title != null) {
+              try {
+                text = _string(title) ?? '';
+              } finally {
+                _release(title);
+              }
+            }
+            return TomSecretsWindow(
+              title: text,
+              id: id,
+              pid: pid.value,
+              program: _programOf(pid.value),
+            );
           } finally {
-            _release(title);
+            calloc
+              ..free(pid)
+              ..free(number);
           }
         } finally {
           _release(window);
@@ -238,6 +291,19 @@ final class TomSecretsMacKeyboard implements TomSecretsKeyboard {
       }
     } finally {
       _release(system);
+    }
+  }
+
+  /// The executable of [pid], or null.
+  String? _programOf(int pid) {
+    final buffer = calloc<Uint8>(4096);
+    try {
+      final length = _pidPath(pid, buffer, 4096);
+      return length <= 0
+          ? null
+          : utf8.decode(buffer.asTypedList(length), allowMalformed: true);
+    } finally {
+      calloc.free(buffer);
     }
   }
 

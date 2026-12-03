@@ -6,15 +6,21 @@
 ///
 /// - **Matching** ([tomSecretsAutofillLogins]): in a browser, the page's
 ///   web domain by the browser extension's rules (part-browser, URL
-///   matching); in an app, the entries naming its package
-///   (`androidapp://<package>` in `URL` or a `KP2A_URL_*` field). Only the
-///   login entries of personal and shared vaults: a system vault is never
-///   offered outside the app (DP-44, as for the browser and macOS).
+///   matching), the domain of the focused field's frame; in an app, the
+///   entries naming its package (`androidapp://<package>` in `URL` or a
+///   `KP2A_URL_*` field). Only the login entries of personal and shared
+///   vaults: a system vault is never offered outside the app (DP-44, as for
+///   the browser and macOS).
+/// - **A web domain counts only from a browser** the native side found on
+///   the privileged-browser allow-list (its package and signing
+///   certificate, [TomSecretsAutofillRequest.browser]); any other app can
+///   name any domain in its views, and its request is for the app itself
+///   (tsm_vuln4).
 /// - **Package names are not proof:** a login found by the app's package is
-///   checked against the Digital Asset Links of the entry's web domain
-///   ([TomSecretsAssetLinks]): when the site lists the app with the
-///   requesting app's signing certificate, it is verified; else the dataset
-///   says "unverified app".
+///   offered only when the Digital Asset Links of the entry's web domain
+///   ([TomSecretsAssetLinks]) list the app with the requesting app's
+///   signing certificate; an app they do not verify (or an entry without a
+///   web URL to check) gets nothing.
 /// - **From the app's memory:** while the app runs unlocked, the service's
 ///   native activity asks it over [tomSecretsAutofillChannelName] (`state`,
 ///   then `logins` after BiometricPrompt).
@@ -52,6 +58,7 @@ final class TomSecretsAutofillRequest {
     this.webDomain,
     this.webScheme,
     this.certificates = const [],
+    this.browser = false,
   });
 
   /// The request the native side sent.
@@ -65,6 +72,7 @@ final class TomSecretsAutofillRequest {
         certificates: [
           for (final c in (m['certificates'] as List? ?? const [])) '$c',
         ],
+        browser: m['browser'] == true,
       );
 
   /// The requesting app.
@@ -79,8 +87,16 @@ final class TomSecretsAutofillRequest {
   /// The requesting app's signing certificates.
   final List<String> certificates;
 
+  /// Whether the requesting app is a browser of the privileged-browser
+  /// allow-list (package and signing certificate, checked natively): only
+  /// then does [webDomain] count.
+  final bool browser;
+
+  /// The page's domain, when a browser of the allow-list names it.
+  String? get trustedWebDomain => browser ? webDomain : null;
+
   /// What the user is told the logins are for.
-  String get target => webDomain ?? packageName;
+  String get target => trustedWebDomain ?? packageName;
 }
 
 /// A login that answers a request: what fills the fields and what the
@@ -116,8 +132,7 @@ final class TomSecretsAutofillLogin {
   String get label {
     final name = title.isEmpty ? userName : title;
     final user = userName.isEmpty || userName == name ? '' : ' ($userName)';
-    final warning = byPackage && !verified ? ' · unverified app' : '';
-    return '$name$user$warning';
+    return '$name$user';
   }
 
   TomSecretsAutofillLogin verifiedAs(bool v) => TomSecretsAutofillLogin(
@@ -162,7 +177,7 @@ List<TomSecretsAutofillLogin> tomSecretsAutofillLogins(
     webHost: webHost,
   );
 
-  final domain = request.webDomain;
+  final domain = request.trustedWebDomain;
   if (domain != null) {
     final scheme = request.webScheme ?? 'https';
     return [
@@ -255,21 +270,32 @@ final class TomSecretsAssetLinks {
     }
   }
 
-  /// [logins] with the package matches checked.
+  /// The logins of [logins] that may fill [request]: a page's matches,
+  /// and the package matches whose site's links verify the app; the
+  /// others (another certificate, no links, no web URL to check) are left
+  /// out.
   Future<List<TomSecretsAutofillLogin>> check(
     List<TomSecretsAutofillLogin> logins,
     TomSecretsAutofillRequest request,
-  ) => Future.wait([
-    for (final l in logins)
-      if (!l.byPackage || l.webHost == null)
-        Future.value(l)
-      else
-        verifies(
-          l.webHost!,
-          request.packageName,
-          request.certificates,
-        ).then(l.verifiedAs),
-  ]);
+  ) async {
+    final checked = await Future.wait([
+      for (final l in logins)
+        if (!l.byPackage)
+          Future.value(l)
+        else if (l.webHost == null)
+          Future.value(l.verifiedAs(false))
+        else
+          verifies(
+            l.webHost!,
+            request.packageName,
+            request.certificates,
+          ).then(l.verifiedAs),
+    ]);
+    return [
+      for (final l in checked)
+        if (!l.byPackage || l.verified) l,
+    ];
+  }
 }
 
 /// What the app answers the service over the channel, from the vaults it

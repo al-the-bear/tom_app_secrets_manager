@@ -182,6 +182,7 @@ void main() {
         const TomSecretsAutofillRequest(
           packageName: 'com.android.chrome',
           webDomain: 'www.example.com',
+          browser: true,
         ),
       );
       // mail.example.com's login matches example.com's subdomain www by
@@ -198,7 +199,7 @@ void main() {
       expect([for (final l in app) l.title], ['Bank']);
       expect(app.single.byPackage, isTrue);
       expect(app.single.webHost, 'bank.example');
-      expect(app.single.label, 'Bank (demo-user) · unverified app');
+      expect(app.single.label, 'Bank (demo-user)');
 
       expect(
         tomSecretsAutofillLogins(
@@ -209,9 +210,37 @@ void main() {
       );
     });
 
+    test('a web domain from an app that is no allow-listed browser does not '
+        'count: its request is the app\'s own', () {
+      // A malicious app names the bank's site in its views.
+      final spoofed = tomSecretsAutofillLogins(
+        stores,
+        const TomSecretsAutofillRequest(
+          packageName: 'com.example.evil',
+          webDomain: 'www.example.com',
+        ),
+      );
+      expect(spoofed, isEmpty);
+      expect(
+        const TomSecretsAutofillRequest(
+          packageName: 'com.example.evil',
+          webDomain: 'www.example.com',
+        ).target,
+        'com.example.evil',
+      );
+      expect(
+        TomSecretsAutofillRequest.fromMap(const {
+          'packageName': 'com.android.chrome',
+          'webDomain': 'www.example.com',
+          'browser': true,
+        }).trustedWebDomain,
+        'www.example.com',
+      );
+    });
+
     test('Digital Asset Links verify a package match by the app\'s '
         'certificate; another certificate, no links or an entry without a '
-        'web URL stay unverified', () async {
+        'web URL get nothing', () async {
       final links = TomSecretsAssetLinks(client: _assetLinks());
       Future<List<TomSecretsAutofillLogin>> check(
         String package,
@@ -229,11 +258,10 @@ void main() {
       ]);
       expect(verified.single.verified, isTrue);
       expect(verified.single.label, 'Bank (demo-user)');
-      final other = await check('com.example.bank', ['AA:BB']);
-      expect(other.single.verified, isFalse);
-      final chat = await check('com.example.chat', [_bankCert]);
-      expect(chat.single.webHost, isNull);
-      expect(chat.single.label, endsWith('unverified app'));
+      // Another signing certificate: refused, not labelled.
+      expect(await check('com.example.bank', ['AA:BB']), isEmpty);
+      // An entry with no web URL whose links could verify the app.
+      expect(await check('com.example.chat', [_bankCert]), isEmpty);
     });
 
     test('the running app answers state and logins; locked, nothing', () async {
@@ -246,6 +274,7 @@ void main() {
       final logins = await responder.handle('logins', {
         'packageName': 'com.android.chrome',
         'webDomain': 'mail.example.com',
+        'browser': true,
         'webScheme': 'https',
         'certificates': <String>[],
       });
@@ -350,6 +379,7 @@ void main() {
         () => handler('logins', {
           'packageName': 'com.android.chrome',
           'webDomain': 'mail.example.com',
+          'browser': true,
         }),
       );
       expect(

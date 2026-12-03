@@ -34,9 +34,25 @@ final class _Clipboard implements TomClipboardPort {
   Future<bool> clearIfHolding(TomClipboardReceipt receipt) async => true;
 }
 
-/// Records what is typed into [title], the active window.
+/// The window the tests type into, and others.
+const _terminal = TomSecretsWindow(
+  title: 'Demo Terminal',
+  id: '101',
+  pid: 4242,
+  program: '/usr/bin/demo-terminal',
+);
+
+/// Records what is typed into [active], the active window.
 final class _Keyboard implements TomSecretsKeyboard {
-  String? title = 'Demo Terminal';
+  TomSecretsWindow? active = _terminal;
+
+  /// The window that becomes active once [changeTitleAfter] characters are
+  /// typed.
+  TomSecretsWindow next = const TomSecretsWindow(
+    title: 'Another window',
+    id: '202',
+    pid: 4343,
+  );
   bool trusted = true;
   bool secure = false;
   String? refusal;
@@ -61,7 +77,7 @@ final class _Keyboard implements TomSecretsKeyboard {
   }
 
   @override
-  String? activeWindowTitle() => title;
+  TomSecretsWindow? activeWindow() => active;
 
   @override
   bool secureInputActive() => secure;
@@ -75,7 +91,7 @@ final class _Keyboard implements TomSecretsKeyboard {
 
   void _count() {
     final after = changeTitleAfter;
-    if (after != null && typed.length >= after) title = 'Another window';
+    if (after != null && typed.length >= after) active = next;
   }
 
   @override
@@ -173,7 +189,7 @@ void main() {
       expect(keyboard.typed.toString(), 'dem');
 
       keyboard
-        ..title = 'Demo Terminal'
+        ..active = _terminal
         ..changeTitleAfter = null
         ..secure = true;
       outcome = await TomSecretsAutoTyper(
@@ -191,6 +207,66 @@ void main() {
         pause: _noPause,
       ).typeEntry(entry);
       expect(outcome.message, 'Windows refused the keys.');
+    });
+
+    test('bound to the window\'s identity, not its title: a window of the '
+        'same title (another window, or the same window id in another '
+        'process) stops it; the same window whose title changes does not; a '
+        'window that cannot be identified gets nothing', () async {
+      final typer = TomSecretsAutoTyper(keyboard, pause: _noPause);
+      // A page that takes the title of the site, in another window.
+      keyboard
+        ..next = const TomSecretsWindow(
+          title: 'Demo Terminal',
+          id: '303',
+          pid: 4242,
+        )
+        ..changeTitleAfter = 2;
+      var outcome = await typer.typeEntry(entry, window: _terminal);
+      expect(outcome.result, TomSecretsAutoTypeResult.stopped);
+      expect(keyboard.typed.toString(), 'de');
+      // The same window id, owned by another process.
+      keyboard
+        ..typed.clear()
+        ..active = _terminal
+        ..next = const TomSecretsWindow(
+          title: 'Demo Terminal',
+          id: '101',
+          pid: 5555,
+        )
+        ..changeTitleAfter = 2;
+      outcome = await typer.typeEntry(entry, window: _terminal);
+      expect(outcome.result, TomSecretsAutoTypeResult.stopped);
+      expect(keyboard.typed.toString(), 'de');
+      // The window matched is no longer the active one before the first key.
+      keyboard
+        ..typed.clear()
+        ..active = keyboard.next
+        ..changeTitleAfter = null;
+      outcome = await typer.typeEntry(entry, window: _terminal);
+      expect(outcome.result, TomSecretsAutoTypeResult.stopped);
+      expect(keyboard.typed.toString(), isEmpty);
+      // The same window, its title changing (a page that loads): typed.
+      keyboard
+        ..active = _terminal
+        ..next = const TomSecretsWindow(
+          title: 'Demo Terminal - loaded',
+          id: '101',
+          pid: 4242,
+        )
+        ..changeTitleAfter = 2;
+      outcome = await typer.typeEntry(entry, window: _terminal);
+      expect(outcome.result, TomSecretsAutoTypeResult.typed);
+      expect(keyboard.typed.toString(), 'demo-user<TAB>pw+1<ENTER>');
+      // No identity to bind to: nothing typed.
+      keyboard
+        ..typed.clear()
+        ..active = null
+        ..changeTitleAfter = null;
+      outcome = await typer.typeEntry(entry);
+      expect(outcome.result, TomSecretsAutoTypeResult.refused);
+      expect(outcome.message, contains('cannot be identified'));
+      expect(keyboard.typed.toString(), isEmpty);
     });
 
     test('refused: no permission, auto-type off, a bad sequence', () async {

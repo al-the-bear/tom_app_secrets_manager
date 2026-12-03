@@ -35,11 +35,21 @@ data class AutofillFields(
     val userText: String?,
     val passwordText: String?,
 ) {
+    /**
+     * This request as the requesting app may have it: the page's domain only
+     * when [browser] (an allow-listed browser, [PrivilegedBrowsers]); any
+     * other app's request is for the app itself, whatever `webDomain` its
+     * views carry.
+     */
+    fun forCaller(browser: Boolean): AutofillFields =
+        if (browser) this else copy(webDomain = null, webScheme = null)
+
     val ids: List<AutofillId> get() = listOfNotNull(user, password)
 
     /** The request as the Dart side reads it (`TomSecretsAutofillRequest`). */
-    fun requestBundle(certificates: List<String>): Bundle = Bundle().apply {
+    fun requestBundle(certificates: List<String>, browser: Boolean): Bundle = Bundle().apply {
         putString(KEY_PACKAGE, packageName)
+        putBoolean(KEY_BROWSER, browser)
         putString(KEY_WEB_DOMAIN, webDomain)
         putString(KEY_WEB_SCHEME, webScheme)
         putStringArrayList(KEY_CERTIFICATES, ArrayList(certificates))
@@ -50,6 +60,7 @@ data class AutofillFields(
         const val KEY_WEB_DOMAIN = "webDomain"
         const val KEY_WEB_SCHEME = "webScheme"
         const val KEY_CERTIFICATES = "certificates"
+        const val KEY_BROWSER = "browser"
 
         private val userHints = setOf(
             View.AUTOFILL_HINT_USERNAME,
@@ -59,16 +70,20 @@ data class AutofillFields(
         )
         private val userIds = Regex("user|login|email|e-mail|account|ident", RegexOption.IGNORE_CASE)
 
+        /**
+         * The login fields of [structure]: the frame is the focused field's
+         * ([FieldChoice]); a field's web domain is its own or its nearest
+         * ancestor's, so a field in a frame of another site carries that
+         * site, not the top page's.
+         */
         fun of(structure: AssistStructure): AutofillFields {
-            var user: AssistStructure.ViewNode? = null
-            var password: AssistStructure.ViewNode? = null
-            var guessedUser: AssistStructure.ViewNode? = null
-            var webDomain: String? = null
-            var webScheme: String? = null
-            fun walk(node: AssistStructure.ViewNode) {
-                if (webDomain == null && !node.webDomain.isNullOrEmpty()) {
+            val candidates = mutableListOf<FieldCandidate<AssistStructure.ViewNode>>()
+            fun walk(node: AssistStructure.ViewNode, domain: String?, scheme: String?) {
+                var webDomain = domain
+                var webScheme = scheme
+                if (!node.webDomain.isNullOrEmpty()) {
                     webDomain = node.webDomain
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) webScheme = node.webScheme
+                    webScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) node.webScheme else null
                 }
                 val hints = node.autofillHints?.map { it.lowercase() } ?: emptyList()
                 val variation = node.inputType and InputType.TYPE_MASK_VARIATION
@@ -80,27 +95,30 @@ data class AutofillFields(
                     node.htmlInfo?.attributes?.any { it.first == "type" && it.second == "password" } == true
                 val newPassword = hints.any { it.contains("new") && it.contains("password") }
                 if (node.autofillId != null) {
-                    when {
-                        isPassword && !newPassword -> if (password == null) password = node
-                        hints.any { it in userHints } -> if (user == null) user = node
-                        guessedUser == null && password == null &&
-                            (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
-                                userIds.containsMatchIn(node.idEntry ?: "") ||
-                                userIds.containsMatchIn(node.hint ?: "")) -> guessedUser = node
+                    val role = when {
+                        isPassword && !newPassword -> FieldCandidate.Role.PASSWORD
+                        hints.any { it in userHints } -> FieldCandidate.Role.USER
+                        variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+                            userIds.containsMatchIn(node.idEntry ?: "") ||
+                            userIds.containsMatchIn(node.hint ?: "") -> FieldCandidate.Role.GUESSED_USER
+                        else -> FieldCandidate.Role.OTHER
                     }
+                    candidates.add(FieldCandidate(node, role, webDomain, webScheme, node.isFocused))
                 }
-                for (i in 0 until node.childCount) walk(node.getChildAt(i))
+                for (i in 0 until node.childCount) walk(node.getChildAt(i), webDomain, webScheme)
             }
-            for (i in 0 until structure.windowNodeCount) walk(structure.getWindowNodeAt(i).rootViewNode)
-            val userNode = user ?: guessedUser
+            for (i in 0 until structure.windowNodeCount) {
+                walk(structure.getWindowNodeAt(i).rootViewNode, null, null)
+            }
+            val choice = FieldChoice.of(candidates)
             return AutofillFields(
-                user = userNode?.autofillId,
-                password = password?.autofillId,
+                user = choice.user?.autofillId,
+                password = choice.password?.autofillId,
                 packageName = structure.activityComponent.packageName,
-                webDomain = webDomain,
-                webScheme = webScheme,
-                userText = userNode?.autofillValue?.takeIf { it.isText }?.textValue?.toString(),
-                passwordText = password?.autofillValue?.takeIf { it.isText }?.textValue?.toString(),
+                webDomain = choice.webDomain,
+                webScheme = choice.webScheme,
+                userText = choice.user?.autofillValue?.takeIf { it.isText }?.textValue?.toString(),
+                passwordText = choice.password?.autofillValue?.takeIf { it.isText }?.textValue?.toString(),
             )
         }
 

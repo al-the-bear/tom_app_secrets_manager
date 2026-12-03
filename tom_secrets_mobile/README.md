@@ -101,10 +101,15 @@ A phone runs no secrets service and keeps no copy of a vault:
     fetched from GitHub into memory, the logins handed back, everything
     dropped when it closes; without network it says so.
 
-  Matching: a browser's page by the browser extension's rules, an app by
-  `androidapp://<package>` in the entry's URLs; a package match is verified
-  against the Digital Asset Links of the entry's web domain with the
-  requesting app's signing certificate, else marked "unverified app". A
+  Matching: a browser's page by the browser extension's rules, the domain
+  of the focused field's frame (only that frame's fields filled), and only
+  from a browser on the privileged-browser allow-list (package and signing
+  certificate, `AutofillTarget.kt`): another app's `webDomain` does not
+  count, its request is its own. An app by `androidapp://<package>` in the
+  entry's URLs, offered only when the Digital Asset Links of the entry's
+  web domain list the requesting app's signing certificate; an app they do
+  not verify gets nothing. The JVM tests of these rules:
+  `./gradlew app:testDebugUnitTest` in `android/`. A
   login signed in with that the vaults do not hold is offered for saving
   (`onSaveRequest`): the app opens with it under Proposals, saved into a
   personal or shared vault once confirmed. Settings › "Autofill service"
@@ -270,8 +275,7 @@ flutter test --tags screenshots --update-goldens test/screenshots
   the token the pairing gave it.
 - The Autofill service fills logins, the Credential Manager provider
   passkeys (Android 14 and later only); an app the system's package
-  visibility hides gives no certificate, so its package matches stay
-  "unverified app".
+  visibility hides gives no certificate, so it gets no login.
 - The privileged-browser allowlist is a copy taken when the app was built:
   a browser added to Google's list later is treated as an app until the
   copy is refreshed.

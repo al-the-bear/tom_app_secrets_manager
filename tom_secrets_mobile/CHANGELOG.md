@@ -2,6 +2,12 @@
 
 ## 0.1.0
 
+- Android Autofill (tsm_vuln4): a web domain counts only from a browser
+  on the privileged-browser allow-list (package and signing certificate);
+  the fields filled are the focused field's frame's; an app's request is
+  matched by its package and served only when the site's Digital Asset
+  Links verify it (no "unverified app" logins).
+
 - The phone keeps the highest version it has seen of each vault
   (`mobile.vaultVersions`, also from the pairing bundle); a rolled-back
   vault (protocol.md 6.8) is flagged on the vault list and answered with

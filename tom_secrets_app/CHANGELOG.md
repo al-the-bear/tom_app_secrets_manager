@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.13
+
+- Auto-type types only into the window it matched, checked before every
+  key; the quick-access popup names the program. Password AutoFill's
+  copy is deleted at the lock. Android Autofill fills web logins only
+  for the allow-listed browsers and the focused frame, and app logins
+  only for Digital Asset Links-verified apps (tsm_vuln4).
+
 ## 0.1.12
 
 - macOS: the app keeps its admin keys and its remote-admin link key in its

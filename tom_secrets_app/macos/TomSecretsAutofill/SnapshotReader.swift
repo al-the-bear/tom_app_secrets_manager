@@ -19,7 +19,7 @@ enum TomSecretsReaderError: Error {
     case .notConfigured:
       return "This build of Tom Secrets Manager has no AutoFill configuration."
     case .noSnapshot:
-      return "Open Tom Secrets Manager once and unlock it: it prepares the logins for AutoFill."
+      return "Unlock Tom Secrets Manager: AutoFill offers its logins only while the app is unlocked."
     case .keyGone:
       return "Open Tom Secrets Manager once: Touch ID changed, so it prepares the logins again."
     case .cancelled:

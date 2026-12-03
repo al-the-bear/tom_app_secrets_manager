@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
+- `activeWindow` on macOS (the AX window id and pid, `proc_pidpath`),
+  Windows (the HWND, `GetWindowThreadProcessId`,
+  `QueryFullProcessImageNameW`) and X11 (the window, `_NET_WM_PID`,
+  `/proc/<pid>/exe`) for auto-type's window binding (tsm_vuln4).
+
 - macOS: the host's keychain is the app's own item (`tsm.keys.app`,
   `TomSecretsKeychainBundleStore`), the legacy `security`-made admin keys
   moved into it once; the First run's keychain is a

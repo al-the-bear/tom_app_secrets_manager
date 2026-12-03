@@ -38,19 +38,24 @@ class TomSecretsAutofillService : AutofillService() {
         callback: FillCallback,
     ) {
         val structure = request.fillContexts.last().structure
-        val fields = AutofillFields.of(structure)
+        val measured = AutofillFields.of(structure)
         // Its own screens are never filled.
-        if (fields.ids.isEmpty() || fields.packageName == packageName) {
+        if (measured.ids.isEmpty() || measured.packageName == packageName) {
             callback.onSuccess(null)
             return
         }
-        val certificates = if (fields.webDomain == null) {
-            AutofillFields.certificates(this, fields.packageName)
-        } else {
-            emptyList()
-        }
+        // A page's domain counts only from an allow-listed browser (its
+        // package and signing certificate); any other app's request is for
+        // that app, checked against the site's Digital Asset Links.
+        val certificates = AutofillFields.certificates(this, measured.packageName)
+        val browser = measured.webDomain != null && PrivilegedBrowsers.allows(
+            resources.openRawResource(R.raw.privileged_browsers).bufferedReader().use { it.readText() },
+            measured.packageName,
+            certificates,
+        )
+        val fields = measured.forCaller(browser)
         val intent = Intent(this, AutofillAuthActivity::class.java)
-            .putExtras(fields.requestBundle(certificates))
+            .putExtras(fields.requestBundle(certificates, browser))
         val sender = PendingIntent.getActivity(
             this,
             REQUEST_UNLOCK,

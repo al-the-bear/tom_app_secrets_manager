@@ -78,6 +78,7 @@ class AutofillAuthActivity : FragmentActivity() {
             AutofillFields.KEY_WEB_SCHEME to extras.getString(AutofillFields.KEY_WEB_SCHEME),
             AutofillFields.KEY_CERTIFICATES to
                 (extras.getStringArrayList(AutofillFields.KEY_CERTIFICATES) ?: arrayListOf<String>()),
+            AutofillFields.KEY_BROWSER to extras.getBoolean(AutofillFields.KEY_BROWSER, false),
         )
     }
 
@@ -131,6 +132,8 @@ class AutofillAuthActivity : FragmentActivity() {
         @Suppress("DEPRECATION")
         val structure: AssistStructure? =
             intent.getParcelableExtra(AutofillManager.EXTRA_ASSIST_STRUCTURE)
+        // The fields as measured when the request came (the focused field's
+        // frame); the domain was decided then.
         val response = structure?.let {
             AutofillFields.response(this, AutofillFields.of(it), logins)
         }

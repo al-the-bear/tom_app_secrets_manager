@@ -532,10 +532,27 @@ void main() {
       expect(port.identities.last, isEmpty);
       await tester.tap(find.byKey(const Key('tsm-autofill-enabled')));
       await wait(tester);
-      expect(port.removed, 1);
+      expect(port.removed, 2, reason: 'once at the locked start, once off');
       await tester.tap(find.byKey(const Key('tsm-autofill-open-settings')));
       await wait(tester, 1);
       expect(port.settingsOpened, 1);
+    });
+
+    testWidgets('the lock deletes the snapshot, its key and the identities; '
+        'the next unlock writes them again under a new key', (tester) async {
+      await unlocked(tester);
+      expect(port.keys, hasLength(1));
+      // The app started locked: whatever an earlier run left went then.
+      expect(port.removed, 1);
+      final removedBefore = port.removed;
+      final connection = Provider.of<TomSecretsServiceConnection>(
+        tester.element(find.byType(TomSecretsMainShell)),
+        listen: false,
+      );
+      await tester.runAsync(connection.lock);
+      await wait(tester, 5);
+      expect(port.removed, removedBefore + 1, reason: 'gone at the lock');
+      expect(port.identities.last, isEmpty);
     });
 
     testWidgets('a passkey the provider registered is saved into the vault '
@@ -587,6 +604,8 @@ void main() {
       await unlocked(tester);
       expect(port.snapshots, isEmpty);
       expect(port.keys, isEmpty);
+      // Removed at the locked start; the removed device then writes
+      // nothing back.
       expect(port.removed, 1);
       expect(port.identities.last, isEmpty);
     });

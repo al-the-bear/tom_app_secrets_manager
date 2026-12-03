@@ -11,9 +11,13 @@
 ///   does.
 /// - **Typing** ([TomSecretsAutoTyper]): an entry's sequence for the window
 ///   (`tom_secrets_core`'s KeePass syntax), parsed, then typed action by
-///   action, checking before each one that the window it started in is still
-///   the active one; a window that changes stops it, and so does macOS's
-///   secure input, with the reason said.
+///   action into the window the entry was matched for, bound to its identity
+///   ([TomSecretsWindow]: the window's id and the process that owns it, not
+///   its title, which any page or program sets): before every key it checks
+///   that this very window is still the active one; another window, or the
+///   same title in another window or process, stops it, and so does macOS's
+///   secure input, with the reason said. A window whose identity cannot be
+///   read gets nothing.
 /// - **Quick access** ([TomSecretsQuickAccess]): the popup a global hotkey,
 ///   the tray or the entry editor opens; a second global hotkey types for
 ///   the entry associated with the active window (one: at once; several:
@@ -23,6 +27,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show pid;
 
 import 'package:flutter/foundation.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
@@ -54,6 +59,45 @@ final class TomSecretsAutoTypeSupport {
   final bool permissionNeeded;
 }
 
+/// A window as auto-type binds to it: its [title] (what the entries are
+/// matched on) and its identity, the window's [id] on this desktop (macOS
+/// its window number, Windows its handle, X11 its window id) and the [pid]
+/// of the process that owns it (null where X11 does not say), with that
+/// process's [program] for the user.
+@immutable
+final class TomSecretsWindow {
+  /// The window [id] titled [title], owned by [pid] running [program].
+  const TomSecretsWindow({
+    required this.title,
+    required this.id,
+    this.pid,
+    this.program,
+  });
+
+  /// Its title ('' when it has none).
+  final String title;
+
+  /// The window's id on this desktop.
+  final String id;
+
+  /// The owning process, or null where the desktop does not say.
+  final int? pid;
+
+  /// The owning process's executable, or null.
+  final String? program;
+
+  /// Whether [other] is this very window: the same window id owned by the
+  /// same process (the title may change, as a page loads).
+  bool isSameWindow(TomSecretsWindow? other) =>
+      other != null && other.id == id && other.pid == pid;
+
+  /// The program's file name, for the user, or null.
+  String? get programName => program?.split(RegExp(r'[/\\]')).last;
+
+  @override
+  String toString() => 'TomSecretsWindow($id, pid $pid, $title)';
+}
+
 /// The desktop's keyboard and windows, as auto-type uses them.
 abstract interface class TomSecretsKeyboard {
   /// What auto-type can do here now.
@@ -63,8 +107,9 @@ abstract interface class TomSecretsKeyboard {
   /// Accessibility prompt); answers whether it is granted now.
   Future<bool> requestPermission();
 
-  /// The active window's title, or null when it cannot be read.
-  String? activeWindowTitle();
+  /// The active window with its identity, or null when it cannot be read
+  /// (then auto-type types nothing).
+  TomSecretsWindow? activeWindow();
 
   /// Whether a field that refuses typed keys has the keyboard (macOS's
   /// secure input).
@@ -127,12 +172,12 @@ final class TomSecretsAutoTyper {
   final Future<void> Function(Duration duration) _pause;
   final DateTime Function() _clock;
 
-  /// Types [entry]'s sequence for the window titled [windowTitle] (the
-  /// active one when null) into the active window, which must stay the one
-  /// it started in. [sequence] overrides the entry's.
+  /// Types [entry]'s sequence into [window], the window the entry was
+  /// matched for (the active one when null): it must be the active window
+  /// now and stay it, by its identity. [sequence] overrides the entry's.
   Future<TomSecretsAutoTypeOutcome> typeEntry(
     KdbxEntry entry, {
-    String? windowTitle,
+    TomSecretsWindow? window,
     String? sequence,
   }) async {
     final support = keyboard.support();
@@ -142,9 +187,16 @@ final class TomSecretsAutoTyper {
         support.reason,
       );
     }
-    final title = windowTitle ?? keyboard.activeWindowTitle();
+    final target = window ?? keyboard.activeWindow();
+    if (target == null) {
+      return const TomSecretsAutoTypeOutcome(
+        TomSecretsAutoTypeResult.refused,
+        'The active window cannot be identified: nothing typed.',
+      );
+    }
     final chosen =
-        sequence ?? tomSecretsAutoTypeSequenceFor(entry, windowTitle: title);
+        sequence ??
+        tomSecretsAutoTypeSequenceFor(entry, windowTitle: target.title);
     if (chosen == null) {
       return const TomSecretsAutoTypeOutcome(
         TomSecretsAutoTypeResult.refused,
@@ -163,16 +215,16 @@ final class TomSecretsAutoTyper {
         'The sequence cannot be typed: ${e.message}.',
       );
     }
-    return type(actions);
+    return type(actions, target: target);
   }
 
-  /// Types [actions] into the active window, checking before each that it
-  /// is still the window typing started in, and that no secure input field
-  /// has the keyboard.
+  /// Types [actions] into [target], checking before each key that it is
+  /// still the active window (its id and owning process) and that no secure
+  /// input field has the keyboard.
   Future<TomSecretsAutoTypeOutcome> type(
-    List<TomSecretsAutoTypeAction> actions,
-  ) async {
-    final window = keyboard.activeWindowTitle();
+    List<TomSecretsAutoTypeAction> actions, {
+    required TomSecretsWindow target,
+  }) async {
     var delay = keyDelay;
     TomSecretsAutoTypeOutcome? check() {
       if (keyboard.secureInputActive()) {
@@ -183,10 +235,11 @@ final class TomSecretsAutoTyper {
           'secure keyboard entry off.',
         );
       }
-      if (keyboard.activeWindowTitle() != window) {
+      if (!target.isSameWindow(keyboard.activeWindow())) {
         return const TomSecretsAutoTypeOutcome(
           TomSecretsAutoTypeResult.stopped,
-          'The window changed while typing: auto-type stopped.',
+          'The window changed: auto-type stopped. It types only into the '
+          'window the entry was matched for.',
         );
       }
       return null;
@@ -356,16 +409,20 @@ tomSecretsDefaultHotkeys({required bool macOS}) => macOS
 /// A request to show the quick-access popup.
 @immutable
 final class TomSecretsQuickAccessRequest {
-  /// For the window titled [windowTitle] (null when unknown), offering
-  /// [candidates] (empty: every entry) with [message] above them.
+  /// For [window] (null when unknown), offering [candidates] (empty: every
+  /// entry) with [message] above them.
   const TomSecretsQuickAccessRequest({
-    this.windowTitle,
+    this.window,
     this.candidates = const [],
     this.message,
   });
 
-  /// The window that was active when it was asked for.
-  final String? windowTitle;
+  /// The window that was active when it was asked for, which typing is
+  /// bound to.
+  final TomSecretsWindow? window;
+
+  /// Its title, or null.
+  String? get windowTitle => window?.title;
 
   /// The entries matched to that window, or empty.
   final List<TomSecretsEntryRef> candidates;
@@ -482,9 +539,9 @@ class TomSecretsQuickAccess extends ChangeNotifier {
 
   /// Opens the popup for the window active now (every entry).
   Future<void> open() async {
-    final title = _activeOther();
+    final active = _activeOther();
     _wasHidden = window != null && !await window!.isVisible();
-    _request = TomSecretsQuickAccessRequest(windowTitle: title);
+    _request = TomSecretsQuickAccessRequest(window: active);
     notifyListeners();
     await window?.show();
   }
@@ -494,30 +551,32 @@ class TomSecretsQuickAccess extends ChangeNotifier {
   /// when there are several, or with every entry and the reason when there
   /// is none.
   Future<TomSecretsAutoTypeOutcome?> typeForActiveWindow() async {
-    final title = _activeOther();
+    final active = _activeOther();
     final support = this.support;
-    if (title == null || !support.available) {
+    if (active == null || !support.available) {
       _wasHidden = window != null && !await window!.isVisible();
       _request = TomSecretsQuickAccessRequest(
-        windowTitle: title,
+        window: active,
         message: support.available
-            ? 'The active window\'s title cannot be read.'
+            ? 'The active window cannot be identified.'
             : support.reason,
       );
       notifyListeners();
       await window?.show();
       return null;
     }
+    final title = active.title;
     final candidates = tomSecretsAutoTypeCandidates([
       for (final v in session.index) (v.ref.store, v.entry),
     ], title);
     if (candidates.length == 1) {
+      // Typed into the window it was matched for, bound to its identity.
       final c = candidates.single;
-      return _record(await _typer!.typeEntry(c.entry, windowTitle: title));
+      return _record(await _typer!.typeEntry(c.entry, window: active));
     }
     _wasHidden = window != null && !await window!.isVisible();
     _request = TomSecretsQuickAccessRequest(
-      windowTitle: title,
+      window: active,
       candidates: [
         for (final c in candidates) TomSecretsEntryRef(c.store, c.entry.uuid),
       ],
@@ -542,7 +601,7 @@ class TomSecretsQuickAccess extends ChangeNotifier {
   /// closes, the window hides so that window gets the keyboard back, and
   /// typing starts once it is active again (it stops when another one is).
   Future<TomSecretsAutoTypeOutcome> typeInto(TomSecretsEntryRef ref) async {
-    final target = _request?.windowTitle;
+    final target = _request?.window;
     _request = null;
     notifyListeners();
     final typer = _typer;
@@ -557,20 +616,30 @@ class TomSecretsQuickAccess extends ChangeNotifier {
     }
     await window?.hide();
     _wasHidden = false;
-    // The window typed into must be active again before a key goes out.
-    for (var i = 0; i < 30 && target != null; i++) {
-      if (keyboard!.activeWindowTitle() == target) break;
-      await _pause(const Duration(milliseconds: 50));
-    }
-    if (target != null && keyboard!.activeWindowTitle() != target) {
+    if (target == null) {
       return _record(
-        TomSecretsAutoTypeOutcome(
-          TomSecretsAutoTypeResult.stopped,
-          'The window "$target" did not get the keyboard back: nothing typed.',
+        const TomSecretsAutoTypeOutcome(
+          TomSecretsAutoTypeResult.refused,
+          'The window the popup was opened for cannot be identified: nothing '
+          'typed.',
         ),
       );
     }
-    return _record(await typer.typeEntry(entry, windowTitle: target));
+    // That very window must be active again before a key goes out.
+    for (var i = 0; i < 30; i++) {
+      if (target.isSameWindow(keyboard!.activeWindow())) break;
+      await _pause(const Duration(milliseconds: 50));
+    }
+    if (!target.isSameWindow(keyboard!.activeWindow())) {
+      return _record(
+        TomSecretsAutoTypeOutcome(
+          TomSecretsAutoTypeResult.stopped,
+          'The window "${target.title}" did not get the keyboard back: '
+          'nothing typed.',
+        ),
+      );
+    }
+    return _record(await typer.typeEntry(entry, window: target));
   }
 
   /// Types [ref] into the window that was active before this app (the
@@ -589,9 +658,19 @@ class TomSecretsQuickAccess extends ChangeNotifier {
       );
     }
     await window?.hide();
-    // The window behind this one gets the keyboard back.
+    // The window behind this one gets the keyboard back; typing is bound to
+    // it, never to this app's own.
     await _pause(const Duration(milliseconds: 400));
-    return _record(await typer.typeEntry(entry));
+    final target = _activeOther();
+    if (target == null) {
+      return _record(
+        const TomSecretsAutoTypeOutcome(
+          TomSecretsAutoTypeResult.refused,
+          'No other window can be identified to type into: nothing typed.',
+        ),
+      );
+    }
+    return _record(await typer.typeEntry(entry, window: target));
   }
 
   TomSecretsAutoTypeOutcome _record(TomSecretsAutoTypeOutcome outcome) {
@@ -600,11 +679,15 @@ class TomSecretsQuickAccess extends ChangeNotifier {
     return outcome;
   }
 
-  /// The active window's title, unless it is this app's own.
-  String? _activeOther() {
-    final title = keyboard?.activeWindowTitle();
-    if (title == null || title == tomSecretsAppWindowTitle) return null;
-    return title;
+  /// The active window, unless it is this app's own.
+  TomSecretsWindow? _activeOther() {
+    final active = keyboard?.activeWindow();
+    if (active == null ||
+        active.title == tomSecretsAppWindowTitle ||
+        active.pid == pid) {
+      return null;
+    }
+    return active;
   }
 }
 

@@ -34,9 +34,15 @@
 ///   while it is unlocked and written by the host into the keychain item
 ///   the extension reads after Touch ID (or the login password).
 /// - **When:** after every unlock, edit and sync, while the provider is
-///   turned on in System Settings and in the app; turning it off in the app
-///   deletes the snapshot, the key and the QuickType identities, and so
-///   does this device's removal (its record in the primary revoked).
+///   turned on in System Settings and in the app.
+/// - **Gone at the lock:** the lock deletes the snapshot, its key and the
+///   QuickType identities, so AutoFill offers nothing until the next unlock
+///   (as on the phone): Touch ID or the login password alone never opens
+///   the logins without the master password (tsm_vuln4). So does an app
+///   that starts locked (a snapshot an app left when it quit unlocked),
+///   turning AutoFill off in the app, and this device's removal (its record
+///   in the primary revoked). A passkey the provider made stays in the
+///   pending file until the next unlock saves it into a vault.
 library;
 
 import 'dart:async';
@@ -418,6 +424,8 @@ class TomSecretsAutofill extends ChangeNotifier {
   }) : _now = now ?? DateTime.now,
        _random = randomBytes ?? tomSecretsRandomBytes {
     session.addListener(_onSession);
+    // Started locked: whatever an earlier run left goes (it quit unlocked).
+    if (session.vaults.isEmpty) unawaited(_enqueue(_removeWhileLocked));
   }
 
   /// The host's AutoFill.
@@ -441,6 +449,7 @@ class TomSecretsAutofill extends ChangeNotifier {
   List<TomSecretsAutofillIdentity>? _identities;
   Future<void> _work = Future.value();
   String? _device;
+  bool _unlocked = false;
   bool _disposed = false;
   String? _error;
 
@@ -497,14 +506,16 @@ class TomSecretsAutofill extends ChangeNotifier {
 
   void _onSession() {
     if (session.vaults.isEmpty) {
-      // Locked: the snapshot stays (it does not follow the service's lock);
-      // the key is forgotten, the next unlock makes a new one.
-      _key = null;
-      _keyId = null;
-      _written = null;
+      // Locked (from unlocked): the snapshot, its key and the identities
+      // go; AutoFill needs the next unlock (decision (a) of tsm_vuln4).
       _device = null;
+      if (_unlocked) {
+        _unlocked = false;
+        unawaited(_enqueue(_removeWhileLocked));
+      }
       return;
     }
+    _unlocked = true;
     unawaited(_enqueue(_sync));
   }
 
@@ -515,6 +526,18 @@ class TomSecretsAutofill extends ChangeNotifier {
     });
     _work = next;
     return next;
+  }
+
+  /// Removes the snapshot, its key and the identities where this host has
+  /// AutoFill at all.
+  Future<void> _removeWhileLocked() async {
+    _key = null;
+    _keyId = null;
+    _written = null;
+    _state = await port.state();
+    _notify();
+    if (!_state.available) return;
+    await _removeAll();
   }
 
   Future<void> _removeAll() async {

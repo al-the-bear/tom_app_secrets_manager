@@ -2,6 +2,14 @@
 
 ## 0.1.0
 
+- Auto-type is bound to the window it was matched for (tsm_vuln4):
+  `TomSecretsWindow` (id, process, program) replaces the window title in
+  `TomSecretsKeyboard.activeWindow`; `type` checks the window before every
+  key and stops on another one (a same title included); a window that
+  cannot be identified gets nothing; the quick-access popup names the
+  program. The AutoFill snapshot, its key and the identities are deleted
+  at the lock (`TomSecretsAutofill`).
+
 - The First run hands the secrets it made to the service before the
   unlock (`keychain.take`) when its keychain is a
   `TomSecretsStagedSecretStore` (tsm_vuln3).

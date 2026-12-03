@@ -34,7 +34,7 @@ void main() {
       environment: {'XDG_SESSION_TYPE': 'wayland'},
     );
     expect(keyboard.support().available, isFalse);
-    expect(keyboard.activeWindowTitle(), isNull);
+    expect(keyboard.activeWindow(), isNull);
   });
 
   test('the hotkeys\' virtual keys on macOS and Windows', () {
@@ -55,9 +55,18 @@ void main() {
     // Trusted or not depends on this machine's Accessibility list.
     expect(support.available || support.permissionNeeded, isTrue);
     expect(keyboard.secureInputActive(), isA<bool>());
-    // Without the permission the title cannot be read.
-    final title = keyboard.activeWindowTitle();
-    if (!support.available) expect(title, isNull);
+    // Without the permission the window cannot be read; with it, the
+    // active window comes with its identity: a window id and the owning
+    // process with its executable.
+    final active = keyboard.activeWindow();
+    if (!support.available) {
+      expect(active, isNull);
+    } else if (active != null) {
+      expect(active.id, isNotEmpty);
+      expect(active.pid, greaterThan(0));
+      expect(active.program, isNotNull);
+      expect(active.isSameWindow(keyboard.activeWindow()), isTrue);
+    }
     expect(keyboard.takeRefusal(), isNull);
   }, skip: !Platform.isMacOS);
 }

@@ -76,6 +76,11 @@ dependencies {
     // The Credential Manager provider (DP-120, Android 14+): passkeys.
     implementation("androidx.credentials:credentials:1.5.0")
 
+    // The Autofill service's JVM tests (src/test): who a request is for.
+    // org.json in full: android.jar's is a stub on the JVM.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+
     // The Autofill service's device tests (src/androidTest).
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

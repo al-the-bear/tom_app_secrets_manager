@@ -11,8 +11,10 @@
 ///   key on the current layout (with Shift when it sits on the second
 ///   level); a character the layout does not have is mapped onto a spare
 ///   keycode for the moment it is typed, then the mapping is removed again.
-/// - **The active window's title:** the root window's `_NET_ACTIVE_WINDOW`
-///   and that window's `_NET_WM_NAME` (else `WM_NAME`).
+/// - **The active window:** the root window's `_NET_ACTIVE_WINDOW` (its id,
+///   which auto-type binds to), its `_NET_WM_NAME` (else `WM_NAME`), its
+///   `_NET_WM_PID` (the owning process, where the program sets it; else the
+///   window id alone) and that process's executable (`/proc/<pid>/exe`).
 library;
 
 import 'dart:ffi';
@@ -240,22 +242,43 @@ final class TomSecretsX11Keyboard implements TomSecretsKeyboard {
   }
 
   @override
-  String? activeWindowTitle() {
+  TomSecretsWindow? activeWindow() {
     final active = _property(_root(_display), '_NET_ACTIVE_WINDOW');
-    if (active == null || active.$1.length < sizeOf<UnsignedLong>()) {
-      return null;
-    }
-    var window = 0;
-    for (var i = sizeOf<UnsignedLong>() - 1; i >= 0; i--) {
-      window = (window << 8) | active.$1[i];
-    }
-    if (window == 0) return null;
+    final window = _cardinal(active);
+    if (window == null || window == 0) return null;
     final name =
         _property(window, '_NET_WM_NAME') ?? _property(window, 'WM_NAME');
-    if (name == null) return null;
-    return String.fromCharCodes(
-      _decodeUtf8(name.$1.takeWhile((b) => b != 0).toList()),
+    final pid = _cardinal(_property(window, '_NET_WM_PID'));
+    String? program;
+    if (pid != null && pid > 0) {
+      try {
+        program = Link('/proc/$pid/exe').targetSync();
+      } on FileSystemException {
+        program = null;
+      }
+    }
+    return TomSecretsWindow(
+      title: name == null
+          ? ''
+          : String.fromCharCodes(
+              _decodeUtf8(name.$1.takeWhile((b) => b != 0).toList()),
+            ),
+      id: 'x$window',
+      pid: pid,
+      program: program,
     );
+  }
+
+  /// The first long of a 32-bit property (a window id or a pid), or null.
+  static int? _cardinal((List<int>, int)? property) {
+    if (property == null || property.$1.length < sizeOf<UnsignedLong>()) {
+      return null;
+    }
+    var value = 0;
+    for (var i = sizeOf<UnsignedLong>() - 1; i >= 0; i--) {
+      value = (value << 8) | property.$1[i];
+    }
+    return value;
   }
 
   static List<int> _decodeUtf8(List<int> bytes) {
@@ -425,7 +448,7 @@ final class _Unavailable implements TomSecretsKeyboard {
   Future<bool> requestPermission() async => false;
 
   @override
-  String? activeWindowTitle() => null;
+  TomSecretsWindow? activeWindow() => null;
 
   @override
   bool secureInputActive() => false;

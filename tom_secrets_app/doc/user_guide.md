@@ -1702,8 +1702,13 @@ autofill do not reach: desktop programs, remote desktops, terminals.
   popup to choose from; none opens it with every login.
 - The entry editor's **"Type into the window behind"** hides the app and
   types the saved entry into the window that comes to the front.
-- Typing stops when another window comes to the front, and the app says so.
-  On macOS a secure input field (a password field, a terminal with "Secure
+- Auto-type is bound to the window it was matched for: that window
+  itself and the program that owns it, not its title. Before every key
+  the app checks that this window is still the one in front; another
+  window, even one with the same title, stops it, and the app says so.
+  The quick-access popup names the program the keys go to, in brackets.
+- A window the app cannot identify gets no keys: nothing is typed.
+- On macOS a secure input field (a password field, a terminal with "Secure
   Keyboard Entry") refuses typed keys; the app says so too.
 
 **What is typed** is the entry's sequence, in KeePass's syntax (the entry
@@ -1899,7 +1904,9 @@ General › AutoFill & Passwords (macOS 15; Passwords › Password Options
 before); "Open System Settings" goes there, and the section says whether it
 is on. While it is on, the app keeps an encrypted copy of the logins of
 your personal and shared vaults on this Mac (never a system vault's),
-written after every unlock, edit and sync. A login field then offers "Tom
+written after every unlock, edit and sync, and deleted with its key at
+the lock: while the app is locked, AutoFill asks you to unlock it. A login
+field then offers "Tom
 Secrets Manager": Touch ID (or your login password) opens the list of the
 site's logins with a search over all of them; the one picked is filled. On
 macOS 15 one-time codes are offered too. A copy older than a day is shown

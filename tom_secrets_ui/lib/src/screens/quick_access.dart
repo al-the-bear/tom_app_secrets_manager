@@ -142,6 +142,9 @@ class _QuickAccessState extends State<TomSecretsQuickAccessDialog> {
     final results = _results(session);
     final theme = Theme.of(context);
     final title = widget.request.windowTitle;
+    // The program the keys go to, so a window that only borrowed a site's
+    // title is seen for what it is.
+    final program = widget.request.window?.programName;
     return Dialog(
       key: const Key('tsm-quick-access'),
       alignment: Alignment.topCenter,
@@ -185,6 +188,7 @@ class _QuickAccessState extends State<TomSecretsQuickAccessDialog> {
                     if (support.available)
                       'Alt+Enter types it into '
                           '${title == null ? 'the window you came from' : '"$title"'}'
+                          '${program == null ? '' : ' ($program)'}'
                     else if (support.reason != null)
                       'auto-type: ${support.reason}',
                   ].join('; '),
