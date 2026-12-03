@@ -69,6 +69,25 @@ final class TomSecretsRelayState {
       ) ??
       'unknown';
 
+  /// The relay's authority as the client reached it (`host`, or
+  /// `host:port` for a port that is not 80 or 443): `relay.publicUrl`'s
+  /// when set, else the trusted proxy's `X-Forwarded-Host`, else the
+  /// request's `Host`. A proof challenge names it ([TomSecretsRelayProofs]).
+  String authorityOf(Request request) {
+    final configured = config.publicAuthority;
+    if (configured != null) return tomSecretsRelayAuthority(configured);
+    final info = request.context['shelf.io.connection_info'];
+    final peer = info is HttpConnectionInfo ? info.remoteAddress.address : null;
+    final forwarded = request.headers['x-forwarded-host'];
+    if (peer != null &&
+        config.trustedProxies.contains(peer) &&
+        forwarded != null &&
+        forwarded.trim().isNotEmpty) {
+      return tomSecretsRelayAuthority(forwarded.split(',').first);
+    }
+    return tomSecretsRelayAuthority(request.requestedUri.authority);
+  }
+
   /// The name of the instance token [request] carries
   /// (`Authorization: Bearer <token>`), or null.
   String? tokenOf(Request request) => config.tokenName(bearerOf(request));
@@ -151,6 +170,25 @@ final class TomSecretsRelayState {
           case TomSecretsRelayVerdict.serve:
             break;
         }
+        if (segments.length == 3 &&
+            (segments[1] == 'pair' || segments[1] == 'link')) {
+          // Every pairing or link connection counts, refused or not: a
+          // nameplate is one of 999, so one address may not sweep them.
+          final pair = segments[1] == 'pair';
+          try {
+            await limit(
+              pair ? 'pairJoins' : 'linkOpens',
+              addressOf(request),
+              pair ? config.pairJoinsPerHour : config.linkOpensPerHour,
+              const Duration(hours: 1),
+              pair
+                  ? 'pairing connections per address per hour'
+                  : 'approval link connections per address per hour',
+            );
+          } on TomSecretsRelayRefused catch (e) {
+            return jsonError(e.status, e.message, retryAfter: e.retryAfter);
+          }
+        }
         final upgrade =
             request.headers['upgrade']?.toLowerCase() == 'websocket';
         if (upgrade && segments.length == 3) {
@@ -184,6 +222,16 @@ final class TomSecretsRelayState {
       );
     }
   }
+}
+
+/// [authority] (`host[:port]`) as a proof names it: lower case, without
+/// the port 80 or 443.
+String tomSecretsRelayAuthority(String authority) {
+  var a = authority.trim().toLowerCase();
+  for (final port in const [':443', ':80']) {
+    if (a.endsWith(port)) a = a.substring(0, a.length - port.length);
+  }
+  return a;
 }
 
 /// A JSON error answer `{"error": message}` with [status] (and

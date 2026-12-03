@@ -340,10 +340,12 @@ class TomSecretsPairingModel extends ChangeNotifier {
       );
       return;
     }
-    final random = TomSecretsPairingCode.generate();
+    // Through a relay: three words, and a relay server's join ticket after
+    // the number (the channel's nameplate), so a stranger who reaches the
+    // relay neither gets onto the window nor guesses the code.
     final code = _code = channel == null
-        ? random
-        : TomSecretsPairingCode(int.parse(channel.nameplate), random.words);
+        ? TomSecretsPairingCode.generate()
+        : TomSecretsPairingCode.relayed(channel.nameplate);
     final TomSecretsPairingWindow opened;
     try {
       opened = _window = await TomSecretsPairingWindow.open(

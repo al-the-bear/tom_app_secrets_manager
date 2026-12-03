@@ -36,7 +36,7 @@ void main() {
   group('the mailbox', () {
     test('put, list, fetch, delete', () async {
       final expires = now.add(const Duration(days: 30));
-      await mailbox.put(r, 'one', bytes(3), expires);
+      await mailbox.put(r, 'one', bytes(3), expires, sender: 'token:team');
       final items = await mailbox.list(r);
       expect(items.single.id, 'one');
       expect(items.single.size, 3);
@@ -50,16 +50,34 @@ void main() {
     });
 
     test('an existing item id is refused', () async {
-      await mailbox.put(r, 'one', bytes(1), now.add(const Duration(days: 1)));
+      await mailbox.put(
+        r,
+        'one',
+        bytes(1),
+        now.add(const Duration(days: 1)),
+        sender: 'token:team',
+      );
       await expectLater(
-        mailbox.put(r, 'one', bytes(1), now.add(const Duration(days: 1))),
+        mailbox.put(
+          r,
+          'one',
+          bytes(1),
+          now.add(const Duration(days: 1)),
+          sender: 'token:team',
+        ),
         _refused(409),
       );
     });
 
     test('at most 30 days, never in the past', () async {
       expect(
-        () => mailbox.put(r, 'x', bytes(1), now.add(const Duration(days: 31))),
+        () => mailbox.put(
+          r,
+          'x',
+          bytes(1),
+          now.add(const Duration(days: 31)),
+          sender: 'token:team',
+        ),
         _refused(400),
       );
       expect(
@@ -68,6 +86,7 @@ void main() {
           'x',
           bytes(1),
           now.subtract(const Duration(seconds: 1)),
+          sender: 'token:team',
         ),
         _refused(400),
       );
@@ -85,6 +104,7 @@ void main() {
           'x',
           bytes(1024 * 1024 + 1),
           now.add(const Duration(days: 1)),
+          sender: 'token:team',
         ),
         _refused(413),
       );
@@ -92,15 +112,69 @@ void main() {
 
     test('the items and bytes per recipient', () async {
       final e = now.add(const Duration(days: 1));
-      await mailbox.put(r, 'a', bytes(4), e);
-      await mailbox.put(r, 'b', bytes(4), e);
+      await mailbox.put(r, 'a', bytes(4), e, sender: 'token:team');
+      await mailbox.put(r, 'b', bytes(4), e, sender: 'token:team');
       // 4 + 4 + 4 > 10 bytes.
-      await expectLater(mailbox.put(r, 'c', bytes(4), e), _refused(429));
-      await mailbox.put(r, 'c', bytes(1), e);
+      await expectLater(
+        mailbox.put(r, 'c', bytes(4), e, sender: 'token:team'),
+        _refused(429),
+      );
+      await mailbox.put(r, 'c', bytes(1), e, sender: 'token:team');
       // Three items.
-      await expectLater(mailbox.put(r, 'd', bytes(1), e), _refused(429));
+      await expectLater(
+        mailbox.put(r, 'd', bytes(1), e, sender: 'token:team'),
+        _refused(429),
+      );
       // Another recipient has its own.
-      await mailbox.put('b' * 52, 'd', bytes(1), e);
+      await mailbox.put('b' * 52, 'd', bytes(1), e, sender: 'token:team');
+    });
+
+    test('one sender fills no mailbox: items and bytes per sender', () async {
+      final m = TomSecretsRelayMailbox(
+        TomDirectoryBlobStore(dir),
+        const TomSecretsRelayConfig(
+          itemsPerRecipient: 10,
+          bytesPerRecipient: 100,
+          itemsPerSender: 2,
+          bytesPerSender: 6,
+        ),
+        clock: () => now,
+      );
+      final e = now.add(const Duration(days: 1));
+      final flooder = tomSecretsRelaySender(address: '203.0.113.9');
+      await m.put(r, 'f1', bytes(1), e, sender: flooder);
+      await m.put(r, 'f2', bytes(1), e, sender: flooder);
+      // Two items from that sender: its third is refused ...
+      await expectLater(
+        m.put(r, 'f3', bytes(1), e, sender: flooder),
+        _refused(429),
+      );
+      // ... while another sender's share still gets in.
+      await m.put(r, 's1', bytes(5), e, sender: 'token:team');
+      // 5 + 2 > 6 bytes from one sender.
+      await expectLater(
+        m.put(r, 's2', bytes(2), e, sender: 'token:team'),
+        _refused(429),
+      );
+      // Its item deleted, the sender has room again.
+      expect(await m.delete(r, 'f1'), isTrue);
+      await m.put(r, 'f3', bytes(1), e, sender: flooder);
+      // The listing does not tell the recipient who sent what.
+      expect(
+        (await m.list(r)).map((i) => i.toJson().containsKey('sender')),
+        everyElement(isFalse),
+      );
+    });
+
+    test('a sender is its token\'s name, else a hash of its address', () {
+      expect(
+        tomSecretsRelaySender(token: 'team', address: '203.0.113.9'),
+        'token:team',
+      );
+      final a = tomSecretsRelaySender(address: '203.0.113.9');
+      expect(a, startsWith('address:'));
+      expect(a, isNot(contains('203.0.113.9')));
+      expect(tomSecretsRelaySender(address: '203.0.113.10'), isNot(a));
     });
 
     test('the expiry job deletes expired items', () async {
@@ -109,8 +183,15 @@ void main() {
         'short',
         bytes(1),
         now.add(const Duration(hours: 1)),
+        sender: 'token:team',
       );
-      await mailbox.put(r, 'long', bytes(1), now.add(const Duration(days: 2)));
+      await mailbox.put(
+        r,
+        'long',
+        bytes(1),
+        now.add(const Duration(days: 2)),
+        sender: 'token:team',
+      );
       now = now.add(const Duration(hours: 2));
       expect((await mailbox.list(r)).map((i) => i.id), ['long']);
       expect(await mailbox.expire(), 1);
@@ -122,8 +203,13 @@ void main() {
     test('ids are checked', () {
       expect(() => mailbox.list('X' * 52), _refused(400));
       expect(
-        () =>
-            mailbox.put(r, '../x', bytes(1), now.add(const Duration(days: 1))),
+        () => mailbox.put(
+          r,
+          '../x',
+          bytes(1),
+          now.add(const Duration(days: 1)),
+          sender: 'token:team',
+        ),
         _refused(400),
       );
       expect(() => mailbox.fetch(r, '.hidden'), _refused(400));
@@ -142,39 +228,104 @@ void main() {
       ),
     );
 
-    test('only the key holder reads the token, valid 5 minutes', () async {
+    Future<String> challenge({
+      String caller = '198.51.100.1',
+      String relay = 'relay.example',
+    }) async {
       final id = key.recipient.fingerprint;
-      final file = await proofs.challenge(id, key.recipient.encoded);
-      final token = utf8.decode(
+      final file = await proofs.challenge(
+        id,
+        key.recipient.encoded,
+        caller: caller,
+        relay: relay,
+      );
+      return utf8.decode(
         await tomSecretsAgeDecrypt(file, [TomSecretsAgeHybridIdentity(key)]),
       );
-      expect(proofs.verify(id, token), isTrue);
-      expect(proofs.verify('b' * 52, token), isFalse);
+    }
+
+    String tokenOf(String text) => text.split(' ').last;
+
+    test('the text names the relay and the mailbox', () async {
+      final text = await challenge(relay: 'relay.example:8443');
+      final words = text.split(' ');
+      expect(words, hasLength(4));
+      expect(words[0], tomSecretsRelayProofVersion);
+      expect(words[1], 'relay.example:8443');
+      expect(words[2], key.recipient.fingerprint);
+      expect(
+        text,
+        tomSecretsRelayProofText(
+          'relay.example:8443',
+          key.recipient.fingerprint,
+          words[3],
+        ),
+      );
+    });
+
+    test('only the key holder reads the token, valid 5 minutes', () async {
+      final id = key.recipient.fingerprint;
+      expect(proofs.verify(id, tokenOf(await challenge())), isTrue);
+      expect(proofs.verify('b' * 52, tokenOf(await challenge())), isFalse);
       expect(proofs.verify(id, 'guessed'), isFalse);
+      final late = tokenOf(await challenge());
       now = now.add(const Duration(minutes: 5, seconds: 1));
+      expect(proofs.verify(id, late), isFalse);
+    });
+
+    test('a token is good for one request', () async {
+      final id = key.recipient.fingerprint;
+      final token = tokenOf(await challenge());
+      expect(proofs.verify(id, token), isTrue);
       expect(proofs.verify(id, token), isFalse);
+      // Sent with the wrong mailbox, it is used up all the same.
+      final other = tokenOf(await challenge());
+      expect(proofs.verify('b' * 52, other), isFalse);
+      expect(proofs.verify(id, other), isFalse);
     });
 
     test('a recipient that does not hash to the id is refused', () async {
       await expectLater(
-        proofs.challenge('a' * 52, key.recipient.encoded),
+        proofs.challenge(
+          'a' * 52,
+          key.recipient.encoded,
+          caller: '198.51.100.1',
+          relay: 'relay.example',
+        ),
         _refused(400),
       );
       await expectLater(
-        proofs.challenge(key.recipient.fingerprint, 'age1nothing'),
+        proofs.challenge(
+          key.recipient.fingerprint,
+          'age1nothing',
+          caller: '198.51.100.1',
+          relay: 'relay.example',
+        ),
         _refused(400),
       );
     });
 
-    test('20 challenges per recipient per hour', () async {
-      final id = key.recipient.fingerprint;
-      for (var i = 0; i < 20; i++) {
-        await proofs.challenge(id, key.recipient.encoded);
-      }
-      await expectLater(
-        proofs.challenge(id, key.recipient.encoded),
-        _refused(429),
+    test('the challenges are counted per caller, not per recipient: a '
+        'stranger does not lock a member out', () async {
+      proofs = TomSecretsRelayProofs(
+        const TomSecretsRelayConfig(challengesPerHour: 5),
+        clock: () => now,
       );
+      for (var i = 0; i < 5; i++) {
+        await challenge(caller: '203.0.113.66');
+      }
+      await expectLater(challenge(caller: '203.0.113.66'), _refused(429));
+      // The member, from its own address, still gets its challenge.
+      expect(
+        proofs.verify(
+          key.recipient.fingerprint,
+          tokenOf(await challenge(caller: '198.51.100.7')),
+        ),
+        isTrue,
+      );
+      // A sliding window: free again once both hours have passed.
+      now = now.add(const Duration(hours: 2));
+      await challenge(caller: '203.0.113.66');
     });
   });
 }

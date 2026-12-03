@@ -7,8 +7,11 @@
 /// drops open pairings and links, and the devices connect again.
 ///
 /// - **Pairing:** `allocate` hands out a nameplate (1–999, unique among the
-///   open ones) for 10 minutes. The first two connections to it are
-///   joined; a third is refused. The nameplate is released when either
+///   open ones) and its join ticket (four random letters) for 10 minutes;
+///   a connection names both (`<number><ticket>`, the start of the pairing
+///   code), and one without the right ticket gets the answer an unknown
+///   nameplate gets. The first two connections to it are
+///   joined; a third is refused with the answer an unknown nameplate gets. The nameplate is released when either
 ///   side leaves, or at its expiry. 64 KB per frame, 1 MB per channel.
 /// - **Link:** two connections to one link id are joined, with no expiry
 ///   while both stay; a side alone waits up to 24 hours; a third is
@@ -34,13 +37,15 @@ abstract final class TomSecretsRelayClose {
   /// No instance token, or an unknown one (a link in token mode).
   static const unauthorized = 4401;
 
-  /// No open nameplate of that number (never allocated, or expired).
+  /// No pairing waits under that nameplate (never allocated, expired, or
+  /// two devices on it already: one answer for all three).
   static const unknown = 4404;
 
   /// The nameplate's or link's time ran out.
   static const expired = 4408;
 
-  /// Two sides are connected already.
+  /// Two sides are connected to a link already (a pairing answers
+  /// [unknown]).
   static const taken = 4409;
 
   /// A frame or the channel is larger than the limits allow.
@@ -81,8 +86,30 @@ final class TomSecretsRelayRefusal implements Exception {
   String toString() => 'TomSecretsRelayRefusal($code): $message';
 }
 
-/// An open nameplate, as `POST /v1/pair` answers it.
-typedef TomSecretsRelayNameplate = ({String nameplate, DateTime expires});
+/// The one refusal of a pairing connection (`404`, close code
+/// [TomSecretsRelayClose.unknown]), whether the nameplate was never
+/// allocated, expired or is taken.
+const TomSecretsRelayRefusal tomSecretsRelayNoPairing = TomSecretsRelayRefusal(
+  TomSecretsRelayClose.unknown,
+  404,
+  'no pairing waits for a device under this nameplate',
+);
+
+/// An open nameplate and its join ticket, as `POST /v1/pair` answers them.
+typedef TomSecretsRelayNameplate = ({
+  String nameplate,
+  String ticket,
+  DateTime expires,
+});
+
+/// The letters of a join ticket: the alphabet without i, l and o (as the
+/// pairing code writes it, `tomSecretsPairingTicketLetters` in
+/// tom_secrets_core).
+const String tomSecretsRelayTicketLetters = 'abcdefghjkmnpqrstuvwxyz';
+
+final _ticketed = RegExp(
+  '^([1-9][0-9]{0,2})([$tomSecretsRelayTicketLetters]{4})\$',
+);
 
 /// A channel: up to two peers and what they sent.
 final class TomSecretsRelayChannel {
@@ -185,7 +212,8 @@ final class TomSecretsRelayRendezvous {
   final DateTime Function() _clock;
   final Random _random;
 
-  final Map<String, DateTime> _nameplates = {};
+  /// Open nameplates: (expiry, join ticket).
+  final Map<String, (DateTime, String)> _nameplates = {};
   final Map<String, TomSecretsRelayChannel> _pairs = {};
   final Map<String, TomSecretsRelayChannel> _links = {};
   final Map<String, Timer> _alone = {};
@@ -212,33 +240,51 @@ final class TomSecretsRelayRendezvous {
       n = '${1 + _random.nextInt(999)}';
     } while (_nameplates.containsKey(n));
     final expires = _clock().add(config.nameplateLifetime);
-    _nameplates[n] = expires;
-    return (nameplate: n, expires: expires);
+    final ticket = String.fromCharCodes([
+      for (var i = 0; i < 4; i++)
+        tomSecretsRelayTicketLetters.codeUnitAt(
+          _random.nextInt(tomSecretsRelayTicketLetters.length),
+        ),
+    ]);
+    _nameplates[n] = (expires, ticket);
+    return (nameplate: n, ticket: ticket, expires: expires);
   }
 
-  /// Throws the [TomSecretsRelayRefusal] a connection to the nameplate [n]
-  /// would get now (before the upgrade; [joinPair] checks again).
-  void checkPair(String n) {
-    final expires = _nameplates[n];
-    if (expires == null || !expires.isAfter(_clock())) {
-      throw TomSecretsRelayRefusal(
-        TomSecretsRelayClose.unknown,
-        404,
-        'no pairing is open under $n',
-      );
+  /// Throws the [TomSecretsRelayRefusal] a connection to [nameplate]
+  /// (`<number><ticket>`) would get now (before the upgrade; [joinPair]
+  /// checks again); answers the number.
+  ///
+  /// One answer for a nameplate never allocated, expired, with two devices
+  /// on it already, or named without its ticket or with another
+  /// ([tomSecretsRelayNoPairing]): which nameplates are open is told to no
+  /// one, and no one without the code gets onto one.
+  String checkPair(String nameplate) {
+    final m = _ticketed.firstMatch(nameplate);
+    final n = m?[1];
+    final open = n == null ? null : _nameplates[n];
+    if (open == null ||
+        !open.$1.isAfter(_clock()) ||
+        !_sameTicket(open.$2, m![2]!) ||
+        (_pairs[n]?.sides ?? 0) >= 2 ||
+        (_pairs[n]?.ended ?? false)) {
+      throw tomSecretsRelayNoPairing;
     }
-    if ((_pairs[n]?.sides ?? 0) >= 2 || (_pairs[n]?.ended ?? false)) {
-      throw TomSecretsRelayRefusal(
-        TomSecretsRelayClose.taken,
-        409,
-        'two devices are connected to $n already',
-      );
-    }
+    return n!;
   }
 
-  /// Joins [peer] to the pairing under [n]; throws [TomSecretsRelayRefusal].
-  TomSecretsRelayChannel joinPair(String n, TomSecretsRelayPeer peer) {
-    checkPair(n);
+  static bool _sameTicket(String a, String b) {
+    if (a.length != b.length) return false;
+    var diff = 0;
+    for (var i = 0; i < a.length; i++) {
+      diff |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+    }
+    return diff == 0;
+  }
+
+  /// Joins [peer] to the pairing under [nameplate] (`<number><ticket>`);
+  /// throws [TomSecretsRelayRefusal].
+  TomSecretsRelayChannel joinPair(String nameplate, TomSecretsRelayPeer peer) {
+    final n = checkPair(nameplate);
     final channel = _pairs.putIfAbsent(
       n,
       () => TomSecretsRelayChannel._(
@@ -360,7 +406,7 @@ final class TomSecretsRelayRendezvous {
     final now = _clock();
     final gone = [
       for (final e in _nameplates.entries)
-        if (!e.value.isAfter(now)) e.key,
+        if (!e.value.$1.isAfter(now)) e.key,
     ];
     for (final n in gone) {
       _nameplates.remove(n);

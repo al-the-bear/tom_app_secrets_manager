@@ -22,6 +22,10 @@ relay:
   # The reverse proxies whose X-Forwarded-For names the client.
   trustedProxies: [127.0.0.1, '::1']
   storage: relay-data      # the mailbox and the block list
+  # The address devices reach the relay at; a proof challenge names it, so a
+  # proof is never taken to another relay. Unset: the host the request
+  # names (the trusted proxy's X-Forwarded-Host, else Host).
+  # publicUrl: https://relay.example.org   # example, not a default
   dos:                     # per address; a request over any blocks it
     perSecond: 10
     perMinute: 120
@@ -30,11 +34,13 @@ relay:
     rememberDays: 90       # how long a past block counts
   pairing:
     nameplatesPerHour: 10
+    joinsPerHour: 20       # pairing connections per address, refused or not
     minutes: 10
     frameBytes: 65536
     channelBytes: 1048576
   link:
     perToken: 10
+    opensPerHour: 120      # link connections per address, refused or not
     frameBytes: 65536
     aloneHours: 24
     pingSeconds: 30        # a keepalive frame on every channel; 0: none
@@ -43,8 +49,10 @@ relay:
     itemBytes: 1048576
     itemsPerRecipient: 200
     bytesPerRecipient: 52428800
+    itemsPerSender: 50     # per sender (instance token; open mode: address)
+    bytesPerSender: 10485760   # ... and recipient
     maxExpiryDays: 30
   proof:
-    challengesPerHour: 20
-    minutes: 5
+    challengesPerHour: 120   # per caller address; one per mailbox request
+    minutes: 5               # a proof is good for one request within this
   expiryMinutes: 10

@@ -43,7 +43,7 @@ final class TomSecretsPairingInvitation {
   }
 
   /// The relay the window also waits on (the same nameplate as the code's
-  /// number), or null.
+  /// number, with a relay server's join ticket), or null.
   final TomSecretsRelayId? relay;
 
   /// The addresses the window listens on (IPv4 or IPv6, as text).

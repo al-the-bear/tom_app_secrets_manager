@@ -26,7 +26,12 @@ void main() {
       expect(c.itemsPerRecipient, 200);
       expect(c.bytesPerRecipient, 50 * 1024 * 1024);
       expect(c.maxExpiry, const Duration(days: 30));
-      expect(c.challengesPerHour, 20);
+      expect(c.challengesPerHour, 120);
+      expect(c.pairJoinsPerHour, 20);
+      expect(c.linkOpensPerHour, 120);
+      expect(c.itemsPerSender, 50);
+      expect(c.bytesPerSender, 10 * 1024 * 1024);
+      expect(c.publicUrl, isNull);
       expect(c.proofLifetime, const Duration(minutes: 5));
       expect(c.expiryInterval, const Duration(minutes: 10));
       expect(c.trustedProxies, ['127.0.0.1', '::1']);
@@ -49,6 +54,7 @@ void main() {
         'allow': '192.168.0.0/16, fd00::/8',
         'trustedProxies': ['10.1.1.1'],
         'storage': '/data',
+        'publicUrl': 'https://relay.example:8443/',
         'dos': {
           'perSecond': 3,
           'perMinute': 60,
@@ -56,9 +62,15 @@ void main() {
           'blockHours': [1, 2],
           'rememberDays': 7,
         },
-        'pairing': {'nameplatesPerHour': 4, 'minutes': 5},
-        'link': {'perToken': 2, 'aloneHours': 1},
-        'mailbox': {'putsPerHour': 5, 'itemBytes': 100, 'maxExpiryDays': 7},
+        'pairing': {'nameplatesPerHour': 4, 'minutes': 5, 'joinsPerHour': 6},
+        'link': {'perToken': 2, 'aloneHours': 1, 'opensPerHour': 7},
+        'mailbox': {
+          'putsPerHour': 5,
+          'itemBytes': 100,
+          'maxExpiryDays': 7,
+          'itemsPerSender': 8,
+          'bytesPerSender': 900,
+        },
         'proof': {'challengesPerHour': 3, 'minutes': 2},
         'expiryMinutes': 1,
       });
@@ -68,6 +80,14 @@ void main() {
       expect(c.allow, ['192.168.0.0/16', 'fd00::/8']);
       expect(c.trustedProxies, ['10.1.1.1']);
       expect(c.storageDirectory, '/data');
+      expect(c.publicUrl, 'https://relay.example:8443/');
+      expect(c.publicAuthority, 'relay.example:8443');
+      expect(c.pairJoinsPerHour, 6);
+      expect(c.linkOpensPerHour, 7);
+      expect(c.itemsPerSender, 8);
+      expect(c.bytesPerSender, 900);
+      expect(c.withStorage('/x').itemsPerSender, 8);
+      expect(c.withStorage('/x').publicUrl, c.publicUrl);
       expect(c.requestsPerSecond, 3);
       expect(c.blockDuration(3), const Duration(hours: 4));
       expect(c.blockMemory, const Duration(days: 7));
@@ -87,6 +107,10 @@ void main() {
       expect(
         () => TomSecretsRelayConfig.fromMap({'mode': 'closed'}),
         names('mode'),
+      );
+      expect(
+        () => TomSecretsRelayConfig.fromMap({'publicUrl': 'relay.example'}),
+        names('publicUrl'),
       );
       expect(
         () => TomSecretsRelayConfig.fromMap({

@@ -18,11 +18,11 @@ is the [operator's guide](doc/user_guide.md).
 
 | Endpoint | Purpose |
 | --- | --- |
-| `POST /v1/pair` | allocates a nameplate (1–999, the pairing code's number) for 10 minutes: `{nameplate, expires}` |
-| `GET /v1/pair/<nameplate>` (WebSocket) | the first two connections are joined, every binary frame of one sent to the other; a third is refused (409); the nameplate is released when a side leaves, or at its expiry |
+| `POST /v1/pair` | allocates a nameplate (1–999, the pairing code's number) and its join ticket (four letters) for 10 minutes: `{nameplate, ticket, expires}` |
+| `GET /v1/pair/<nameplate><ticket>` (WebSocket) | the first two connections are joined, every binary frame of one sent to the other; a third, a wrong or missing ticket, an unknown or expired nameplate all get the same 404; the nameplate is released when a side leaves, or at its expiry |
 | `GET /v1/link/<link-id>` (WebSocket) | the approval link: two connections joined, no expiry while both stay; a side alone waits up to 24 hours; a third is refused; the instance token in token mode |
 | `PUT /v1/mailbox/<recipient>/<item-id>` | stores one `age` package; header `Tsm-Expires` (ISO 8601, at most 30 days ahead); the instance token in token mode; 409 when the id exists |
-| `POST /v1/mailbox/<recipient>/challenge` | the recipient's proof: the body is the full recipient string (`age1pq1…`), which must hash to `<recipient>`; the answer is a token encrypted with `age` to it |
+| `POST /v1/mailbox/<recipient>/challenge` | the recipient's proof: the body is the full recipient string (`age1pq1…`), which must hash to `<recipient>`; the answer, encrypted with `age` to it, is `tsm-relay-proof-v1 <relay> <recipient> <token>`, the relay named as the client reached it |
 | `GET /v1/mailbox/<recipient>` | the items waiting: `{items: [{id, size, received, expires}]}`; needs the proof |
 | `GET` / `DELETE /v1/mailbox/<recipient>/<item-id>` | one item, or deletes it; needs the proof |
 | `GET /health`, `GET /ready` | the container's probes |
@@ -30,14 +30,18 @@ is the [operator's guide](doc/user_guide.md).
 - `<recipient>` is the member's fingerprint: the base32 SHA-256 of the
   hybrid recipient string, 52 lower-case characters.
 - The instance token and the proof travel as `Authorization: Bearer`. A
-  proof is valid for 5 minutes. The relay claims the header under `/v1/`,
+  proof's token opens the mailbox for one request within 5 minutes; the
+  client sends it only when the challenge names the relay it asked
+  (`relay.publicUrl`, else the trusted proxy's `X-Forwarded-Host`, else
+  `Host`), so a relay that passes another relay's challenge on gets nothing
+  it could use there. The relay claims the header under `/v1/`,
   so `tom_core_server` never reads it as one of its own JWTs.
 - A refusal answers `{"error": "…"}` with its status; a 429 carries
-  `Retry-After`. A WebSocket the relay ends gets a close code from 4000:
-  4000 the other side left, 4400 a frame that is not binary, 4401 no
-  token, 4404 no such nameplate, 4408 its time ran out, 4409 two sides are
-  there, 4413 a frame or channel too large, 4429 too many links, 4503 the
-  relay stops.
+  `Retry-After`. A WebSocket the relay ends gets a close code from 4000: 4000
+  the other side left, 4400 a frame that is not binary, 4401 no token, 4404 no
+  pairing waits under that nameplate (unknown, expired, taken, or without its
+  ticket), 4408 its time ran out, 4409 two sides are on the link, 4413 a frame
+  or channel too large, 4429 too many links, 4503 the relay stops.
 - Every `link.pingSeconds` (30 by default; 0 switches it off) the relay
   sends the text frame `ping` on every pairing channel and approval link,
   so a reverse proxy's idle timeout does not close a link that carries
@@ -46,11 +50,11 @@ is the [operator's guide](doc/user_guide.md).
 
 ## Protection
 
-- **Who may send:** token mode (the default) takes mailbox puts and links
-  only with an instance token, one per team or user; open mode takes them
-  from anyone. Pairing needs no token in either mode; reading a mailbox
-  always needs the proof. A relay in token mode without tokens says so at
-  start-up.
+- **Who may send:** token mode (the default) takes mailbox puts and links only
+  with an instance token, one per team or user; open mode takes them from
+  anyone. Pairing needs no token in either mode, but the join ticket of the
+  pairing code; reading a mailbox always needs the proof. A relay in token
+  mode without tokens says so at start-up.
 - **Address filters:** a deny and an allow list of CIDR ranges, IPv4 and
   IPv6, checked first (403).
 - **Denial of service:** an address making more than 10 requests in a
@@ -62,11 +66,13 @@ is the [operator's guide](doc/user_guide.md).
   `TomSecretsServerRelay`) paces itself at about half of that (5 a second,
   60 a minute, 1,000 a day per relay and process), so a device's normal
   use never comes near a block.
-- **Limits** (429 with `Retry-After`): 10 nameplates per address per hour,
-  64 KB per frame and 1 MB per pairing channel; 10 open links per token,
-  64 KB per frame; 30 puts per token (open mode: per address) per hour,
-  1 MB per item, 200 items or 50 MB per recipient; 20 proof challenges per
-  recipient per hour.
+- **Limits** (429 with `Retry-After`): 10 nameplates and 20 pairing
+  connections per address per hour, 64 KB per frame and 1 MB per pairing
+  channel; 10 open links per token and 120 link connections per address
+  per hour, 64 KB per frame; 30 puts per token (open mode: per address) per
+  hour, 1 MB per item, 200 items or 50 MB per recipient, 50 items or 10 MB
+  per sender and recipient; 120 proof challenges per caller address per
+  hour.
 - **Expiry:** a job every 10 minutes deletes expired items and closes
   expired nameplates.
 - **Logging:** method, route, status, size and duration; never a body; a

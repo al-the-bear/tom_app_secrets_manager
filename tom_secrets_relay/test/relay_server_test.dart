@@ -71,7 +71,9 @@ void main() {
       DateTime.parse(json['expires'] as String).difference(now).inMinutes,
       inInclusiveRange(9, 10),
     );
-    return json['nameplate'] as String;
+    // What a connection names: the nameplate and its join ticket.
+    expect(json['ticket'], matches('^[$tomSecretsRelayTicketLetters]{4}\$'));
+    return '${json['nameplate']}${json['ticket']}';
   }
 
   Future<IOWebSocketChannel> socket(
@@ -131,9 +133,28 @@ void main() {
       final n = await nameplate();
       final a = await socket('/v1/pair/$n');
       final b = await socket('/v1/pair/$n');
-      expect(await refusedUpgrade('/v1/pair/$n'), 409);
+      // The answer an unknown nameplate gets: which are open is not told.
+      expect(await refusedUpgrade('/v1/pair/$n'), 404);
       await a.sink.close();
       await b.sink.close();
+    });
+
+    test('an open nameplate without its join ticket is refused like an '
+        'unknown one: a stranger neither finds nor takes it', () async {
+      await start();
+      final n = await nameplate();
+      final number = n.substring(0, n.length - 4);
+      final host = await socket('/v1/pair/$n');
+      expect(await refusedUpgrade('/v1/pair/$number'), 404);
+      expect(await refusedUpgrade('/v1/pair/${number}zzzz'), 404);
+      expect(
+        await refusedUpgrade('/v1/pair/${number == '1' ? 2 : 1}zzzz'),
+        404,
+      );
+      // The device with the code still gets on.
+      final joiner = await socket('/v1/pair/$n');
+      await host.sink.close();
+      await joiner.sink.close();
     });
 
     test('an expired nameplate is refused and closed', () async {
@@ -174,6 +195,72 @@ void main() {
       final n = await nameplate();
       final a = await socket('/v1/pair/$n');
       await a.sink.close();
+    });
+
+    test('one address does not sweep the nameplates: pairing connections '
+        'per address per hour, refused or not', () async {
+      await start(
+        const TomSecretsRelayConfig(
+          requestsPerSecond: 10000,
+          requestsPerMinute: 10000,
+          requestsPerDay: 100000,
+          pairJoinsPerHour: 5,
+        ),
+      );
+      final sweeper = _from('203.0.113.77');
+      for (var i = 1; i <= 5; i++) {
+        expect(await refusedUpgrade('/v1/pair/$i', headers: sweeper), 404);
+      }
+      expect(await refusedUpgrade('/v1/pair/6', headers: sweeper), 429);
+      // A real pairing from other addresses still goes through.
+      final n = await nameplate('198.51.100.40');
+      final host = await socket('/v1/pair/$n', headers: _from('198.51.100.40'));
+      final joiner = await socket(
+        '/v1/pair/$n',
+        headers: _from('198.51.100.41'),
+      );
+      // The sweeper is held back from it too.
+      expect(await refusedUpgrade('/v1/pair/$n', headers: sweeper), 429);
+      await host.sink.close();
+      await joiner.sink.close();
+    });
+
+    test('approval link connections per address per hour', () async {
+      await start(
+        const TomSecretsRelayConfig(
+          requestsPerSecond: 10000,
+          requestsPerMinute: 10000,
+          requestsPerDay: 100000,
+          tokens: {'team': 'team-token-0123456789'},
+          linkOpensPerHour: 2,
+        ),
+      );
+      final from = _from('203.0.113.78');
+      expect(await refusedUpgrade('/v1/link/link-x001', headers: from), 401);
+      expect(await refusedUpgrade('/v1/link/link-x002', headers: from), 401);
+      expect(await refusedUpgrade('/v1/link/link-x003', headers: from), 429);
+    });
+
+    test('the address lists hold for pairing and link connections', () async {
+      await start(
+        const TomSecretsRelayConfig(
+          requestsPerSecond: 10000,
+          requestsPerMinute: 10000,
+          requestsPerDay: 100000,
+          tokens: {'team': 'team-token-0123456789'},
+          deny: ['203.0.113.0/24'],
+        ),
+      );
+      final n = await nameplate();
+      final denied = _from('203.0.113.5');
+      expect(await refusedUpgrade('/v1/pair/$n', headers: denied), 403);
+      expect(
+        await refusedUpgrade(
+          '/v1/link/link-0003',
+          headers: {...denied, ..._token},
+        ),
+        403,
+      );
     });
   });
 
@@ -236,12 +323,14 @@ void main() {
 
     String expiresIn(Duration d) => now.add(d).toIso8601String();
 
-    Future<String> proof() async {
+    /// The challenge's text, asked with [headers].
+    Future<String> proofText({Map<String, String> headers = const {}}) async {
       final id = me.recipient.fingerprint;
       final r = await h.send(
         'POST',
         '/v1/mailbox/$id/challenge',
         body: utf8.encode(me.recipient.encoded),
+        headers: headers,
       );
       expect(r.status, 200);
       return utf8.decode(
@@ -250,6 +339,13 @@ void main() {
         ]),
       );
     }
+
+    /// A fresh proof's token (good for one request).
+    Future<String> proof() async => (await proofText()).split(' ').last;
+
+    Future<Map<String, String>> auth() async => {
+      'authorization': 'Bearer ${await proof()}',
+    };
 
     test('a round trip: put, list, fetch, delete', () async {
       await start();
@@ -267,9 +363,11 @@ void main() {
         },
       );
       expect(put.status, 201);
-      final p = await proof();
-      final auth = {'authorization': 'Bearer $p'};
-      final list = await h.send('GET', '/v1/mailbox/$id', headers: auth);
+      final list = await h.send(
+        'GET',
+        '/v1/mailbox/$id',
+        headers: await auth(),
+      );
       expect(list.status, 200);
       final items = (RelayHarness.json(list.body) as Map)['items'] as List;
       expect(items.single['id'], '2026-11-23-0123456789abcdef.age');
@@ -277,7 +375,7 @@ void main() {
       final fetched = await h.send(
         'GET',
         '/v1/mailbox/$id/2026-11-23-0123456789abcdef.age',
-        headers: auth,
+        headers: await auth(),
       );
       expect(fetched.status, 200);
       expect(
@@ -291,10 +389,14 @@ void main() {
       final deleted = await h.send(
         'DELETE',
         '/v1/mailbox/$id/2026-11-23-0123456789abcdef.age',
-        headers: auth,
+        headers: await auth(),
       );
       expect(deleted.status, 204);
-      final again = await h.send('GET', '/v1/mailbox/$id', headers: auth);
+      final again = await h.send(
+        'GET',
+        '/v1/mailbox/$id',
+        headers: await auth(),
+      );
       expect((RelayHarness.json(again.body) as Map)['items'], isEmpty);
     });
 
@@ -330,15 +432,128 @@ void main() {
       );
       expect(wrong.status, 400);
       // The proof runs out after 5 minutes.
+      final p2 = await proof();
       now = now.add(const Duration(minutes: 6));
       expect(
         (await h.send(
           'GET',
           '/v1/mailbox/$id',
-          headers: {'authorization': 'Bearer $p'},
+          headers: {'authorization': 'Bearer $p2'},
         )).status,
         401,
       );
+    });
+
+    test('a proof is good for one request, and names this relay as the '
+        'client reached it', () async {
+      await start();
+      final id = me.recipient.fingerprint;
+      final text = await proofText();
+      final words = text.split(' ');
+      expect(words.take(3), [
+        tomSecretsRelayProofVersion,
+        '127.0.0.1:${h.port}',
+        id,
+      ]);
+      final bearer = {'authorization': 'Bearer ${words.last}'};
+      expect(
+        (await h.send('GET', '/v1/mailbox/$id', headers: bearer)).status,
+        200,
+      );
+      // Replayed (here or anywhere): refused.
+      expect(
+        (await h.send('GET', '/v1/mailbox/$id', headers: bearer)).status,
+        401,
+      );
+      // The host a client reached it under is what the text names, so a
+      // relay that hands its client this relay's challenge is found out
+      // by that client.
+      expect(
+        (await proofText(
+          headers: {'host': 'Tsmrelay.Example:443'},
+        )).split(' ')[1],
+        'tsmrelay.example',
+      );
+      // Behind the trusted proxy (the loopback), its X-Forwarded-Host.
+      expect(
+        (await proofText(
+          headers: {'x-forwarded-host': 'relay.example, inner'},
+        )).split(' ')[1],
+        'relay.example',
+      );
+    });
+
+    test('relay.publicUrl names the relay in every proof', () async {
+      await start(
+        const TomSecretsRelayConfig(
+          requestsPerSecond: 10000,
+          requestsPerMinute: 10000,
+          requestsPerDay: 100000,
+          publicUrl: 'https://tsmrelay.example',
+        ),
+      );
+      expect(
+        (await proofText(
+          headers: {'x-forwarded-host': 'elsewhere.example'},
+        )).split(' ')[1],
+        'tsmrelay.example',
+      );
+    });
+
+    test('a stranger asking a member\'s challenges does not lock the member '
+        'out', () async {
+      await start(
+        const TomSecretsRelayConfig(
+          requestsPerSecond: 10000,
+          requestsPerMinute: 10000,
+          requestsPerDay: 100000,
+          challengesPerHour: 3,
+        ),
+      );
+      final id = me.recipient.fingerprint;
+      Future<int> challenge(String from) async => (await h.send(
+        'POST',
+        '/v1/mailbox/$id/challenge',
+        body: utf8.encode(me.recipient.encoded),
+        headers: _from(from),
+      )).status;
+      for (var i = 0; i < 3; i++) {
+        expect(await challenge('203.0.113.66'), 200);
+      }
+      expect(await challenge('203.0.113.66'), 429);
+      expect(await challenge('198.51.100.7'), 200);
+    });
+
+    test('one sender fills no mailbox', () async {
+      await start(
+        const TomSecretsRelayConfig(
+          mode: TomSecretsRelayMode.open,
+          requestsPerSecond: 10000,
+          requestsPerMinute: 10000,
+          requestsPerDay: 100000,
+          tokens: {'team': 'team-token-0123456789'},
+          itemsPerSender: 2,
+        ),
+      );
+      final id = me.recipient.fingerprint;
+      Future<int> put(String item, Map<String, String> headers) async =>
+          (await h.send(
+            'PUT',
+            '/v1/mailbox/$id/$item',
+            body: [1],
+            headers: {
+              ...headers,
+              'tsm-expires': expiresIn(const Duration(days: 1)),
+            },
+          )).status;
+      final flooder = _from('203.0.113.9');
+      expect(await put('f1', flooder), 201);
+      expect(await put('f2', flooder), 201);
+      expect(await put('f3', flooder), 429);
+      // A member with the instance token still gets a share in.
+      expect(await put('s1', _token), 201);
+      // So does another address.
+      expect(await put('o1', _from('198.51.100.30')), 201);
     });
 
     test('token mode is the default and says what is missing', () async {

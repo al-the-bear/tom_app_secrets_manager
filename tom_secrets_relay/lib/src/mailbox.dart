@@ -9,11 +9,15 @@
 /// - **Recipient:** the base32 SHA-256 of the hybrid recipient string
 ///   (`age1pq1…`), the member's fingerprint (52 lower-case characters).
 /// - **Proof:** a challenge carries the full recipient string; the relay
-///   checks it hashes to the recipient and answers a random token encrypted
-///   with `age` to it. The token, sent back, opens the mailbox for 5
-///   minutes.
-/// - **Limits:** 1 MB per item, 200 items or 50 MB per recipient, at most
-///   30 days; 20 challenges per recipient per hour.
+///   checks it hashes to the recipient and answers, encrypted with `age` to
+///   it, `tsm-relay-proof-v1 <relay> <recipient> <token>`: a random token
+///   naming the relay as the client reached it, which the client checks
+///   ([tomSecretsRelayProofText]), so a proof never opens a mailbox on
+///   another relay. The token, sent back, opens the mailbox for one request
+///   within 5 minutes.
+/// - **Limits:** 1 MB per item, 200 items or 50 MB per recipient, 50 items
+///   or 10 MB per sender and recipient, at most 30 days; 120 challenges
+///   per caller address per hour.
 library;
 
 import 'dart:async';
@@ -55,6 +59,7 @@ final class TomSecretsRelayItem {
     required this.size,
     required this.received,
     required this.expires,
+    this.sender,
   });
 
   /// From [toJson].
@@ -64,6 +69,7 @@ final class TomSecretsRelayItem {
         size: json['size'] as int,
         received: DateTime.parse(json['received'] as String),
         expires: DateTime.parse(json['expires'] as String),
+        sender: json['sender'] as String?,
       );
 
   /// Its id.
@@ -78,12 +84,22 @@ final class TomSecretsRelayItem {
   /// When it is deleted.
   final DateTime expires;
 
-  /// The index's and the listing's JSON.
+  /// Who put it ([tomSecretsRelaySender]), for the per-sender quota; null
+  /// for an item put before the relay kept it.
+  final String? sender;
+
+  /// The listing's JSON (the sender is not told to the recipient).
   Map<String, Object?> toJson() => {
     'id': id,
     'size': size,
     'received': received.toUtc().toIso8601String(),
     'expires': expires.toUtc().toIso8601String(),
+  };
+
+  /// The index's JSON: [toJson] and the sender.
+  Map<String, Object?> toIndexJson() => {
+    ...toJson(),
+    if (sender != null) 'sender': sender,
   };
 }
 
@@ -96,6 +112,14 @@ bool tomSecretsRelayIsItemId(String text) => _itemId.hasMatch(text);
 
 final _recipient = RegExp(r'^[a-z2-7]{52}$');
 final _itemId = RegExp(r'^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$');
+
+/// The sender of a put for the per-sender quota: the instance token's
+/// name, else (open mode) a hash of the caller's [address], so the index
+/// keeps no address.
+String tomSecretsRelaySender({String? token, required String address}) =>
+    token != null
+    ? 'token:$token'
+    : 'address:${sha256.convert(utf8.encode(address)).toString().substring(0, 32)}';
 
 /// The recipient as the logs name it: its first 8 characters.
 String tomSecretsRelayShortRecipient(String recipient) =>
@@ -158,7 +182,7 @@ final class TomSecretsRelayMailbox {
       key: _indexKey(recipient),
       bytes: utf8.encode(
         jsonEncode({
-          'items': [for (final i in items) i.toJson()],
+          'items': [for (final i in items) i.toIndexJson()],
         }),
       ),
       mediaType: 'application/json',
@@ -190,15 +214,18 @@ final class TomSecretsRelayMailbox {
     return run;
   }
 
-  /// Stores [bytes] as [itemId] for [recipient] until [expires]. Throws
-  /// [TomSecretsRelayRefused]: 400 for a malformed id or expiry, 409 when
-  /// the id exists, 413 for a large item, 429 when the mailbox is full.
+  /// Stores [bytes] as [itemId] for [recipient] until [expires], put by
+  /// [sender] ([tomSecretsRelaySender]). Throws [TomSecretsRelayRefused]:
+  /// 400 for a malformed id or expiry, 409 when the id exists, 413 for a
+  /// large item, 429 when the mailbox is full or holds as much from
+  /// [sender] as one sender may leave there.
   Future<void> put(
     String recipient,
     String itemId,
     Uint8List bytes,
-    DateTime expires,
-  ) {
+    DateTime expires, {
+    required String sender,
+  }) {
     _checkIds(recipient, itemId);
     final now = _clock();
     if (!expires.isAfter(now)) {
@@ -221,20 +248,39 @@ final class TomSecretsRelayMailbox {
       if (items.any((i) => i.id == itemId)) {
         throw TomSecretsRelayRefused(409, 'the item $itemId exists');
       }
-      final held = items.fold<int>(0, (n, i) => n + i.size);
-      if (items.length >= config.itemsPerRecipient ||
-          held + bytes.length > config.bytesPerRecipient) {
-        final next = items.isEmpty
+      Duration nextExpiry(Iterable<TomSecretsRelayItem> of) {
+        final next = of.isEmpty
             ? const Duration(hours: 1)
-            : items
+            : of
                   .map((i) => i.expires)
                   .reduce((a, b) => a.isBefore(b) ? a : b)
                   .difference(now);
+        return next.isNegative ? const Duration(minutes: 10) : next;
+      }
+
+      final held = items.fold<int>(0, (n, i) => n + i.size);
+      if (items.length >= config.itemsPerRecipient ||
+          held + bytes.length > config.bytesPerRecipient) {
         throw TomSecretsRelayRefused(
           429,
           'the mailbox is full (${config.itemsPerRecipient} items or '
           '${config.bytesPerRecipient} bytes)',
-          retryAfter: next.isNegative ? const Duration(minutes: 10) : next,
+          retryAfter: nextExpiry(items),
+        );
+      }
+      final own = [
+        for (final i in items)
+          if (i.sender == sender) i,
+      ];
+      final ownBytes = own.fold<int>(0, (n, i) => n + i.size);
+      if (own.length >= config.itemsPerSender ||
+          ownBytes + bytes.length > config.bytesPerSender) {
+        throw TomSecretsRelayRefused(
+          429,
+          'the mailbox holds as much from this sender as one sender may '
+          'leave there (${config.itemsPerSender} items or '
+          '${config.bytesPerSender} bytes)',
+          retryAfter: nextExpiry(own),
         );
       }
       await store.putBytes(key: _itemKey(recipient, itemId), bytes: bytes);
@@ -245,6 +291,7 @@ final class TomSecretsRelayMailbox {
           size: bytes.length,
           received: now,
           expires: expires,
+          sender: sender,
         ),
       ]);
     });
@@ -323,8 +370,18 @@ final class TomSecretsRelayMailbox {
   }
 }
 
+/// What a proof challenge's `age` file holds:
+/// `tsm-relay-proof-v1 <relay> <recipient> <token>`, the relay named by its
+/// authority as the client reached it (`tomSecretsRelayAuthority`). The
+/// client sends the token only to the relay the text names.
+String tomSecretsRelayProofText(String relay, String recipient, String token) =>
+    '$tomSecretsRelayProofVersion $relay $recipient $token';
+
+/// The first word of a proof challenge's text.
+const String tomSecretsRelayProofVersion = 'tsm-relay-proof-v1';
+
 /// The recipients' proofs: challenges answered with an `age` file, and the
-/// tokens they carry.
+/// tokens they carry (each good for one request).
 final class TomSecretsRelayProofs {
   /// The proofs under [config], the time read from [clock].
   TomSecretsRelayProofs(
@@ -353,10 +410,18 @@ final class TomSecretsRelayProofs {
   final Map<String, (String, DateTime)> _proofs = {};
 
   /// The challenge for [recipient], whose full recipient string is
-  /// [recipientText]: an `age` file to it holding a fresh token. Throws
+  /// [recipientText], asked from [caller] (its address) of the relay
+  /// reached as [relay] (its authority): an `age` file to it holding
+  /// [tomSecretsRelayProofText] with a fresh token. Throws
   /// [TomSecretsRelayRefused]: 400 when the text is no hybrid recipient or
-  /// does not hash to [recipient], 429 past 20 challenges an hour.
-  Future<Uint8List> challenge(String recipient, String recipientText) async {
+  /// does not hash to [recipient], 429 past the caller's challenges an hour
+  /// (counted per caller, so no one exhausts a member's).
+  Future<Uint8List> challenge(
+    String recipient,
+    String recipientText, {
+    required String caller,
+    required String relay,
+  }) async {
     if (!tomSecretsRelayIsRecipient(recipient)) {
       throw const TomSecretsRelayRefused(400, 'not a recipient id');
     }
@@ -378,11 +443,11 @@ final class TomSecretsRelayProofs {
         'the recipient does not hash to the mailbox\'s id',
       );
     }
-    final d = await _limiter.hit(recipient, _rule);
+    final d = await _limiter.hit(caller, _rule);
     if (!d.allowed) {
       throw TomSecretsRelayRefused(
         429,
-        'at most ${config.challengesPerHour} challenges per hour',
+        'at most ${config.challengesPerHour} challenges per address per hour',
         retryAfter: d.retryAfter,
       );
     }
@@ -391,13 +456,17 @@ final class TomSecretsRelayProofs {
         .encode(List.generate(32, (_) => _random.nextInt(256)))
         .replaceAll('=', '');
     _proofs[_hash(token)] = (recipient, _clock().add(config.proofLifetime));
-    return tomSecretsAgeEncrypt(utf8.encode(token), [parsed]);
+    return tomSecretsAgeEncrypt(
+      utf8.encode(tomSecretsRelayProofText(relay, recipient, token)),
+      [parsed],
+    );
   }
 
-  /// Whether [token] proves [recipient] now.
+  /// Whether [token] proves [recipient] now; a token is used up by the
+  /// request it is sent with (proven or not), so it is never good twice.
   bool verify(String recipient, String? token) {
     if (token == null || token.isEmpty) return false;
-    final p = _proofs[_hash(token)];
+    final p = _proofs.remove(_hash(token));
     if (p == null) return false;
     return p.$1 == recipient && p.$2.isAfter(_clock());
   }

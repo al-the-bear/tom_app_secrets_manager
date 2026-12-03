@@ -70,7 +70,12 @@ void main() {
     'a link, paced, never block the address',
     () async {
       final root = await Directory.systemTemp.createTemp('relay_pacing');
-      addTearDown(() => root.delete(recursive: true));
+      addTearDown(() async {
+        // The services kept their identity key and their own item in the
+        // login keychain (macOS): removed with their data directories.
+        tomSecretsDeleteDataDirectoryKeychainItems('${root.path}/data');
+        await root.delete(recursive: true);
+      });
       final primary = tomSecretsNewVault(
         Credentials(ProtectedValue.fromString(_password)),
         'primary',

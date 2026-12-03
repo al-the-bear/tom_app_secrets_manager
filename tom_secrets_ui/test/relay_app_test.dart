@@ -158,6 +158,18 @@ void main() {
       expect(readAlone.addresses, isEmpty);
       expect(readAlone.relay, _repo);
       expect(() => readAlone.addressFor(const []), throwsStateError);
+      // A relay server's code: its join ticket and three words travel in
+      // the QR code as typed.
+      final served = TomSecretsPairingInvitation(
+        addresses: const [],
+        port: 0,
+        code: TomSecretsPairingCode.relayed('42kqfm'),
+        relay: TomSecretsRelayId.parse('tsm:https://relay.example'),
+      );
+      final readServed = TomSecretsPairingInvitation.parse(served.text);
+      expect(readServed.code.ticket, 'kqfm');
+      expect(readServed.code.words, hasLength(3));
+      expect(readServed.code.text, served.code.text);
       expect(
         () => TomSecretsPairingInvitation.parse(
           'tsm-pair:relay?code=42-guitar-orbit',

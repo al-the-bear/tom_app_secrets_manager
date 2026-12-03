@@ -48,8 +48,11 @@ void main() {
 
   test('a pairing through the relay: the protocol runs unchanged', () async {
     final channel = await relay().host();
-    final number = int.parse(channel.nameplate);
-    final code = TomSecretsPairingCode(number, ['guitar', 'orbit']);
+    // The giving side's code: three words, the relay's join ticket after
+    // the number.
+    final code = TomSecretsPairingCode.relayed(channel.nameplate);
+    expect(code.ticket, isNotNull);
+    expect(code.words, hasLength(3));
     final window = await TomSecretsPairingWindow.open(
       addresses: const [],
       relayChannel: channel,
@@ -68,7 +71,7 @@ void main() {
     );
     final received = await tomSecretsReceivePairingVia(
       relay(),
-      code: TomSecretsPairingCode.parse('$number guitar orbit'),
+      code: TomSecretsPairingCode.parse(code.text),
       device: 'bigbeast',
       keysFor: (giver, bundle) async {
         expect(giver, 'mbp');
@@ -84,11 +87,11 @@ void main() {
 
   test('a wrong code fails at the key confirmation', () async {
     final channel = await relay().host();
-    final number = int.parse(channel.nameplate);
+    final code = TomSecretsPairingCode.relayed(channel.nameplate);
     final window = await TomSecretsPairingWindow.open(
       addresses: const [],
       relayChannel: channel,
-      code: TomSecretsPairingCode(number, ['guitar', 'orbit']),
+      code: code,
       device: 'mbp',
       bundleFor: (_) async =>
           TomSecretsPairingBundle(vaults: const [], giverKeys: keys),
@@ -100,7 +103,10 @@ void main() {
     await expectLater(
       tomSecretsReceivePairingVia(
         relay(),
-        code: TomSecretsPairingCode(number, ['guitar', 'ocean']),
+        code: TomSecretsPairingCode(code.number, [
+          ...code.words.take(2),
+          code.words[2] == 'ocean' ? 'orbit' : 'ocean',
+        ], ticket: code.ticket),
         device: 'intruder',
         keysFor: (_, _) async => keys,
       ),
@@ -109,9 +115,32 @@ void main() {
     await outcome;
   });
 
+  test('without the join ticket a stranger reaches no pairing; the joiner '
+      'is told, naming the relay', () async {
+    final channel = await relay().host();
+    final number = channel.nameplate.substring(0, channel.nameplate.length - 4);
+    final wrong = channel.nameplate.endsWith('aaaa') ? 'bbbb' : 'aaaa';
+    await expectLater(
+      relay().join('$number$wrong'),
+      throwsA(
+        isA<TomSecretsRelayException>().having(
+          (e) => e.message,
+          'message',
+          contains('no pairing waits'),
+        ),
+      ),
+    );
+    // A code without a ticket is not sent at all.
+    expect(
+      () => relay().join(number),
+      throwsA(isA<TomSecretsRelayException>()),
+    );
+    await channel.close();
+  });
+
   test('a nameplate that is not open is said, naming the relay', () async {
     await expectLater(
-      relay().join('999'),
+      relay().join('999abcd'),
       throwsA(
         isA<TomSecretsRelayException>()
             .having((e) => e.relay, 'relay', id.text)

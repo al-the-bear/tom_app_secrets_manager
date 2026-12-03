@@ -284,7 +284,8 @@ the wizard's first step, choose "Pair with another desktop" and give:
 - **"Its address"** as the other machine shows it, for example
   `192.168.1.20:47900`. On the same network leave it empty: the app finds the
   other machine by the code. Over a VPN, type the address.
-- **"The code"**, for example `7-guitar-orbit`.
+- **"The code"**, for example `7-guitar-orbit`, or through a relay one
+  with three words, for example `7kqfm-guitar-orbit-maple`.
 - **"This machine's approval link (optional)"**: a VPN or LAN address of
   this machine and a port, for example `10.8.0.6:47731`, never `0.0.0.0`.
   The other machine is told it and answers this one's approval prompts over
@@ -1300,27 +1301,29 @@ Windows Defender Firewall asks whether the app may accept connections: allow
 it.
 
 **Through a relay.** "Also through a relay" above the button picks a relay
-from the [Relays](#relays) list (the default for pairing is preselected;
-"None (the LAN and the VPN)" pairs on the network and the VPN only; with no
-relay known, the screen says "Add relays on the Sharing screen."). With a
-relay server as the relay, the pairing also waits there for any machine
-that reaches the server: the server gives the code's number and carries
-the pairing's encrypted messages between the two machines over a
-WebSocket. A magic-wormhole server does the same in a mailbox it keeps
-while both sides are there: it gives the code's number, the pairing's
-messages are its mailbox messages, and the pairing waits there 10 minutes.
-With a GitHub repository as the relay, the pairing also waits there, for a
-machine that reaches neither this network nor the VPN but reaches the
-repository with its own token. The code's number is then the pairing's
-number in the repository, and the screen and the QR code name the relay.
-The pairing's messages travel as files under `relay/pair/<number>/` in the
-repository, polled every two seconds, through a vault this machine serves
-from that repository; they hold nothing secret and are deleted when both
-sides are done (an abandoned one after an hour). Whichever comes first, the
-network or the relay, takes the code. A relay that cannot carry the
-pairing is said in red ("The relay … cannot host: …"); the window then
-waits on the network and the VPN only, and the app never switches to
-another relay by itself.
+from the [Relays](#relays) list (the default for pairing is preselected; "None
+(the LAN and the VPN)" pairs on the network and the VPN only; with no relay
+known, the screen says "Add relays on the Sharing screen."). Through a relay
+the code has three words, since anyone on the internet may reach the relay.
+With a relay server as the relay, the pairing also waits there for a machine
+that reaches the server and has the code: the server gives the code's number
+and a join ticket, four letters after the number (`7kqfm-guitar-orbit-maple`),
+lets only a machine that names both onto the pairing, and carries the
+pairing's encrypted messages between the two machines over a WebSocket. A
+magic-wormhole server does the same in a mailbox it keeps while both sides are
+there: it gives the code's number, the pairing's messages are its mailbox
+messages, and the pairing waits there 10 minutes. With a GitHub repository as
+the relay, the pairing also waits there, for a machine that reaches neither
+this network nor the VPN but reaches the repository with its own token. The
+code's number is then the pairing's number in the repository, and the screen
+and the QR code name the relay. The pairing's messages travel as files under
+`relay/pair/<number>/` in the repository, polled every two seconds, through a
+vault this machine serves from that repository; they hold nothing secret and
+are deleted when both sides are done (an abandoned one after an hour).
+Whichever comes first, the network or the relay, takes the code. A relay that
+cannot carry the pairing is said in red ("The relay … cannot host: …"); the
+window then waits on the network and the VPN only, and the app never switches
+to another relay by itself.
 
 **The approval link through the relay server.** When you pair through a
 relay server, it is also offered for the approval link: later, when the

@@ -92,10 +92,12 @@ String replaceTranscript(String text, String name, String body) {
   return '${text.substring(0, open + 8)}$body${text.substring(close)}';
 }
 
-/// An answer's [text] with a nameplate's number as 42, every time as
-/// `2026-11-24T09:10:00.000Z` and a `Retry-After` as 3600.
+/// An answer's [text] with a nameplate's number as 42, its join ticket as
+/// `kqfm`, every time as `2026-11-24T09:10:00.000Z` and a `Retry-After` as
+/// 3600.
 String normalize(String text) => text
     .replaceAll(RegExp(r'"nameplate":"\d+"'), '"nameplate":"42"')
+    .replaceAll(RegExp(r'"ticket":"[a-z]{4}"'), '"ticket":"kqfm"')
     .replaceAll(
       RegExp(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z'),
       '2026-11-24T09:10:00.000Z',

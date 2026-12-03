@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- A pairing window that also waits on a relay shows three words, and on a
+  relay server the relay's join ticket after the number
+  (`TomSecretsPairingCode.relayed`, `7kqfm-guitar-orbit-maple`; tsm_vuln5).
+
 - Auto-type is bound to the window it was matched for (tsm_vuln4):
   `TomSecretsWindow` (id, process, program) replaces the window title in
   `TomSecretsKeyboard.activeWindow`; `type` checks the window before every

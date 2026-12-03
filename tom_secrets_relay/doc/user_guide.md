@@ -32,7 +32,12 @@ network or over a VPN. A relay carries their traffic when they cannot. It
 serves three things:
 
 - **Pairing:** a new device and the giving app meet on a numbered
-  nameplate for 10 minutes; the relay joins the two WebSockets.
+  nameplate for 10 minutes; the relay joins the two WebSockets. A device
+  names the nameplate with its join ticket, four letters the relay made
+  with it and the giving app shows in the pairing code
+  (`7kqfm-guitar-orbit-maple`): without the code, a connection gets the
+  answer an unknown nameplate gets, so no stranger finds an open pairing
+  or takes it.
 - **The approval link:** a server and the desktop that approves its
   prompts meet on a random link id and stay joined.
 - **The mailbox:** a member puts an entry shared with another member into
@@ -70,8 +75,9 @@ flowchart LR
 **The relay sees only ciphertext.** The pairing (SPAKE2 with ML-KEM-768)
 and the link (Noise KK with ML-KEM-768) run their handshakes end to end
 inside the relay's channels; a mailbox item is an `age` package encrypted
-to the recipient's member key. The relay never learns the pairing code, a
-secret, a vault or a key. It does see the addresses that connect, when,
+to the recipient's member key. The relay never learns the pairing code's
+words, a secret, a vault or a key (it makes the join ticket, the code's
+first part, itself). It does see the addresses that connect, when,
 how much they send, and which mailbox (a fingerprint) an item is for. It
 imports no vault format.
 
@@ -180,7 +186,7 @@ $ curl -i https://relay.example.org/v1/mailbox/abcdefghijklmnopqrstuvwxyz234567a
 HTTP/1.1 401
 content-type: application/json
 
-{"error":"the mailbox needs the recipient's proof: POST /v1/mailbox/<recipient>/challenge, then the decrypted token as Authorization: Bearer"}
+{"error":"the mailbox needs the recipient's proof: POST /v1/mailbox/<recipient>/challenge, then the decrypted token as Authorization: Bearer (a token is good for one request)"}
 ```
 
 **To make an instance token:** give each team or user their own, at least
@@ -229,12 +235,28 @@ which limit; the apps and `tsm` wait that long and try once more:
 | What | Limit | Key |
 | --- | --- | --- |
 | nameplates | 10 per address per hour, 10 minutes each | `pairing.*` |
+| pairing connections | 20 per address per hour, refused or not | `pairing.joinsPerHour` |
 | a pairing channel | 64 KB per frame, 1 MB in all | `pairing.*` |
 | approval links | 10 open per token, 64 KB per frame, 24 hours alone | `link.*` |
+| link connections | 120 per address per hour, refused or not | `link.opensPerHour` |
 | mailbox puts | 30 per token per hour (open mode: per address) | `mailbox.putsPerHour` |
 | a mailbox item | 1 MB, at most 30 days | `mailbox.*` |
 | a recipient | 200 items or 50 MB | `mailbox.*` |
-| proof challenges | 20 per recipient per hour, valid 5 minutes | `proof.*` |
+| one sender's items for a recipient | 50 items or 10 MB | `mailbox.*PerSender` |
+| proof challenges | 120 per caller address per hour; a proof is good for one request within 5 minutes | `proof.*` |
+
+**A nameplate is not told to anyone who asks:** a pairing connection to a
+nameplate never allocated, expired, already taken by two devices, or named
+without its join ticket gets the same 404, and every pairing connection
+counts against its address's 20 an hour.
+
+**The mailbox is the recipient's alone:** a proof challenge is counted
+against the address that asks for it, so no stranger who knows a member's
+key uses up that member's challenges; each proof opens the mailbox for one
+request and names the relay as the device reached it (below), so it is
+useless on any other relay. A sender (an instance token, in open mode an
+address) leaves at most 50 items or 10 MB in one mailbox, so it cannot
+fill it for the others.
 
 <!-- transcript rate-limited -->
 ```text
@@ -313,6 +335,12 @@ and `mod_ssl`), for the relay on the loopback port 47910:
 </VirtualHost>
 ```
 
+- **The relay's own name:** a proof challenge names the relay as the
+  device reached it, and the device sends the proof back only to that
+  relay. The relay takes the name from `relay.publicUrl` when it is set,
+  else from the trusted proxy's `X-Forwarded-Host` (`mod_proxy_http` adds
+  it), else from `Host` (`ProxyPreserveHost On`). Set `relay.publicUrl`
+  (`https://relay.example.org`) when the proxy sends neither.
 - **`X-Forwarded-For`:** `mod_proxy_http` adds it. The relay believes it
   only from `relay.trustedProxies` (the loopback by default), so with the
   relay on the loopback the default is right. In a container with a
@@ -387,7 +415,7 @@ $ curl -i -X POST https://relay.example.org/v1/pair
 HTTP/1.1 200
 content-type: application/json
 
-{"nameplate":"42","expires":"2026-11-24T09:10:00.000Z"}
+{"nameplate":"42","ticket":"kqfm","expires":"2026-11-24T09:10:00.000Z"}
 ```
 
 **The expiry job** runs every `expiryMinutes` (10): it deletes the items

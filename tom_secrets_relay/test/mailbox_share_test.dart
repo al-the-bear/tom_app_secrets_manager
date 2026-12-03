@@ -59,7 +59,12 @@ void main() {
     relayId = 'tsm:http://127.0.0.1:${relay.port}';
     if (Platform.isWindows) return;
     final root = await Directory.systemTemp.createTemp('relay_mailbox');
-    addTearDown(() => root.delete(recursive: true));
+    addTearDown(() async {
+      // The services kept their identity key and their own item in the
+      // login keychain (macOS): removed with their data directories.
+      tomSecretsDeleteDataDirectoryKeychainItems('${root.path}/data');
+      await root.delete(recursive: true);
+    });
     final primary = tomSecretsNewVault(
       Credentials(ProtectedValue.fromString(_password)),
       'primary',

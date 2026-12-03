@@ -96,7 +96,13 @@ void main() {
     addTearDown(relay.stop);
     if (Platform.isWindows) return;
     final root = await Directory.systemTemp.createTemp('relay_link');
-    addTearDown(() => root.delete(recursive: true));
+    addTearDown(() async {
+      // The services kept their identity key and their own item in the
+      // login keychain (macOS): removed with their data directories.
+      tomSecretsDeleteDataDirectoryKeychainItems('${root.path}/mbp/data');
+      tomSecretsDeleteDataDirectoryKeychainItems('${root.path}/bigbeast/data');
+      await root.delete(recursive: true);
+    });
     // A primary vault both machines serve, as the fleet shares it.
     final primary = tomSecretsNewVault(
       Credentials(ProtectedValue.fromString(_password)),

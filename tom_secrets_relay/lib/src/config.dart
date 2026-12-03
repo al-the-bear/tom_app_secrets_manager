@@ -41,6 +41,7 @@ final class TomSecretsRelayConfig {
     this.allow = const [],
     this.trustedProxies = const ['127.0.0.1', '::1'],
     this.storageDirectory = 'relay-data',
+    this.publicUrl,
     this.requestsPerSecond = 10,
     this.requestsPerMinute = 120,
     this.requestsPerDay = 2000,
@@ -51,10 +52,12 @@ final class TomSecretsRelayConfig {
     ],
     this.blockMemory = const Duration(days: 90),
     this.nameplatesPerHour = 10,
+    this.pairJoinsPerHour = 20,
     this.nameplateLifetime = const Duration(minutes: 10),
     this.pairingFrameBytes = 64 * 1024,
     this.pairingChannelBytes = 1024 * 1024,
     this.linksPerToken = 10,
+    this.linkOpensPerHour = 120,
     this.linkFrameBytes = 64 * 1024,
     this.linkAloneTimeout = const Duration(hours: 24),
     this.keepaliveInterval = const Duration(seconds: 30),
@@ -62,8 +65,10 @@ final class TomSecretsRelayConfig {
     this.itemBytes = 1024 * 1024,
     this.itemsPerRecipient = 200,
     this.bytesPerRecipient = 50 * 1024 * 1024,
+    this.itemsPerSender = 50,
+    this.bytesPerSender = 10 * 1024 * 1024,
     this.maxExpiry = const Duration(days: 30),
-    this.challengesPerHour = 20,
+    this.challengesPerHour = 120,
     this.proofLifetime = const Duration(minutes: 5),
     this.expiryInterval = const Duration(minutes: 10),
   });
@@ -177,6 +182,7 @@ final class TomSecretsRelayConfig {
           ? strings('trustedProxies')
           : d.trustedProxies,
       storageDirectory: m['storage']?.toString() ?? d.storageDirectory,
+      publicUrl: _publicUrl(m['publicUrl']),
       requestsPerSecond: number(dos, 'dos.', 'perSecond', d.requestsPerSecond),
       requestsPerMinute: number(dos, 'dos.', 'perMinute', d.requestsPerMinute),
       requestsPerDay: number(dos, 'dos.', 'perDay', d.requestsPerDay),
@@ -189,6 +195,12 @@ final class TomSecretsRelayConfig {
         'pairing.',
         'nameplatesPerHour',
         d.nameplatesPerHour,
+      ),
+      pairJoinsPerHour: number(
+        pairing,
+        'pairing.',
+        'joinsPerHour',
+        d.pairJoinsPerHour,
       ),
       nameplateLifetime: Duration(
         minutes: number(
@@ -211,6 +223,12 @@ final class TomSecretsRelayConfig {
         d.pairingChannelBytes,
       ),
       linksPerToken: number(link, 'link.', 'perToken', d.linksPerToken),
+      linkOpensPerHour: number(
+        link,
+        'link.',
+        'opensPerHour',
+        d.linkOpensPerHour,
+      ),
       linkFrameBytes: number(link, 'link.', 'frameBytes', d.linkFrameBytes),
       linkAloneTimeout: Duration(
         hours: number(link, 'link.', 'aloneHours', d.linkAloneTimeout.inHours),
@@ -240,6 +258,18 @@ final class TomSecretsRelayConfig {
         'mailbox.',
         'bytesPerRecipient',
         d.bytesPerRecipient,
+      ),
+      itemsPerSender: number(
+        mailbox,
+        'mailbox.',
+        'itemsPerSender',
+        d.itemsPerSender,
+      ),
+      bytesPerSender: number(
+        mailbox,
+        'mailbox.',
+        'bytesPerSender',
+        d.bytesPerSender,
       ),
       maxExpiry: Duration(
         days: number(mailbox, 'mailbox.', 'maxExpiryDays', d.maxExpiry.inDays),
@@ -278,6 +308,12 @@ final class TomSecretsRelayConfig {
   /// Where the mailbox and the block list are kept.
   final String storageDirectory;
 
+  /// The address clients reach the relay at (`https://relay.example`), or
+  /// null: then the host the request names (the trusted proxy's
+  /// `X-Forwarded-Host`, else `Host`). A proof challenge names it, so a
+  /// proof is not taken to another relay ([publicAuthority]).
+  final String? publicUrl;
+
   /// Denial-of-service protection: the requests one address may make in a
   /// second, a minute, a day before it is blocked.
   final int requestsPerSecond;
@@ -298,6 +334,11 @@ final class TomSecretsRelayConfig {
   /// Nameplates one address may allocate per hour.
   final int nameplatesPerHour;
 
+  /// Pairing channels one address may open (or try to) per hour: a
+  /// nameplate is a number of 1–999, so this is what keeps one address
+  /// from sweeping them.
+  final int pairJoinsPerHour;
+
   /// How long a nameplate stays open.
   final Duration nameplateLifetime;
 
@@ -309,6 +350,9 @@ final class TomSecretsRelayConfig {
 
   /// Approval links open at once per instance token.
   final int linksPerToken;
+
+  /// Approval links one address may open (or try to) per hour.
+  final int linkOpensPerHour;
 
   /// The largest frame on an approval link.
   final int linkFrameBytes;
@@ -335,13 +379,21 @@ final class TomSecretsRelayConfig {
   /// The most bytes waiting for one recipient.
   final int bytesPerRecipient;
 
+  /// The most items one sender (an instance token; open mode: an address)
+  /// has waiting for one recipient, so no sender fills a mailbox.
+  final int itemsPerSender;
+
+  /// The most bytes one sender has waiting for one recipient.
+  final int bytesPerSender;
+
   /// The latest expiry a put may ask for.
   final Duration maxExpiry;
 
-  /// Proof challenges per recipient per hour.
+  /// Proof challenges per caller address per hour (every mailbox read
+  /// takes one: a proof is good for one request).
   final int challengesPerHour;
 
-  /// How long an answered proof is accepted.
+  /// How long an answered proof is accepted (once).
   final Duration proofLifetime;
 
   /// How often the expiry job runs.
@@ -355,16 +407,19 @@ final class TomSecretsRelayConfig {
     allow: allow,
     trustedProxies: trustedProxies,
     storageDirectory: directory,
+    publicUrl: publicUrl,
     requestsPerSecond: requestsPerSecond,
     requestsPerMinute: requestsPerMinute,
     requestsPerDay: requestsPerDay,
     blockDurations: blockDurations,
     blockMemory: blockMemory,
     nameplatesPerHour: nameplatesPerHour,
+    pairJoinsPerHour: pairJoinsPerHour,
     nameplateLifetime: nameplateLifetime,
     pairingFrameBytes: pairingFrameBytes,
     pairingChannelBytes: pairingChannelBytes,
     linksPerToken: linksPerToken,
+    linkOpensPerHour: linkOpensPerHour,
     linkFrameBytes: linkFrameBytes,
     linkAloneTimeout: linkAloneTimeout,
     keepaliveInterval: keepaliveInterval,
@@ -372,6 +427,8 @@ final class TomSecretsRelayConfig {
     itemBytes: itemBytes,
     itemsPerRecipient: itemsPerRecipient,
     bytesPerRecipient: bytesPerRecipient,
+    itemsPerSender: itemsPerSender,
+    bytesPerSender: bytesPerSender,
     maxExpiry: maxExpiry,
     challengesPerHour: challengesPerHour,
     proofLifetime: proofLifetime,
@@ -385,6 +442,26 @@ final class TomSecretsRelayConfig {
       if (_sameText(e.value, token)) return e.key;
     }
     return null;
+  }
+
+  /// The authority (`host` or `host:port`) of [publicUrl], or null.
+  String? get publicAuthority =>
+      publicUrl == null ? null : Uri.parse(publicUrl!).authority;
+
+  static String? _publicUrl(Object? v) {
+    if (v == null) return null;
+    final text = '$v'.trim();
+    final u = Uri.tryParse(text);
+    if (u == null ||
+        !(u.scheme == 'https' || u.scheme == 'http') ||
+        u.host.isEmpty) {
+      throw TomSecretsRelayConfigException(
+        'publicUrl',
+        'the address clients reach the relay at is expected, e.g. '
+            'https://relay.example, not "$text"',
+      );
+    }
+    return text;
   }
 
   /// How long the [n]th block (1 the first) lasts.

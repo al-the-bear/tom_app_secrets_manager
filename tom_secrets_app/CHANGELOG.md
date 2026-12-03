@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.14
+
+- Pairing through a relay shows a longer code: three words, and on a relay
+  server a join ticket after the number (`7kqfm-guitar-orbit-maple`), so a
+  stranger who reaches the relay neither takes the pairing nor guesses it.
+  Shares read from a relay server's mailbox send each proof only to the
+  relay that made it, once (tsm_vuln5). Needs `tom_secrets_relay` 0.4.0.
+
 ## 0.1.13
 
 - Auto-type types only into the window it matched, checked before every

@@ -31,6 +31,9 @@ void main() {
     TomSecretsRelayConfig config = const TomSecretsRelayConfig(),
   ]) => TomSecretsRelayRendezvous(config, clock: () => now);
 
+  /// What a connection names: the nameplate and its join ticket.
+  String ticketed(TomSecretsRelayNameplate n) => '${n.nameplate}${n.ticket}';
+
   group('pairing', () {
     test('nameplates are 1-999, unique among the open ones', () {
       final r = rendezvous();
@@ -41,13 +44,14 @@ void main() {
         expect(value, inInclusiveRange(1, 999));
         expect(seen.add(n.nameplate), isTrue);
         expect(n.expires, now.add(const Duration(minutes: 10)));
+        expect(n.ticket, matches('^[$tomSecretsRelayTicketLetters]{4}\$'));
       }
       expect(r.allocate, throwsStateError);
     });
 
     test('the first two are joined, a third is refused', () {
       final r = rendezvous();
-      final n = r.allocate().nameplate;
+      final n = ticketed(r.allocate());
       final a = _Peer(), b = _Peer();
       final channel = r.joinPair(n, a);
       expect(r.joinPair(n, b), same(channel));
@@ -59,15 +63,30 @@ void main() {
       expect(a.got, [
         [3],
       ]);
+      // Refused with the answer an unknown nameplate gets: whether a
+      // nameplate is open is told to nobody.
       expect(
         () => r.joinPair(n, _Peer()),
-        _refused(TomSecretsRelayClose.taken, 409),
+        _refused(TomSecretsRelayClose.unknown, 404),
       );
+      expect(
+        () => r.joinPair(
+          '${(int.parse(n.substring(0, n.length - 4)) % 999) + 1}'
+          '${n.substring(n.length - 4)}',
+          _Peer(),
+        ),
+        _refused(TomSecretsRelayClose.unknown, 404),
+      );
+      try {
+        r.joinPair(n, _Peer());
+      } on TomSecretsRelayRefusal catch (taken) {
+        expect(taken.message, tomSecretsRelayNoPairing.message);
+      }
     });
 
     test('what a side sends alone waits for the other', () {
       final r = rendezvous();
-      final n = r.allocate().nameplate;
+      final n = ticketed(r.allocate());
       final a = _Peer(), b = _Peer();
       final channel = r.joinPair(n, a);
       channel.forward(a, [9]);
@@ -77,13 +96,34 @@ void main() {
       ]);
     });
 
+    test('a nameplate without its ticket, or with another, is refused with '
+        'the same answer', () {
+      final r = rendezvous();
+      final a = r.allocate();
+      final other = a.ticket == 'aaaa' ? 'bbbb' : 'aaaa';
+      for (final named in [
+        a.nameplate,
+        '${a.nameplate}$other',
+        '${a.nameplate}${a.ticket.toUpperCase()}',
+        '0${a.nameplate}${a.ticket}',
+      ]) {
+        expect(
+          () => r.joinPair(named, _Peer()),
+          _refused(TomSecretsRelayClose.unknown, 404),
+          reason: named,
+        );
+      }
+      // With its ticket it opens.
+      r.joinPair(ticketed(a), _Peer());
+    });
+
     test('an unknown or expired nameplate is refused', () {
       final r = rendezvous();
       expect(
-        () => r.joinPair('5', _Peer()),
+        () => r.joinPair('5abcd', _Peer()),
         _refused(TomSecretsRelayClose.unknown, 404),
       );
-      final n = r.allocate().nameplate;
+      final n = ticketed(r.allocate());
       now = now.add(const Duration(minutes: 11));
       expect(
         () => r.joinPair(n, _Peer()),
@@ -93,7 +133,7 @@ void main() {
 
     test('expiry closes an open pairing and frees its nameplate', () {
       final r = rendezvous();
-      final n = r.allocate().nameplate;
+      final n = ticketed(r.allocate());
       final a = _Peer();
       r.joinPair(n, a);
       now = now.add(const Duration(minutes: 10, seconds: 1));
@@ -104,7 +144,7 @@ void main() {
 
     test('a side leaving closes the other and releases the nameplate', () {
       final r = rendezvous();
-      final n = r.allocate().nameplate;
+      final n = ticketed(r.allocate());
       final a = _Peer(), b = _Peer();
       final channel = r.joinPair(n, a);
       r.joinPair(n, b);
@@ -119,7 +159,7 @@ void main() {
 
     test('64 KB per frame, 1 MB per channel', () {
       final r = rendezvous();
-      final n = r.allocate().nameplate;
+      final n = ticketed(r.allocate());
       final a = _Peer(), b = _Peer();
       final channel = r.joinPair(n, a);
       r.joinPair(n, b);
@@ -129,7 +169,7 @@ void main() {
       expect(a.closedWith, TomSecretsRelayClose.tooLarge);
       expect(b.closedWith, TomSecretsRelayClose.tooLarge);
 
-      final n2 = r.allocate().nameplate;
+      final n2 = ticketed(r.allocate());
       final c = _Peer(), d = _Peer();
       final second = r.joinPair(n2, c);
       r.joinPair(n2, d);

@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.4.0
+
+The relay hardened against strangers on the internet (tsm_vuln5):
+
+- **Pairing:** `POST /v1/pair` answers a join ticket with the nameplate
+  (`{nameplate, ticket, expires}`, four letters); a pairing connection
+  names both (`/v1/pair/<number><ticket>`). A connection without the
+  ticket or with another, to an unknown or expired nameplate, or to one two
+  devices are on gets one and the same 404 (close code 4404), so no one
+  learns which nameplates are open or takes one without the code. Each
+  address may open 20 pairing connections an hour, refused or not
+  (`pairing.joinsPerHour`), and 120 link connections
+  (`link.opensPerHour`).
+- **The proof:** a challenge's `age` file holds
+  `tsm-relay-proof-v1 <relay> <recipient> <token>`, the relay named as the
+  client reached it (`relay.publicUrl`, else the trusted proxy's
+  `X-Forwarded-Host`, else `Host`), so a client never takes a proof to
+  another relay; a token opens the mailbox for one request. Challenges are
+  counted per caller address (120 an hour), so no stranger uses up a
+  member's.
+- **The mailbox:** one sender (an instance token; open mode: an address)
+  leaves at most 50 items or 10 MB for one recipient
+  (`mailbox.itemsPerSender`, `mailbox.bytesPerSender`), so it cannot fill
+  a mailbox for the others.
+- Clients need `tom_secrets_core` 0.2.53 (the ticketed codes, the bound
+  proof); older ones are refused at pairing and at the mailbox.
+
 ## 0.3.3
 
 - On `tom_core_server` 1.5.2 and `tom_core_kernel` 1.2.1 (resolved to the

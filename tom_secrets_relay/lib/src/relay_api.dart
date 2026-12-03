@@ -5,11 +5,11 @@
 ///
 /// | Endpoint | Purpose |
 /// | --- | --- |
-/// | `POST /v1/pair` | a nameplate for 10 minutes: `{nameplate, expires}` |
-/// | `GET /v1/pair/<nameplate>` | WebSocket: the pairing channel |
+/// | `POST /v1/pair` | a nameplate for 10 minutes: `{nameplate, ticket, expires}` |
+/// | `GET /v1/pair/<nameplate><ticket>` | WebSocket: the pairing channel |
 /// | `GET /v1/link/<link-id>` | WebSocket: the approval link (a token in token mode) |
 /// | `PUT /v1/mailbox/<recipient>/<item-id>` | stores a package; `Tsm-Expires` |
-/// | `POST /v1/mailbox/<recipient>/challenge` | the recipient's proof |
+/// | `POST /v1/mailbox/<recipient>/challenge` | the recipient's proof (one request) |
 /// | `GET /v1/mailbox/<recipient>` | the items waiting (with the proof) |
 /// | `GET` / `DELETE /v1/mailbox/<recipient>/<item-id>` | one item (with the proof) |
 ///
@@ -43,7 +43,7 @@ abstract class TomSecretsRelayService {
   )
   Future<Response> allocate(Request request);
 
-  /// A pairing channel under [nameplate].
+  /// A pairing channel under [nameplate] (`<number><ticket>`).
   @TomPublicAccess()
   @TomWebSocketEndpoint(uri: '/pair/{nameplate}')
   Future<void> pair(TomWebSocketConnection socket, String nameplate);
@@ -155,6 +155,7 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
     }
     return _json({
       'nameplate': n.nameplate,
+      'ticket': n.ticket,
       'expires': n.expires.toUtc().toIso8601String(),
     });
   });
@@ -262,7 +263,16 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
           : 'puts per instance token per hour',
     );
     final bytes = await _readBody(request, _config.itemBytes);
-    await state.mailbox.put(recipient, itemId, bytes, expires.toUtc());
+    await state.mailbox.put(
+      recipient,
+      itemId,
+      bytes,
+      expires.toUtc(),
+      sender: tomSecretsRelaySender(
+        token: token,
+        address: state.addressOf(request),
+      ),
+    );
     tomLog.info(
       'relay: put ${bytes.length} bytes for '
       '${tomSecretsRelayShortRecipient(recipient)}'
@@ -278,6 +288,8 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
         final file = await state.proofs.challenge(
           recipient,
           utf8.decode(body, allowMalformed: true),
+          caller: state.addressOf(request),
+          relay: state.authorityOf(request),
         );
         return Response.ok(
           file,
@@ -301,7 +313,7 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
         401,
         'the mailbox needs the recipient\'s proof: POST '
         '/v1/mailbox/<recipient>/challenge, then the decrypted token as '
-        'Authorization: Bearer',
+        'Authorization: Bearer (a token is good for one request)',
       );
     }
     return body();
