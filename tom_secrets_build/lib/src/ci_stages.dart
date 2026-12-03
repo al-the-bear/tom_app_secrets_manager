@@ -20,6 +20,7 @@ const List<String> secretsCiStages = [
   'analyze',
   'test',
   'integration',
+  'keychain',
   'licences',
   'conformance',
   'standalone',
@@ -72,6 +73,12 @@ const Map<String, String> secretsCiStageDescriptions = {
       'the integration suites against the real service (test tag '
       'integration): the service built as a binary, started and driven by '
       'tsm and the Dart client',
+  'keychain':
+      'on macOS, after the suites: no keychain item of the service '
+      '(tsm.service-identity.*, tsm.keys.service.*) of a data directory but '
+      'the user\'s own is left in the login keychain (security '
+      'dump-keychain, attributes only): a test that starts the service '
+      'removes its items',
   'licences':
       'pub get in every package, then the licence-boundary check: no '
       'copyleft licence in any closure, KDBX only through tom_secrets_core; '
@@ -177,6 +184,12 @@ const String secretsCiIntegrationTag = 'integration';
 
 /// The test tag of the standalone check, run by `:standalone` only.
 const String secretsCiStandaloneTag = 'standalone';
+
+/// The test tag of the keychain check, run by `:keychain` only.
+const String secretsCiKeychainTag = 'keychain';
+
+/// The keychain test `:keychain` runs in this package.
+const String secretsCiKeychainTest = 'test/keychain_test.dart';
 
 /// The test tag of the documentation's screenshots, made by hand with
 /// `flutter test --tags screenshots --update-goldens`; `:test` leaves it out.
@@ -329,6 +342,7 @@ class SecretsCiStages {
             secretsCiBoundaryTag,
             secretsCiIntegrationTag,
             secretsCiStandaloneTag,
+            secretsCiKeychainTag,
             secretsCiScreenshotsTag,
           ]);
           await run.step(
@@ -568,6 +582,25 @@ class SecretsCiStages {
             },
           ),
         ]);
+      case 'keychain':
+        if (!Platform.isMacOS) {
+          run.skip(
+            stage,
+            'keychain',
+            'keychain.log',
+            'the login keychain is macOS\'s',
+          );
+          break;
+        }
+        await run.step(stage, 'keychain', 'keychain.log', [
+          run.tool(_buildPackage, ['pub', 'get']),
+          run.tool(_buildPackage, [
+            'test',
+            '--tags',
+            secretsCiKeychainTag,
+            secretsCiKeychainTest,
+          ]),
+        ], counts: true);
       case 'standalone':
         await run.step(stage, 'standalone', 'standalone.log', [
           run.tool(_buildPackage, ['pub', 'get']),

@@ -22,6 +22,7 @@ void main() {
         'analyze',
         'test',
         'integration',
+        'keychain',
         'licences',
         'conformance',
         'standalone',

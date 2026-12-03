@@ -89,6 +89,7 @@ flowchart LR
     analyze[":analyze"]:::step
     test[":test"]:::step
     integration[":integration"]:::step
+    keychain[":keychain"]:::step
     licences[":licences"]:::step
     conformance[":conformance"]:::step
     standalone[":standalone"]:::step
@@ -100,7 +101,7 @@ flowchart LR
     relay[":relay"]:::step
     system[":system"]:::step
   end
-  analyze --&gt; test --&gt; integration --&gt; licences
+  analyze --&gt; test --&gt; integration --&gt; keychain --&gt; licences
   licences --&gt; conformance --&gt; standalone --&gt; docs
 ```
 -->
@@ -110,11 +111,12 @@ flowchart LR
 | `:analyze` | analyzes and builds every package: Dart, npm, Cargo, CMake, Maven, Go, Python, and on macOS the AutoFill provider's target | after every change |
 | `:test` | every package's tests | after every change |
 | `:integration` | the integration suites against the real service | before a release; after a change to the service or `tsm` |
+| `:keychain` | macOS: no keychain item of a test's service left in the login keychain | after the suites (in `:all`) |
 | `:licences` | the licence-boundary check | after a dependency changed |
 | `:conformance` | every client against the protocol's case tables | after a change to the protocol or a client |
 | `:standalone` | nothing in the tracked files depends on the maintainers' workspace | before every push |
 | `:docs` | the documentation check: diagrams, links, line length, the configuration reference | after a change to a document |
-| `:all` | the seven above, in order, going on past a red one | before a release, and whenever unsure |
+| `:all` | the eight above, in order, going on past a red one | before a release, and whenever unsure |
 | `:release` | the release of the platform it runs on | to make a release |
 | `:mobile` | the Android app's signed APK | to release the mobile app |
 | `:relay` | the relay server's container image | to deploy the relay |
@@ -299,6 +301,16 @@ The log names the package and what it links. An exception for a
 file-level copyleft (as `dbus`, MPL-2.0, on Linux) is named in
 `secretsLicenceExceptions` with its reason; the check prints it on every
 run and turns red once it is no longer needed: remove it then.
+
+**The keychain check** (`:keychain`, macOS) is red when the login keychain
+holds an item of the service (`tsm.service-identity.*`,
+`tsm.keys.service.*`) of a data directory other than the user's own: a test
+started the real service in a scratch data directory and did not remove
+its items. The test's tear-down calls `tom_secrets_client`'s
+`tomSecretsDeleteDataDirectoryKeychainItems` for its data directory (the
+service tests' `Demo` and `tsm`'s do it for every demo installation).
+Delete the items the log names with `security delete-generic-password -s
+tom-secrets-manager -a <account>`; deleting reads no secret.
 
 **The standalone check** (`:standalone`) is red when a tracked file would
 not build or read right outside the maintainers' workspace:

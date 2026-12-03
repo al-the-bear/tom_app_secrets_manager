@@ -99,6 +99,11 @@ Log and step names are paths relative to the folder that holds all three.
   `integration`, left out of `:test`): `tsm`'s builds the service as a binary
   (`dart build cli`), starts it through `tsm start` on demo vaults in a scratch
   data directory, and drives it with `tsm` and the Dart client.
+- `:keychain`: on macOS, after the suites, the keychain check
+  (`test/keychain_test.dart`, tag `keychain`): no keychain item of the
+  service (`tsm.service-identity.*`, `tsm.keys.service.*`) of a data
+  directory but the user's own is left in the login keychain (`security
+  dump-keychain`, attributes only); elsewhere skipped.
 - `:licences`: `pub get` in every package, `npm ci --omit=dev` in every npm
   package that links anything (`npm ci` when it names dev dependencies),
   `cargo fetch --locked` in every Cargo package,

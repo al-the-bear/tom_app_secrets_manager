@@ -72,7 +72,12 @@ void main() {
     machine = TomSecretsDesktopServiceHost(environment: env);
   });
 
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() {
+    // The app's own service kept its items for this data directory in the
+    // login keychain (macOS): removed with it.
+    tomSecretsDeleteDataDirectoryKeychainItems('${dir.path}/data');
+    dir.deleteSync(recursive: true);
+  });
 
   test('the kinds: the app\'s own service first; a machine with a bootstrap '
       'is set up', () async {
