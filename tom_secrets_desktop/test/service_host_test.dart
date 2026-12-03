@@ -34,8 +34,8 @@ const _password = 'primary-demo-pw';
 
 const _argon2 = KdbxArgon2(
   type: KdbxArgon2Type.argon2id,
-  memory: 1 << 20,
-  iterations: 1,
+  memory: 19 << 20,
+  iterations: 2,
 );
 
 const _tenSeconds = Duration(seconds: 10);

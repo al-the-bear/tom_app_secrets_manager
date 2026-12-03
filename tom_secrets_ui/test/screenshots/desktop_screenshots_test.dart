@@ -99,8 +99,8 @@ final class _DemoHome extends IOOverrides {
 /// A light Argon2id for the first runs.
 const _argon2 = KdbxArgon2(
   type: KdbxArgon2Type.argon2id,
-  memory: 1 << 20,
-  iterations: 1,
+  memory: 19 << 20,
+  iterations: 2,
 );
 
 /// A breach check that finds nothing (no request leaves the test).

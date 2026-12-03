@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.15
+
+- Hardening (tsm_vuln6):
+  - every vault's key derivation is checked when it opens (Argon2id, at
+    least 19 MiB and 2 passes, at most 1 GiB and 32 passes);
+  - "Always, confirm each use" in the approval prompt, and helpers' grants
+    held to the tool as its launcher started it;
+  - the one-instance channel proves a token only the user's data
+    directory holds;
+  - a login is offered only on its own port;
+  - a share's reserved fields are imported under "(imported) …";
+  - a 1PUX export that unpacks to more than 256 MiB is refused.
+
 ## 0.1.14
 
 - Pairing through a relay shows a longer code: three words, and on a relay

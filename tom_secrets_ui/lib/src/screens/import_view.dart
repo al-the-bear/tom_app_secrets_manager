@@ -218,7 +218,7 @@ class _ImportState extends State<TomSecretsImportView> {
       final bytes = await files.read(path);
       final KdbxFile source;
       try {
-        source = await KdbxFormat().read(
+        source = await tomSecretsReadForeignKdbx(
           bytes,
           tomSecretsVaultCredentials(
             password: _kdbxPassword.text.isEmpty ? null : _kdbxPassword.text,

@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- On `tom_secrets_service` 0.43.0 and `tom_secrets_core` 0.2.54: every
+  vault read checks its key derivation (tsm_vuln6).
+
 - Android Autofill (tsm_vuln4): a web domain counts only from a browser
   on the privileged-browser allow-list (package and signing certificate);
   the fields filled are the focused field's frame's; an app's request is

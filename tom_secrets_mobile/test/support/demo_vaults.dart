@@ -27,8 +27,8 @@ const demoToken = 'demo-phone-token';
 
 const _argon2 = KdbxArgon2(
   type: KdbxArgon2Type.argon2id,
-  memory: 1 << 20,
-  iterations: 1,
+  memory: 19 << 20,
+  iterations: 2,
 );
 
 /// The demo vaults on [server].

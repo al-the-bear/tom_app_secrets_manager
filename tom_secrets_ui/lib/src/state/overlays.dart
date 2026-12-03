@@ -349,7 +349,8 @@ final class TomSecretsResolutionModel {
               r['grantId'],
           };
           for (final g in grants.read(host, TomSecretsSignedKind.grant)) {
-            if (g['decision'] != 'allow' || revoked.contains(g['id'])) {
+            if ((g['decision'] != 'allow' && g['decision'] != 'confirm') ||
+                revoked.contains(g['id'])) {
               continue;
             }
             final secret = g['secret'] as String? ?? '';

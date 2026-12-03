@@ -820,7 +820,11 @@ Settings › Integrations (or `tsm integrations install git`), git asks the
 vaults for the password or token of the host it talks to: the login whose
 URL has that host. The first time, **"A tool asks for a login"** lists the
 logins of the host: pick one, then "This time", "Always this login" (git
-gets it from then on without asking) or "None". When git saw a new
+gets it from then on without asking), "Always, confirm each use" (git gets
+that login, but every use asks you with one click) or "None". "Always" holds
+for git as the program that started it started it: git run from your
+terminal, not git run by an editor or a script, which asks on its own. When
+git saw a new
 password work, it is offered to the app as a proposal (see
 [Proposals](#proposals)); a password the vaults hold already is not.
 
@@ -911,14 +915,19 @@ request" while the window is closed). It shows:
   arguments, its folder, what started it, and whether it connected from
   another machine;
 - **"Which secrets"**: the references and the entries they resolve to;
-- **"Your answer"**: "Once", "Always", "Always for this folder" (with
-  "Everything below this folder") or "Never". A lasting answer also
+- **"Your answer"**: "Once", "Always", "Always, confirm each use" (the
+  program is remembered, but every use asks you with one click: "Allow this
+  use" or "Refuse it"), "Always for this folder" (with "Everything below
+  this folder") or "Never". A lasting answer also
   "Covers" "This reference", "Store" or "All", and can be pinned: "Only
   while the program file is unchanged (pinned)".
 
 **A tool asks for a login** is git's credential helper (see [git's
 credentials](#gits-credentials)): pick one of the host's logins and answer
-"This time", "Always this login" or "None".
+"This time", "Always this login", "Always, confirm each use" or "None". For
+git, Docker, AWS and kubectl the prompt names who started the tool ("Which
+was started by"), and a lasting answer holds only for the tool started that
+way.
 
 **The browser extension asks for logins** the first time a browser's
 extension looks up a site and nothing of yours allows it (the notification

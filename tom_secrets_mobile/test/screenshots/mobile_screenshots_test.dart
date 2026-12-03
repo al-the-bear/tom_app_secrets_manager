@@ -68,12 +68,12 @@ final _fleetCredentials = Credentials(
 );
 
 /// A new vault [name] (its metadata written), with Argon2id of [memory]
-/// bytes (the demo's light 1 MiB by default).
+/// bytes (the floor's 19 MiB by default).
 KdbxFile _vault(
   String name,
   Credentials credentials, {
   TomSecretsVaultKind kind = TomSecretsVaultKind.personal,
-  int memory = 1 << 20,
+  int memory = 19 << 20,
 }) {
   final file = tomSecretsNewVault(
     credentials,
@@ -81,7 +81,7 @@ KdbxFile _vault(
     argon2: KdbxArgon2(
       type: KdbxArgon2Type.argon2id,
       memory: memory,
-      iterations: 1,
+      iterations: 2,
     ),
   );
   TomSecretsMetadata(store: name, kind: kind).writeTo(file);

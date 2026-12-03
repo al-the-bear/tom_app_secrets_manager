@@ -28,7 +28,6 @@ import 'support/demo_vaults.dart';
 import 'support/net_switch.dart';
 import 'support/fake_documents.dart';
 
-
 List<String?> _titles(KdbxFile f) => [
   for (final e in f.body.rootGroup.entries)
     e.getString(KdbxKeyCommon.TITLE)?.getText(),
@@ -200,16 +199,16 @@ void main() {
       'refused at the unlock with a message', () async {
     expect(
       tomSecretsArgon2MemoryOf(await demo.fetchStored(demoPrimary)),
-      1 << 20,
+      19 << 20,
     );
-    final engine = newEngine(kdfMemoryLimit: 512 << 10);
+    final engine = newEngine(kdfMemoryLimit: 16 << 20);
     await expectLater(
       engine.request('unlock', {'password': demoPassword}),
       throwsA(
         isA<TomSecretsAdminException>()
             .having((e) => e.kind, 'kind', 'unavailable')
             .having((e) => e.details['reason'], 'reason', 'kdf_memory')
-            .having((e) => e.message, 'message', contains('1 MiB of memory')),
+            .having((e) => e.message, 'message', contains('19 MiB of memory')),
       ),
     );
     expect(engine.isLocked, isTrue);

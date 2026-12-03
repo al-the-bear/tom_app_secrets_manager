@@ -36,8 +36,8 @@ void main() {
       'primary',
       argon2: const KdbxArgon2(
         type: KdbxArgon2Type.argon2id,
-        memory: 1 << 20,
-        iterations: 1,
+        memory: 19 << 20,
+        iterations: 2,
       ),
     );
     File('${dir.path}/primary.kdbx').writeAsBytesSync(await primary.save());

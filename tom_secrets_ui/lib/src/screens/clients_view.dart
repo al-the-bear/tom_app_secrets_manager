@@ -222,6 +222,8 @@ class _AllowListState extends State<_AllowListTab> {
                               leading: Icon(
                                 g.decision == 'never'
                                     ? Icons.block
+                                    : g.decision == 'confirm'
+                                    ? Icons.touch_app_outlined
                                     : Icons.check_circle_outline,
                                 color: g.decision == 'never'
                                     ? theme.colorScheme.error
@@ -239,6 +241,8 @@ class _AllowListState extends State<_AllowListTab> {
                                   g.host,
                                   if (g.subjectKind == 'exe-token')
                                     'with its client token',
+                                  if (g.decision == 'confirm')
+                                    'each use confirmed',
                                   g.lastUsed == null
                                       ? 'not used yet'
                                       : 'last used ${tomSecretsAge(g.lastUsed!)}',
@@ -553,6 +557,10 @@ class _PreApproveState extends State<_PreApproveTab> {
               key: const Key('tsm-grant-decision'),
               segments: const [
                 ButtonSegment(value: 'allow', label: Text('Allow')),
+                ButtonSegment(
+                  value: 'confirm',
+                  label: Text('Allow, confirm each use'),
+                ),
                 ButtonSegment(value: 'never', label: Text('Never')),
               ],
               selected: {_decision},

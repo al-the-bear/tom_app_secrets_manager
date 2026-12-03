@@ -241,6 +241,7 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                   line('Arguments', prompt.args.join(' ')),
                   line('Folder', prompt.cwd),
                   line('Started by', prompt.parentExe),
+                  line('Which was started by', prompt.launcherExe),
                   if (prompt.remote)
                     Text(
                       'It connected from another machine.',
@@ -372,16 +373,23 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                               ? const [
                                   ('once', 'This time'),
                                   ('always', 'Always this login'),
+                                  ('confirm', 'Always, confirm each use'),
                                   ('never', 'None'),
                                 ]
                               : confirmOnly
-                              ? const [
-                                  ('once', 'Allow this signature'),
-                                  ('never', 'Refuse it'),
-                                ]
+                              ? ssh != null
+                                    ? const [
+                                        ('once', 'Allow this signature'),
+                                        ('never', 'Refuse it'),
+                                      ]
+                                    : const [
+                                        ('once', 'Allow this use'),
+                                        ('never', 'Refuse it'),
+                                      ]
                               : const [
                                   ('once', 'Once'),
                                   ('always', 'Always'),
+                                  ('confirm', 'Always, confirm each use'),
                                   ('folder', 'Always for this folder'),
                                   ('never', 'Never'),
                                 ])
@@ -404,7 +412,10 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                     ),
                   if (confirmOnly && passkeyCreate == null)
                     Text(
-                      ssh?.forwarded ?? false
+                      ssh == null
+                          ? 'A grant lets this program have this secret '
+                                'once you confirm each use.'
+                          : ssh.forwarded
                           ? 'A grant lets this key be used over a forwarded '
                                 'agent; every such signature is confirmed.'
                           : 'This key (or its vault) asks to confirm every '
@@ -444,6 +455,28 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                       'The next time this tool asks for this host, it gets '
                       'the login picked without asking.',
                       key: const Key('tsm-approval-pick-always'),
+                      style: label,
+                    ),
+                  if (_decision == 'confirm')
+                    Text(
+                      pick != null
+                          ? 'The next time this tool asks for this host, the '
+                                'login picked is offered, and every use asks '
+                                'you to confirm it with one click.'
+                          : 'Remembered for this program, but every use asks '
+                                'you to confirm it with one click.',
+                      key: const Key('tsm-approval-confirm-each-use'),
+                      style: label,
+                    ),
+                  if (prompt.helper &&
+                      prompt.launcherExe != null &&
+                      _decision != 'once' &&
+                      _decision != 'never')
+                    Text(
+                      'This holds only when ${prompt.parentExe} is started by '
+                      '${prompt.launcherExe}; started by another program, it '
+                      'asks again.',
+                      key: const Key('tsm-approval-chain'),
                       style: label,
                     ),
                   if (_decision != 'once' && !confirmOnly && pick == null) ...[

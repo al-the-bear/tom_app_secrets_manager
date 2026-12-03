@@ -964,6 +964,7 @@ final class TomSecretsApprovalPrompt {
     required this.remote,
     required this.ssh,
     required this.confirmOnly,
+    required this.helper,
     required this.pick,
     required this.url,
     required this.browser,
@@ -993,6 +994,7 @@ final class TomSecretsApprovalPrompt {
       remote: event['hostHint'] == 'remote',
       ssh: TomSecretsSshPromptInfo.fromJson(event['ssh']),
       confirmOnly: event['confirmOnly'] == true,
+      helper: event['helper'] == true,
       pick: event['pick'] is List
           ? [
               for (final p in (event['pick'] as List).cast<Map>())
@@ -1046,9 +1048,15 @@ final class TomSecretsApprovalPrompt {
   /// (protocol.md 7.6); null for a value request.
   final TomSecretsSshPromptInfo? ssh;
 
-  /// A confirmation of one signature a grant allows: answered once or
-  /// never, nothing written.
+  /// A confirmation of one use a grant allows (an ssh-agent signature, or a
+  /// value of a grant that confirms each use): answered once or never,
+  /// nothing written.
   final bool confirmOnly;
+
+  /// Whether a developer tool's helper asks (`git-credential-tsm`, `tsm
+  /// aws-credentials`, ...): its lasting grant names the tool and who
+  /// started it (`exe-from-chain`).
+  final bool helper;
 
   /// A helper's pick prompt (git asks one credential, protocol.md 5.5): the
   /// logins of the host to pick from; null for any other prompt.
@@ -1106,6 +1114,11 @@ final class TomSecretsApprovalPrompt {
 
   /// Its parent process's executable, or null.
   String? get parentExe => (identity['parent'] as Map?)?['exe'] as String?;
+
+  /// Who started [parentExe] (a helper's tool: the terminal that ran git),
+  /// or null; a helper's lasting grant names it too (tsm_vuln6).
+  String? get launcherExe =>
+      ((identity['parent'] as Map?)?['parent'] as Map?)?['exe'] as String?;
 
   /// The browser extension a browser prompt comes from (`<family>:<id>`,
   /// protocol.md 5.5), or null.

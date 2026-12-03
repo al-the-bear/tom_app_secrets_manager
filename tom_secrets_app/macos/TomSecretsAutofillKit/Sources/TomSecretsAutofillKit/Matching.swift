@@ -59,7 +59,9 @@ struct Page {
 
 /// The level at which [url] of an entry under [rule] matches [page], as the
 /// browser matches it (part-browser, URL matching): an `https` entry is not
-/// offered on `http`; an address or `localhost` by host and port exactly;
+/// offered on `http`; the port counts under every rule (an entry and a page
+/// on different ports never match); an address or `localhost` by host and
+/// port exactly;
 /// `exact` by scheme, host, port and path prefix; `host` by the host;
 /// `domain` by the host, else by the registrable domain. The app computed
 /// the entry's registrable domain with the Public Suffix List; the page's
@@ -69,6 +71,7 @@ func matchLevel(
 ) -> TomSecretsMatchLevel? {
   if rule == "never" { return nil }
   if url.scheme == "https" && page.scheme == "http" { return nil }
+  if url.port != page.port { return nil }
   let sameHost = url.host == page.host
   if url.address == true || page.isAddressOrLocalhost {
     return sameHost && url.port == page.port ? .exactHost : nil

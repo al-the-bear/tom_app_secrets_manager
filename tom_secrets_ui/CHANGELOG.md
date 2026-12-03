@@ -2,6 +2,16 @@
 
 ## 0.1.0
 
+- The approval prompt (tsm_vuln6): "Always, confirm each use" (decision
+  `confirm`) for a pick and a program's prompt, a confirmation of a use
+  answered "Allow this use" or "Refuse it", "Which was started by" (the
+  tool's launcher) and, for a helper (`helper`), that a lasting answer
+  holds only for the tool as its launcher started it. The Clients screen
+  shows a grant that confirms each use and a helper's chain
+  (`exe-from-chain`), and pre-approves with "Allow, confirm each use". A
+  KDBX file imported is read with `tomSecretsReadForeignKdbx` (the
+  ceiling).
+
 - A pairing window that also waits on a relay shows three words, and on a
   relay server the relay's join ticket after the number
   (`TomSecretsPairingCode.relayed`, `7kqfm-guitar-orbit-maple`; tsm_vuln5).

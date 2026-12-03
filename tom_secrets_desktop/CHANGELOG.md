@@ -2,6 +2,13 @@
 
 ## 0.1.0
 
+- The one-instance channel (tsm_vuln6): `app.port` holds the port and a
+  token made at each start (mode 0600 in the user's data directory); a
+  launch and the running app prove the token to each other with
+  HMAC-SHA256 over nonces, never sending it, so another user's process can
+  neither raise the window nor name an entry, and whatever answers on a
+  stale port does not keep the app from starting.
+
 - `activeWindow` on macOS (the AX window id and pid, `proc_pidpath`),
   Windows (the HWND, `GetWindowThreadProcessId`,
   `QueryFullProcessImageNameW`) and X11 (the window, `_NET_WM_PID`,

@@ -64,7 +64,7 @@ final class TomSecretsGrant {
     ].join(' · ');
   }
 
-  /// `allow` or `never`.
+  /// `allow`, `never` or `confirm` (allowed, each use confirmed).
   String get decision => wire['decision'] as String? ?? '';
 
   /// When it was made.
@@ -95,6 +95,15 @@ final class TomSecretsGrant {
     return 'Browser $browser for the extension $extension';
   }
 
+  /// A helper grant's group: `tsm` started by its tool, started by who
+  /// (`<launcher> => <tool> => <exe>`, tsm_vuln6).
+  String _chainGroup(String rest) {
+    final parts = rest.split(' => ');
+    if (parts.length != 3) return subject;
+    return 'Executable ${parts[2]} started by ${parts[1]}, which '
+        '${parts[0]} started';
+  }
+
   /// The group the allow list shows it in (part-app, Clients): by
   /// executable (a token grant under its executable), by interpreter and
   /// script, by folder, by interpreter, by `tsm` command.
@@ -110,6 +119,7 @@ final class TomSecretsGrant {
                   'started by ${rest.substring(0, rest.indexOf(' => '))}'
             : subject,
       'exe-from-extension' => _extensionGroup(rest),
+      'exe-from-chain' => _chainGroup(rest),
       'exe-token' =>
         'Executable ${rest.contains(' ') ? rest.substring(0, rest.lastIndexOf(' ')) : rest}',
       'script' => 'Script $rest',
@@ -367,7 +377,7 @@ final class TomSecretsClientsApi {
   /// Adds a grant for [host] before a client asks (a pre-approval): [subject]
   /// (`exe <path>`, `script <interpreter> <path>`, `interpreter <path>`,
   /// `folder <path>`), [secret] (a reference, `store <name>` or `all`),
-  /// [decision] (`allow` or `never`), [pin] (`hash`, `off`).
+  /// [decision] (`allow`, `confirm` or `never`), [pin] (`hash`, `off`).
   Future<void> addGrant({
     required String host,
     required String subject,

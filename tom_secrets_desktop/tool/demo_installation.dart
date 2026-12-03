@@ -23,8 +23,8 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 const _argon2 = KdbxArgon2(
   type: KdbxArgon2Type.argon2id,
-  memory: 1 << 20,
-  iterations: 1,
+  memory: 19 << 20,
+  iterations: 2,
 );
 
 KdbxEntry _add(KdbxFile file, String path, Map<String, String> fields) {

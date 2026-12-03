@@ -21,11 +21,12 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 /// The demo master password.
 const demoPassword = 'demo-master-password';
 
-/// A light Argon2id, so a test opens a vault in milliseconds.
+/// The floor's Argon2id (`tomSecretsKdfFloor`), the lightest a vault may
+/// have, so a test opens a vault quickly.
 const testArgon2 = KdbxArgon2(
   type: KdbxArgon2Type.argon2id,
-  memory: 1 << 20,
-  iterations: 1,
+  memory: 19 << 20,
+  iterations: 2,
 );
 
 /// One demo store.

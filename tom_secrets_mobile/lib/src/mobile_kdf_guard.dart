@@ -13,48 +13,17 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_service/tom_secrets_service.dart';
 
 /// The memory Argon2 takes to open the KDBX file [kdbx] (its header's
-/// KdfParameters `M`), or null: a KDBX 3 file (AES-KDF), an AES-KDF KDBX 4
-/// file, or bytes that are no KDBX.
+/// KdfParameters `M`, read by `tomSecretsKdfOf`), or null: a KDBX 3 file
+/// (AES-KDF), an AES-KDF KDBX 4 file, or bytes that are no KDBX. (Every
+/// open also holds a vault to the key derivation's floor and ceiling,
+/// `tomSecretsReadVault`; this is the device's own, lower limit.)
 int? tomSecretsArgon2MemoryOf(Uint8List kdbx) {
-  final data = ByteData.sublistView(kdbx);
-  if (kdbx.length < 12 ||
-      data.getUint32(0, Endian.little) != 0x9AA2D903 ||
-      data.getUint32(4, Endian.little) != 0xB54BFB67 ||
-      data.getUint16(10, Endian.little) < 4) {
+  try {
+    final kdf = tomSecretsKdfOf(kdbx);
+    return kdf.kind == 'argon2id' || kdf.kind == 'argon2d' ? kdf.memory : null;
+  } on FormatException {
     return null;
   }
-  var at = 12;
-  while (at + 5 <= kdbx.length) {
-    final id = kdbx[at];
-    final size = data.getUint32(at + 1, Endian.little);
-    at += 5;
-    if (id == 0 || at + size > kdbx.length) return null;
-    if (id == 11) return _memoryOfKdfParameters(kdbx, at, at + size);
-    at += size;
-  }
-  return null;
-}
-
-int? _memoryOfKdfParameters(Uint8List bytes, int start, int end) {
-  final data = ByteData.sublistView(bytes);
-  var at = start + 2; // the VariantDictionary's version
-  while (at + 1 <= end) {
-    final type = bytes[at];
-    if (type == 0 || at + 5 > end) return null;
-    final keyLength = data.getInt32(at + 1, Endian.little);
-    at += 5;
-    if (keyLength < 0 || at + keyLength + 4 > end) return null;
-    final key = String.fromCharCodes(bytes, at, at + keyLength);
-    at += keyLength;
-    final valueLength = data.getInt32(at, Endian.little);
-    at += 4;
-    if (valueLength < 0 || at + valueLength > end) return null;
-    if (key == 'M' && type == 0x05 && valueLength == 8) {
-      return data.getUint64(at, Endian.little);
-    }
-    at += valueLength;
-  }
-  return null;
 }
 
 /// A vault whose Argon2 asks more memory than the device can spare.

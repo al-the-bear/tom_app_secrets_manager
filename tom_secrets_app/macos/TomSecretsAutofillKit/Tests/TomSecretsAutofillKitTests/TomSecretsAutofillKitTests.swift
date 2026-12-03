@@ -104,6 +104,9 @@ final class TomSecretsAutofillKitTests: XCTestCase {
     XCTAssertEqual(titles([.url("http://192.168.1.1/")]), [])
     // An https entry is not offered on http.
     XCTAssertEqual(titles([.url("http://plain.example/")]), [])
+    // Another port of the site is another service: nothing is offered there.
+    XCTAssertEqual(titles([.url("https://mail.example.com:8443/")]), [])
+    XCTAssertEqual(titles([.url("https://mail.example.com:443/")]), ["Mail", "Example"])
   }
 
   func testOneTimeCodesFollowRfc6238() {

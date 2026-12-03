@@ -6,6 +6,7 @@
 /// assets.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -50,6 +51,68 @@ void main() {
     );
     expect(after, isNotNull, reason: 'the first one is gone');
     await after!.close();
+  });
+
+  test('the channel is the user\'s alone: app.port holds a token only the '
+      'data directory protects; a stranger without it neither raises the '
+      'window nor names an entry; whatever answers on a stale port does not '
+      'stop the start (tsm_vuln6)', () async {
+    final port = File('${dir.path}/app.port');
+    final activated = <String?>[];
+    final first = await TomSecretsSingleInstance.claim(
+      port,
+      onActivate: activated.add,
+    );
+    addTearDown(() => first?.close());
+    final fields = port.readAsStringSync().trim().split(' ');
+    expect(fields, hasLength(2), reason: 'the port and the token');
+    if (!Platform.isWindows) {
+      expect(port.statSync().mode & 0x1ff, 0x180);
+    }
+    // A stranger who reads the port but not the token.
+    Future<List<String>> talk(List<String> lines) async {
+      final s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        int.parse(fields.first),
+      );
+      for (final l in lines) {
+        s.writeln(l);
+      }
+      await s.flush();
+      final got = await s
+          .cast<List<int>>()
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .toList()
+          .timeout(const Duration(seconds: 5));
+      s.destroy();
+      return got;
+    }
+
+    expect(await talk(['activate']), isEmpty);
+    expect(await talk(['activate team/~0123']), isEmpty);
+    final answered = await talk(['hello abc', 'activate forged team/~0123']);
+    expect(answered.single, startsWith('server '));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(activated, isEmpty);
+    await first!.close();
+
+    // A stale app.port naming a port someone else answers on, with any
+    // token: the launch becomes the instance.
+    final squatter = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(squatter.close);
+    squatter.listen((s) {
+      s.writeln('server forged nonce');
+      s.writeln('ok');
+    });
+    port.writeAsStringSync('${squatter.port} some-token\n');
+    final instance = await TomSecretsSingleInstance.claim(
+      port,
+      onActivate: (_) {},
+    );
+    expect(instance, isNotNull);
+    expect(port.readAsStringSync(), isNot(contains('${squatter.port} ')));
+    await instance!.close();
   });
 
   test('a stale port file does not stop the start', () async {

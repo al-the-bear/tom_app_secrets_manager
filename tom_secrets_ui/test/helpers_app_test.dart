@@ -158,6 +158,89 @@ void main() {
     });
   });
 
+  testWidgets('a helper\'s prompt offers "Always, confirm each use" and says '
+      'the grant holds only for the tool as its launcher started it; a '
+      'confirmation of a use is answered once or refused (tsm_vuln6)', (
+    tester,
+  ) async {
+    await unlocked(tester);
+    service.ask({
+      'approvalId': 'a-1',
+      'host': 'demo-host',
+      'helper': true,
+      'identity': {
+        'kind': 'exe',
+        'exe': '/opt/tsm/bin/tsm',
+        'args': ['get'],
+        'cwd': '/home/demo/work',
+        'parent': {
+          'exe': '/usr/bin/git',
+          'parent': {'exe': '/bin/zsh'},
+        },
+      },
+      'refs': ['team/~01'],
+      'resolved': [
+        {'store': 'team', 'path': 'Code/Git personal', 'kind': 'login'},
+      ],
+      'pick': [
+        {
+          'entryId': 'team/~01',
+          'title': 'Git personal',
+          'userName': 'demo',
+          'matchedUrl': 'https://git.example.com',
+        },
+      ],
+      'url': 'https://git.example.com/',
+    });
+    await wait(tester);
+    expect(find.text('/bin/zsh'), findsOneWidget, reason: 'the launcher');
+    await tester.tap(find.byKey(const Key('tsm-approval-decision-confirm')));
+    await tester.pump();
+    expect(
+      find.byKey(const Key('tsm-approval-confirm-each-use')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('tsm-approval-chain')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-approval-answer')));
+    await wait(tester);
+    expect(service.approvals.single, {
+      'approvalId': 'a-1',
+      'decision': 'confirm',
+      'secret': 'ref',
+      'pick': 'team/~01',
+    });
+
+    // A later use the grant confirms: once or refused, nothing else.
+    service.ask({
+      'approvalId': 'a-2',
+      'host': 'demo-host',
+      'helper': true,
+      'confirmOnly': true,
+      'identity': {
+        'kind': 'exe',
+        'exe': '/opt/tsm/bin/tsm',
+        'args': ['get'],
+        'cwd': '/home/demo/work',
+        'parent': {'exe': '/usr/bin/git'},
+      },
+      'refs': ['team/~01'],
+      'resolved': [
+        {'store': 'team', 'path': 'Code/Git personal', 'kind': 'login'},
+      ],
+    });
+    await wait(tester);
+    expect(find.byKey(const Key('tsm-approval-confirm-only')), findsOneWidget);
+    expect(find.text('Allow this use'), findsOneWidget);
+    expect(
+      find.byKey(const Key('tsm-approval-decision-confirm')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('tsm-approval-decision-always')), findsNothing);
+    await tester.tap(find.byKey(const Key('tsm-approval-answer')));
+    await wait(tester);
+    expect(service.approvals.last['decision'], 'once');
+  });
+
   testWidgets('the browser prompt: the page\'s logins, "Always in this '
       'browser" for all logins, unpinned, named by the browser', (
     tester,
