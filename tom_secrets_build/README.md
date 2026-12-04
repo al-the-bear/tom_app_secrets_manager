@@ -270,7 +270,10 @@ browser both render with at `npm ci`.
    packages beside them and in `SHA256SUMS` too;
 5. a smoke run: a demo installation (`tom_secrets_desktop`'s
    `tool/demo_installation.dart`), the assembled `tsm` starting and unlocking
-   the service beside it, its status read, the service stopped.
+   the service beside it, its status read, the service stopped; on macOS
+   with a scratch keychain (`TSM_KEYCHAIN`, deleted afterwards), and the run
+   fails if the login keychain's `tsm.keys.tsm` changed or a service item of
+   the installation is left there.
 
 On Windows the release also has the service host, the passkey plugin and
 an MSIX package:

@@ -11,9 +11,12 @@ library;
 import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io';
+import 'dart:math' show Random;
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:path/path.dart' as p;
+import 'package:tom_secrets_client/admin.dart'
+    show tomSecretsServiceKeychainAccount, tomSecretsTsmKeychainAccount;
 
 import 'msix.dart';
 
@@ -476,6 +479,12 @@ String secretsPubspecVersion(String pubspecPath) {
 /// True when the service started from beside `tsm`, unlocked (its native
 /// library loaded: the unlock creates the device's hybrid keys) and
 /// stopped.
+///
+/// On macOS `tsm` and the service keep their keychain items in a scratch
+/// keychain of the installation (`TSM_KEYCHAIN`), deleted afterwards: the
+/// freshly built, ad-hoc signed `tsm` never reads the user's own
+/// `tsm.keys.tsm` (which would bring up the keychain's dialog for a changed
+/// program) and leaves nothing in the login keychain.
 Future<bool> secretsSmokeRelease({
   required String toolsBin,
   required String installation,
@@ -490,6 +499,10 @@ Future<bool> secretsSmokeRelease({
     // tsm's pins of the demo service stay with the demo installation.
     'TSM_CONFIG_DIR': p.join(installation, 'config'),
   };
+  final keychain = Platform.isMacOS
+      ? await secretsScratchKeychain(p.join(installation, 'smoke'))
+      : null;
+  if (keychain != null) env['TSM_KEYCHAIN'] = keychain.path;
   Future<ProcessResult> run(List<String> args, {String? stdinText}) async {
     final process = await Process.start(tsm, args, environment: env);
     if (stdinText != null) process.stdin.writeln(stdinText);
@@ -504,6 +517,66 @@ Future<bool> secretsSmokeRelease({
     return result;
   }
 
+  // The login keychain's items the smoke must not touch: tsm's own (its
+  // modification date, read without its secret) and none of this
+  // installation's service items.
+  final before = keychain == null
+      ? null
+      : await _loginItemDate(tomSecretsTsmKeychainAccount);
+  var ok = false;
+  try {
+    ok = await _smoke(run, password, say);
+  } finally {
+    await keychain?.delete();
+  }
+  if (keychain != null) {
+    final after = await _loginItemDate(tomSecretsTsmKeychainAccount);
+    if (after != before) {
+      say(
+        'the login keychain\'s $tomSecretsTsmKeychainAccount changed ($before -> $after)',
+      );
+      return false;
+    }
+    final service = await _loginItemDate(
+      tomSecretsServiceKeychainAccount(p.join(installation, 'data')),
+    );
+    if (service != null) {
+      say('the smoke left its service item in the login keychain');
+      return false;
+    }
+  }
+  return ok;
+}
+
+/// The modification date of the login keychain's item [account] of the
+/// product's service name, or null when there is none; reads the
+/// attributes only, never the secret (no access dialog).
+Future<String?> _loginItemDate(String account) async {
+  final r = await Process.run('/usr/bin/security', [
+    'find-generic-password',
+    '-s',
+    'tom-secrets-manager',
+    '-a',
+    account,
+    p.join(
+      Platform.environment['HOME'] ?? '',
+      'Library',
+      'Keychains',
+      'login.keychain-db',
+    ),
+  ]);
+  if (r.exitCode != 0) return null;
+  final m = RegExp(
+    r'"mdat"<timedate>=\S+\s+"([^"]*)"',
+  ).firstMatch('${r.stdout}');
+  return m?.group(1) ?? '';
+}
+
+Future<bool> _smoke(
+  Future<ProcessResult> Function(List<String> args, {String? stdinText}) run,
+  String password,
+  void Function(String line) say,
+) async {
   final started = await run([
     '--password-stdin',
     'start',
@@ -530,6 +603,47 @@ Future<bool> secretsSmokeRelease({
   } finally {
     await run(['--password-stdin', 'stop'], stdinText: password);
   }
+}
+
+/// A scratch macOS keychain: a keychain file with a random password,
+/// unlocked, without a lock timeout, for a test installation's items
+/// (`TSM_KEYCHAIN`).
+final class SecretsScratchKeychain {
+  SecretsScratchKeychain._(this.path);
+
+  /// The keychain file.
+  final String path;
+
+  /// Deletes it (with every item in it) and removes it from the search
+  /// list.
+  Future<void> delete() async {
+    await Process.run('/usr/bin/security', ['delete-keychain', path]);
+    final file = File(path);
+    if (file.existsSync()) file.deleteSync();
+  }
+}
+
+/// A new [SecretsScratchKeychain] at `<stem>.keychain-db`; throws
+/// [StateError] when `security` cannot make it.
+Future<SecretsScratchKeychain> secretsScratchKeychain(String stem) async {
+  final path = '$stem.keychain-db';
+  final random = Random.secure();
+  final password = base64Url.encode([
+    for (var i = 0; i < 24; i++) random.nextInt(256),
+  ]);
+  for (final args in [
+    ['create-keychain', '-p', password, path],
+    ['unlock-keychain', '-p', password, path],
+    // No lock timeout: it stays unlocked for the smoke test.
+    ['set-keychain-settings', path],
+  ]) {
+    final r = await Process.run('/usr/bin/security', args);
+    if (r.exitCode != 0) {
+      await Process.run('/usr/bin/security', ['delete-keychain', path]);
+      throw StateError('security ${args.first}: ${r.stderr}');
+    }
+  }
+  return SecretsScratchKeychain._(path);
 }
 
 /// The `bin` folder of the tools inside the assembled app of [platform]

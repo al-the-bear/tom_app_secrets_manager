@@ -184,7 +184,11 @@ A release is made on each platform, from the same commit, with
    `tom_secrets_tsm-<version>-<platform>` (the tools alone, for a
    server), as `.zip` (`.tar.gz` on Linux), with `SHA256SUMS`;
 5. a smoke run: the assembled `tsm` starts and unlocks the assembled
-   service on a demo installation, reads its status and stops it.
+   service on a demo installation, reads its status and stops it. On
+   macOS both keep their keychain items in a scratch keychain
+   (`TSM_KEYCHAIN`), deleted afterwards: the new build never asks for
+   your own `tsm` item, and the run fails if it changed that item or left
+   a service item in your login keychain.
 
 Everything lands in `tom_secrets_build/release/<version>/` (ignored by
 git); the version is `tom_secrets_app`'s.
