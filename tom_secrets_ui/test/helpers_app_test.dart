@@ -158,6 +158,67 @@ void main() {
     });
   });
 
+  testWidgets('the service\'s own tsm: the prompt names the program that '
+      'receives the values and offers no folder; without it, this time only '
+      '(tsm_vuln7)', (tester) async {
+    await unlocked(tester);
+    service.ask({
+      'approvalId': 'r-1',
+      'host': 'demo-host',
+      'identity': {
+        'kind': 'exe',
+        'exe': '/opt/tsm/bin/tsm',
+        'args': ['run', '--map', 'T=team/Api/Token', '--', './deploy.sh'],
+        'cwd': '/home/demo/work',
+        'tsm': true,
+        'command': '/home/demo/work/deploy.sh',
+        'parent': {
+          'exe': '/bin/zsh',
+          'parent': {'exe': '/usr/bin/demo-terminal'},
+        },
+      },
+      'refs': ['team/Api/Token'],
+      'resolved': [
+        {'store': 'team', 'path': 'Api/Token', 'kind': 'login'},
+      ],
+    });
+    await wait(tester);
+    expect(find.text('Starts'), findsOneWidget);
+    expect(find.text('/home/demo/work/deploy.sh'), findsOneWidget);
+    expect(find.byKey(const Key('tsm-approval-decision-folder')), findsNothing);
+    await tester.tap(find.byKey(const Key('tsm-approval-decision-always')));
+    await tester.pump();
+    expect(
+      find.textContaining('starting /home/demo/work/deploy.sh'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tsm-approval-answer')));
+    await wait(tester);
+    expect(service.approvals.single['decision'], 'always');
+
+    // tsm run that named no command: this time only.
+    service.ask({
+      'approvalId': 'r-2',
+      'host': 'demo-host',
+      'identity': {
+        'kind': 'exe',
+        'exe': '/opt/tsm/bin/tsm',
+        'args': ['run', '--map', 'T=team/Api/Token', '--', 'x'],
+        'cwd': '/home/demo/work',
+        'tsm': true,
+        'parent': {'exe': '/bin/zsh'},
+      },
+      'refs': ['team/Api/Token'],
+      'resolved': [
+        {'store': 'team', 'path': 'Api/Token', 'kind': 'login'},
+      ],
+    });
+    await wait(tester);
+    expect(find.byKey(const Key('tsm-approval-decision-always')), findsNothing);
+    expect(find.byKey(const Key('tsm-approval-decision-once')), findsOneWidget);
+    expect(find.textContaining('this time only'), findsOneWidget);
+  });
+
   testWidgets('a helper\'s prompt offers "Always, confirm each use" and says '
       'the grant holds only for the tool as its launcher started it; a '
       'confirmation of a use is answered once or refused (tsm_vuln6)', (

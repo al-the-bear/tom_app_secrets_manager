@@ -141,9 +141,16 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
     final ssh = prompt.ssh;
     final confirmOnly = prompt.confirmOnly;
     final pick = prompt.pick;
-    if (confirmOnly && _decision != 'once' && _decision != 'never') {
+    // The service's own tsm names who receives the values; when it could
+    // not, nothing lasting can be granted (protocol.md 7.3).
+    final ownTsm = prompt.productTsm && !prompt.helper;
+    final tsmUnbound = ownTsm && _tsmReceiver(prompt) == null;
+    if ((confirmOnly || tsmUnbound) &&
+        _decision != 'once' &&
+        _decision != 'never') {
       _decision = 'once';
     }
+    if (ownTsm && _decision == 'folder') _decision = 'once';
     if (pick != null) {
       if (_decision == 'folder') _decision = 'once';
       _picked ??= pick.firstOrNull?.entryId;
@@ -161,7 +168,9 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
       _pin = 'off';
     }
     // `exe-from` names an executable with its parent (not a script).
-    final canWithParent = prompt.parentExe != null && prompt.script == null;
+    // The service's own tsm is always granted for who receives the values.
+    final canWithParent =
+        prompt.parentExe != null && prompt.script == null && !prompt.productTsm;
     final theme = Theme.of(context);
     final label = theme.textTheme.labelMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
@@ -240,7 +249,9 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                   line('Script', prompt.script),
                   line('Arguments', prompt.args.join(' ')),
                   line('Folder', prompt.cwd),
+                  line('Starts', prompt.command),
                   line('Started by', prompt.parentExe),
+                  line('Which runs', prompt.parentScript),
                   line('Which was started by', prompt.launcherExe),
                   if (prompt.remote)
                     Text(
@@ -386,6 +397,15 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                                         ('once', 'Allow this use'),
                                         ('never', 'Refuse it'),
                                       ]
+                              : tsmUnbound
+                              ? const [('once', 'Once'), ('never', 'Never')]
+                              : ownTsm
+                              ? const [
+                                  ('once', 'Once'),
+                                  ('always', 'Always'),
+                                  ('confirm', 'Always, confirm each use'),
+                                  ('never', 'Never'),
+                                ]
                               : const [
                                   ('once', 'Once'),
                                   ('always', 'Always'),
@@ -466,6 +486,14 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                           : 'Remembered for this program, but every use asks '
                                 'you to confirm it with one click.',
                       key: const Key('tsm-approval-confirm-each-use'),
+                      style: label,
+                    ),
+                  if (ownTsm &&
+                      (tsmUnbound ||
+                          _decision != 'once' && _decision != 'never'))
+                    Text(
+                      _tsmScope(prompt),
+                      key: const Key('tsm-approval-tsm-scope'),
                       style: label,
                     ),
                   if (prompt.helper &&
@@ -611,4 +639,31 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
       ],
     );
   }
+}
+
+/// The program the service's own `tsm` hands the values to: the command
+/// `tsm run` starts, or the caller of `tsm get`; null when it was not named.
+String? _tsmReceiver(TomSecretsApprovalPrompt prompt) =>
+    prompt.args.firstOrNull == 'run'
+    ? prompt.command
+    : prompt.parentScript ?? prompt.parentExe;
+
+/// What a lasting grant of the service's own `tsm` holds for: the program
+/// it hands the values to (protocol.md 7.3).
+String _tsmScope(TomSecretsApprovalPrompt prompt) {
+  final receiver = _tsmReceiver(prompt);
+  if (receiver == null) {
+    return 'tsm could not name the program that receives the values: this '
+        'answer holds this time only.';
+  }
+  if (prompt.args.firstOrNull == 'run') {
+    return 'This holds only for tsm in ${prompt.cwd} starting $receiver '
+        'with these arguments.';
+  }
+  final caller = receiver;
+  final launcher = prompt.launcherExe;
+  return launcher == null
+      ? 'This holds only when $caller calls tsm get.'
+      : 'This holds only when $caller, started by $launcher, calls tsm get; '
+            'started by another program, it asks again.';
 }

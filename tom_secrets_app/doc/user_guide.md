@@ -986,6 +986,15 @@ request" while the window is closed). It shows:
   "Covers" "This reference", "Store" or "All", and can be pinned: "Only
   while the program file is unchanged (pinned)".
 
+**When `tsm` asks.** `tsm run` and `tsm get` hand the values to another
+program, and the prompt names it: **"Starts"** the program `tsm run`
+starts, or **"Started by"** (and **"Which runs"**, its script) the program
+that called `tsm get`. A lasting answer holds only for that program: `tsm
+run` in that folder starting that command with those arguments, `tsm get`
+called by that program as it was started. "Always for this folder" is not
+offered. When `tsm` could not name the program, only "Once" and "Never"
+are offered.
+
 **"A tool asks for a login"** comes from git's and Docker's credential
 helpers (see [git's credentials](#gits-credentials)). "Who asks" names
 the helper (`tsm`), "Started by" the tool that ran it (`git`), and

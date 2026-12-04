@@ -1124,6 +1124,17 @@ final class TomSecretsApprovalPrompt {
   /// protocol.md 5.5), or null.
   String? get browserExtension => identity['browserExtension'] as String?;
 
+  /// The script the parent runs (an interpreter running a file), or null.
+  String? get parentScript =>
+      (identity['parent'] as Map?)?['script'] as String?;
+
+  /// Whether the client is the service's own `tsm`, which hands the values
+  /// on: a lasting grant names who receives them (protocol.md 7.3).
+  bool get productTsm => identity['tsm'] == true;
+
+  /// The program `tsm run` starts with the values (its real path), or null.
+  String? get command => identity['command'] as String?;
+
   /// Who asks, in one line: the script with its interpreter, or the
   /// executable.
   String get who => script != null
