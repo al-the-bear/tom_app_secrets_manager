@@ -3,10 +3,12 @@
 
 /// The Sharing screen against the fake service (part-sharing, phase C): the
 /// member key made the first time the screen opens and kept in the primary
-/// vault, shown as text, QR code and fingerprint, copied and saved as a key
-/// file; members added from a pasted key and a file, a classical key marked
-/// for exports only, the refusals, the fingerprint compared, a member
-/// removed. Demo keys only.
+/// vault, its signing key recorded, shown as text, QR code and fingerprint,
+/// copied and saved as a key file naming the signing key; members added
+/// from a pasted key file with a signing key and from a file without one
+/// (marked), a classical key marked for exports only, the refusals, a
+/// member held without a signing key taking one, the fingerprint compared,
+/// a member removed. Demo keys only.
 library;
 
 import 'dart:convert';
@@ -65,10 +67,14 @@ void main() {
   late _Files files;
   late TomSecretsHost host;
   late TomSecretsMemberKey bob;
+  late String bobSigning;
   final clipboard = <String>[];
 
   setUpAll(() async {
     bob = await TomSecretsMemberKey.generate();
+    bobSigning = tomSecretsSigningKeyId(
+      (await tomSecretsMemberSigningKey(bob)).publicKey,
+    );
   });
   tearDownAll(() => bob.dispose());
 
@@ -146,7 +152,13 @@ void main() {
     expect(entries, hasLength(1));
     final back = await tomSecretsMemberKeyOf(entries.single);
     expect(back.recipient, key);
+    final signing = tomSecretsSigningKeyId(
+      (await tomSecretsMemberSigningKey(back)).publicKey,
+    );
     back.dispose();
+    // The signing key's id is recorded with the key.
+    expect(tomSecretsOwnSigningKeyOf(entries.single), signing);
+    expect(session.memberSigningKeyId, signing);
 
     expect(
       tester
@@ -154,20 +166,21 @@ void main() {
             find.byKey(const Key('tsm-member-key-fingerprint')),
           )
           .data,
-      key.shortFingerprint,
+      tomSecretsShortFingerprint(tomSecretsMemberCardFingerprint(key, signing)),
     );
     expect(
       tester
           .widget<SelectableText>(find.byKey(const Key('tsm-member-key-text')))
           .data,
-      key.encoded,
+      session.memberCard,
     );
+    expect(session.memberCard, contains('# signing-key: $signing'));
     expect(find.byKey(const Key('tsm-member-key-qr')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.byKey(const Key('tsm-member-key-copy')));
     await wait(tester, 2);
-    expect(clipboard, [key.encoded]);
+    expect(clipboard, [session.memberCard]);
 
     await tester.enterText(find.byKey(const Key('tsm-member-name')), 'Alice');
     await tester.tap(find.byKey(const Key('tsm-member-name-save')));
@@ -176,11 +189,12 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-member-key-save')));
     await wait(tester, 2);
     expect(files.saved.single.name, 'alice.age-recipient.txt');
-    final published = tomSecretsReadMemberKeys(
+    final published = tomSecretsReadMemberCards(
       utf8.decode(files.saved.single.bytes),
     );
     expect(published.single.recipient, key);
     expect(published.single.name, 'Alice');
+    expect(published.single.signingKey, signing);
 
     // Leaving and opening Sharing again keeps the key.
     await tester.tap(find.text('Vaults'));
@@ -197,12 +211,17 @@ void main() {
   ) async {
     final session = await sharing(tester);
 
-    // Bob's key, pasted, his fingerprint compared at once.
+    // Bob's key file, pasted, its fingerprint (with the signing key)
+    // compared at once.
     await tester.tap(find.byKey(const Key('tsm-member-add')));
     await wait(tester, 2);
     await tester.enterText(
       find.byKey(const Key('tsm-add-member-key')),
-      bob.recipient.encoded,
+      tomSecretsMemberCard(
+        bob.recipient,
+        name: 'Bob',
+        signingKeyId: bobSigning,
+      ),
     );
     await tester.pump();
     expect(
@@ -211,17 +230,19 @@ void main() {
             find.byKey(const Key('tsm-add-member-fingerprint')),
           )
           .data,
-      bob.recipient.shortFingerprint,
+      tomSecretsShortFingerprint(
+        tomSecretsMemberCardFingerprint(bob.recipient, bobSigning),
+      ),
     );
+    expect(find.byKey(const Key('tsm-add-member-unsigned')), findsNothing);
     final go = find.byKey(const Key('tsm-add-member-go'));
-    expect(tester.widget<FilledButton>(go).onPressed, isNull); // no name yet
-    await tester.enterText(find.byKey(const Key('tsm-add-member-name')), 'Bob');
     await tester.tap(find.byKey(const Key('tsm-add-member-checked')));
     await tester.pump();
     await tester.tap(go);
     await wait(tester, 5);
     expect(session.members.single.name, 'Bob');
     expect(session.members.single.checked, isNotNull);
+    expect(session.members.single.signingKey, bobSigning);
 
     // Carol's classical key from a file: named by the file, exports only.
     files.next = (
@@ -233,12 +254,21 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-add-member-open')));
     await wait(tester, 2);
     expect(find.byKey(const Key('tsm-add-member-classical')), findsOneWidget);
+    expect(find.byKey(const Key('tsm-add-member-unsigned')), findsOneWidget);
     await tester.tap(find.byKey(const Key('tsm-add-member-go')));
     await wait(tester, 5);
     final carol = session.members.firstWhere((m) => m.name == 'Carol');
     expect(carol.canJoinSharedVaults, isFalse);
     expect(carol.checked, isNull);
     expect(find.textContaining('A classical key: for exports'), findsOneWidget);
+    expect(
+      find.byKey(Key('tsm-member-unsigned-${carol.recipient.fingerprint}')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(Key('tsm-member-unsigned-${bob.recipient.fingerprint}')),
+      findsNothing,
+    );
 
     // Refused: Bob again, the user's own key, a broken key.
     Future<String> refusal(String text) async {
@@ -296,5 +326,41 @@ void main() {
     await wait(tester, 5);
     expect(session.members.map((m) => m.name), ['Bob']);
     expect(tomSecretsMembers(await stored()).map((m) => m.name), ['Bob']);
+  });
+
+  testWidgets('a member held without a signing key takes it from their key '
+      'file, and is no longer marked', (tester) async {
+    final session = await sharing(tester);
+    Future<void> add(String text) async {
+      await tester.tap(find.byKey(const Key('tsm-member-add')));
+      await wait(tester, 2);
+      await tester.enterText(find.byKey(const Key('tsm-add-member-key')), text);
+      await tester.enterText(
+        find.byKey(const Key('tsm-add-member-name')),
+        'Bob',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-add-member-go')));
+      await wait(tester, 5);
+    }
+
+    await add(bob.recipient.encoded);
+    expect(session.members.single.signingKey, isNull);
+    final marker = find.byKey(
+      Key('tsm-member-unsigned-${bob.recipient.fingerprint}'),
+    );
+    expect(marker, findsOneWidget);
+
+    await add(
+      tomSecretsMemberCard(
+        bob.recipient,
+        name: 'Bob',
+        signingKeyId: bobSigning,
+      ),
+    );
+    expect(session.members, hasLength(1));
+    expect(session.members.single.signingKey, bobSigning);
+    expect(tomSecretsMembers(await stored()).single.signingKey, bobSigning);
+    expect(marker, findsNothing);
   });
 }

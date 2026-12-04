@@ -24,7 +24,7 @@ dependencies:
   tom_secrets_client: ^0.2.44
   # The First run (TomSecretsFirstRun) the desktop hands the wizard, writing
   # into this device's data directory and keychain.
-  tom_secrets_core: ^0.2.58
+  tom_secrets_core: ^0.2.59
   # The one-instance channel's proofs (HMAC-SHA256 under app.port's token).
   crypto: ^3.0.6
   # The OS keychain tsm keeps the admin key in (TomDesktopSecretStore), so

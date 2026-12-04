@@ -53,6 +53,7 @@ class TomSecretsSharingView extends StatefulWidget {
 class _SharingState extends State<TomSecretsSharingView> {
   final TextEditingController _name = TextEditingController();
   bool _creating = false;
+  bool _signing = false;
   String? _error;
 
   @override
@@ -61,6 +62,31 @@ class _SharingState extends State<TomSecretsSharingView> {
     _name.text = context.read<TomSecretsSession>().memberName;
     // The member key is made the first time the user opens Sharing.
     WidgetsBinding.instance.addPostFrameCallback((_) => _createIfMissing());
+  }
+
+  /// Records the signing key of a member key made before shares were
+  /// signed, so the published key names it.
+  Future<void> _ensureSigningKey() async {
+    final session = context.read<TomSecretsSession>();
+    if (_signing ||
+        session.memberKeyEntry == null ||
+        session.memberSigningKeyId != null) {
+      return;
+    }
+    _signing = true;
+    try {
+      await session.ensureMemberSigningKey();
+    } on Object catch (e) {
+      if (mounted) {
+        setState(
+          () => _error =
+              'The signing key of your member key could not be recorded: '
+              '${_describe(e)}',
+        );
+      }
+    } finally {
+      _signing = false;
+    }
   }
 
   @override
@@ -104,9 +130,9 @@ class _SharingState extends State<TomSecretsSharingView> {
     }
   }
 
-  Future<void> _copy(TomSecretsAgeRecipient key) async {
+  Future<void> _copy(String card) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    await Clipboard.setData(ClipboardData(text: key.encoded));
+    await Clipboard.setData(ClipboardData(text: card));
     tomShowNotice(
       messenger,
       kind: 'copied',
@@ -114,18 +140,13 @@ class _SharingState extends State<TomSecretsSharingView> {
     );
   }
 
-  Future<void> _saveFile(TomSecretsAgeRecipient key) async {
+  Future<void> _saveFile(String card) async {
     final files = context.read<TomSecretsHost>().files;
     if (files == null) return;
     final name = context.read<TomSecretsSession>().memberName;
-    final text = tomSecretsMemberKeyFile(
-      key,
-      name: name,
-      created: context.read<TomSecretsSession>().memberKeyCreated,
-    );
     await files.save(
       tomSecretsMemberKeyFileName(name),
-      Uint8List.fromList(utf8.encode(text)),
+      Uint8List.fromList(utf8.encode(card)),
     );
   }
 
@@ -147,7 +168,7 @@ class _SharingState extends State<TomSecretsSharingView> {
               ),
               const SizedBox(height: 12),
               SelectableText(
-                member.recipient.shortFingerprint,
+                member.shortFingerprint,
                 key: const Key('tsm-check-fingerprint'),
                 style: tomSecretsFingerprintStyle(context),
               ),
@@ -317,6 +338,28 @@ class _SharingState extends State<TomSecretsSharingView> {
       );
     }
     final created = session.memberKeyCreated;
+    final card = session.memberCard;
+    final fingerprint = session.memberCardFingerprint;
+    if (card == null || fingerprint == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _ensureSigningKey());
+      return const TomSecretsSection(
+        title: 'Your member key',
+        icon: Icons.badge_rounded,
+        children: [
+          Row(
+            key: Key('tsm-member-key-signing'),
+            children: [
+              SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              SizedBox(width: 8),
+              Text('Reading your member key…'),
+            ],
+          ),
+        ],
+      );
+    }
     return TomSecretsSection(
       title: 'Your member key',
       icon: Icons.badge_rounded,
@@ -327,8 +370,9 @@ class _SharingState extends State<TomSecretsSharingView> {
           'compare its fingerprint with you before they trust it. It is a '
           'hybrid key (X25519 + ML-KEM-768), safe against a future quantum '
           'computer, and works with the age command line from v1.3.0 on. '
-          'The private key stays in your primary vault and reaches your '
-          'other devices by pairing.',
+          'It names the key your shares are signed with, and the '
+          'fingerprint covers both. The private key stays in your primary '
+          'vault and reaches your other devices by pairing.',
           style: theme.textTheme.bodySmall,
         ),
         const SizedBox(height: 12),
@@ -337,7 +381,7 @@ class _SharingState extends State<TomSecretsSharingView> {
           children: [
             TomSecretsQrCode(
               key: const Key('tsm-member-key-qr'),
-              data: key.encoded,
+              data: card,
               size: 300,
             ),
             const SizedBox(width: 16),
@@ -347,7 +391,7 @@ class _SharingState extends State<TomSecretsSharingView> {
                 children: [
                   Text('Fingerprint', style: theme.textTheme.labelMedium),
                   SelectableText(
-                    key.shortFingerprint,
+                    fingerprint,
                     key: const Key('tsm-member-key-fingerprint'),
                     style: tomSecretsFingerprintStyle(context),
                   ),
@@ -383,14 +427,14 @@ class _SharingState extends State<TomSecretsSharingView> {
                         key: const Key('tsm-member-key-copy'),
                         icon: const Icon(Icons.copy_rounded),
                         label: const Text('Copy'),
-                        onPressed: () => _copy(key),
+                        onPressed: () => _copy(card),
                       ),
                       if (files != null)
                         FilledButton.tonalIcon(
                           key: const Key('tsm-member-key-save'),
                           icon: const Icon(Icons.save_alt_rounded),
                           label: const Text('Save as file…'),
-                          onPressed: () => _saveFile(key),
+                          onPressed: () => _saveFile(card),
                         ),
                     ],
                   ),
@@ -409,7 +453,7 @@ class _SharingState extends State<TomSecretsSharingView> {
           constraints: const BoxConstraints(maxHeight: 120),
           child: SingleChildScrollView(
             child: SelectableText(
-              key.encoded,
+              card,
               key: const Key('tsm-member-key-text'),
               style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
             ),
@@ -578,13 +622,20 @@ class _SharingState extends State<TomSecretsSharingView> {
               children: [
                 Text(
                   [
-                    m.recipient.shortFingerprint,
+                    m.shortFingerprint,
                     if (m.checked case final c?)
                       'checked ${_day(c)}'
                     else
                       'fingerprint not checked yet',
                   ].join(' · '),
                 ),
+                if (m.signingKey == null)
+                  Text(
+                    'No signing key: their shares cannot be checked. Ask '
+                    'them for their member key again and add it.',
+                    key: Key('tsm-member-unsigned-${m.recipient.fingerprint}'),
+                    style: TextStyle(color: theme.colorScheme.tertiary),
+                  ),
                 if (!m.canJoinSharedVaults)
                   Text(
                     'A classical key: for exports to them only, not '
@@ -638,7 +689,7 @@ class _AddMemberDialog extends StatefulWidget {
 class _AddMemberState extends State<_AddMemberDialog> {
   final TextEditingController _name = TextEditingController();
   final TextEditingController _text = TextEditingController();
-  List<TomSecretsReceivedMemberKey> _keys = const [];
+  List<TomSecretsReceivedMemberCard> _keys = const [];
   String? _problem;
   bool _checked = false;
   bool _adding = false;
@@ -660,7 +711,7 @@ class _AddMemberState extends State<_AddMemberDialog> {
       return;
     }
     try {
-      final keys = tomSecretsReadMemberKeys(text);
+      final keys = tomSecretsReadMemberCards(text);
       setState(() {
         _keys = keys;
         _problem = null;
@@ -712,6 +763,7 @@ class _AddMemberState extends State<_AddMemberDialog> {
         await session.addMember(
           name,
           k.recipient,
+          signingKey: k.signingKey,
           checked: _checked ? DateTime.now() : null,
         );
         added++;
@@ -734,6 +786,7 @@ class _AddMemberState extends State<_AddMemberDialog> {
     final host = context.read<TomSecretsHost>();
     final theme = Theme.of(context);
     final single = _keys.length == 1 ? _keys.single.recipient : null;
+    final singleSigning = _keys.length == 1 ? _keys.single.signingKey : null;
     final canAdd =
         !_adding &&
         _keys.isNotEmpty &&
@@ -800,10 +853,25 @@ class _AddMemberState extends State<_AddMemberDialog> {
                 const SizedBox(height: 12),
                 Text('Fingerprint', style: theme.textTheme.labelMedium),
                 SelectableText(
-                  single.shortFingerprint,
+                  singleSigning == null
+                      ? single.shortFingerprint
+                      : tomSecretsShortFingerprint(
+                          tomSecretsMemberCardFingerprint(
+                            single,
+                            singleSigning,
+                          ),
+                        ),
                   key: const Key('tsm-add-member-fingerprint'),
                   style: tomSecretsFingerprintStyle(context),
                 ),
+                if (singleSigning == null)
+                  Text(
+                    'This key names no signing key (a bare key or an older '
+                    'key file): their shares will show as not checked. Ask '
+                    'for the key file their app saves.',
+                    key: const Key('tsm-add-member-unsigned'),
+                    style: TextStyle(color: theme.colorScheme.tertiary),
+                  ),
                 if (!single.isHybrid)
                   Text(
                     'A classical key: it can receive exports only, not '

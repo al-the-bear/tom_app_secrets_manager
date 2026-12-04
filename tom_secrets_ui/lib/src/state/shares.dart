@@ -25,6 +25,7 @@ final class TomSecretsInboxPackage {
     this.passphrase = false,
     this.problem,
     this.relay,
+    this.trust,
   });
 
   /// **[C]** The relay server whose mailbox holds it (`tsm:<url>`), or null:
@@ -54,13 +55,18 @@ final class TomSecretsInboxPackage {
   /// Why it does not open, or null.
   final String? problem;
 
+  /// How far [share] can be trusted to come from the member it names, when
+  /// it was opened.
+  final TomSecretsShareTrust? trust;
+
   /// The day it was put in (UTC).
   DateTime? get day => tomSecretsInboxDate(name);
 
   /// Who sent it, as the share says, or null.
   String? get sender => share?.from?.name;
 
-  /// "1 share from Bob" in words: how many entries, from whom.
+  /// "1 entry from Bob" in words: how many entries, from whom; a sender
+  /// the signature does not confirm is only what the share says.
   String get title {
     final n = share?.entries.length;
     final what = n == null
@@ -68,6 +74,14 @@ final class TomSecretsInboxPackage {
         : n == 1
         ? '1 entry'
         : '$n entries';
-    return sender == null ? what : '$what from $sender';
+    if (sender == null) return what;
+    return switch (trust) {
+      TomSecretsShareTrust.verified ||
+      TomSecretsShareTrust.forwarded => '$what from $sender',
+      TomSecretsShareTrust.wrongSigningKey ||
+      TomSecretsShareTrust.badSignature =>
+        '$what claiming to be from $sender: forged',
+      _ => '$what, says it is from $sender',
+    };
   }
 }

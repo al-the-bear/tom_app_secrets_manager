@@ -67,6 +67,10 @@ class _ShareDialogState extends State<_ShareDialog> {
   bool _busy = false;
   String? _error;
   Uint8List? _file;
+
+  /// The same share without its signature, for the QR code when the signed
+  /// one is too long for one, or null.
+  Uint8List? _qrFile;
   List<TomSecretsAgeRecipient> _recipients = const [];
   List<String> _inboxVaults = const [];
   String? _sentTo;
@@ -105,12 +109,28 @@ class _ShareDialogState extends State<_ShareDialog> {
             ? _passphrase.text
             : null,
       );
+      // Why: a signature (ML-DSA-65 with its key) is longer than a QR code
+      // holds; the code carries the share unsigned, which the receiver's
+      // app says, for a share handed over in person.
+      final qr = tomSecretsShareFitsQr(file)
+          ? null
+          : await session.writeShare(
+              widget.refs,
+              recipients: _protection == _Protection.passphrase
+                  ? null
+                  : recipients,
+              passphrase: _protection == _Protection.passphrase
+                  ? _passphrase.text
+                  : null,
+              signed: false,
+            );
       final inbox = _protection == _Protection.members
           ? await session.inboxVaultsFor(recipients)
           : const <String>[];
       if (!mounted) return;
       setState(() {
         _file = file;
+        _qrFile = qr != null && tomSecretsShareFitsQr(qr) ? qr : null;
         _recipients = recipients;
         _inboxVaults = inbox;
       });
@@ -267,7 +287,7 @@ class _ShareDialogState extends State<_ShareDialog> {
                           dense: true,
                           value: _chosen.contains(m.recipient.fingerprint),
                           title: Text(m.name),
-                          subtitle: Text(m.recipient.shortFingerprint),
+                          subtitle: Text(m.shortFingerprint),
                           onChanged: (on) => setState(
                             () => on == true
                                 ? _chosen.add(m.recipient.fingerprint)
@@ -322,7 +342,7 @@ class _ShareDialogState extends State<_ShareDialog> {
                           dense: true,
                           value: m.recipient.fingerprint,
                           title: Text(m.name),
-                          subtitle: Text(m.recipient.shortFingerprint),
+                          subtitle: Text(m.shortFingerprint),
                         ),
                     ],
                   ),
@@ -346,7 +366,8 @@ class _ShareDialogState extends State<_ShareDialog> {
   Widget _result(Uint8List file, TomSecretsHost host) {
     final theme = Theme.of(context);
     final text = tomSecretsAgeArmor(file);
-    final fits = tomSecretsShareFitsQr(file);
+    final qrFile = tomSecretsShareFitsQr(file) ? file : _qrFile;
+    final fits = qrFile != null;
     final files = host.files;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -414,15 +435,24 @@ class _ShareDialogState extends State<_ShareDialog> {
             ),
           ),
         const SizedBox(height: 12),
-        if (fits)
+        if (fits) ...[
+          if (!identical(qrFile, file))
+            Text(
+              'A signed share is too long for a QR code, so this code '
+              'carries it without your signature: show it to them in '
+              'person. Their app says it is not signed.',
+              key: const Key('tsm-share-qr-unsigned'),
+              style: theme.textTheme.bodySmall,
+            ),
           Center(
             child: TomSecretsQrCode(
               key: const Key('tsm-share-qr'),
-              data: text,
+              data: tomSecretsAgeArmor(qrFile),
               size: 320,
               lowErrorCorrection: true,
             ),
-          )
+          ),
+        ]
         else
           Text(
             'Too long for a QR code: send the text or the file.',
@@ -575,18 +605,38 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
     }
   }
 
-  /// Who sent [share], in words: a member whose fingerprint matches, or
-  /// only what the share says.
+  /// Who sent [share], in words, from its signature checked against the
+  /// user's record of the member it names.
   String _sender(TomSecretsSession session, TomSecretsShare share) {
     final from = share.from;
-    if (from == null) return 'It does not say who sent it.';
-    final member = session.members
-        .where((m) => m.recipient.fingerprint == from.fingerprint)
-        .firstOrNull;
-    return member != null
-        ? 'From ${member.name}, a member whose key you have.'
-        : 'It says it is from ${from.name}; that key is not among your '
-              'members.';
+    final (:trust, :member) = session.shareTrust(share);
+    final named = member?.name ?? from?.name ?? '';
+    return switch (trust) {
+      TomSecretsShareTrust.verified =>
+        'From $named, signed with the key you have for them.',
+      TomSecretsShareTrust.forwarded =>
+        'Signed by $named, but written to someone else: another person '
+            'passed it on to you. Import it only if you expected it.',
+      TomSecretsShareTrust.unsigned =>
+        'It says it is from $named, but it is not signed (a QR code, or an '
+            'older version of the app): anyone who has your public key could '
+            'have written it. Import it only if $named handed it to you '
+            'themselves.',
+      TomSecretsShareTrust.noSigningKeyOnRecord =>
+        'It says it is from $named and is signed, but the key you have for '
+            '$named is from before shares were signed, so the signature '
+            'cannot be checked. Ask $named for their member key again and '
+            'add it under Members.',
+      TomSecretsShareTrust.wrongSigningKey =>
+        'Refused: it says it is from $named, but it is signed by another '
+            'key. Someone else wrote it.',
+      TomSecretsShareTrust.badSignature =>
+        'Refused: its signature does not verify. It was changed or forged.',
+      TomSecretsShareTrust.unknownSender =>
+        'It says it is from ${from?.name}; that key is not among your '
+            'members.',
+      TomSecretsShareTrust.anonymous => 'It does not say who sent it.',
+    };
   }
 
   @override
@@ -596,6 +646,11 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
     final theme = Theme.of(context);
     final share = _share;
     final inbox = widget.package;
+    final trust = share == null ? null : session.shareTrust(share).trust;
+    final refused = trust != null && tomSecretsShareRefused(trust);
+    final trusted =
+        trust == TomSecretsShareTrust.verified ||
+        trust == TomSecretsShareTrust.forwarded;
     return AlertDialog(
       key: const Key('tsm-import-share-dialog'),
       title: Text(inbox == null ? 'Import a share' : inbox.title),
@@ -669,6 +724,13 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
                 Text(
                   _sender(session, share),
                   key: const Key('tsm-import-share-from'),
+                  style: refused || !trusted
+                      ? TextStyle(
+                          color: refused
+                              ? theme.colorScheme.error
+                              : theme.colorScheme.tertiary,
+                        )
+                      : null,
                 ),
                 const SizedBox(height: 8),
                 for (final e in share.entries)
@@ -711,7 +773,9 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
         ),
         FilledButton(
           key: const Key('tsm-import-share-go'),
-          onPressed: share == null || _busy ? null : () => unawaited(_import()),
+          onPressed: share == null || refused || _busy
+              ? null
+              : () => unawaited(_import()),
           child: const Text('Import into…'),
         ),
       ],
@@ -776,7 +840,8 @@ class TomSecretsSharesSection extends StatelessWidget {
               key: Key('tsm-inbox-${p.name}'),
               dense: true,
               leading: Icon(
-                p.problem != null
+                p.problem != null ||
+                        (p.trust != null && tomSecretsShareRefused(p.trust!))
                     ? Icons.error_outline
                     : p.passphrase
                     ? Icons.password_rounded

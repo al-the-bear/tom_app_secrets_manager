@@ -300,6 +300,13 @@ Future<void> _seed(
       ],
     );
     tomSecretsAddMemberKey(primary, phone);
+    final bobSigner = await tomSecretsMemberSigningKey(bob);
+    await tomSecretsAddMember(
+      primary,
+      name: 'Bob',
+      recipient: bob.recipient,
+      signingKey: tomSecretsSigningKeyId(bobSigner.publicKey),
+    );
     TomSecretsPrimaryVaults(primary, primaryLocator: _primary).put(
       TomSecretsVaultKeys(name: 'crew', locator: _crew, keyFile: keys.keyFile),
     );
@@ -321,6 +328,7 @@ Future<void> _seed(
         ],
       ),
       recipients: [phone.recipient],
+      signer: bobSigner,
     );
     await demo.putBytes(
       'github:$_repo/shared/inbox/${phone.recipient.fingerprint}/'

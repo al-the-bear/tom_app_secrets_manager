@@ -1629,10 +1629,14 @@ which brings it to your other devices when you pair them.
   someone scan the QR code. "Copy" puts it on the clipboard; "Save as
   file…" writes `<your name>.age-recipient.txt`, which the `age` command
   line (v1.3.0 or later) also reads (`age -R <file>`). "Your name, written
-  into the key file" names you in that file.
+  into the key file" names you in that file. The text, the file and the QR
+  code also name the key your shares are signed with (`# signing-key:`),
+  which the app makes from your member key.
 - **The fingerprint** (five groups of four characters) is what you and the
   other person compare, by phone or in person, before either of you trusts
-  a key. The key itself is too long to read out.
+  a key. It covers the public key and the signing key, so comparing it
+  also checks whose shares you will accept. The key itself is too long to
+  read out.
 
 **To exchange member keys with someone:**
 
@@ -1646,11 +1650,17 @@ takes a key pasted into "Their public key (age1pq1… or age1…)" or one
 from "Open file…" (a key file names its owner; a file with several keys
 adds each). The dialog shows the key's
 fingerprint: tick "I compared the fingerprint with them, by phone or in
-person" once you have. A key in the list, or your own, is refused.
+person" once you have. A key in the list, or your own, is refused. A bare
+key, or a key file without a signing key, is marked: the shares of that
+member cannot be checked, so ask them for the key file their app saves.
+Adding that file later to a member you have takes its signing key (the
+fingerprint to compare is then the new one).
 
 - A member shows its fingerprint and when it was checked, or "fingerprint
   not checked yet" with **"Compare fingerprint"**, which shows it to read
   out: "The same" records today, "Not the same" warns you not to use it.
+  A member without a signing key says "No signing key: their shares cannot
+  be checked".
 - A classical key (`age1…`, without `pq`) is kept for exports to that
   person only: it is not protected against a future quantum computer and
   cannot join shared vaults, so ask them to make a hybrid one
@@ -1726,6 +1736,10 @@ expiry, never the vault's history.
    FILE-----`): **"Copy"** it into a message or email, **"Save as file…"**
    (`<entry>.tsmshare`), or let the recipient's phone scan the **QR code**
    (shown while it fits: one password for one member, not a certificate).
+   The text, the file and the inbox carry the share signed with your
+   member key's signing key. A signature is too long for a QR code, so the
+   code carries the share unsigned, and the dialog says so: show it to the
+   recipient in person, as their app says it is not signed.
    For members, **"Put into the inbox of *vault*"** commits it into the
    inbox of a shared vault every recipient is a member of; when that
    vault's mailbox is a relay server, the button reads **"Put into the
@@ -1746,13 +1760,21 @@ share…"** for a share someone gave you as text or as a file.
 1. Choose "Import a share…", paste the text and choose "Read it", or
    "Open file…" for a `.tsmshare` file. A share under a passphrase asks
    for it.
-2. Read who sent it and what it holds. The dialog names the sender as the
-   share names it: "From Bob, a member whose key you have" when the
-   fingerprint it names is one of your members, else "It says it is from
-   …; that key is not among your members." A share is encrypted to you but
-   not signed by its sender, so this line is what the share says, not a
-   proof: check a share you did not expect with its sender another way
-   before you use what it holds.
+2. Read who sent it and what it holds. The app checks the share's
+   signature against the signing key you have for the member it names:
+   - "From Bob, signed with the key you have for them." It comes from Bob.
+   - "Signed by Bob, but written to someone else": Bob made it for another
+     person, who passed it on to you. Import it only if you expected it.
+   - "It says it is from Bob, but it is not signed": a QR code, or a share
+     from an older version of the app. Anyone who has your public key could
+     have written it: import it only if Bob handed it to you himself.
+   - "… the key you have for Bob is from before shares were signed": ask
+     Bob for his member key again and add it under Members.
+   - "Refused: … signed by another key" or "Refused: its signature does not
+     verify": someone else wrote it, or it was changed. "Import into…"
+     stays off.
+   - "It says it is from …; that key is not among your members", or "It
+     does not say who sent it": check it with its sender another way.
 3. Choose **"Import into…"** and pick the vault and group: its entries
    become new entries there. Nothing of the vault's own fields is taken
    from a share: a field named like the app's own (`tsm.…`) is kept as
@@ -1764,7 +1786,9 @@ share…"** for a share someone gave you as text or as a file.
 each member who receives shares (`<member>` is the fingerprint of their member
 key). At each sync the app looks into your folders: Sharing's rail icon gets a
 badge, the section reads "Shares — 1 in your inbox", and it lists each package
-("1 entry from Bob", the vault and since when). **"Open…"** shows it: **"Import
+("1 entry from Bob" when the signature confirms Bob, "1 entry, says it is from
+Bob" when it cannot, "… claiming to be from Bob: forged" when it is refused;
+the vault and since when). **"Open…"** shows it: **"Import
 into…"** imports it and deletes it from the folder, **"Decline"** deletes it,
 "Cancel" leaves it there. Packages older than 30 days are deleted by whichever
 member's app syncs next. The folder names show who receives shares and when,

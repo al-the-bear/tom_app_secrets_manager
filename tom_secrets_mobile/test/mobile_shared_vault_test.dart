@@ -38,12 +38,14 @@ void main() {
   late DemoVaults demo;
   late TomSecretsMemberKey phone;
   late TomSecretsMemberKey bob;
+  late TomSecretsApproverKey bobSigner;
   late TomSecretsMemberKey carol;
   late TomSecretsSharedVaultKeys keys;
 
   setUpAll(() async {
     phone = await TomSecretsMemberKey.generate();
     bob = await TomSecretsMemberKey.generate();
+    bobSigner = await tomSecretsMemberSigningKey(bob);
     carol = await TomSecretsMemberKey.generate();
   });
   tearDownAll(() {
@@ -71,6 +73,12 @@ void main() {
     );
     final primary = await demo.fetch(demoPrimary, demo.primaryCredentials);
     tomSecretsAddMemberKey(primary, phone);
+    await tomSecretsAddMember(
+      primary,
+      name: 'Bob',
+      recipient: bob.recipient,
+      signingKey: tomSecretsSigningKeyId(bobSigner.publicKey),
+    );
     TomSecretsPrimaryVaults(primary, primaryLocator: demoPrimary).put(
       TomSecretsVaultKeys(name: 'crew', locator: _crew, keyFile: keys.keyFile),
     );
@@ -222,6 +230,7 @@ void main() {
         ],
       ),
       recipients: [phone.recipient],
+      signer: bobSigner,
     );
     final name = tomSecretsNewInboxName();
     const old = '2026-01-02-00112233aabbccdd.age';
@@ -283,6 +292,7 @@ void main() {
         ],
       ),
       recipients: [phone.recipient],
+      signer: bobSigner,
     );
     final name = tomSecretsNewInboxName();
     final mine = phone.recipient.fingerprint;

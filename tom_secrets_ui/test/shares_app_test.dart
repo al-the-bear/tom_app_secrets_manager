@@ -3,10 +3,13 @@
 
 /// Single-entry exports in the app against the fake service (part-sharing,
 /// BP-34): marked entries shared to a member's key (the armoured text, the
-/// QR code, into a shared vault's inbox) and read back by the member's key;
-/// a share under a passphrase pasted and imported into a chosen group; the
-/// inbox found at the sync ("1 entry from Alice"), imported and deleted, an
-/// expired package deleted, one declined. Demo keys only.
+/// QR code, into a shared vault's inbox), signed with the user's member
+/// signing key (the QR code unsigned, a signature not fitting one) and read
+/// back by the member's key; a share under a passphrase pasted and imported
+/// into a chosen group; the inbox found at the sync ("1 entry from Bob"),
+/// imported and deleted, an expired package deleted, one declined; shares
+/// claiming to be from Bob, unsigned or signed by another key, said and
+/// refused. Demo keys only.
 library;
 
 import 'dart:convert';
@@ -77,8 +80,12 @@ void main() {
   late TomSecretsHost host;
   late _MemoryMailbox mailbox;
   late TomSecretsMemberKey bob;
+  late TomSecretsApproverKey bobSigner;
 
-  setUpAll(() async => bob = await TomSecretsMemberKey.generate());
+  setUpAll(() async {
+    bob = await TomSecretsMemberKey.generate();
+    bobSigner = await tomSecretsMemberSigningKey(bob);
+  });
   tearDownAll(() => bob.dispose());
 
   setUp(() async {
@@ -139,7 +146,11 @@ void main() {
         .read<TomSecretsSession>();
     await tester.runAsync(() async {
       await session.setMemberName('Alice');
-      await session.addMember('Bob', bob.recipient);
+      await session.addMember(
+        'Bob',
+        bob.recipient,
+        signingKey: tomSecretsSigningKeyId(bobSigner.publicKey),
+      );
     });
     await wait(tester, 5);
     return session;
@@ -200,13 +211,30 @@ void main() {
         .widget<SelectableText>(find.byKey(const Key('tsm-share-text')))
         .data!;
     expect(text, startsWith('-----BEGIN AGE ENCRYPTED FILE-----'));
+    // The QR code carries the share unsigned: a signature does not fit.
     expect(find.byKey(const Key('tsm-share-qr')), findsOneWidget);
+    expect(find.byKey(const Key('tsm-share-qr-unsigned')), findsOneWidget);
+    final qr = tester
+        .widget<TomSecretsQrCode>(find.byKey(const Key('tsm-share-qr')))
+        .data;
+    expect(qr.length, lessThanOrEqualTo(tomSecretsQrCapacity));
+    final fromQr = await tester.runAsync(
+      () => tomSecretsReadShare(utf8.encode(qr), [
+        TomSecretsAgeHybridIdentity(bob),
+      ]),
+    );
+    expect(fromQr!.entries.single.title, 'Box');
+    expect(fromQr.signature, isNull);
     final read = await tester.runAsync(
       () => tomSecretsReadShare(utf8.encode(text), [
         TomSecretsAgeHybridIdentity(bob),
       ]),
     );
-    expect(read!.entries.single.title, 'Box');
+    // The text is signed with Alice's member signing key, written to Bob.
+    expect(read!.signature?.valid, isTrue);
+    expect(read.signature?.keyId, session.memberSigningKeyId);
+    expect(read.to, [bob.recipient.fingerprint]);
+    expect(read.entries.single.title, 'Box');
     expect(read.entries.single.fields['Password']?.value, 'demo-box-pw');
     expect(read.from?.name, 'Alice');
     expect(read.from?.fingerprint, session.memberKeyRecipient!.fingerprint);
@@ -265,6 +293,7 @@ void main() {
         incoming,
         passphrase: 'demo passphrase',
         workFactor: 10,
+        signer: bobSigner,
       ),
     ))!;
 
@@ -301,7 +330,7 @@ void main() {
     await wait(tester, 10);
     expect(
       tester.widget<Text>(find.byKey(const Key('tsm-import-share-from'))).data,
-      'From Bob, a member whose key you have.',
+      'From Bob, signed with the key you have for them.',
     );
     expect(find.text('Office Wi-Fi'), findsOneWidget);
 
@@ -342,6 +371,7 @@ void main() {
           ],
         ),
         recipients: [alice],
+        signer: bobSigner,
       ),
     ))!;
     final today = tomSecretsNewInboxName();
@@ -540,6 +570,103 @@ void main() {
     expect(mailbox.items[alice.fingerprint], isEmpty);
     // Bob's mailbox untouched.
     expect(mailbox.items[bob.recipient.fingerprint], hasLength(1));
+  });
+
+  testWidgets('shares claiming to be from Bob: unsigned said, signed by '
+      'another key refused (no import, not even by the session)', (
+    tester,
+  ) async {
+    final session = await sharing(tester);
+    await crew(tester);
+    final alice = session.memberKeyRecipient!;
+    final mallory = await TomSecretsMemberKey.generate();
+    addTearDown(mallory.dispose);
+    final mallorySigner = (await tester.runAsync(
+      () => tomSecretsMemberSigningKey(mallory),
+    ))!;
+    Future<Uint8List> forged(
+      String title, {
+      TomSecretsApproverKey? signer,
+    }) async => (await tester.runAsync(
+      () => tomSecretsWriteShare(
+        TomSecretsShare(
+          created: DateTime.utc(2026, 11, 20),
+          from: (name: 'Bob', fingerprint: bob.recipient.fingerprint),
+          entries: [
+            TomSecretsSharedEntry(
+              fields: {
+                'Title': (value: title, protected: false),
+                'Password': (value: 'demo-$title', protected: true),
+              },
+            ),
+          ],
+        ),
+        recipients: [alice],
+        signer: signer,
+      ),
+    ))!;
+    final unsigned = tomSecretsNewInboxName();
+    final signedByMallory = tomSecretsNewInboxName();
+    service.inboxes['crew'] = {
+      '${alice.fingerprint}/$unsigned': await forged('Unsigned'),
+      '${alice.fingerprint}/$signedByMallory': await forged(
+        'Forged',
+        signer: mallorySigner,
+      ),
+    };
+    await tester.runAsync(session.checkInbox);
+    await wait(tester, 5);
+    TomSecretsInboxPackage named(String title) =>
+        session.inbox.firstWhere((p) => p.share!.entries.single.title == title);
+    expect(named('Unsigned').trust, TomSecretsShareTrust.unsigned);
+    expect(named('Unsigned').title, '1 entry, says it is from Bob');
+    expect(named('Forged').trust, TomSecretsShareTrust.wrongSigningKey);
+    expect(named('Forged').title, '1 entry claiming to be from Bob: forged');
+
+    // Unsigned: said, importable.
+    await tap(tester, find.byKey(Key('tsm-inbox-open-$unsigned')));
+    await wait(tester, 2);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('tsm-import-share-from'))).data,
+      startsWith('It says it is from Bob, but it is not signed'),
+    );
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('tsm-import-share-go')))
+          .onPressed,
+      isNotNull,
+    );
+    await tap(tester, find.text('Cancel'));
+    await wait(tester, 2);
+
+    // Signed by Mallory's key: refused, no import.
+    await tap(tester, find.byKey(Key('tsm-inbox-open-$signedByMallory')));
+    await wait(tester, 2);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('tsm-import-share-from'))).data,
+      startsWith(
+        'Refused: it says it is from Bob, but it is signed by '
+        'another key',
+      ),
+    );
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('tsm-import-share-go')))
+          .onPressed,
+      isNull,
+    );
+    await tap(tester, find.text('Cancel'));
+    await wait(tester, 2);
+    Object? error;
+    await tester.runAsync(() async {
+      try {
+        await session.importShare(named('Forged').share!, 'crew', null);
+      } on StateError catch (e) {
+        error = e;
+      }
+    });
+    expect('$error', contains('refused'));
+    expect(session.index.any((v) => v.title == 'Forged'), isFalse);
   });
 
   testWidgets('a phone does not share: no Share action', (tester) async {

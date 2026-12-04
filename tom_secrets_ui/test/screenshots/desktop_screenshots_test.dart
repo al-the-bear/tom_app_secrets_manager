@@ -1920,7 +1920,13 @@ void main() {
       final s = session(tester);
       await tester.runAsync(() async {
         await s.setMemberName('Alice');
-        await s.addMember('Bob', bob.recipient);
+        await s.addMember(
+          'Bob',
+          bob.recipient,
+          signingKey: tomSecretsSigningKeyId(
+            (await tomSecretsMemberSigningKey(bob)).publicKey,
+          ),
+        );
         await s.addMember('Carol', carol.recipient);
       });
       await wait(tester, 5);
@@ -2008,7 +2014,7 @@ void main() {
       final s = session(tester);
       final alice = s.memberKeyRecipient!;
       final package = await tester.runAsync(
-        () => tomSecretsWriteShare(
+        () async => tomSecretsWriteShare(
           TomSecretsShare(
             created: DateTime.utc(2026, 11, 20),
             from: (name: 'Bob', fingerprint: bob.recipient.fingerprint),
@@ -2023,6 +2029,7 @@ void main() {
             ],
           ),
           recipients: [alice],
+          signer: await tomSecretsMemberSigningKey(bob),
         ),
       );
       final name = tomSecretsNewInboxName();

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.16
+
+- Signed shares: a share is signed with the sender's member signing key
+  (made from the member key) and the receiving app checks it against the
+  signing key it recorded for the member it names. Refused when signed by
+  another key or not verifying; said when not signed (a QR code) or
+  unchecked. The member key's text, file and QR code name the signing key,
+  and the fingerprint compared covers it; a member added from a bare key
+  is marked and takes the signing key from their key file later.
+  Shares written by this version are read by this version on.
+
 ## 0.1.15
 
 - Hardening (tsm_vuln6):

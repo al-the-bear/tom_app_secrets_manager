@@ -386,16 +386,21 @@ offering the import and the pairing.
   entries' bar and the entry editor, where the host `sendsShares`; a phone
   only receives): the entries written as one `age` package for chosen
   members' hybrid keys, under a passphrase, or for one classical key
-  (`TomSecretsSession.writeShare`), shown as armoured text to copy, a QR
-  code while it fits (`tomSecretsShareFitsQr`, level L), a `.tsmshare` file,
+  (`TomSecretsSession.writeShare`, signed with the member signing key),
+  shown as armoured text to copy, a QR code (unsigned, said in the dialog:
+  a signature does not fit one; `tomSecretsShareFitsQr`, level L), a
+  `.tsmshare` file,
   or put into the inbox of a shared vault every recipient is a member of
   (`inboxVaultsFor`, `putIntoInbox`: `inbox.put`, or `relay.put` into the
   members' mailboxes on the vault's mailbox relay server, with the instance
   token the service keeps). Import a share: pasted,
   opened, scanned or from the inbox (`TomSecretsInboxPackage`), the
-  passphrase asked when it has one (`readShare`), its sender named as a
-  member when the fingerprint matches, its entries imported as new entries
-  into a picked group (`importShare`, `tomSecretsPickGroup`), an inbox
+  passphrase asked when it has one (`readShare`), its sender said from its
+  signature checked against the member's recorded signing key
+  (`shareTrust`, `TomSecretsInboxPackage.trust`; a forged share's import
+  refused, by the dialog and by `importShare`), its entries imported as new
+  entries into a picked group (`importShare`, `tomSecretsPickGroup`), an
+  inbox
   package deleted after (`acceptInboxPackage`) or declined
   (`declineInboxPackage`), on the relay for a relay's package.
 - `TomSecretsPairingView`: The giving side of a pairing (part-sharing), over

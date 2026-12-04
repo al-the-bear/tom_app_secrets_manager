@@ -149,7 +149,7 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
             SimpleDialogOption(
               key: Key('tsm-shared-add-${m.recipient.fingerprint}'),
               onPressed: () => Navigator.pop(context, m),
-              child: Text('${m.name}  ·  ${m.recipient.shortFingerprint}'),
+              child: Text('${m.name}  ·  ${m.shortFingerprint}'),
             ),
         ],
       ),
@@ -653,7 +653,7 @@ class _NewSharedState extends State<_NewSharedVaultDialog> {
                   () => v == true ? _chosen.add(m) : _chosen.remove(m),
                 ),
                 title: Text(m.name),
-                subtitle: Text(m.recipient.shortFingerprint),
+                subtitle: Text(m.shortFingerprint),
               ),
           ],
         ),

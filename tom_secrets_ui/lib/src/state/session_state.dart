@@ -2431,6 +2431,74 @@ class TomSecretsSession extends ChangeNotifier {
     return entry?.getString(KdbxKeyCommon.USER_NAME)?.getText() ?? '';
   }
 
+  /// The id of the signing key of the member key in use, as its entry
+  /// records it, or null until [ensureMemberSigningKey] has recorded it.
+  String? get memberSigningKeyId {
+    final ref = memberKeyEntry;
+    final entry = ref == null ? null : entryOf(ref);
+    return entry == null
+        ? null
+        : tomSecretsOwnSigningKeyOf(entry) ?? _derivedSigningKeyIds[ref!.uuid];
+  }
+
+  /// Signing key ids derived for member keys whose entry cannot take them
+  /// (the primary read-only), by entry.
+  final Map<KdbxUuid, String> _derivedSigningKeyIds = {};
+
+  /// Records the signing key id of the member key in use on its entry when
+  /// it has none (a key made before signed shares), and saves the primary;
+  /// where the primary is read-only it is only kept in memory. Answers it.
+  Future<String?> ensureMemberSigningKey() async {
+    final known = memberSigningKeyId;
+    if (known != null) return known;
+    final ref = memberKeyEntry;
+    final entry = ref == null ? null : entryOf(ref);
+    if (ref == null || entry == null) return null;
+    final key = await tomSecretsMemberKeyOf(entry);
+    try {
+      if (sharingReadOnlyReason != null) {
+        final id = tomSecretsSigningKeyId(
+          (await tomSecretsMemberSigningKey(key)).publicKey,
+        );
+        _derivedSigningKeyIds[ref.uuid] = id;
+        notifyListeners();
+        return id;
+      }
+      final id = await tomSecretsRecordOwnSigningKey(entry, key);
+      await save(ref.store);
+      return id;
+    } finally {
+      key.dispose();
+    }
+  }
+
+  /// The published key file of the user's member key (`age`'s recipients
+  /// format, naming its owner and signing key), or null before the signing
+  /// key is known ([ensureMemberSigningKey]).
+  String? get memberCard {
+    final key = memberKeyRecipient;
+    final id = memberSigningKeyId;
+    if (key == null || id == null) return null;
+    return tomSecretsMemberCard(
+      key,
+      name: memberName,
+      signingKeyId: id,
+      created: memberKeyCreated,
+    );
+  }
+
+  /// The fingerprint people compare for the user's member key: of the
+  /// published key with its signing key, short; null before the signing key
+  /// is known.
+  String? get memberCardFingerprint {
+    final key = memberKeyRecipient;
+    final id = memberSigningKeyId;
+    if (key == null || id == null) return null;
+    return tomSecretsShortFingerprint(
+      tomSecretsMemberCardFingerprint(key, id),
+    );
+  }
+
   /// Makes the user's member key (a hybrid `age` key, DP-177) into the
   /// primary vault and saves it; the identity never leaves the vault.
   /// Refused when the user has one already.
@@ -2448,6 +2516,7 @@ class TomSecretsSession extends ChangeNotifier {
       if (name.trim().isNotEmpty) {
         entry.setString(KdbxKeyCommon.USER_NAME, PlainValue(name.trim()));
       }
+      await tomSecretsRecordOwnSigningKey(entry, key);
       await save(_vaults.values.first.store);
       return key.recipient;
     } finally {
@@ -2473,13 +2542,15 @@ class TomSecretsSession extends ChangeNotifier {
     return file == null ? const [] : tomSecretsMembers(file);
   }
 
-  /// Adds a received public key to the directory as [name] ([checked]: the
-  /// day the user compared its fingerprint with its owner) and saves the
-  /// primary. Throws [TomSecretsMemberKeyException] for a key the directory
+  /// Adds a received public key to the directory as [name] with the id of
+  /// its owner's [signingKey] (from their published key file; a member held
+  /// without one takes it) ([checked]: the day the user compared its
+  /// fingerprint with its owner) and saves the primary. Throws [TomSecretsMemberKeyException] for a key the directory
   /// holds, the user's own, or an invalid one.
   Future<void> addMember(
     String name,
     TomSecretsAgeRecipient recipient, {
+    String? signingKey,
     DateTime? checked,
   }) async {
     final file = _primaryFile;
@@ -2490,6 +2561,7 @@ class TomSecretsSession extends ChangeNotifier {
       file,
       name: name,
       recipient: recipient,
+      signingKey: signingKey,
       checked: checked,
     );
     await save(_vaults.values.first.store);
@@ -2828,6 +2900,7 @@ class TomSecretsSession extends ChangeNotifier {
       if (name.isNotEmpty) {
         entry.setString(KdbxKeyCommon.USER_NAME, PlainValue(name));
       }
+      await tomSecretsRecordOwnSigningKey(entry, key);
     } finally {
       key.dispose();
     }
@@ -3147,20 +3220,54 @@ class TomSecretsSession extends ChangeNotifier {
 
   /// The share of [refs] as an `age` file: to [recipients] (members' hybrid
   /// keys, or classical keys alone) or under [passphrase]; it names the
-  /// user (their member name and key's fingerprint) as its sender.
+  /// user (their member name and key's fingerprint) as its sender and is
+  /// signed with their member key's signing key ([signed] false: not
+  /// signed, for a QR code, which a signature does not fit).
   Future<Uint8List> writeShare(
     List<TomSecretsEntryRef> refs, {
     List<TomSecretsAgeRecipient>? recipients,
     String? passphrase,
     int workFactor = tomSecretsAgeDefaultWorkFactor,
     DateTime? now,
-  }) {
+    bool signed = true,
+  }) async {
     final entries = [
       for (final r in refs)
         entryOf(r) ?? (throw StateError('no entry ${r.uuid} in ${r.store}')),
     ];
     final own = memberKeyRecipient;
     final name = memberName.trim();
+    final ref = memberKeyEntry;
+    final ownEntry = ref == null ? null : entryOf(ref);
+    final key = ownEntry == null || !signed
+        ? null
+        : await tomSecretsMemberKeyOf(ownEntry);
+    try {
+      return await _writeShare(
+        entries,
+        own,
+        name,
+        key == null ? null : await tomSecretsMemberSigningKey(key),
+        recipients: recipients,
+        passphrase: passphrase,
+        workFactor: workFactor,
+        now: now,
+      );
+    } finally {
+      key?.dispose();
+    }
+  }
+
+  Future<Uint8List> _writeShare(
+    List<KdbxEntry> entries,
+    TomSecretsAgeRecipient? own,
+    String name,
+    TomSecretsApproverKey? signer, {
+    List<TomSecretsAgeRecipient>? recipients,
+    String? passphrase,
+    required int workFactor,
+    DateTime? now,
+  }) {
     return tomSecretsWriteShare(
       tomSecretsShareOf(
         entries,
@@ -3175,6 +3282,25 @@ class TomSecretsSession extends ChangeNotifier {
       recipients: recipients,
       passphrase: passphrase,
       workFactor: workFactor,
+      signer: signer,
+    );
+  }
+
+  /// How far [share] can be trusted to come from the member it names,
+  /// against the members of the primary and the user's own member keys,
+  /// with that member.
+  ({TomSecretsShareTrust trust, TomSecretsMember? member}) shareTrust(
+    TomSecretsShare share,
+  ) {
+    final file = _primaryFile;
+    return tomSecretsShareTrust(
+      share,
+      members: members,
+      ownIds: {
+        if (file != null)
+          for (final e in tomSecretsMemberKeyEntries(file))
+            ?tomSecretsMemberKeyRecipientOf(e)?.fingerprint,
+      },
     );
   }
 
@@ -3197,6 +3323,11 @@ class TomSecretsSession extends ChangeNotifier {
     String store,
     KdbxUuid? group,
   ) async {
+    if (tomSecretsShareRefused(shareTrust(share).trust)) {
+      throw StateError(
+        'this share is refused: it is not signed by the member it names',
+      );
+    }
     final file = _vaultOf(store)?.file;
     if (file == null) throw StateError('$store is not open');
     final why = readOnlyReason(store);
@@ -3465,12 +3596,14 @@ class TomSecretsSession extends ChangeNotifier {
       );
     }
     try {
+      final share = await readShare(bytes);
       return TomSecretsInboxPackage(
         store: store,
         member: member,
         name: name,
         bytes: bytes,
-        share: await readShare(bytes),
+        share: share,
+        trust: shareTrust(share).trust,
         relay: relay,
       );
     } on TomSecretsAgeException catch (e) {
