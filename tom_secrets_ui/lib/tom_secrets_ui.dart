@@ -47,6 +47,7 @@ export 'src/screens/shared_vaults_view.dart';
 export 'src/screens/sharing_view.dart';
 export 'src/screens/status_view.dart';
 export 'src/screens/vault_browser.dart';
+export 'src/state/approval_watch.dart';
 export 'src/state/auto_type.dart';
 export 'src/state/autofill.dart';
 export 'src/state/clients.dart';

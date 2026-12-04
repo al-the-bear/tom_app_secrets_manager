@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// The Clients screen (part-app, Screens › Clients): the waiting approvals;
+/// the requests waiting on the paired servers, published beside the primary
+/// vault and answered here (the approval watch, protocol.md 7.5);
 /// the allow list of every host, filtered by host and grouped by executable,
 /// by interpreter and script, and by folder, each grant with its secret,
 /// last use and Revoke; pre-approving a client for any host; the approval
@@ -19,6 +21,7 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show TomSecretsSshGrantSecret;
 
+import '../state/approval_watch.dart';
 import '../state/clients.dart';
 import '../state/service_connection.dart';
 import '../widgets/style.dart';
@@ -34,8 +37,9 @@ class TomSecretsClientsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<TomSecretsServiceConnection>();
+    final watch = context.watch<TomSecretsApprovalWatch?>();
     return DefaultTabController(
-      length: 5,
+      length: watch == null ? 5 : 6,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -56,6 +60,18 @@ class TomSecretsClientsView extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (watch != null)
+                  Tab(
+                    key: const Key('tsm-watch-tab'),
+                    child: Badge.count(
+                      count: watch.unseen,
+                      isLabelVisible: watch.unseen > 0,
+                      child: const Padding(
+                        padding: EdgeInsets.only(right: 8),
+                        child: Text('Waiting on a server'),
+                      ),
+                    ),
+                  ),
                 const Tab(text: 'Allow list'),
                 const Tab(text: 'Pre-approve'),
                 const Tab(text: 'Approval code'),
@@ -63,14 +79,15 @@ class TomSecretsClientsView extends StatelessWidget {
               ],
             ),
           ),
-          const Expanded(
+          Expanded(
             child: TabBarView(
               children: [
-                _ApprovalsTab(),
-                _AllowListTab(),
-                _PreApproveTab(),
-                _ApprovalCodeTab(),
-                _AuditTab(),
+                const _ApprovalsTab(),
+                if (watch != null) _WatchTab(watch),
+                const _AllowListTab(),
+                const _PreApproveTab(),
+                const _ApprovalCodeTab(),
+                const _AuditTab(),
               ],
             ),
           ),
@@ -118,6 +135,287 @@ class _ApprovalsTab extends StatelessWidget {
               ),
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// The approval watch: the requests the paired servers published while
+/// they wait with an approval code, polled while the switch is on.
+class _WatchTab extends StatefulWidget {
+  const _WatchTab(this.watch);
+
+  final TomSecretsApprovalWatch watch;
+
+  @override
+  State<_WatchTab> createState() => _WatchTabState();
+}
+
+class _WatchTabState extends State<_WatchTab> {
+  @override
+  Widget build(BuildContext context) {
+    final watch = widget.watch;
+    // Shown: what appeared is seen.
+    if (watch.unseen > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => watch.markSeen());
+    }
+    final requests = watch.requests;
+    return ListView(
+      key: const Key('tsm-watch-list'),
+      padding: const EdgeInsets.all(12),
+      children: [
+        TomSecretsSection(
+          title: 'Requests waiting on your servers',
+          icon: Icons.dns_rounded,
+          children: [
+            const Text(
+              'A server that cannot reach this desktop publishes the '
+              'requests that wait on it beside the primary vault, signed '
+              'with its own key and readable only by its approvers. Your '
+              'answer reaches the server at its next fetch, within 20 '
+              'seconds; nothing is typed there.',
+            ),
+            SwitchListTile(
+              key: const Key('tsm-watch-switch'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Watch my servers (every 15 seconds)'),
+              value: watch.watching,
+              onChanged: (on) => unawaited(watch.setWatching(on)),
+            ),
+            for (final MapEntry(key: host, value: error)
+                in watch.errors.entries)
+              Text(
+                '$host: its list could not be read ($error).',
+                key: Key('tsm-watch-error-$host'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+          ],
+        ),
+        if (watch.watching && requests.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: Text('No request waits on a server.')),
+          ),
+        for (final MapEntry(key: host, value: list) in requests.entries)
+          for (final MapEntry(key: program, value: items) in {
+            for (final r in list)
+              r.program: [
+                for (final o in list)
+                  if (o.program == r.program) o,
+              ],
+          }.entries)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        TomSecretsChip(
+                          host,
+                          colour: tomSecretsVaultColour(host),
+                          icon: Icons.computer_rounded,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            program,
+                            style: const TextStyle(fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (items.first.parent != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4, left: 4),
+                        child: Text('Started by ${items.first.parent}'),
+                      ),
+                    for (final r in items)
+                      ListTile(
+                        key: Key('tsm-watch-${r.host}-${r.approvalId}'),
+                        dense: true,
+                        title: Text(r.refs.join(', ')),
+                        subtitle: Text(
+                          'Code ${r.code}'
+                          '${r.expires == null ? '' : ', waits until ${_clock(r.expires!)}'}',
+                        ),
+                        trailing: FilledButton.tonal(
+                          key: Key('tsm-watch-answer-${r.approvalId}'),
+                          onPressed: () =>
+                              unawaited(_answer(context, watch, r)),
+                          child: const Text('Answer…'),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+      ],
+    );
+  }
+
+  static String _clock(DateTime t) =>
+      '${t.hour.toString().padLeft(2, '0')}:'
+      '${t.minute.toString().padLeft(2, '0')}';
+
+  Future<void> _answer(
+    BuildContext context,
+    TomSecretsApprovalWatch watch,
+    TomSecretsWatchedRequest r,
+  ) async {
+    final chosen = await showDialog<_WatchAnswer>(
+      context: context,
+      builder: (_) => _WatchAnswerDialog(r),
+    );
+    if (chosen == null) return;
+    try {
+      await watch.answer(
+        r,
+        decision: chosen.decision,
+        secret: chosen.secret,
+        folder: chosen.folder,
+        pinned: chosen.pinned,
+      );
+    } on TomSecretsAdminException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tomSecretsDescribeAdminError(e))),
+        );
+      }
+    }
+  }
+}
+
+typedef _WatchAnswer = ({
+  String decision,
+  String secret,
+  String? folder,
+  bool pinned,
+});
+
+/// The answer to a published request: once by default; a lasting answer
+/// covers this reference and is pinned unless chosen otherwise.
+class _WatchAnswerDialog extends StatefulWidget {
+  const _WatchAnswerDialog(this.request);
+
+  final TomSecretsWatchedRequest request;
+
+  @override
+  State<_WatchAnswerDialog> createState() => _WatchAnswerDialogState();
+}
+
+class _WatchAnswerDialogState extends State<_WatchAnswerDialog> {
+  String _decision = 'once';
+  String _secret = 'ref';
+  bool _pinned = true;
+  final _folder = TextEditingController();
+
+  @override
+  void dispose() {
+    _folder.dispose();
+    super.dispose();
+  }
+
+  bool get _lasting => _decision != 'once' && _decision != 'never';
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.request;
+    return AlertDialog(
+      key: const Key('tsm-watch-dialog'),
+      title: Text('A request on ${r.host}'),
+      content: SizedBox(
+        width: 520,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              r.program,
+              style: const TextStyle(fontWeight: FontWeight.w500),
+            ),
+            if (r.parent != null) Text('Started by ${r.parent}'),
+            const SizedBox(height: 6),
+            Text('Asks for ${r.refs.join(', ')}'),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final (value, text) in const [
+                  ('once', 'Once'),
+                  ('always', 'Always'),
+                  ('confirm', 'Always, confirm each use'),
+                  ('folder', 'Always for a folder'),
+                  ('never', 'Never'),
+                ])
+                  ChoiceChip(
+                    key: Key('tsm-watch-decision-$value'),
+                    label: Text(text),
+                    selected: _decision == value,
+                    onSelected: (_) => setState(() => _decision = value),
+                  ),
+              ],
+            ),
+            if (_decision == 'folder')
+              TextField(
+                key: const Key('tsm-watch-folder'),
+                controller: _folder,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'The folder the grant covers',
+                  isDense: true,
+                ),
+              ),
+            if (_lasting) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final (value, text) in const [
+                    ('ref', 'This secret'),
+                    ('store', 'Its whole vault'),
+                    ('all', 'Every secret'),
+                  ])
+                    ChoiceChip(
+                      key: Key('tsm-watch-secret-$value'),
+                      label: Text(text),
+                      selected: _secret == value,
+                      onSelected: (_) => setState(() => _secret = value),
+                    ),
+                ],
+              ),
+              SwitchListTile(
+                key: const Key('tsm-watch-pin'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  'Only while the program file is unchanged (pinned)',
+                ),
+                value: _pinned,
+                onChanged: (v) => setState(() => _pinned = v),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('tsm-watch-send'),
+          onPressed: _decision == 'folder' && _folder.text.trim().isEmpty
+              ? null
+              : () => Navigator.of(context).pop<_WatchAnswer>((
+                  decision: _decision,
+                  secret: _lasting ? _secret : 'ref',
+                  folder: _decision == 'folder' ? _folder.text.trim() : null,
+                  pinned: _pinned,
+                )),
+          child: const Text('Answer'),
+        ),
       ],
     );
   }

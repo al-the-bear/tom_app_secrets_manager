@@ -1089,6 +1089,8 @@ Clients › Pre-approve; without one it is refused without asking.
 Its tabs:
 
 - **"Approvals"**: the requests waiting; "Answer…" opens the prompt.
+- **"Waiting on a server"**: the requests waiting on your servers, read
+  through the vault (see below).
 - **"Allow list"**: every grant, of every host or one ("Every host"), with
   what it covers, when it was last used, and "Revoke": to take back an
   approval, find the program's line and choose "Revoke".
@@ -1126,6 +1128,30 @@ tsm approve <token>
 A lasting answer also needs who asks and the secret, as that machine shows
 them (`tsm approvals`). The code is valid for a few minutes (see
 [Settings](#settings)).
+
+### Waiting on a server
+
+![The requests waiting on a server](images/clients-watch-light.png)
+
+A server your desktop cannot reach (another network, behind a firewall)
+publishes the requests that wait on it beside the primary vault, signed
+with its own key and readable only by the devices that approve for it.
+Under Clients › "Waiting on a server", switch on "Watch my servers (every
+15 seconds)": the app then lists each server's requests, grouped by
+program, with who started it, the secrets it asks for and its code. A new
+request adds to the Clients badge and, while the window is closed, shows a
+notification. "Answer…" offers "Once", "Always", "Always, confirm each
+use", "Always for a folder" (with the folder) and "Never"; a lasting answer
+covers "This secret" unless you choose "Its whole vault" or "Every secret",
+and is pinned to the program unless you switch that off. The server takes
+the answer from the vault within 20 seconds and its program goes on;
+nothing is typed there.
+
+To approve a server's whole start this way, give its requests time first
+on the server (`tsm settings set codeTimeoutSeconds=900`, 15 minutes),
+switch the watch on, start the server's programs and answer each request
+as it appears. The watch stays on across starts of the app until you
+switch it off.
 
 ## Importing
 
@@ -2477,7 +2503,8 @@ a copy elsewhere, or stop the service and open the app again.
 
 Look under Clients › "Approvals". On a machine without the app, the program
 shows an approval code: answer it from your desktop under Clients ›
-"Approval code".
+"Waiting on a server" (with the watch on), or under Clients › "Approval
+code".
 
 ### Pairing does not connect
 

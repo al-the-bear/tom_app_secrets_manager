@@ -21,6 +21,7 @@ import 'screens/gate_screens.dart';
 import 'screens/pin_fields.dart';
 import 'screens/main_shell.dart';
 import 'screens/service_choice_screen.dart';
+import 'state/approval_watch.dart';
 import 'state/auto_type.dart';
 import 'state/autofill.dart';
 import 'state/first_run_model.dart';
@@ -115,6 +116,12 @@ class _TomSecretsAppState extends State<TomSecretsApp> {
     window: widget.host.window,
     macOS: widget.host.macOS,
   );
+  late final TomSecretsApprovalWatch _watch = TomSecretsApprovalWatch(
+    connection: _connection,
+    preferences: widget.host.preferences,
+    notifier: widget.host.notifier,
+    window: widget.host.window,
+  );
   late final TomSecretsHostBridge _bridge = TomSecretsHostBridge(
     host: widget.host,
     connection: _connection,
@@ -128,6 +135,7 @@ class _TomSecretsAppState extends State<TomSecretsApp> {
     super.initState();
     _bridge.start();
     _health.start();
+    _watch.start();
     unawaited(_quickAccess.registerHotkeys());
     if (widget.connection == null) {
       final choice = _choice;
@@ -141,6 +149,7 @@ class _TomSecretsAppState extends State<TomSecretsApp> {
   void dispose() {
     _bridge.dispose();
     _health.dispose();
+    _watch.dispose();
     _quickAccess.dispose();
     _ownBreachCheck?.close();
     _autofill?.dispose();
@@ -164,6 +173,7 @@ class _TomSecretsAppState extends State<TomSecretsApp> {
       ChangeNotifierProvider.value(value: _osUnlock),
       ChangeNotifierProvider.value(value: _health),
       ChangeNotifierProvider.value(value: _quickAccess),
+      ChangeNotifierProvider<TomSecretsApprovalWatch?>.value(value: _watch),
       // Null where the host has no AutoFill (watched as nullable).
       ChangeNotifierProvider<TomSecretsAutofill?>.value(value: _autofill),
       ChangeNotifierProvider<TomSecretsWindowsPasskeys?>.value(

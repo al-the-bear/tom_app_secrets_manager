@@ -2,6 +2,14 @@
 
 ## 0.1.0
 
+- The approval watch (protocol.md 7.5): Clients › "Waiting on a server"
+  lists the requests the paired servers publish beside the primary vault
+  while they wait with an approval code, polled every 15 seconds while
+  "Watch my servers" is on (`TomSecretsApprovalWatch`, the switch kept in
+  the preferences), grouped by program; a new one adds to the Clients
+  badge and is notified while the window is closed; "Answer…" sends once,
+  always, confirm, folder or never (`approvals.watch.answer`), pinned and
+  this secret unless chosen otherwise.
 - The approval prompt (tsm_vuln6): "Always, confirm each use" (decision
   `confirm`) for a pick and a program's prompt, a confirmation of a use
   answered "Allow this use" or "Refuse it", "Which was started by" (the

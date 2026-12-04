@@ -1,0 +1,297 @@
+// Copyright (c) 2026 Peter Nicolai Alexis Kyaw
+// SPDX-License-Identifier: BSD-3-Clause
+
+/// The approval watch in the app (protocol.md 7.5): the requests the paired
+/// servers this device approves for publish beside the primary vault while
+/// they wait with an approval code, polled while the watch is on and the
+/// service is unlocked, and answered here. A server's answer arrives at its
+/// next fetch of the primary; nothing is typed on the server.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
+
+import '../ports/desktop_ports.dart';
+import 'service_connection.dart';
+
+/// The device preference keys of the watch.
+abstract final class TomSecretsApprovalWatchKeys {
+  /// Whether the watch is on (`true`), kept across starts.
+  static const on = 'approvalWatch.on';
+}
+
+/// A request a server published, as the watch shows it.
+final class TomSecretsWatchedRequest {
+  const TomSecretsWatchedRequest._(this.host, this.wire);
+
+  /// From an item of `watchedApprovals.requests`, or null when malformed.
+  static TomSecretsWatchedRequest? of(String host, Map<String, Object?> wire) {
+    if (wire['approvalId'] is! String || wire['identity'] is! Map) return null;
+    return TomSecretsWatchedRequest._(host, wire);
+  }
+
+  /// The server it waits on.
+  final String host;
+
+  /// The request as published (protocol.md 7.5).
+  final Map<String, Object?> wire;
+
+  /// Its approval id on [host].
+  String get approvalId => wire['approvalId']! as String;
+
+  /// Its approval code.
+  String get code => '${wire['approvalCode'] ?? ''}';
+
+  Map<String, Object?> get _identity =>
+      (wire['identity']! as Map).cast<String, Object?>();
+
+  /// The program asking: the script with its interpreter, else the
+  /// executable; the command a `tsm run` starts.
+  String get program {
+    final i = _identity;
+    final what = i['script'] != null
+        ? '${i['interpreter'] ?? i['exe']} ${i['script']}'
+        : '${i['exe']}';
+    final command = i['command'];
+    return command == null ? what : '$what, starts $command';
+  }
+
+  /// Who started the program, or null.
+  String? get parent {
+    final p = (_identity['parent'] as Map?)?.cast<String, Object?>();
+    return (p?['script'] ?? p?['exe']) as String?;
+  }
+
+  /// The references asked for.
+  List<String> get refs => [
+    for (final r in (wire['refs'] as List?) ?? const []) '$r',
+  ];
+
+  /// Since and until when it waits.
+  DateTime? get since => DateTime.tryParse('${wire['since']}')?.toLocal();
+
+  /// When its code expires.
+  DateTime? get expires => DateTime.tryParse('${wire['expires']}')?.toLocal();
+}
+
+/// The watch over [connection], its switch kept in [preferences]; a new
+/// request is notified through [notifier] while [window] is hidden.
+final class TomSecretsApprovalWatch extends ChangeNotifier {
+  /// The watch; [interval] between polls (15 seconds).
+  TomSecretsApprovalWatch({
+    required this.connection,
+    required this.preferences,
+    this.notifier,
+    this.window,
+    this.interval = const Duration(seconds: 15),
+  });
+
+  /// The connection to this device's service.
+  final TomSecretsServiceConnection connection;
+
+  /// Where the switch is kept.
+  final TomSecretsPreferences preferences;
+
+  /// System notifications, or null.
+  final TomSecretsNotifier? notifier;
+
+  /// The window, or null.
+  final TomSecretsWindowHost? window;
+
+  /// The time between polls.
+  final Duration interval;
+
+  Timer? _timer;
+  bool _started = false;
+  bool _polling = false;
+  bool _disposed = false;
+  final Map<String, List<TomSecretsWatchedRequest>> _requests = {};
+  final Set<String> _seen = {};
+  final Set<String> _unseen = {};
+  Map<String, String> _errors = const {};
+
+  /// Follows the connection: polls while the watch is on and the service
+  /// is unlocked.
+  void start() {
+    if (_started) return;
+    _started = true;
+    connection.addListener(_follow);
+    _follow();
+  }
+
+  /// Whether the watch is on.
+  bool get watching =>
+      preferences.read(TomSecretsApprovalWatchKeys.on) == 'true';
+
+  /// Turns the watch on or off.
+  Future<void> setWatching(bool on) async {
+    await preferences.write(TomSecretsApprovalWatchKeys.on, on ? 'true' : null);
+    if (!on) _clear();
+    _follow();
+    notifyListeners();
+  }
+
+  /// The requests waiting on the servers, by server.
+  Map<String, List<TomSecretsWatchedRequest>> get requests =>
+      Map.unmodifiable(_requests);
+
+  /// How many requests appeared since the list was last looked at.
+  int get unseen => _unseen.length;
+
+  /// What could not be read, by server (a file it did not sign, ...).
+  Map<String, String> get errors => _errors;
+
+  /// The user looked at the list.
+  void markSeen() {
+    if (_unseen.isEmpty) return;
+    _unseen.clear();
+    notifyListeners();
+  }
+
+  bool get _active =>
+      watching &&
+      connection.phase == TomSecretsConnectionPhase.attached &&
+      !connection.locked;
+
+  void _follow() {
+    if (_disposed || !_started) return;
+    if (_active && _timer == null) {
+      _timer = Timer.periodic(interval, (_) => unawaited(poll()));
+      unawaited(poll());
+    } else if (!_active && _timer != null) {
+      _timer?.cancel();
+      _timer = null;
+      _clear();
+      notifyListeners();
+    }
+  }
+
+  void _clear() {
+    _requests.clear();
+    _unseen.clear();
+    _errors = const {};
+  }
+
+  /// Reads every paired server's published requests once.
+  Future<void> poll() async {
+    if (_polling || !_active) return;
+    _polling = true;
+    try {
+      final hosts = await _hosts();
+      final found = <String, List<TomSecretsWatchedRequest>>{};
+      final errors = <String, String>{};
+      for (final host in hosts) {
+        try {
+          final answer = await connection.request('approvals.watch', {
+            'host': host,
+          });
+          final list = [
+            for (final r in (answer['requests'] as List?) ?? const [])
+              ?TomSecretsWatchedRequest.of(
+                host,
+                (r as Map).cast<String, Object?>(),
+              ),
+          ];
+          if (list.isNotEmpty) found[host] = list;
+        } on TomSecretsAdminException catch (e) {
+          // A device this one does not approve for is no server to watch.
+          if (e.kind == 'not_found') continue;
+          errors[host] =
+              '${e.kind}'
+              '${e.details['reason'] == null ? '' : ' (${e.details['reason']})'}';
+        }
+      }
+      if (_disposed || !_active) return;
+      final fresh = [
+        for (final list in found.values)
+          for (final r in list)
+            if (_seen.add('${r.host}/${r.approvalId}')) r,
+      ];
+      final current = {
+        for (final list in found.values)
+          for (final r in list) '${r.host}/${r.approvalId}',
+      };
+      _unseen
+        ..addAll([for (final r in fresh) '${r.host}/${r.approvalId}'])
+        ..retainWhere(current.contains);
+      _requests
+        ..clear()
+        ..addAll(found);
+      _errors = errors;
+      notifyListeners();
+      if (fresh.isNotEmpty) await _notify(fresh);
+    } on Object {
+      // A poll that fails (the service locked meanwhile) is tried again at
+      // the next one.
+    } finally {
+      _polling = false;
+    }
+  }
+
+  Future<List<String>> _hosts() async {
+    final answer = await connection.request('pair.list');
+    final own = connection.deviceKey;
+    return [
+      for (final d in (answer['devices'] as List? ?? const []).cast<Map>())
+        if (d['revoked'] == null &&
+            d['device'] is String &&
+            (own == null || d['outerKey'] != own))
+          d['device']! as String,
+    ];
+  }
+
+  Future<void> _notify(List<TomSecretsWatchedRequest> fresh) async {
+    final n = notifier;
+    if (n == null) return;
+    final w = window;
+    if (w != null && await w.isVisible()) return;
+    final hosts = {for (final r in fresh) r.host};
+    await n.notify(
+      title: fresh.length == 1
+          ? 'A server waits for an approval'
+          : '${fresh.length} requests wait on servers',
+      body: fresh.length == 1
+          ? '${fresh.single.program} on ${fresh.single.host} asks for '
+                '${fresh.single.refs.length == 1 ? 'a secret' : '${fresh.single.refs.length} secrets'}.'
+          : 'On ${hosts.join(', ')}. Open Clients › Waiting on a server.',
+      onClick: w == null ? null : () => unawaited(w.show()),
+    );
+  }
+
+  /// Answers [request]: [decision] (`once`, `always`, `confirm`, `folder`,
+  /// `never`), [secret] (`ref`, `store`, `all`), [folder] for a folder
+  /// decision, [pinned] (the program's file as it is now). The server takes
+  /// it at its next fetch of the primary.
+  Future<void> answer(
+    TomSecretsWatchedRequest request, {
+    required String decision,
+    String secret = 'ref',
+    String? folder,
+    bool pinned = true,
+  }) async {
+    await connection.request('approvals.watch.answer', {
+      'host': request.host,
+      'approvalId': request.approvalId,
+      'decision': decision,
+      'secret': secret,
+      'folder': ?folder,
+      if (decision != 'once' && decision != 'never')
+        'pin': pinned ? 'hash' : 'off',
+    });
+    final list = _requests[request.host];
+    list?.removeWhere((r) => r.approvalId == request.approvalId);
+    if (list != null && list.isEmpty) _requests.remove(request.host);
+    _unseen.remove('${request.host}/${request.approvalId}');
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    if (_started) connection.removeListener(_follow);
+    super.dispose();
+  }
+}

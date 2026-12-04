@@ -307,6 +307,11 @@ final class FakeService implements TomSecretsAdminChannel {
   /// The hosts paired with this device (an approval token can be made).
   final Set<String> pairedHosts = {'bomber'};
 
+  /// The requests each paired host published (protocol.md 7.5), and the
+  /// answers given to them (`approvals.watch.answer`).
+  final Map<String, List<Map<String, Object?>>> published = {};
+  final List<Map<String, Object?>> watchAnswers = [];
+
   /// The device settings, as the service keeps them.
   Map<String, Object?> device = const TomSecretsDeviceSettings().toJson();
 
@@ -611,6 +616,25 @@ final class FakeService implements TomSecretsAdminChannel {
         grants.removeWhere(
           (g) => g['host'] == args['host'] && g['id'] == args['grantId'],
         );
+        return {'op': 'ok'};
+      case 'approvals.watch':
+        _unlocked();
+        if (!pairedHosts.contains(args['host'])) {
+          throw TomSecretsAdminException('not_found', 'no paired host');
+        }
+        return {
+          'op': 'watchedApprovals',
+          'host': args['host'],
+          'requests': [...?published[args['host']]],
+        };
+      case 'approvals.watch.answer':
+        _unlocked();
+        final list = published[args['host']] ?? [];
+        if (!list.any((r) => r['approvalId'] == args['approvalId'])) {
+          throw TomSecretsAdminException('not_found', 'no such request');
+        }
+        list.removeWhere((r) => r['approvalId'] == args['approvalId']);
+        watchAnswers.add(args);
         return {'op': 'ok'};
       case 'approval.issue':
         _unlocked();

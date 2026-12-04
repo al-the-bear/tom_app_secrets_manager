@@ -10,6 +10,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:tom_basics/utilities.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
@@ -292,6 +293,111 @@ void main() {
         'pin': 'hash',
       });
       expect(find.text('Added for bomber.'), findsOneWidget);
+    });
+
+    testWidgets('waiting on a server: off until switched on; the published '
+        'requests listed by host and program, a badge and a notification '
+        'for a new one; answered once and always (pinned, this secret); '
+        'a host that is not paired is left out', (tester) async {
+      Map<String, Object?> published(String id, String exe, String ref) => {
+        'approvalId': id,
+        'approvalCode': 'K7QX2MBR4D',
+        'since': '2026-12-04T10:00:00Z',
+        'expires': '2100-01-01T00:00:00Z',
+        'identity': {
+          'kind': 'exe',
+          'exe': exe,
+          'parent': {'exe': '/usr/lib/systemd/systemd'},
+        },
+        'refs': [ref],
+      };
+      service.pairedDevices.addAll([
+        TomSecretsDeviceRecord(device: 'bomber', paired: DateTime.utc(2026)),
+        TomSecretsDeviceRecord(device: 'elsewhere', paired: DateTime.utc(2026)),
+      ]);
+      service.published['bomber'] = [
+        published('a-1', '/opt/demo/bin/api', 'team/Api/Token'),
+        published('a-2', '/opt/demo/bin/api', 'team/Db/Main'),
+      ];
+      await unlocked(tester);
+      await openTab(tester, 'Waiting on a server');
+      expect(find.byKey(const Key('tsm-watch-bomber-a-1')), findsNothing);
+      await tester.tap(find.byKey(const Key('tsm-watch-switch')));
+      await wait(tester);
+      expect(find.byKey(const Key('tsm-watch-bomber-a-1')), findsOneWidget);
+      expect(find.byKey(const Key('tsm-watch-bomber-a-2')), findsOneWidget);
+      expect(find.text('/opt/demo/bin/api'), findsOneWidget);
+      expect(find.text('Started by /usr/lib/systemd/systemd'), findsOneWidget);
+      expect(find.byKey(const Key('tsm-watch-error-elsewhere')), findsNothing);
+
+      // Once: no pin, this secret.
+      await tester.tap(find.byKey(const Key('tsm-watch-answer-a-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-watch-send')));
+      await wait(tester);
+      expect(service.watchAnswers.single, {
+        'host': 'bomber',
+        'approvalId': 'a-1',
+        'decision': 'once',
+        'secret': 'ref',
+      });
+      expect(find.byKey(const Key('tsm-watch-bomber-a-1')), findsNothing);
+
+      // Always: pinned and this secret unless chosen otherwise; a folder
+      // decision needs its folder.
+      await tester.tap(find.byKey(const Key('tsm-watch-answer-a-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-watch-decision-folder')));
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('tsm-watch-send')))
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.byKey(const Key('tsm-watch-decision-always')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-watch-send')));
+      await wait(tester);
+      expect(service.watchAnswers.last, {
+        'host': 'bomber',
+        'approvalId': 'a-2',
+        'decision': 'always',
+        'secret': 'ref',
+        'pin': 'hash',
+      });
+
+      // A new request with the window closed: the badge and a notification
+      // that names the program and the host, never the secret.
+      final watch = Provider.of<TomSecretsApprovalWatch?>(
+        tester.element(find.byKey(const Key('tsm-clients-tabs'))),
+        listen: false,
+      )!;
+      await tester.tap(find.text('Vaults'));
+      await tester.pumpAndSettle();
+      window.visible = false;
+      service.published['bomber'] = [
+        published('a-3', '/opt/demo/bin/cron', 'team/Mail/Smtp'),
+      ];
+      await tester.runAsync(watch.poll);
+      await wait(tester);
+      expect(watch.unseen, 1);
+      final badge = tester.widget<Badge>(
+        find.byKey(const Key('tsm-clients-badge')),
+      );
+      expect(badge.isLabelVisible, isTrue);
+      expect(notifier.shown.last.$1, 'A server waits for an approval');
+      expect(notifier.shown.last.$2, contains('/opt/demo/bin/cron on bomber'));
+      expect(notifier.shown.last.$2, isNot(contains('Smtp')));
+      await openTab(tester, 'Waiting on a server');
+      expect(find.byKey(const Key('tsm-watch-bomber-a-3')), findsOneWidget);
+      expect(watch.unseen, 0, reason: 'shown, so seen');
+
+      // Switched off: nothing listed, the switch kept.
+      await tester.tap(find.byKey(const Key('tsm-watch-switch')));
+      await wait(tester);
+      expect(find.byKey(const Key('tsm-watch-bomber-a-3')), findsNothing);
+      expect(preferences.read(TomSecretsApprovalWatchKeys.on), isNull);
     });
 
     testWidgets('the approval code: a token; a lasting answer also writes the '

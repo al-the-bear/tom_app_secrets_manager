@@ -1325,6 +1325,52 @@ void main() {
       await snap(tester, 'clients', 'approvals');
     });
 
+    _shot('the requests waiting on a server', (tester) async {
+      final service = await unlocked(tester);
+      Map<String, Object?> published(
+        String id,
+        String exe,
+        String ref,
+        String code,
+      ) => {
+        'approvalId': id,
+        'approvalCode': code,
+        'since': '2026-12-04T10:00:00Z',
+        'expires': '2026-12-04T10:15:00Z',
+        'identity': {
+          'kind': 'exe',
+          'exe': exe,
+          'parent': {'exe': '/usr/lib/systemd/systemd'},
+        },
+        'refs': [ref],
+      };
+      service.pairedDevices.add(
+        TomSecretsDeviceRecord(device: 'bomber', paired: DateTime.utc(2026)),
+      );
+      service.published['bomber'] = [
+        published('a-1', '/opt/app/bin/server', 'fleet/Db/Main', 'K7QX2MBR4D'),
+        published(
+          'a-2',
+          '/opt/app/bin/server',
+          'fleet/Api/Token',
+          'M4TQ8XWB2C',
+        ),
+        published(
+          'a-3',
+          '/opt/app/bin/worker',
+          'fleet/Mail/Smtp',
+          'R2VD6KQN7H',
+        ),
+      ];
+      await go(tester, 'Clients');
+      await tester.tap(find.text('Waiting on a server'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-watch-switch')));
+      await wait(tester, 5);
+      expect(find.byKey(const Key('tsm-watch-bomber-a-3')), findsOneWidget);
+      await snap(tester, 'clients', 'watch');
+    });
+
     _shot('the approval prompt', (tester) async {
       final service = await unlocked(tester);
       service.ask(_prompt('a-1'));
