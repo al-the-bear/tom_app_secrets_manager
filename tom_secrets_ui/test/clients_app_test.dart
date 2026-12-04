@@ -407,6 +407,37 @@ void main() {
       expect(login.enabled, isFalse);
     });
 
+    testWidgets('the injection variables programs may be started with: a '
+        'name that is none is refused before anything is sent; injection '
+        'variables are saved (tsm_vuln8)', (tester) async {
+      await unlocked(tester);
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      await wait(tester);
+      final field = find.byKey(const Key('tsm-settings-injection'));
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      await tester.enterText(field, 'PYTHONPATH, HOME');
+      await tester.pump();
+      expect(find.text('Only injection variables can be named.'), findsOne);
+      final save = find.byKey(const Key('tsm-settings-save'));
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await wait(tester);
+      expect(service.device.containsKey('allowedInjectionVariables'), isFalse);
+      await tester.enterText(field, 'PYTHONPATH, NODE_OPTIONS');
+      await tester.pump();
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await wait(tester);
+      expect(service.device['allowedInjectionVariables'], [
+        'PYTHONPATH',
+        'NODE_OPTIONS',
+      ]);
+    });
+
     testWidgets('run the service on its own: installed, a failed removal '
         'said, removed; on Windows without the install the service ends '
         'with the app', (tester) async {

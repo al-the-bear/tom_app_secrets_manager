@@ -1984,7 +1984,12 @@ is kept in, is in the
   service waits for GitHub; on, the service starts without GitHub, but a
   copy of each vault stays on the disk; turning it off deletes the files);
 - "Days before a key expires that the reminders start";
-- "Approval link address (VPN or LAN address:port; empty: no link)".
+- "Approval link address (VPN or LAN address:port; empty: no link)";
+- "Programs may be started with (injection variables, comma-separated;
+  empty: none)". A program started with `LD_PRELOAD`, `PYTHONPATH`,
+  `NODE_OPTIONS` or a similar variable can run other code inside it, so
+  its requests are refused unless the variable is named here. Name only
+  what your setup needs; any other name is refused.
 
 "Save" applies them; some apply at the next unlock, and the message says
 which. **"Command-line approvals"** lets `tsm allow` and `tsm approve-code`

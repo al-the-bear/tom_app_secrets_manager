@@ -46,7 +46,9 @@ import 'package:tom_secrets_client/admin.dart'
         tomSecretsDevelopmentBuild,
         TomSecretsIntegration,
         TomSecretsIntegrationState,
-        TomSecretsIntegrations;
+        TomSecretsIntegrations,
+        tomSecretsInjectionVariables,
+        tomSecretsIsInjectionVariable;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../host_bridge.dart' show TomSecretsHostPreferenceKeys;
@@ -85,6 +87,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
   late final TextEditingController _config;
   String? _configError;
   final _link = TextEditingController();
+  final _injection = TextEditingController();
   final _sshHosts = TextEditingController(text: '*');
   final _awsProfile = TextEditingController();
   final _awsRef = TextEditingController();
@@ -117,6 +120,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
   void dispose() {
     _config.dispose();
     _link.dispose();
+    _injection.dispose();
     _sshHosts.dispose();
     _awsProfile.dispose();
     _awsRef.dispose();
@@ -228,6 +232,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
         _report = report;
         _draft = report.device.toJson();
         _link.text = report.device.approvalLink ?? '';
+        _injection.text = report.device.allowedInjectionVariables.join(', ');
         _error = null;
       });
     } on TomSecretsAdminException catch (e) {
@@ -258,6 +263,16 @@ class _SettingsState extends State<TomSecretsSettingsView> {
     _set('serviceLock', lock);
   }
 
+  /// The names of the allowed-injection-variables field, or null when one
+  /// is no injection variable (protocol.md 7.1).
+  List<String>? get _injectionNames {
+    final names = [
+      for (final n in _injection.text.split(','))
+        if (n.trim().isNotEmpty) n.trim(),
+    ];
+    return names.every(tomSecretsIsInjectionVariable) ? names : null;
+  }
+
   Future<void> _saveDevice() async {
     final link = _link.text.trim();
     final draft = {..._draft};
@@ -265,6 +280,21 @@ class _SettingsState extends State<TomSecretsSettingsView> {
       draft.remove('approvalLink');
     } else {
       draft['approvalLink'] = link;
+    }
+    final injection = _injectionNames;
+    if (injection == null) {
+      setState(
+        () => _deviceMessage =
+            'Only injection variables can be allowed: '
+            '${(tomSecretsInjectionVariables.toList()..sort()).join(', ')} '
+            'and DYLD_*.',
+      );
+      return;
+    }
+    if (injection.isEmpty) {
+      draft.remove('allowedInjectionVariables');
+    } else {
+      draft['allowedInjectionVariables'] = injection;
     }
     try {
       final later = await _api.writeSettings(
@@ -565,6 +595,26 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             labelText:
                 'Approval link address (VPN or LAN address:port; '
                 'empty: no link)',
+          ),
+          onChanged: (_) => setState(() => _deviceMessage = null),
+        ),
+        TextField(
+          key: const Key('tsm-settings-injection'),
+          controller: _injection,
+          decoration: InputDecoration(
+            isDense: true,
+            labelText:
+                'Programs may be started with (injection variables, '
+                'comma-separated; empty: none)',
+            helperText:
+                'A program started with LD_PRELOAD, PYTHONPATH, '
+                'NODE_OPTIONS or the like can run other code inside it; '
+                'its requests are refused unless the variable is named '
+                'here.',
+            helperMaxLines: 3,
+            errorText: _injectionNames == null
+                ? 'Only injection variables can be named.'
+                : null,
           ),
           onChanged: (_) => setState(() => _deviceMessage = null),
         ),
