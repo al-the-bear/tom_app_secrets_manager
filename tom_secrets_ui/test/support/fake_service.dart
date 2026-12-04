@@ -1430,6 +1430,7 @@ final class FakeService implements TomSecretsAdminChannel {
           'nextUnlock': [
             if ('${old['servedStores']}' != '${device['servedStores']}')
               'servedStores',
+            if (old['servePrimary'] != device['servePrimary']) 'servePrimary',
             if (old['defaultEnvironment'] != device['defaultEnvironment'])
               'defaultEnvironment',
           ],

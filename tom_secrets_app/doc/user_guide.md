@@ -1995,6 +1995,9 @@ is kept in, is in the
 **This machine** is kept by its service, in the device settings:
 
 - "Serve every file the primary vault names", or only the ones you pick;
+- "Serve the primary vault's own entries": off on a server, which then
+  serves only the files picked. The server still unlocks the primary, which
+  holds every vault's keys;
 - "Default environment";
 - "The service locks": "(b) when idle" after "Idle minutes before it locks",
   "(a) never", or "(c) idle or screen lock" where Touch ID or Windows

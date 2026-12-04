@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- Settings › This machine: "Serve the primary vault's own entries" (the
+  device setting `servePrimary`, applied at the next unlock); the
+  primary's chip follows it.
 - The approval watch (protocol.md 7.5): Clients › "Waiting on a server"
   lists the requests the paired servers publish beside the primary vault
   while they wait with an approval code, polled every 15 seconds while

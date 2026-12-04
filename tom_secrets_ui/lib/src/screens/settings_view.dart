@@ -329,6 +329,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
 
   static String _settingName(String key) => switch (key) {
     'servedStores' => 'The files served',
+    'servePrimary' => 'serving the primary vault',
     'defaultEnvironment' => 'the default environment',
     'approvalLink' => 'the approval link',
     _ => key,
@@ -453,6 +454,18 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             all ? null : [for (final s in report.stores.skip(1)) s],
           ),
         ),
+        SwitchListTile(
+          key: const Key('tsm-settings-serve-primary'),
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Serve the primary vault\'s own entries'),
+          subtitle: const Text(
+            'Off on a server: it then serves only the files chosen here. It '
+            'still unlocks the primary, which holds every vault\'s keys.',
+          ),
+          value: _draft['servePrimary'] != false,
+          onChanged: (on) => _set('servePrimary', on ? null : false),
+        ),
         if (served != null)
           Wrap(
             spacing: 6,
@@ -460,7 +473,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
               if (primary != null)
                 FilterChip(
                   label: Text('$primary (primary)'),
-                  selected: true,
+                  selected: _draft['servePrimary'] != false,
                   onSelected: null,
                 ),
               for (final s in report.stores.skip(1))

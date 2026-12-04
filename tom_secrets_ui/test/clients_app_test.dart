@@ -492,6 +492,17 @@ void main() {
         tester.widget<Text>(find.byKey(const Key('tsm-settings-message'))).data,
         'Saved. The files served applies at the next unlock.',
       );
+      // A server: the primary's own entries not served (tsm_vuln10).
+      expect(service.device.containsKey('servePrimary'), isFalse);
+      await tester.tap(find.byKey(const Key('tsm-settings-serve-primary')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-settings-save')));
+      await wait(tester);
+      expect(service.device['servePrimary'], isFalse);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('tsm-settings-message'))).data,
+        contains('serving the primary vault'),
+      );
 
       await tester.ensureVisible(find.byKey(const Key('tsm-settings-cli')));
       await tester.pumpAndSettle();
