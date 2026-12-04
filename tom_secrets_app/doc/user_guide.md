@@ -1138,7 +1138,8 @@ publishes the requests that wait on it beside the primary vault, signed
 with its own key and readable only by the devices that approve for it.
 Under Clients › "Waiting on a server", switch on "Watch my servers (every
 15 seconds)": the app then lists each server's requests, grouped by
-program, with who started it, the secrets it asks for and its code. A new
+program, with its SHA-256, who started it, the secrets it asks for and
+its code. A new
 request adds to the Clients badge and, while the window is closed, shows a
 notification. "Answer…" offers "Once", "Always", "Always, confirm each
 use", "Always for a folder" (with the folder) and "Never"; a lasting answer

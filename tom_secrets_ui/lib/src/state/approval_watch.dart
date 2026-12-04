@@ -58,6 +58,13 @@ final class TomSecretsWatchedRequest {
     return command == null ? what : '$what, starts $command';
   }
 
+  /// The first 12 hex digits of the program's SHA-256 (its script's for
+  /// an interpreter), or null.
+  String? get hash {
+    final h = '${_identity['scriptHash'] ?? _identity['exeHash'] ?? ''}';
+    return h.length < 12 ? null : h.substring(0, 12);
+  }
+
   /// Who started the program, or null.
   String? get parent {
     final p = (_identity['parent'] as Map?)?.cast<String, Object?>();

@@ -307,6 +307,7 @@ void main() {
         'identity': {
           'kind': 'exe',
           'exe': exe,
+          'exeHash': '3f2a9c1be04d7a55e1c0',
           'parent': {'exe': '/usr/lib/systemd/systemd'},
         },
         'refs': [ref],
@@ -328,6 +329,7 @@ void main() {
       expect(find.byKey(const Key('tsm-watch-bomber-a-2')), findsOneWidget);
       expect(find.text('/opt/demo/bin/api'), findsOneWidget);
       expect(find.text('Started by /usr/lib/systemd/systemd'), findsOneWidget);
+      expect(find.text('SHA-256 3f2a9c1be04d…'), findsOneWidget);
       expect(find.byKey(const Key('tsm-watch-error-elsewhere')), findsNothing);
 
       // Once: no pin, this secret.

@@ -1340,6 +1340,9 @@ void main() {
         'identity': {
           'kind': 'exe',
           'exe': exe,
+          'exeHash': exe.endsWith('server')
+              ? '3f2a9c1be04d7a55e1c0'
+              : '8b61d0e4a7c2f9135d6e',
           'parent': {'exe': '/usr/lib/systemd/systemd'},
         },
         'refs': [ref],

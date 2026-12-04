@@ -226,6 +226,11 @@ class _WatchTabState extends State<_WatchTab> {
                         ),
                       ],
                     ),
+                    if (items.first.hash != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4, left: 4),
+                        child: Text('SHA-256 ${items.first.hash}…'),
+                      ),
                     if (items.first.parent != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 4, left: 4),
