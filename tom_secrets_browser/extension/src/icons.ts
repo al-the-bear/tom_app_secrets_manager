@@ -4,9 +4,13 @@
 // The small icon in the user-name, password and new-password fields
 // (part-browser, Offering): a click opens the list at that field (a
 // suggested password at a new-password field). Each icon is a button in a
-// closed shadow root laid over the field's right edge, so the page can
-// neither read nor restyle it; it follows the field when the page scrolls
-// or resizes, and goes when the field goes.
+// closed shadow root laid over the field's right edge, so the page cannot
+// read or reach the button; it follows the field when the page scrolls or
+// resizes, and goes when the field goes. The page can still restyle, cover
+// or move the shadow root's host: a click on a shield the page hid, covered
+// or just moved opens nothing (visibility.ts).
+
+import { clickProblem, type Probe } from './visibility';
 
 /** What an icon is for. */
 export type IconKind = 'login' | 'newPassword';
@@ -43,6 +47,19 @@ interface Icon {
   field: HTMLInputElement;
   kind: IconKind;
   host: HTMLElement;
+  button: HTMLButtonElement;
+  /** Where it was put (document coordinates), and when it last moved. */
+  at?: { left: number; top: number };
+  placedAt: number;
+}
+
+/** The checks a click on a shield passes before it opens the list
+ *  (visibility.ts): the content script's probe, when the page last
+ *  scrolled or resized, and its other elements in the page. */
+export interface IconGuard {
+  probe: Probe;
+  uiMovedAt(): number;
+  own(): ReadonlySet<Element>;
 }
 
 /** The icons of one document. */
@@ -53,6 +70,7 @@ export class FieldIcons {
   constructor(
     private readonly doc: Document,
     private readonly onClick: (field: HTMLInputElement, kind: IconKind) => void,
+    private readonly guard?: IconGuard,
   ) {
     const view = doc.defaultView;
     const later = () => this.schedulePlace();
@@ -63,6 +81,11 @@ export class FieldIcons {
   /** The fields that have an icon now. */
   get fields(): HTMLInputElement[] {
     return this.icons.map((i) => i.field);
+  }
+
+  /** The icons' elements in the page. */
+  get hosts(): HTMLElement[] {
+    return this.icons.map((i) => i.host);
   }
 
   /** Shows an icon at each of [targets], removing those of fields gone;
@@ -76,7 +99,8 @@ export class FieldIcons {
     }
     for (const t of targets) {
       if (keep.some((i) => i.field === t.field)) continue;
-      keep.push({ ...t, host: this.create(t.field, t.kind) });
+      const made = this.create(t.field, t.kind);
+      keep.push({ ...t, ...made, placedAt: this.guard?.probe.now() ?? 0 });
     }
     this.icons = keep;
     this.place();
@@ -88,7 +112,35 @@ export class FieldIcons {
     this.icons = [];
   }
 
-  private create(field: HTMLInputElement, kind: IconKind): HTMLElement {
+  /** Why a click on [icon] must not open the list, or undefined: the page
+   *  hid, covered or moved the shield (DOM-based clickjacking). */
+  private clickProblem(icon: Icon): string | undefined {
+    const guard = this.guard;
+    if (!guard) return undefined;
+    const view = this.doc.defaultView;
+    const at = icon.at;
+    const own = new Set(guard.own());
+    for (const other of this.icons) if (other !== icon) own.add(other.host);
+    return clickProblem(
+      icon.button,
+      icon.host,
+      guard.probe,
+      this.doc,
+      at && {
+        left: at.left - (view?.scrollX ?? 0),
+        top: at.top - (view?.scrollY ?? 0),
+        width: iconSize,
+        height: iconSize,
+      },
+      Math.max(icon.placedAt, guard.uiMovedAt()),
+      own,
+    );
+  }
+
+  private create(
+    field: HTMLInputElement,
+    kind: IconKind,
+  ): { host: HTMLElement; button: HTMLButtonElement } {
     const host = this.doc.createElement('tom-secrets-icon');
     const root = host.attachShadow({ mode: 'closed' });
     const button = this.doc.createElement('button');
@@ -105,12 +157,15 @@ export class FieldIcons {
     button.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      const icon = this.icons.find((i) => i.button === button);
+      // A shield the page hid, covered or just moved opens nothing.
+      if (icon && this.clickProblem(icon)) return;
       this.onClick(field, kind);
     });
     root.appendChild(button);
     host.style.cssText = 'all:initial;position:absolute;z-index:2147483646;display:none;';
     (this.doc.body ?? this.doc.documentElement).appendChild(host);
-    return host;
+    return { host, button };
   }
 
   private schedulePlace(): void {
@@ -129,17 +184,23 @@ export class FieldIcons {
    *  is not shown or too small. */
   place(): void {
     const view = this.doc.defaultView;
-    for (const { field, host } of this.icons) {
+    for (const icon of this.icons) {
+      const { field, host } = icon;
       const rect = field.getBoundingClientRect();
       if (rect.width < minFieldWidth || rect.height < minFieldHeight) {
         host.style.display = 'none';
+        icon.at = undefined;
         continue;
       }
-      const top = rect.top + (view?.scrollY ?? 0) + (rect.height - iconSize) / 2;
-      const left = rect.right + (view?.scrollX ?? 0) - iconSize - 6;
+      const top = Math.round(rect.top + (view?.scrollY ?? 0) + (rect.height - iconSize) / 2);
+      const left = Math.round(rect.right + (view?.scrollX ?? 0) - iconSize - 6);
+      if (icon.at?.top !== top || icon.at?.left !== left) {
+        icon.at = { left, top };
+        icon.placedAt = this.guard?.probe.now() ?? 0;
+      }
       host.style.display = 'block';
-      host.style.top = `${Math.round(top)}px`;
-      host.style.left = `${Math.round(left)}px`;
+      host.style.top = `${top}px`;
+      host.style.left = `${left}px`;
     }
   }
 }

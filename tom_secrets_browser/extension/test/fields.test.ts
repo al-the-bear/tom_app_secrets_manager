@@ -138,7 +138,7 @@ test('the content script: icons in the login fields; a submit captured '
       return { bar: true };
     },
   });
-  const script = new ContentScript(d, api);
+  const script = new ContentScript(d, api, null);
   script.install();
   assert.equal(d.querySelectorAll('tom-secrets-icon').length, 2);
   assert.deepEqual(sent.shift(), { op: 'tsm.barPending' }, 'the top frame asks for a waiting bar');
@@ -174,7 +174,7 @@ test('the content script: icons in the login fields; a submit captured '
         ? { token: 'new-1', listUrl: 'chrome-extension://x/list.html#new-1' }
         : null,
   });
-  const changeScript = new ContentScript(cd, capi);
+  const changeScript = new ContentScript(cd, capi, null);
   changeScript.install();
   assert.equal(cd.querySelectorAll('tom-secrets-icon').length, 2, 'the current password and one new one');
   assert.equal(await changeScript.openList(cd.getElementById('n1') as HTMLInputElement, true), true);

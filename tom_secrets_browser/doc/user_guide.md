@@ -271,7 +271,17 @@ browser then shows its own dialog (a phone, a security key, its own store).
   a login and choose "Fill" or "Use this password".
 - **The page sees nothing of the list.** The list, the bar and the
   passkey list are the extension's own pages in a closed frame: the page
-  can neither read nor restyle them.
+  cannot read them.
+- **A page cannot trick your clicks.** A page could hide, fade or cover the
+  shield, the list or the bar, or move them under your pointer, so that a
+  click on its own button lands on them. The extension acts on a click only
+  when what you clicked is shown as it should be, where it put it,
+  uncovered, and was not just moved. Otherwise nothing happens and the list
+  or bar says "Nothing was done: … If you can see it, click again."
+- **A login goes only into fields you can see.** A field that is
+  invisible, tiny, outside the window or covered is not filled; the list
+  says which ("the page's password field is hidden"). Copy the password
+  instead if the site really hides its fields.
 - **The site is the browser's word.** The logins are matched against the
   address the browser reports for the page and the frame, never what the
   page claims; a value is filled only into the frame the list was opened

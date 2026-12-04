@@ -8,9 +8,14 @@
 // fills when a page loads: a fill needs the user's click in the list.
 //
 // The list runs in the extension's own page in an iframe, inside a closed
-// shadow root, so the page can neither read nor restyle it. So do the icons
-// in the login fields and the bar "Save in Tom Secrets Manager?" that a
-// submitted login brings up in the top frame (part-browser, DP-43).
+// shadow root, so the page cannot read it. So do the icons in the login
+// fields and the bar "Save in Tom Secrets Manager?" that a submitted login
+// brings up in the top frame (part-browser, DP-43). The page can still
+// restyle, cover or move the shadow roots' hosts and steer the user's
+// clicks onto them (DOM-based clickjacking): before it acts on a click in
+// the list or the bar the content script checks that they are drawn as the
+// user sees them, where it put them, uncovered and not just moved, and it
+// fills only fields the user can see (visibility.ts).
 //
 // Passkeys (DP-120): the page-world script (webauthn-page.ts) hands the
 // page's WebAuthn requests over by `postMessage`; this script asks the
@@ -26,9 +31,10 @@ import {
   newPasswordFields,
   submittedLogin,
 } from './detect';
-import { fillLogin, setFieldValue } from './fill';
+import { fillLogin, hiddenField, setFieldValue } from './fill';
 import { FieldIcons } from './icons';
 import type { ToContent } from './messages';
+import { browserProbe, clickProblem, type Placed, type Probe } from './visibility';
 import type { PasskeyBridgeAnswer, PasskeyBridgeRequest } from './webauthn';
 
 /** The list's size in the page: as tall as its content says it is
@@ -49,6 +55,14 @@ const barFirstHeight = 104;
 export function frameHeight(height: number, min: number, max: number): number {
   if (!Number.isFinite(height)) return min;
   return Math.min(max, Math.max(min, Math.ceil(height)));
+}
+
+/** What the list or the bar says when a click was not acted on. */
+function refusal(what: string, problem: string): string {
+  return (
+    `Nothing was done: ${what} was not shown as it should be (${problem}). ` +
+    'If you can see it, click again.'
+  );
 }
 
 /** A button whose click submits a login where the page has no form submit
@@ -73,17 +87,42 @@ export class ContentScript {
   private lastCaptured = { key: '', at: 0 };
   /** The page script's sign-in waiting for the passkey list: its id. */
   private passkeyRequest: { token: string; id: string } | undefined;
+  /** Where the list was put: document coordinates, or fixed at the top
+   *  right of the viewport. */
+  private listAt: { fixed: boolean; left: number; top: number } | undefined;
+  /** When the list and the bar last appeared or changed size, and when the
+   *  page last scrolled or resized (a click right after is not taken). */
+  private listChangedAt = 0;
+  private barChangedAt = 0;
+  private uiMovedAt = 0;
 
   constructor(
     private readonly doc: Document,
     private readonly api: ExtensionApi,
+    /** What the visibility checks read of the page; null: no checks (a
+     *  test document without layout). */
+    private readonly probe: Probe | null = browserProbe(doc),
   ) {}
 
   /** Starts watching [doc] and answering the background. */
   install(): void {
-    this.icons = new FieldIcons(this.doc, (field, kind) =>
-      void this.openList(field, kind === 'newPassword'),
+    const probe = this.probe;
+    this.icons = new FieldIcons(
+      this.doc,
+      (field, kind) => void this.openList(field, kind === 'newPassword'),
+      probe
+        ? {
+            probe,
+            uiMovedAt: () => this.uiMovedAt,
+            own: () => new Set([this.host, this.barHost].filter((h): h is HTMLElement => !!h)),
+          }
+        : undefined,
     );
+    const moved = () => {
+      this.uiMovedAt = this.now();
+    };
+    this.doc.defaultView?.addEventListener('scroll', moved, { capture: true, passive: true });
+    this.doc.defaultView?.addEventListener('resize', moved, { passive: true });
     this.refresh();
     const View = this.doc.defaultView;
     if (View?.MutationObserver) {
@@ -248,18 +287,49 @@ export class ContentScript {
         if (!this.doc.hasFocus()) return null;
         return this.openList();
       case 'tsm.doFill': {
-        if (message.token !== this.token) return null;
+        // The popup is the browser's own window: no list in the page to
+        // check, only the fields.
+        if (!message.popup) {
+          if (message.token !== this.token) return null;
+          const problem = this.listProblem();
+          if (problem) return { refused: refusal('this list', problem) };
+        }
         this.refresh();
-        const outcome = await fillLogin(this.fields, message.values);
-        await this.closeList(false);
+        const outcome = await fillLogin(
+          this.fields,
+          message.values,
+          300,
+          this.probe ?? undefined,
+          this.own(undefined),
+        );
+        if (outcome.refused) return { ...outcome, refused: `Nothing was filled: ${outcome.refused}.` };
+        if (!message.popup) await this.closeList(false);
         return outcome;
+      }
+      case 'tsm.checkList': {
+        if (message.token !== this.token) return null;
+        const problem = this.listProblem();
+        return problem ? { refused: refusal('this list', problem) } : { ok: true };
+      }
+      case 'tsm.checkBar': {
+        if (message.token !== this.barToken) return null;
+        const problem = this.barProblem();
+        return problem ? { refused: refusal('the bar', problem) } : { ok: true };
       }
       case 'tsm.closeList':
         if (message.token === this.token) this.removeList();
         return { closed: true };
       case 'tsm.doFillNew': {
         if (message.token !== this.token) return null;
+        const problem = this.listProblem();
+        if (problem) return { refused: refusal('this list', problem) };
         this.refresh();
+        const hidden = hiddenField(
+          this.newFields.map((f) => [f, 'new password'] as [HTMLInputElement, string]),
+          this.probe ?? undefined,
+          this.own(undefined),
+        );
+        if (hidden) return { refused: `Nothing was filled: ${hidden}.` };
         for (const field of this.newFields) setFieldValue(field, message.password);
         await this.closeList(false);
         return { filled: this.newFields.length };
@@ -275,12 +345,14 @@ export class ContentScript {
         if (message.token !== this.token || !this.listFrame) return null;
         const height = frameHeight(message.height, listMinHeight, listMaxHeight);
         this.listFrame.style.height = `${height}px`;
+        this.listChangedAt = this.now();
         return { height };
       }
       case 'tsm.sizeBar': {
         if (message.token !== this.barToken || !this.barFrame) return null;
         const height = frameHeight(message.height, barMinHeight, barMaxHeight);
         this.barFrame.style.height = `${height}px`;
+        this.barChangedAt = this.now();
         return { height };
       }
       case 'tsm.passkeyDone': {
@@ -334,6 +406,73 @@ export class ContentScript {
     this.barToken = token;
     this.barHost = host;
     this.barFrame = frame;
+    this.barChangedAt = this.now();
+  }
+
+  private now(): number {
+    return this.probe?.now() ?? Date.now();
+  }
+
+  /** The extension's elements in the page other than [except]. */
+  private own(except: Element | undefined): Set<Element> {
+    return new Set(
+      [this.host, this.barHost, ...(this.icons?.hosts ?? [])].filter(
+        (h): h is HTMLElement => !!h && h !== except,
+      ),
+    );
+  }
+
+  /** The viewport width a fixed element's `right` is measured from. */
+  private clientWidth(): number {
+    return this.doc.documentElement.clientWidth || (this.probe?.viewport().width ?? 0);
+  }
+
+  /** Why a click in the list must not be acted on, or undefined. */
+  private listProblem(): string | undefined {
+    const probe = this.probe;
+    if (!probe) return undefined;
+    const host = this.host;
+    const frame = this.listFrame;
+    const at = this.listAt;
+    if (!host || !frame || !at) return 'it is gone';
+    const view = this.doc.defaultView;
+    const height = Number.parseFloat(frame.style.height);
+    const expected: Placed = at.fixed
+      ? { left: this.clientWidth() - 12 - listWidth, top: 12, width: listWidth, height }
+      : {
+          left: at.left - (view?.scrollX ?? 0),
+          top: at.top - (view?.scrollY ?? 0),
+          width: listWidth,
+          height,
+        };
+    return clickProblem(
+      frame,
+      host,
+      probe,
+      this.doc,
+      expected,
+      Math.max(this.listChangedAt, this.uiMovedAt),
+      this.own(host),
+    );
+  }
+
+  /** Why a click in the bar must not be acted on, or undefined. */
+  private barProblem(): string | undefined {
+    const probe = this.probe;
+    if (!probe) return undefined;
+    const host = this.barHost;
+    const frame = this.barFrame;
+    if (!host || !frame) return 'it is gone';
+    const height = Number.parseFloat(frame.style.height);
+    return clickProblem(
+      frame,
+      host,
+      probe,
+      this.doc,
+      { left: this.clientWidth() - 12 - barWidth, top: 12, width: barWidth, height },
+      Math.max(this.barChangedAt, this.uiMovedAt),
+      this.own(host),
+    );
   }
 
   private removeBar(): void {
@@ -367,12 +506,15 @@ export class ContentScript {
     (this.doc.body ?? this.doc.documentElement).appendChild(host);
     this.host = host;
     this.listFrame = frame;
+    this.listAt = { fixed, left, top };
+    this.listChangedAt = this.now();
   }
 
   private removeList(): void {
     this.host?.remove();
     this.host = undefined;
     this.listFrame = undefined;
+    this.listAt = undefined;
     this.token = undefined;
     this.anchorField = undefined;
   }

@@ -234,6 +234,15 @@ export function renderBar(root: HTMLElement, answer: BarAnswer, actions: BarActi
 }
 
 /** The bar after Save: where the login went, or why it did not. */
+/** A notice at the top of the list or the bar: why a click did nothing
+ *  (the page hid or covered it, a field was hidden). It replaces the one
+ *  before. */
+export function showNotice(root: HTMLElement, text: string): void {
+  const doc = root.ownerDocument;
+  root.querySelector('#tsm-notice')?.remove();
+  root.prepend(el(doc, 'p', { text, id: 'tsm-notice', className: 'error' }));
+}
+
 export function renderBarOutcome(root: HTMLElement, error?: HostError): void {
   const doc = root.ownerDocument;
   root.replaceChildren();

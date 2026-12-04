@@ -40,11 +40,14 @@ export class FakeHost {
   };
 }
 
-/** A fake API: tabs.sendMessage recorded, runtime.sendMessage to [onSend]. */
+/** A fake API: tabs.sendMessage recorded and answered by [toContent] (by
+ *  default the content script's checks pass and a fill fills),
+ *  runtime.sendMessage to [onSend]. */
 export function fakeApi(
   options: {
     onSend?: (message: unknown) => unknown;
     activeTab?: { id?: number; url?: string };
+    toContent?: (message: unknown) => unknown;
   } = {},
 ): ExtensionApi & {
   sentToTabs: Array<{ tabId: number; message: unknown; frameId?: number }>;
@@ -80,7 +83,9 @@ export function fakeApi(
     tabs: {
       sendMessage: async (tabId: number, message: unknown, o?: { frameId?: number }) => {
         sentToTabs.push({ tabId, message, frameId: o?.frameId });
-        return { filled: true };
+        if (options.toContent) return options.toContent(message);
+        const op = (message as { op?: string }).op;
+        return op === 'tsm.checkList' || op === 'tsm.checkBar' ? { ok: true } : { filled: true };
       },
       query: async () => (options.activeTab ? [options.activeTab] : []),
       onRemoved: { addListener: (l) => void removedListeners.push(l) },

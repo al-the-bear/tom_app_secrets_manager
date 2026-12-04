@@ -63,6 +63,8 @@ interface ListContext {
   newPassword?: boolean;
   /** A passkey sign-in: the page's request and its passkeys. */
   passkey?: PasskeyContext;
+  /** Opened by the toolbar popup: no list in the page. */
+  popup?: boolean;
   /** When it is forgotten. */
   expires: number;
 }
@@ -381,11 +383,14 @@ export class Background {
       totp: typeof a.totp === 'string' ? a.totp : undefined,
     };
     // To the one frame the list was opened for, nowhere else.
-    const result = await this.toContent(
+    const result = (await this.toContent(
       c.tabId,
-      { op: 'tsm.doFill', token, values },
+      { op: 'tsm.doFill', token, values, ...(c.popup ? { popup: true } : {}) },
       c.frameId,
-    );
+    )) as { refused?: string } | null | undefined;
+    // A list the page hid or covered, or a hidden field: nothing filled,
+    // the list stays for another try.
+    if (result?.refused) return { refused: result.refused };
     this.lists.delete(token);
     return { filled: true, frame: result ?? null };
   }
@@ -393,6 +398,14 @@ export class Background {
   private async totp(token: string, entryId: string): Promise<unknown> {
     const c = this.context(token);
     if (!c) return refused();
+    if (!c.popup) {
+      const check = (await this.toContent(
+        c.tabId,
+        { op: 'tsm.checkList', token },
+        c.frameId,
+      )) as { ok?: boolean; refused?: string } | null | undefined;
+      if (!check?.ok) return { refused: check?.refused ?? 'The list is gone.' };
+    }
     const answer = await this.withHost((h) =>
       h.request('fill', { entryId, ...this.target(c), totp: true }),
     );
@@ -405,11 +418,12 @@ export class Background {
   private async fillNew(token: string, password: string): Promise<unknown> {
     const c = this.context(token);
     if (!c || !c.newPassword || !password) return refused();
-    const result = await this.toContent(
+    const result = (await this.toContent(
       c.tabId,
       { op: 'tsm.doFillNew', token, password },
       c.frameId,
-    );
+    )) as { refused?: string } | null | undefined;
+    if (result?.refused) return { refused: result.refused };
     this.lists.delete(token);
     return { filled: true, frame: result ?? null };
   }
@@ -526,6 +540,17 @@ export class Background {
       this.closingBars.delete(token);
       await this.toContent(tabId, { op: 'tsm.closeBar', token }, 0);
       return { closed: true };
+    }
+    if (answer === 'save') {
+      // The bar the page hid or covered saves nothing; it stays for
+      // another try.
+      const check = (await this.toContent(tabId, { op: 'tsm.checkBar', token }, 0)) as
+        | { ok?: boolean; refused?: string }
+        | null
+        | undefined;
+      if (!check?.ok) {
+        return { error: { kind: 'covered', message: check?.refused ?? 'The bar is gone.' } };
+      }
     }
     this.proposals.delete(tabId);
     if (answer === 'never') await this.setNever(hostOf(p.url), true);
@@ -747,6 +772,7 @@ export class Background {
       frameUrl: url,
       otpField: true,
       frameSite: false,
+      popup: true,
       expires: this.now() + listLifetimeMs,
     });
     const answer = await this.withHost(async (h) => {

@@ -34,7 +34,7 @@ README is the developers' reference.
   shortcut Ctrl+Shift+L (Command+Shift+L on macOS), the context menu "Fill
   from Tom Secrets Manager" on a field, or the toolbar button's popup.
 - **The list** is the extension's own page in an iframe, in a closed shadow
-  root at the field, so the page can neither read nor restyle it. It shows
+  root at the field, so the page cannot read it. It shows
   each login of the site (title, user name, the address it matched) with
   Fill, Copy code (when the entry has a TOTP) and a filter once there are
   more than five. When the service is locked it offers "Unlock in Tom
@@ -58,6 +58,32 @@ README is the developers' reference.
   within 300 ms, it types it once more with key events. The TOTP is filled
   when the form has a one-time-code field. A list's token is spent by its
   fill, and a list lives 10 minutes at most.
+- **Clickjacking** (a page of the site hiding, fading, covering or moving the
+  shield, the list or the bar to steer clicks onto them, `src/visibility.ts`).
+  Before a click on a shield opens the list, and before a click in the list
+  (Fill, Copy code, Use this password) or the bar (Save) is acted on, the
+  content script checks:
+  - the element and its ancestors are drawn normally (opacity multiplied at
+    least 0.95; no filter that hides, no clip, mask, blend, shrinking or
+    turning);
+  - it is where the extension put it, at its size, mostly in the window;
+  - nothing takes its clicks (`elementsFromPoint`) or is painted over it
+    while letting them through: an element in the top layer, or one at the
+    highest z-index after it;
+  - it was not shown, resized or moved (or the page scrolled) in the last
+    500 ms.
+
+  In Chromium the list and the bar also watch their own frame with
+  IntersectionObserver v2 (`src/seen.ts`), which sees any cover or fading.
+  A fill goes only into fields the user can see: drawn normally, at least
+  60 × 16 px (the shield's minimum), in the window, the topmost element at
+  their centre (the extension's own list looked through). A refused click
+  does nothing, and the list or bar says why. The toolbar popup is the
+  browser's own window: its fill checks only the fields.
+  `npm run clickjack` plays the attacks in Chromium (`tool/clickjack.mjs`;
+  `--firefox` in Firefox through Selenium, see `tool/clickjack_firefox.mjs`)
+  and fails when one still works or a control (the visible list, bar and
+  suggestion, clicked on purpose) does not.
 - **A suggested password** (a sign-up or password-change form, its
   `new-password` fields, or the two after a current one): the list shows a
   password from the product generator's default policy (20 characters,

@@ -9,7 +9,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit && node tool/build.mjs",
     "test": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json && node tool/test.mjs",
-    "screenshots": "node tool/screenshots.mjs"
+    "screenshots": "node tool/screenshots.mjs",
+    "clickjack": "node tool/clickjack.mjs --expect-blocked"
   },
   "devDependencies": {
     "@types/jsdom": "^21.1.7",

@@ -2,6 +2,15 @@
 
 ## 0.1.0
 
+- Clickjacking (tsm_vuln12): a click on a shield, in the list or in the bar
+  is acted on only when it is drawn normally, where the extension put it,
+  uncovered and not just shown or moved (`src/visibility.ts`; in Chromium
+  also IntersectionObserver v2, `src/seen.ts`); a fill goes only into
+  visible fields of at least 60 × 16 px; a refusal says why and the list or
+  bar stays. The toolbar popup's Fill fills again (its fill was sent with
+  the popup's token, which no content script took). `npm run clickjack`
+  plays the attacks (`tool/clickjack.mjs`, `--firefox`).
+
 - The extensions served (tsm_vuln3, protocol.md 5.5): the published
   Chromium extension, the Firefox and the Safari extension; the development
   build's id, whose key is public, only by a host compiled with

@@ -8,12 +8,30 @@
 import { extensionApi } from './api';
 import { suggestPassword } from './generator';
 import type { ListAnswer } from './messages';
+import { notSeenText, watchSeen } from './seen';
 import { reportSize } from './size';
-import { renderList, renderSuggestion } from './view';
+import { renderList, renderSuggestion, showNotice } from './view';
 
 const api = extensionApi();
 const token = location.hash.slice(1);
 const root = document.getElementById('tsm-root') as HTMLElement;
+/** Whether the browser reports this frame as seen (Chromium). */
+const seen = watchSeen(document);
+
+/** Sends [message] for a click the user made in the list, unless the
+ *  frame is not seen; a refusal is shown in the list, which stays. */
+async function act(message: Record<string, unknown>): Promise<Record<string, unknown> | undefined> {
+  if (seen() === false) {
+    showNotice(root, notSeenText);
+    return undefined;
+  }
+  const a = (await api.runtime.sendMessage(message)) as Record<string, unknown> | undefined;
+  if (typeof a?.refused === 'string') {
+    showNotice(root, a.refused);
+    return undefined;
+  }
+  return a;
+}
 
 async function load(extra: { frameSite?: boolean; unlock?: boolean } = {}): Promise<void> {
   const answer = (await api.runtime.sendMessage({ op: 'tsm.list', token, ...extra })) as ListAnswer;
@@ -22,7 +40,7 @@ async function load(extra: { frameSite?: boolean; unlock?: boolean } = {}): Prom
     return;
   }
   renderList(root, answer, {
-    fill: (entryId) => void api.runtime.sendMessage({ op: 'tsm.fill', token, entryId }),
+    fill: (entryId) => void act({ op: 'tsm.fill', token, entryId }),
     copyCode: (entryId) => void copyCode(entryId),
     unlock: () => void load({ unlock: true }),
     openApp: (entryId) => void api.runtime.sendMessage({ op: 'tsm.openApp', entryId }),
@@ -34,16 +52,14 @@ async function load(extra: { frameSite?: boolean; unlock?: boolean } = {}): Prom
 /** A new-password field: a suggestion, filled on "Use this password". */
 function suggest(site: string): void {
   renderSuggestion(root, site, suggestPassword(), {
-    use: (password) => void api.runtime.sendMessage({ op: 'tsm.fillNew', token, password }),
+    use: (password) => void act({ op: 'tsm.fillNew', token, password }),
     another: () => suggest(site),
     close: () => void api.runtime.sendMessage({ op: 'tsm.close', token }),
   });
 }
 
 async function copyCode(entryId: string): Promise<void> {
-  const a = (await api.runtime.sendMessage({ op: 'tsm.totp', token, entryId })) as {
-    totp?: string | null;
-  };
+  const a = (await act({ op: 'tsm.totp', token, entryId })) as { totp?: string | null } | undefined;
   if (a?.totp) await navigator.clipboard.writeText(a.totp);
 }
 

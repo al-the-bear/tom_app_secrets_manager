@@ -160,7 +160,12 @@ export interface PasskeyCreateRequest {
 /** Background → content script: show the list at the field; fill; close. */
 export type ToContent =
   | { op: 'tsm.showList'; token: string; listUrl: string }
-  | { op: 'tsm.doFill'; token: string; values: FillValues }
+  // `popup`: the fill comes from the toolbar popup (no list in the page).
+  | { op: 'tsm.doFill'; token: string; values: FillValues; popup?: boolean }
+  // Before a click in the list or the bar is acted on: is it shown as it
+  // should be (visibility.ts)? `{ok: true}` or `{refused: <why>}`.
+  | { op: 'tsm.checkList'; token: string }
+  | { op: 'tsm.checkBar'; token: string }
   | { op: 'tsm.closeList'; token: string }
   | { op: 'tsm.openListHere' }
   | { op: 'tsm.doFillNew'; token: string; password: string }

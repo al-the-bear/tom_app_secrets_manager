@@ -120,7 +120,7 @@ test('the content script opens a list at its field and fills only for its own to
       return { token: 'tok', listUrl: 'chrome-extension://x/list.html#tok' };
     },
   });
-  const script = new ContentScript(d, api);
+  const script = new ContentScript(d, api, null);
   script.install();
   assert.equal(await script.openList(), true);
   assert.deepEqual(sent, [
@@ -151,7 +151,7 @@ test('the content script opens a list at its field and fills only for its own to
 test('a frame without a login field opens no list', async () => {
   const d = dom('<p>no form</p>');
   const sent: unknown[] = [];
-  const script = new ContentScript(d, fakeApi({ onSend: (m) => sent.push(m) }));
+  const script = new ContentScript(d, fakeApi({ onSend: (m) => sent.push(m) }), null);
   assert.equal(await script.openList(), false);
   assert.deepEqual(sent, []);
 });
@@ -297,7 +297,7 @@ test('the list\'s frame takes the height its content reports, within its limits,
   const api = fakeApi({
     onSend: () => ({ token: 'tok', listUrl: 'chrome-extension://x/list.html#tok' }),
   });
-  const script = new ContentScript(window.document, api);
+  const script = new ContentScript(window.document, api, null);
   script.install();
   const listener = api.messageListeners[0];
   const ask = (message: unknown) => new Promise((resolve) => listener(message, {}, resolve));
