@@ -123,34 +123,55 @@ folder's `tsm/bin`). Link it onto your `PATH` to use it from a shell.
 
 ## Which service the app uses
 
-At its start the app asks which secrets service it uses:
+![The start-up question: which secrets service](images/servicechoice-ask-light.png)
+
+At its start the app asks **"Which secrets service?"**:
 
 - **"Run the service in this app"** (the default): the app starts the
   service as part of itself. It opens no port and no socket; only the app
-  talks to it, and it ends when the app quits. Programs on this machine
-  (`tsm get`, `tsm run`, ssh, git, the browser) cannot reach it, and `tsm`
-  says that the service runs inside the manager app.
-- **The services used before**, last used first, with their identity
-  words and the date they were last used.
+  talks to it, over a channel only the app that started it holds, and it
+  ends when the app quits. Programs on this machine (`tsm get`, `tsm run`,
+  ssh, git, the browser) cannot reach it, and `tsm` says that the service
+  runs inside the manager app.
+- **"This machine's running service"**: a service running on this machine
+  on its own that you used before, with its identity words and the date
+  it was last used.
 - **"Connect to another running service…"**: a service running on this
-  machine on its own (`tsm install`, `tsm start`). The first time, the app
-  shows its identity as eight words for you to compare with what `tsm
-  status` prints, and sends it nothing before you say they are the same.
-  If none runs, the app offers to start one.
-- **The services on other machines** you paired with, by name and
-  address, last used first (see below).
+  machine on its own (`tsm install`, `tsm start`) that you have not used
+  from this app yet. The first time, the app shows its identity as eight
+  words for you to compare with what `tsm status` prints, and sends it
+  nothing before you say they are the same (see ["Is this your secrets
+  service?"](#is-this-your-secrets-service)). If none runs, the app offers
+  to start one.
+- **The services on other machines** you paired with, as *name (address)*
+  with their words, last used first; see [A service on another
+  machine](#a-service-on-another-machine).
 
-**"Remember my choice"** (on by default) skips the question from then on.
-To be asked again, hold **Shift** (on Windows **Alt**) while the app
-starts, or use Settings › This machine › "The service this app uses":
-"Change…" asks now, "Ask at every start" forgets the choice. A remembered
-service that does not come up (it cannot be started, or its identity
-changed) brings the question back with the reason.
+**To choose the service:**
+
+1. Pick one of the services.
+2. Leave **"Remember my choice"** ticked (the default) to skip the question
+   from then on, or clear it to be asked at every start.
+3. Choose **"Continue"**.
+
+To be asked again although a choice is remembered:
+
+- hold **Shift** (on Windows **Alt**) while the app starts;
+- start the app with `--choose-service`, for example from a terminal or a
+  shortcut; or
+- use Settings › This machine › "The service this app uses": "Change…"
+  asks now, "Ask at every start" forgets the remembered choice. Opened
+  from there, the question also offers "Keep the service in use".
+
+A remembered service that does not come up (it cannot be started, or its
+identity changed) brings the question back, with the reason in red above
+the services: "The service chosen before did not answer: …".
 
 The app's own service and a service running on its own may run at the
 same time. They are the same device: the same vaults, settings,
 approvals and identity words. The service running on its own serves the
-programs and keeps the links to your paired devices.
+programs and keeps the links to your paired devices; see ["Run the service
+on its own"](#run-the-service-on-its-own).
 
 A machine that is not set up yet goes straight to the First run wizard,
 which sets it up with the app's own service.
@@ -160,27 +181,46 @@ which sets it up with the app's own service.
 The app can manage the secrets service of another machine, a server
 without a desktop for example: unlock and lock it, change its settings,
 edit its vaults. That service must run on its own there and listen for the
-app:
+app.
+
+![Pair with a service: the address and the code](images/servicechoice-pair-light.png)
+
+**To pair the app with a service on another machine:**
 
 1. On that machine, with its service unlocked, run `tsm remote enable
    --listen <address:port>` (an address of it your desktop reaches) and
    open that port in its firewall for your desktop.
 2. Still there, run `tsm remote pair`. It prints the address and a code
    such as `7-guitar-orbit`, valid 5 minutes for one device.
-3. In the app's start-up question choose **"Pair with a service…"**,
-   enter the address and the code, and **Pair**. The app shows the
-   service's eight words: compare them with what `tsm status` prints
-   there (`identity`).
+3. In the app's start-up question choose **"Pair with a service…"**. The
+   dialog "Pair with a service" asks for the **"Address"** and the
+   **"Code"**; choose **"Pair"**.
+4. The dialog then says "Paired with *name*" and shows the service's eight
+   words. Compare them with what `tsm status` prints there (`identity`),
+   and choose **"Done"**. The service is now selected in the question:
+   "Continue" uses it.
 
-From then on the service is offered by its name and address. The app
-reaches it over an encrypted link only a paired device opens, and asks
-for its master password when it is locked; the password never crosses
-the network unencrypted. Programs on that machine are still served by its
-own service only.
+From then on the service is offered by its name and address. The app asks
+for its master password when it is locked.
 
-**Forget** (the icon beside it) removes the service from the list and
-revokes this device there when it can be reached; otherwise revoke it
-there with `tsm remote revoke <device>` (`tsm remote list` names the
+What protects you here:
+
+- The code is used once, within 5 minutes, and a wrong guess ends the
+  pairing: someone on the network cannot try codes.
+- After the pairing, only this device opens the link to that service, and
+  only that service answers it. The link is encrypted with a key exchange
+  that also resists a future quantum computer.
+- The master password crosses the network only inside that encryption.
+  The service never serves secrets to programs over the network: programs
+  on that machine are still served by its own service only.
+- A paired app administers the service but cannot take it over.
+- The service limits the connections per address and blocks an address
+  for an hour after five failed handshakes.
+
+**To forget a service on another machine:** choose the icon beside it
+("Forget this service"), then "Forget". The app no longer offers it, and
+this device is revoked there when it can be reached now; otherwise revoke
+it there with `tsm remote revoke <device>` (`tsm remote list` names the
 devices). A remembered service on another machine that does not answer
 brings the start-up question back with the reason.
 
@@ -369,27 +409,51 @@ vault browser; "Open…" asks for it.
 A PIN undoes an idle or screen lock without the master password, on macOS,
 Windows and Linux.
 
-**To set a PIN:** tick **"Use a PIN next time"** when you unlock with the
-master password, then choose the PIN on the screen that follows; or choose
-"Set a PIN" under Settings › Unlock. A PIN has at least 6 characters;
-letters are allowed.
+**To set a PIN when you unlock:**
 
-**To unlock with it:** the Unlock screen asks for the PIN (below "Unlock
-with Touch ID", when that is kept); "Use the master password" switches to
-the password, and "Use the PIN" back. After a wrong PIN the screen says how
-many attempts are left before the master password is needed.
+1. On the Unlock screen, type the master password and tick **"Use a PIN
+   next time"** ("After this unlock: a PIN undoes the next idle or screen
+   lock.").
+2. Choose "Unlock". The screen **"Choose a PIN"** follows.
+3. Type the PIN under "PIN" and again under "The PIN again": at least 6
+   characters; letters are allowed.
+4. Choose **"Save the PIN"**, or "Not now" to go on without one.
+
+![Choose a PIN after the unlock](images/pin-choose-light.png)
+
+You can also set it later: Settings › Unlock › "Set a PIN".
+
+**To unlock with it:** the Unlock screen asks for the "PIN" (below "Unlock
+with Touch ID", when that is kept) and "Unlock". "Use the master password"
+switches to the password, and "Use the PIN" back. After a wrong PIN the
+screen says how many attempts are left before the master password is
+needed.
+
+![The Unlock screen asking for the PIN](images/unlock-pin-light.png)
 
 What the PIN survives:
 
 - **Survives:** every idle and screen lock, and "Lock" in the tray.
 - **Ends:** a restart of the service (a reboot, an update), "Lock
-  completely" in the tray, 5 wrong PINs in a row, and 7 days after the last
-  unlock with the master password. Then the master password is asked once,
-  and right after it **"Your PIN"**, to unlock with it again: no PIN is kept
-  anywhere, so the service needs it once more.
+  completely" in the tray, 5 wrong PINs in a row, a master password changed
+  on another device, and 7 days after the last unlock with the master
+  password. Then the master password is asked once.
 
-The PIN and the keys it opens live in the service's memory only. The
-device settings keep only the switch that the PIN is on.
+**After a restart:** right after the master password the app shows **"Your
+PIN"**: "Your PIN, to unlock with it again. No PIN is kept anywhere, so
+after a restart it is typed once after the master password." Type it and
+choose "Unlock with the PIN again". "Not now" leaves it for later:
+Settings › Unlock › "Type the PIN".
+
+![Your PIN, once more after a restart](images/pin-rearm-light.png)
+
+What protects you: the PIN and the keys it opens live in the service's
+memory only, sealed under a key made from the PIN. Nothing of the PIN is
+written to the disk, so a stolen or copied disk offers nothing to try PINs
+against, and someone at the locked machine gets 5 tries before only the
+master password opens it. Only the app may send a PIN to the service; the
+command line `tsm` always takes the master password. The device settings
+keep only the switch that the PIN is on.
 
 **To change or remove the PIN:** Settings › Unlock, "Change the PIN" or
 "Remove the PIN".
@@ -922,28 +986,51 @@ request" while the window is closed). It shows:
   "Covers" "This reference", "Store" or "All", and can be pinned: "Only
   while the program file is unchanged (pinned)".
 
-**A tool asks for a login** is git's credential helper (see [git's
-credentials](#gits-credentials)): pick one of the host's logins and answer
-"This time", "Always this login", "Always, confirm each use" or "None". For
-git, Docker, AWS and kubectl the prompt names who started the tool ("Which
-was started by"), and a lasting answer holds only for the tool started that
-way.
+**"A tool asks for a login"** comes from git's and Docker's credential
+helpers (see [git's credentials](#gits-credentials)). "Who asks" names
+the helper (`tsm`), "Started by" the tool that ran it (`git`), and
+**"Which was started by"** the program that started that tool, for
+example your shell. "Which login for *host*" lists
+the logins of the host: pick one, then answer:
 
-**The browser extension asks for logins** the first time a browser's
+- **"This time"**: this request only;
+- **"Always this login"**: the tool gets the login picked from then on,
+  without asking;
+- **"Always, confirm each use"**: the tool is remembered, but every use
+  asks you with one click ("Allow this use" or "Refuse it");
+- **"None"**: the tool gets nothing.
+
+A lasting answer holds only for the tool as it was started this time. The
+prompt says so: "This holds only when /usr/bin/git is started by /bin/zsh;
+started by another program, it asks again." So git run from your terminal
+does not cover git run by an editor or a script, which asks on its own.
+The AWS and kubectl helpers ask with "A program asks for secrets"; it
+names who started the tool the same way, and their lasting answers hold
+the same way.
+
+![git asks for a login, "Always, confirm each use" chosen](images/approval-helper-light.png)
+
+**"The browser extension asks for logins"** the first time a browser's
 extension looks up a site and nothing of yours allows it (the notification
 reads "The browser extension on … asks for the logins of …"). "The logins
-of <site>" names the page, the browser that started the extension's host,
-the extension and the site's logins in your personal and shared vaults.
-Answer "This time" (the extension may list them and fill each once in the
-next ten minutes), "Always in this browser" or "Never". A lasting answer
-"Covers" "These logins", "Their vaults" or "All logins" (preset), and holds
-for that browser and that extension only: another browser, or another
-extension in the same browser, asks on its own. System vaults are never
-given to a browser. The same prompt asks for a site's passkeys ("The
-browser extension asks for passkeys"). **"Save a passkey for <site>?"**
-asks when a site creates a passkey through the extension: it names the
-site, the user and the page. "Save in Tom Secrets Manager" saves it, "Not
-now" lets the browser offer its own.
+of *site*" names the "Page", the "Browser" that started the extension's
+host, the "Extension" (its family and id) and the site's logins in your
+personal and shared vaults. Answer "This time" (the extension may list
+them and fill each once in the next ten minutes), "Always in this browser"
+or "Never". A lasting answer "Covers" "These logins", "Their vaults" or
+"All logins" (preset), and holds for that browser and that extension only:
+another browser, or another extension in the same browser, asks on its
+own. System vaults are never given to a browser. Only the published
+extension asks at all (see [Browsers and the browser
+extension](#browsers-and-the-browser-extension)).
+
+![The browser extension asks for the logins of a site](images/approval-browser-light.png)
+
+The same prompt asks for a site's passkeys ("The browser extension asks
+for passkeys"). **"Save a passkey for *site*?"** asks when a site creates
+a passkey through the extension: it names the site, the user and the page.
+"Save in Tom Secrets Manager" saves it, "Not now" lets the browser offer
+its own.
 
 **To answer a program:**
 
@@ -952,6 +1039,16 @@ now" lets the browser offer its own.
    and for a lasting one what it "Covers".
 3. Choose "Allow" (or "Refuse" for Never); "Later" leaves the request
    waiting under Clients.
+
+What protects you here: the service measures who asks from the operating
+system (the program file, its arguments, its folder and the programs that
+started it), not from what the program says about itself. A lasting answer
+becomes a grant that the service signs (Ed25519 and ML-DSA-65) and keeps
+in the primary vault, so a grant cannot be added by editing the vault
+file. A grant unused for a year ends, and a grant you revoked stays
+revoked on this machine whatever a vault file says. "Only while the
+program file is unchanged (pinned)" also ties the grant to the program
+file's content.
 
 The flows document draws the
 [whole exchange](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/flows.md#a-clients-get).
@@ -990,7 +1087,8 @@ Its tabs:
   the "Host", "Who" (an executable, an executable started by a parent, a
   script with its interpreter, a folder or an interpreter, by path), the
   "Secret" (a reference such as `telegram.bot_token`, `store <name>`, or
-  `all`), "Allow" or "Never", and pinning; "Add the grant". It applies once
+  `all`), "Allow", "Allow, confirm each use" or "Never", and pinning;
+  "Add the grant". It applies once
   that host reads the vault again. "For the ssh-agent (SSH keys)" makes it a
   grant for the agent: the "Keys" (a key entry's reference, `store <name>`
   or `all`), "Only for these hosts" (their host key fingerprints, as
@@ -1230,6 +1328,14 @@ device, and **which devices do not have the new key yet**:
    history. The result lists the devices that never took the new key (pair
    them again) and offers a new emergency sheet.
 
+![A guided rotation prepared, one device still without the new key](images/keys-guided-light.png)
+
+The vault's row reads, for example, "A guided rotation of its key file,
+prepared on … by mbp: the devices take the new key at their next sync."
+and "Still without the new key: bomber.", or "Every paired device holds
+the new key." once all have it. Switch when the list is empty, unless a
+device is lost or retired.
+
 Before the switch, **"Cancel"** drops the new key. While a guided rotation
 runs, "Rotate…" is not offered for that vault.
 
@@ -1265,6 +1371,18 @@ for each of your devices and one for a new recovery key:
   by hand from another device
   ([Pairing](#pairing-another-device), "Set its device key…").
 
+**To give a vault per-device keys:**
+
+1. On Keys, under "Rotate a vault's keys", choose "Use per-device keys…"
+   on the vault's row.
+2. Read what it does in "Use per-device keys for *vault*?" and choose
+   "Use per-device keys".
+3. The dialog then says that the vault uses per-device keys and names its
+   recovery key's id. Choose "Print the emergency sheet…" or "Save it as a
+   PDF…" now, then "Close".
+
+![A vault moved to per-device keys, the emergency sheet offered](images/perdevicekeys-done-light.png)
+
 "Back to the shared key…" writes the vault under its repository key alone
 again, which every device holds (a device revoked meanwhile holds it too:
 rotate the repository key afterwards if one was), and cuts the history of
@@ -1272,6 +1390,34 @@ its GitHub repository.
 
 To lock a lost device out of the primary vault's new versions as well, give
 the primary per-device keys too.
+
+### The emergency sheet
+
+The emergency sheet is what you need to open your vaults without any of
+your devices: with it and your master password, KeePass or another KDBX
+tool opens them. It lists your vaults, their repositories or folders,
+their formats and outer ciphers, and every key file and repository key as
+a QR code with its key id; a vault with per-device keys also has its
+recovery key on it. The line for the master password is left blank, for
+you to write it by hand: the password is never printed.
+
+The app offers it where keys are made or change: in the First run
+wizard's Protection step, after a rotation by hand, at the end of a guided
+rotation, and when a vault moves to per-device keys. Each offer has
+"Print the emergency sheet…" (where the system can print) and "Save it as
+a PDF…".
+
+**To keep it safe:**
+
+1. Print it, or save it as a PDF and print that.
+2. Write the master password on it by hand, or keep it apart.
+3. Keep it offline, where you keep your other recovery codes, and delete
+   a saved PDF once printed.
+4. Make a new one after every rotation, since the old sheet's keys no
+   longer open the vaults, and destroy the old one then.
+
+A recovery key exists only on the sheet: lost with it, that vault opens
+only through your devices.
 
 ### Rotation ages and reminders
 
@@ -1367,35 +1513,58 @@ ends it early; leaving the screen or locking closes it too.
 
 **"Paired devices"** lists each device with its platform, when and by
 whom it was paired, the key ids it received, its key-pair dates and how it
-reaches GitHub. "no device key yet" marks a device that vaults with
-per-device keys hold no slot for; a device that has one shows "device key"
-and its id, the same id that device's Status (Device key) and `tsm status`
-show. **"Set its device key…"** on a row without one takes that device's
-key: on that device, choose Status › Device key › "Copy" (a phone:
-Settings › Device key) or run `tsm status --device-key`, and paste it here
-(line breaks do not matter; anything that is not a device key is refused).
-It is approved like a revocation (below; the row says "device key waiting
-for approval"), and then every vault with
-[per-device keys](#per-device-keys) is written again with its slot. A
-device that runs
-a secrets service also shows its **service identity**, eight words such as
-`harbor-violet-cedar-lantern-maple-orbit-pebble-quill`: the same words
-that machine's Status screen and its `tsm status` show. When the app or
-`tsm` on a machine asks ["Is this your secrets
+reaches GitHub. "no device key yet: per-device vaults have no slot for it"
+marks a device that vaults with [per-device keys](#per-device-keys) hold
+no slot for; a device that has one shows "device key" and its id, the same
+id that device's Status (Device key) and `tsm status` show. A device that
+runs a secrets service also shows its **service identity**, eight words
+such as `harbor-violet-cedar-lantern-maple-orbit-pebble-quill`: the same
+words that machine's Status screen and its `tsm status` show. When the app
+or `tsm` on a machine asks ["Is this your secrets
 service?"](#is-this-your-secrets-service), this is where you look the
-words up. **"Revoke"** ends the mutual approvals and writes every vault
-with [per-device keys](#per-device-keys) again without the device's slot.
-Another of your devices must approve it: it shows "… asks you to approve a
-device change" on top, naming the device, and "Approve" carries the
-revocation out here ("Refuse" drops it). Until then the row says
-"revocation waiting for approval"; after it, "revocation refused" or
-"revoked …, approved by …". So someone holding one of your devices cannot
-revoke the others. With no other device to approve it (a single device, or
+words up.
+
+**To set a device's key by hand** (a device without one, for example one
+not updated when the vault moved to per-device keys):
+
+1. On that device, choose Status › Device key › "Copy" (a phone: Settings ›
+   Device key), or run `tsm status --device-key` there.
+2. Here, choose **"Set its device key…"** on its row. The dialog "Set the
+   device key of *name*" asks for **"Its device key"**: paste it (line
+   breaks do not matter; anything that is not a device key is refused with
+   "That is not a device key").
+3. Choose "Set". The change waits for another of your devices to approve
+   it (below; the row says "device key waiting for approval"); then every
+   vault with per-device keys is written again with its slot.
+
+![Set the device key of a paired device](images/pairing-devicekey-light.png)
+
+**"Revoke"** ends the mutual approvals and writes every vault with
+per-device keys again without the device's slot. A revoked device's row
+has **"Forget"**, which removes its record. The device keeps the keys it
+received and what it already read: if it is lost or no longer trusted,
+rotate those keys on the [Keys](#keys) screen (the confirmation names
+them).
+
+**Device changes are approved on another device.** Revoking a device,
+forgetting it and setting its device key are device changes: another of
+your devices must approve them, so someone holding one of your devices
+cannot revoke the others or slip a key of their own into your vaults.
+Until then the row says "revocation waiting for approval" (or "device key
+waiting for approval"); after it, "revocation refused" or "revoked …,
+approved by …". With no other device to approve it (a single device, or
 the one revoked is your only other one), the master password approves it
-instead. A revoked device's row has **"Forget"**, which removes its record,
-approved the same way. The device keeps the keys it received and what it
-already read: if it is lost or no longer trusted, rotate those keys on the
-[Keys](#keys) screen (the confirmation names them).
+instead.
+
+On the device that is asked, the prompt **"*name* asks you to approve a
+device change"** appears on top. It says what the change does ("Revoke
+laptop: it approves nothing any more, and every vault with per-device keys
+is written again without its slot.", "Set the slot key of laptop by
+hand." or "Forget the revoked device … and its record.") and where it was
+prepared: "Approve it only if you, or someone you trust, asked for it
+there". **"Approve"** carries it out, **"Refuse"** drops it.
+
+![Another device asks to approve a device change](images/devicechange-prompt-light.png)
 
 **"Settings…"** is shown for a device this one approves for (its approval
 link is in Status › Approval links). It reads that machine's device
@@ -1521,10 +1690,10 @@ expiry, never the vault's history.
    FILE-----`): **"Copy"** it into a message or email, **"Save as file…"**
    (`<entry>.tsmshare`), or let the recipient's phone scan the **QR code**
    (shown while it fits: one password for one member, not a certificate).
-   For members, **"Put into the inbox of <vault>"** commits it into the
+   For members, **"Put into the inbox of *vault*"** commits it into the
    inbox of a shared vault every recipient is a member of; when that
    vault's mailbox is a relay server, the button reads **"Put into the
-   mailboxes of <vault> (<relay>)"** and puts it into each recipient's
+   mailboxes of *vault* (*relay*)"** and puts it into each recipient's
    mailbox there, with the relay's instance token. A relay that refuses it
    (no token kept, its limits) says why in the dialog.
 
@@ -1534,27 +1703,43 @@ The `age` command line (v1.3.0 or later) opens a share too: with the
 member's key, or `age -d` asking for the passphrase.
 
 **Receiving a share.** The **Shares** section of Sharing holds **"Import a
-share…"**: paste the text and choose "Read it", or "Open file…"; a share
-under a passphrase asks for it. The dialog
-says who sent it: "From Bob, a member whose key you have", or only what the
-share claims when its key is not among your members. **"Import into…"**
-puts its entries, as new entries, into the vault and group you pick.
+share…"** for a share someone gave you as text or as a file.
 
-**The inbox.** A shared vault's repository has an `inbox/<member>/` folder
-for each member who receives shares (`<member>` is the fingerprint of their
-member key). At each sync the app looks into your folders: Sharing's rail
-icon gets a badge, and the Shares section lists each package ("1 entry from
-Bob"). **"Open…"** shows it: **"Import into…"** imports it and deletes it
-from the folder, **"Decline"** deletes it. Packages older than 30 days are
-deleted by whichever member's app syncs next. The folder names show who
-receives shares and when, never what. A shared vault's row shows its
-**"Mailbox"**: "This vault's repository" (its inbox folders), or a relay
-server from the Relays list. The choice is kept in the vault, so every
-member's app sends and reads the same way. With a relay server, shares to
-the vault's members go into their mailboxes on the relay (kept 30 days)
-instead of the inbox folders; at each sync the app reads yours there with
-your member key, which only you hold, and lists them in the Shares section
-like the inbox's. Importing or declining one deletes it on the relay.
+**To import a share:**
+
+1. Choose "Import a share…", paste the text and choose "Read it", or
+   "Open file…" for a `.tsmshare` file. A share under a passphrase asks
+   for it.
+2. Read who sent it and what it holds. The dialog names the sender as the
+   share names it: "From Bob, a member whose key you have" when the
+   fingerprint it names is one of your members, else "It says it is from
+   …; that key is not among your members." A share is encrypted to you but
+   not signed by its sender, so this line is what the share says, not a
+   proof: check a share you did not expect with its sender another way
+   before you use what it holds.
+3. Choose **"Import into…"** and pick the vault and group: its entries
+   become new entries there. Nothing of the vault's own fields is taken
+   from a share: a field named like the app's own (`tsm.…`) is kept as
+   `(imported) …`.
+
+![A share from the inbox, opened](images/share-received-light.png)
+
+**The inbox.** A shared vault's repository has an `inbox/<member>/` folder for
+each member who receives shares (`<member>` is the fingerprint of their member
+key). At each sync the app looks into your folders: Sharing's rail icon gets a
+badge, the section reads "Shares — 1 in your inbox", and it lists each package
+("1 entry from Bob", the vault and since when). **"Open…"** shows it: **"Import
+into…"** imports it and deletes it from the folder, **"Decline"** deletes it,
+"Cancel" leaves it there. Packages older than 30 days are deleted by whichever
+member's app syncs next. The folder names show who receives shares and when,
+never what. A shared vault's row shows its **"Mailbox"**: "This vault's
+repository" (its inbox folders), or a relay server from the Relays list. The
+choice is kept in the vault, so every member's app sends and reads the same way.
+With a relay server, shares to the vault's members go into their mailboxes on
+the relay (kept 30 days) instead of the inbox folders; at each sync the app
+reads yours there with your member key, which only you hold, and lists them in
+the Shares section like the inbox's. Importing or declining one deletes it on
+the relay.
 
 ### Relays
 
@@ -1592,7 +1777,6 @@ machine knows, in order of preference, each with what it offers:
 Type a relay's id and choose **"Add"**; the arrows change the order, the
 bin removes it. The star makes a relay **the default for pairing** (the
 first relay added that pairs becomes it); the filled star clears it.
-
 
 ## Conflicts
 
@@ -1770,7 +1954,9 @@ is kept in, is in the
 
 ![The Settings screen](images/settings-top-light.png)
 
-**This machine** (kept by its service):
+### This machine
+
+**This machine** is kept by its service, in the device settings:
 
 - "Serve every file the primary vault names", or only the ones you pick;
 - "Default environment";
@@ -1794,37 +1980,54 @@ is kept in, is in the
 "Save" applies them; some apply at the next unlock, and the message says
 which. **"Command-line approvals"** lets `tsm allow` and `tsm approve-code`
 on this machine pre-approve clients and make approval tokens without a
-person; it is off by default and switched only here.
+person. It is off by default and switched only here: `tsm` cannot switch
+it on.
 
-**"The service this app uses"** says which service the app uses and
-whether that choice is remembered: "Change…" shows the start-up question
-again, "Ask at every start" forgets the remembered choice (see [Which
-service the app uses](#which-service-the-app-uses)).
+![Settings: the service this app uses and the service on its own](images/settings-service-light.png)
 
-**"Run the service on its own"** installs the service for you, so it
-starts at login, keeps running when the app quits, is ended or is updated,
-and serves the programs on this machine, which the app's own service does
-not. A service the app starts from its own folder ("This machine's running
-service" with none running) ends with the app's package on Windows (when
-the app is ended in Task Manager or updated), and the section says so.
+**"The service this app uses"** says which service the app uses now and
+which it uses at every start: "Change…" shows the start-up question again,
+"Ask at every start" forgets the remembered choice (see [Which service the
+app uses](#which-service-the-app-uses)).
 
-- **"Install"** copies the service and `tsm` into a folder of yours
-  (macOS `~/Library/Application Support/TomSecretsManagerService`, Linux
-  `~/.local/lib/tom-secrets-manager`, Windows
-  `%LOCALAPPDATA%\Programs\TomSecretsManager`) and starts it at login. The
-  service running now goes on until it is stopped; the installed one
-  starts at the next login, or when the app or `tsm start` starts it.
+### Run the service on its own
+
+The app's own service serves the app alone. **"Run the service on its
+own"** installs the service for you, so it starts at login, keeps running
+when the app quits, is ended or is updated, and serves the programs on
+this machine (`tsm get`, ssh, git, the browser). The section says whether
+it is installed, where, and in which version.
+
+**To run the service on its own:**
+
+1. Open Settings › This machine.
+2. Under "Run the service on its own", choose **"Install"**. The service
+   and `tsm` are copied into a folder of yours (macOS
+   `~/Library/Application Support/TomSecretsManagerService`, Linux
+   `~/.local/lib/tom-secrets-manager`, Windows
+   `%LOCALAPPDATA%\Programs\TomSecretsManager`) and started at login.
+3. The service running now goes on until it is stopped; the installed one
+   starts at the next login, or when the app or `tsm start` starts it.
+4. To use it from the app, choose "Change…" under "The service this app
+   uses" and pick "This machine's running service".
+
+Then:
+
 - **An update of the app does nothing to it.** It keeps running, and the
   updated app attaches to it. "Update from this app" copies the app's
   version over it; stop the service and open the app again to run it.
-- **To stop it:** "Stop the service" below; it starts again at the next
-  login.
+- **To stop it:** "Stop the service" under This app; it starts again at
+  the next login.
 - **"Remove"** removes the install and its start at login (on Windows
   stop the service first). The app then starts the service from its own
   folder again.
+- **On Windows, without the install,** a service the app starts ends with
+  the app's package (when the app is ended in Task Manager or updated);
+  the section says so in red.
 
-The same from the command line: `tsm install` and `tsm uninstall` (the
-`tsm` user guide).
+The installed service admits only the app and the `tsm` that installed it
+as its admins. The same from the command line: `tsm install` and `tsm
+uninstall` (the `tsm` user guide).
 
 **A Windows system install.** Where an administrator installed your
 service as a Windows service of its own (`tsm install --system`, the
@@ -1834,14 +2037,28 @@ service?" with its words, which you compare with those the administrator
 gave you, then asks for the master password to claim it. Its setup is the
 administrator's, so the First run does not appear.
 
-**Unlock** (the PIN in the service's memory; the device settings keep only
-the switch that it is on): the PIN's state ("The PIN is on: 5 attempts left,
-until …", or that it is typed once more since a restart), "Set a PIN",
-"Change the PIN", "Type the PIN", "Remove the PIN"; "Unlock with Touch ID
-after a lock" (macOS and Windows); and what each way survives: idle and
-screen locks yes, a restart, "Lock completely", 5 wrong PINs and 7 days
-after the master password no (see [Unlocking with a
-PIN](#unlocking-with-a-pin)).
+### Unlock
+
+![Settings: Unlock with a PIN and Touch ID](images/settings-unlock-light.png)
+
+**Unlock** holds the quick unlock (see [Unlocking with a
+PIN](#unlocking-with-a-pin)):
+
+- the PIN's state: "No PIN: only the master password undoes a lock.",
+  "The PIN is on: 5 attempts left", or that it is typed once more since
+  the service restarted;
+- "Set a PIN" (at least 6 characters, letters allowed; typed twice in the
+  dialog "Set the PIN"), "Change the PIN", "Type the PIN" (after a
+  restart), "Remove the PIN";
+- "Unlock with Touch ID after a lock" (or Windows Hello; macOS and
+  Windows);
+- what each way survives: idle and screen locks yes; a restart, "Lock
+  completely", 5 wrong PINs and 7 days after the master password no.
+
+The PIN lives in the service's memory only; the device settings keep only
+the switch that it is on.
+
+### This app
 
 **This app** (kept in its preferences): "Keep the window out of screenshots
 and screen sharing" (Linux cannot), "Check passwords against known
@@ -1852,12 +2069,17 @@ autostart entry in `~/.config/autostart`),
 and "Stop the service" (programs then get no secrets until it is started and
 unlocked again).
 
+### Auto-type and quick access
+
 **Auto-type and quick access** (kept in this app's preferences): whether
 auto-type works here, with "Grant…" for macOS's Accessibility permission,
 and the two hotkeys (see [Quick access and
 auto-type](#quick-access-and-auto-type)).
 
-**Integrations** (this user's tool configuration on this machine): "ssh
+### Integrations
+
+**Integrations** set up this user's tools on this machine to take their
+secrets from the vaults: "ssh
 uses the ssh-agent" (`IdentityAgent` in `~/.ssh/config`; "For the hosts"
 takes ssh `Host` patterns, "Apply" writes them) and "git asks Tom Secrets
 Manager for credentials" (`credential.helper tsm` in `~/.gitconfig`, and
@@ -1876,6 +2098,8 @@ agent and helper, rewrites one that does not, and tells you.
 
 ![Settings: Integrations](images/settings-integrations-light.png)
 
+### Browsers and the browser extension
+
 Under **Browsers** each browser found for your user (Chrome, Chromium, Edge,
 Brave, Firefox) has a switch: on, the app writes the browser's
 native-messaging manifest `net.tom.secrets.json` (on Windows also its
@@ -1887,13 +2111,32 @@ that each manifest still names its own host (after an update or a move it
 rewrites it and tells you). The extension's "Open Tom Secrets Manager"
 brings the app to the front.
 
-Only the published extension is served: from the Chrome Web Store or Edge
-Add-ons, Firefox's, and the app's own Safari extension. An extension loaded
-unpacked is refused, the development build included: its signing key is in
-the source repository, so anyone can build one with its id. A development
-build of the app and the service (compiled with `-Dtsm.development=true`)
-offers "Trust the development extension" under Browsers and says in red
-while it is on.
+**Which extensions are admitted.** The browser names the extension that
+started the browser host, and the service reads that name from the host's
+own command line. Only the published extension is served: from the Chrome
+Web Store or Edge Add-ons, Firefox's, and the app's own Safari extension.
+Any other extension is refused, the development build included: its
+signing key is in the source repository, so anyone can build an extension
+with its id. A grant names the browser and the extension, so a grant you
+gave the published extension never covers another extension in the same
+browser. One case the id cannot tell apart: in Firefox, an add-on you load
+by hand as a temporary add-on (about:debugging) under the product's id
+passes as the extension. Load the extension only from Mozilla's add-ons
+site, and never load a temporary add-on someone sends you.
+
+The service also reads the browser's own command line and refuses a
+browser under remote control (started for automated testing or with a
+debugging port open) or one started with an option that runs another
+program in its place: such a browser could be driven by a program rather
+than by you. A browser whose command line cannot be read is refused too.
+
+**The development extension.** Only a development build of the app and
+the service (compiled with `-Dtsm.development=true`) offers **"Trust the
+development extension"** under Browsers ("Development builds only. Its key
+is public: any extension built with it gets the same id."). While it is
+on, the section says in red that this machine trusts the extension's
+development build; turn it off when you are not developing the extension.
+A release build never shows the switch and never admits that extension.
 
 **The browser extension** (Chrome, Chromium, Edge, Brave, Firefox) and
 **Safari** (macOS, the team-signed app, which carries the extension): with
@@ -1909,6 +2152,8 @@ what the list can say are in the
 [browser extension's user guide](../../tom_secrets_browser/doc/user_guide.md).
 Passkeys in Safari go through Password AutoFill (below); the ad-hoc signed
 app has no Safari extension.
+
+### Password AutoFill and passkeys on macOS
 
 **Password AutoFill** (macOS): macOS fills logins in apps and Safari through
 Tom Secrets Manager's AutoFill provider. Turn it on in System Settings ›
@@ -1950,6 +2195,8 @@ the app; a build without it says so here.
 - **Never for clients.** A passkey is never given to a client, `tsm` or the
   browser extension.
 
+### Windows passkeys
+
 **Windows passkeys** (Windows 11 24H2 and later, the app installed from its
 MSIX package): Windows' own passkey dialog offers the passkeys of your
 personal and shared vaults (never a system vault's), in every browser and
@@ -1981,6 +2228,8 @@ Advanced options.", then "Added to Windows and turned on":
   vault, from where every device has it.
 - **Locked.** With the vaults locked, Windows says the passkey provider is
   locked: unlock the app and try again.
+
+### Shared by every device
 
 **Shared by every device**: the configuration kept in the primary vault
 (`tsm.config`): the dimensions in priority order and the files per
@@ -2085,6 +2334,8 @@ other than by the app's own history cut. The app refuses to save and does
 not read the vault again until you choose: open the vault's menu "The
 rewritten branch…" (or "Choose…" on the Status screen):
 
+![The branch on GitHub was rewritten: take the file or merge this copy](images/rewritten-question-light.png)
+
 - **"Take the file on GitHub"**: follow the rewritten branch as it is; your
   refused change is dropped (make it again if needed);
 - **"Merge this copy over it"**: merge this machine's copy, your change
@@ -2103,7 +2354,10 @@ vault's keys ever writes an older version. The vault's row and Status say
 "an older file was put back", a notification says it once, and the app
 serves the copy this machine holds and writes nothing to the vault until
 you choose (the vault's menu "The older file…", or "Choose…" on the Status
-screen):
+screen). The question "*vault*: an older file was put back" names the
+version found and the version this machine knew:
+
+![An older file was put back: keep this machine's copy or take it](images/rolledback-question-light.png)
 
 - **"Keep this machine's copy"**: write the copy this machine holds back
   over the older file, as a new version. A machine that only opened the
@@ -2128,7 +2382,10 @@ Before the app sends anything to the service, your master password
 included, it checks who answers: the service's runtime directory and
 socket are yours alone, the process answering runs as you, and it is the
 service that came with this app (or the one `TSM_SERVICE` names). When one
-of these fails, the screen names it:
+of these fails, the screen names it, says what to do and that nothing
+was sent; it has no password field:
+
+![This is not your secrets service](images/servicegate-untrusted-light.png)
 
 - **The directory or socket belongs to another user** (or is a link):
   another user's files are where your service would be. This can happen on
@@ -2161,6 +2418,8 @@ the app's settings.
 The screen shows the service's identity as eight words. Nothing was sent
 to the service yet, and there is no password field.
 
+![Is this your secrets service? Its eight words to compare](images/servicegate-unpinned-light.png)
+
 **To trust it:**
 
 1. Find the words for this machine somewhere you trust: the Pairing screen
@@ -2177,8 +2436,11 @@ or end its process), choose "Look again", then "Start the service".
 ### "The service's identity changed"
 
 The service that answers presents another identity key than the one the
-app remembered for this machine. The app sent nothing, and it offers no
-way to enter your password anyway.
+app remembered for this machine. The screen names both: the words it
+remembered and the words of what answers now. The app sent nothing, and
+it offers no way to enter your password anyway.
+
+![The service's identity changed: the remembered and the new words](images/servicegate-keychanged-light.png)
 
 - **You set the service up anew**, restored or replaced its data
   directory, or removed `service-identity.json`: choose "I set this

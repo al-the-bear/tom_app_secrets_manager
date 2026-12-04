@@ -28,7 +28,7 @@ import 'package:tom_core_storage/settings.dart'
 import 'package:tom_kdbx_store/tom_kdbx_store.dart'
     show KdbxArgon2, KdbxArgon2Type;
 import 'package:tom_secrets_client/admin.dart'
-    show TomSecretsBrowser, TomSecretsBrowserHosts;
+    show TomSecretsAdminException, TomSecretsBrowser, TomSecretsBrowserHosts;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/screenshots.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
@@ -94,6 +94,103 @@ final class _DemoHome extends IOOverrides {
   @override
   FileSystemEntityType fseGetTypeSync(String path, bool followLinks) =>
       super.fseGetTypeSync(_map(path), followLinks);
+}
+
+/// A service's identity words, as the demo shows them.
+const _demoWords = 'harbor-violet-cedar-lantern-maple-orbit-pebble-quill';
+
+/// Another service's identity words.
+const _otherWords = 'walrus-dahlia-cherry-bronze-ladder-canyon-fountain-mint';
+
+/// The demo PIN.
+const _demoPin = 'tiger7';
+
+/// The services on other machines this app paired with (demo addresses).
+final class _Remotes implements TomSecretsRemoteServices {
+  _Remotes(this.hostOf);
+
+  final FakeHost Function() hostOf;
+  final Map<String, FakeHost> hosts = {};
+  final List<TomSecretsRemoteService> paired = [];
+
+  @override
+  List<TomSecretsRemoteService> get services => List.of(paired);
+
+  TomSecretsRemoteService add(
+    String service, {
+    required String address,
+    required DateTime at,
+  }) {
+    final r = TomSecretsRemoteService(
+      id: 'r${paired.length + 1}',
+      service: service,
+      address: address,
+      words: _otherWords,
+      pairedAt: at,
+    );
+    paired.add(r);
+    hosts[r.id] = hostOf();
+    return r;
+  }
+
+  @override
+  Future<TomSecretsRemoteService> pair(String address, String code) async =>
+      add('server1', address: address, at: DateTime.utc(2026, 12, 2));
+
+  @override
+  Future<void> forget(String id) async => paired.removeWhere((r) => r.id == id);
+}
+
+/// The services the app may use: its own, this machine's running one and
+/// the paired ones.
+final class _Hosts implements TomSecretsServiceHosts {
+  _Hosts(this.inApp, this.local) : remotes = _Remotes(() => local);
+
+  final FakeHost inApp;
+  final FakeHost local;
+
+  @override
+  final _Remotes remotes;
+
+  @override
+  TomSecretsServiceHost hostFor(TomSecretsServiceKind kind) =>
+      kind == TomSecretsServiceKind.inApp
+      ? inApp
+      : kind == TomSecretsServiceKind.local
+      ? local
+      : remotes.hosts[kind.remoteId]!;
+
+  @override
+  List<TomSecretsServiceKind> get kinds => [
+    TomSecretsServiceKind.inApp,
+    TomSecretsServiceKind.local,
+    for (final r in remotes.services) r.kind,
+  ];
+
+  @override
+  Future<bool> isSetUp() async => true;
+}
+
+/// The service installed on its own for the demo user.
+final class _Installer implements TomSecretsServiceInstaller {
+  const _Installer();
+
+  static const _state = TomSecretsServiceInstallState(
+    installed: true,
+    directory:
+        '$_demoHome/Library/Application Support/TomSecretsManagerService',
+    version: '0.1.15',
+  );
+
+  @override
+  Future<TomSecretsServiceInstallState> state() async => _state;
+
+  @override
+  Future<TomSecretsServiceInstallState> install() async => _state;
+
+  @override
+  Future<TomSecretsServiceInstallState> uninstall() async =>
+      const TomSecretsServiceInstallState(installed: false);
 }
 
 /// A light Argon2id for the first runs.
@@ -690,6 +787,167 @@ void main() {
       await snap(tester, 'unlock', 'locked');
     });
 
+    /// The start-up question over the app's own service, this machine's
+    /// running service used before, and a paired service on a server.
+    Future<_Hosts> choice(WidgetTester tester) async {
+      final service = FakeService(await tester.runAsync(demoStores) ?? []);
+      final hosts = _Hosts(FakeHost(service), FakeHost(service));
+      hosts.remotes.add(
+        'nas',
+        address: '10.8.0.6:47740',
+        at: DateTime.utc(2026, 11, 20),
+      );
+      final preferences = TomSecretsMemoryPreferences();
+      await tester.runAsync(() async {
+        await preferences.write(
+          TomSecretsServiceChoice.rememberedKey,
+          TomSecretsServiceKind.inApp.name,
+        );
+        await preferences.write(
+          TomSecretsServiceChoice.historyKey,
+          jsonEncode([
+            {'kind': 'inApp', 'lastUsed': '2026-12-01T09:00:00Z'},
+            {
+              'kind': 'local',
+              'lastUsed': '2026-11-28T18:30:00Z',
+              'words': _demoWords,
+            },
+          ]),
+        );
+      });
+      await pumpApp(
+        tester,
+        TomSecretsHost(
+          service: hosts.inApp,
+          serviceHosts: hosts,
+          askServiceAtStart: true,
+          preferences: preferences,
+        ),
+      );
+      await wait(tester, 3);
+      expect(find.text('Which secrets service?'), findsOneWidget);
+      return hosts;
+    }
+
+    _shot('which service the app uses', (tester) async {
+      await choice(tester);
+      await snap(tester, 'servicechoice', 'ask');
+    });
+
+    _shot('pairing with a service on another machine', (tester) async {
+      await choice(tester);
+      await tester.tap(find.byKey(const Key('tsm-service-choice-pair')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('tsm-remote-pair-address')),
+        '10.8.0.9:47740',
+      );
+      await tester.enterText(
+        find.byKey(const Key('tsm-remote-pair-code')),
+        '7-guitar-orbit',
+      );
+      await tester.pump();
+      await snap(tester, 'servicechoice', 'pair');
+    });
+
+    /// The app over a service the check of who answers refuses with
+    /// [refusal].
+    Future<void> refused(
+      WidgetTester tester,
+      TomSecretsAdminException refusal,
+    ) async {
+      final service = FakeService(await tester.runAsync(demoStores) ?? []);
+      await pumpApp(
+        tester,
+        TomSecretsHost(
+          service: FakeHost(service)..untrusted = refusal,
+          preferences: TomSecretsMemoryPreferences(),
+        ),
+      );
+      await wait(tester, 3);
+    }
+
+    _shot('a service the app has not met', (tester) async {
+      await refused(
+        tester,
+        TomSecretsAdminException(
+          'service_untrusted',
+          'this service is not known here yet; its identity is: $_demoWords',
+          details: const {'reason': 'unpinned', 'words': _demoWords},
+        ),
+      );
+      expect(find.text('Is this your secrets service?'), findsOneWidget);
+      await snap(tester, 'servicegate', 'unpinned');
+    });
+
+    _shot('the service\'s identity changed', (tester) async {
+      await refused(
+        tester,
+        TomSecretsAdminException(
+          'service_key_changed',
+          'the service\'s identity key changed',
+          details: const {'pinned': _demoWords, 'presented': _otherWords},
+        ),
+      );
+      expect(find.text('The service\'s identity changed'), findsOneWidget);
+      await snap(tester, 'servicegate', 'keychanged');
+    });
+
+    _shot('not your secrets service', (tester) async {
+      await refused(
+        tester,
+        TomSecretsAdminException(
+          'service_untrusted',
+          'the admin endpoint is not this user\'s service: the process '
+              'answering (pid 4711) runs as 1001, not as this user',
+          details: const {'reason': 'peer_user'},
+        ),
+      );
+      expect(find.text('This is not your secrets service'), findsOneWidget);
+      await snap(tester, 'servicegate', 'untrusted');
+    });
+
+    _shot('the PIN undoes a lock', (tester) async {
+      final service = FakeService(await tester.runAsync(demoStores) ?? [])
+        ..quickPinOn = true
+        ..quickPin = _demoPin;
+      await pumpApp(tester, hostOf(service));
+      await wait(tester, 3);
+      expect(find.byKey(const Key('tsm-unlock-pin')), findsOneWidget);
+      await snap(tester, 'unlock', 'pin');
+    });
+
+    _shot('a PIN chosen after the unlock', (tester) async {
+      final service = FakeService(await tester.runAsync(demoStores) ?? []);
+      await pumpApp(tester, hostOf(service));
+      await tester.enterText(
+        find.byKey(const Key('tsm-unlock-passphrase')),
+        demoPassword,
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-unlock-pin-next')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-unlock')));
+      await wait(tester, 10);
+      expect(find.text('Choose a PIN'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('tsm-pin-step')), _demoPin);
+      await tester.enterText(
+        find.byKey(const Key('tsm-pin-step-confirm')),
+        _demoPin,
+      );
+      await tester.pump();
+      await snap(tester, 'pin', 'choose');
+    });
+
+    _shot('the PIN once more after a restart', (tester) async {
+      final service = FakeService(await tester.runAsync(demoStores) ?? [])
+        ..quickPinOn = true;
+      await pumpApp(tester, hostOf(service));
+      await unlock(tester);
+      expect(find.byKey(const Key('tsm-pin-step-text')), findsOneWidget);
+      await snap(tester, 'pin', 'rearm');
+    });
+
     /// A machine that is not set up, its first run writing into [data].
     Future<TomSecretsHost> notSetUp(
       WidgetTester tester,
@@ -763,7 +1021,14 @@ void main() {
 
       final m = wizard(tester)..localPath = '${data.path}/vaults/primary.kdbx';
       await tester.tap(find.byKey(const Key('tsm-fr-setup')));
-      await wait(tester, 30);
+      // The setup derives the vault's key (Argon2id) and writes the files.
+      for (
+        var i = 0;
+        i < 300 && find.byKey(const Key('tsm-fr-summary')).evaluate().isEmpty;
+        i++
+      ) {
+        await wait(tester, 1);
+      }
       expect(find.byKey(const Key('tsm-fr-summary')), findsOneWidget);
       m
         ..localPath = shown
@@ -1098,6 +1363,105 @@ void main() {
       await snap(tester, 'approval', 'passkey');
     });
 
+    _shot('git asks for a login, confirmed at each use', (tester) async {
+      final service = await unlocked(tester);
+      service.ask({
+        'approvalId': 'a-5',
+        'host': 'demo-host',
+        'helper': true,
+        'identity': {
+          'kind': 'exe',
+          'exe':
+              '/Applications/Tom Secrets Manager.app/Contents/Resources/'
+              'tsm/bin/tsm',
+          'args': ['credential', 'get'],
+          'cwd': '/Users/demo/work/demo-app',
+          'parent': {
+            'exe': '/usr/bin/git',
+            'parent': {'exe': '/bin/zsh'},
+          },
+        },
+        'refs': ['primary/~01', 'primary/~02'],
+        'resolved': [
+          {'store': 'primary', 'path': 'Code/Git personal', 'kind': 'login'},
+          {'store': 'primary', 'path': 'Code/Git work', 'kind': 'login'},
+        ],
+        'pick': [
+          {
+            'entryId': 'primary/~01',
+            'title': 'Git personal',
+            'userName': 'demo-user',
+            'matchedUrl': 'https://git.example.com',
+          },
+          {
+            'entryId': 'primary/~02',
+            'title': 'Git work',
+            'userName': 'demo-work',
+            'matchedUrl': 'https://git.example.com/work',
+          },
+        ],
+        'url': 'https://git.example.com/',
+      });
+      await wait(tester);
+      expect(find.text('A tool asks for a login'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('tsm-approval-decision-confirm')));
+      await tester.pump();
+      expect(find.byKey(const Key('tsm-approval-chain')), findsOneWidget);
+      await snap(tester, 'approval', 'helper');
+    });
+
+    _shot('the browser extension asks for logins', (tester) async {
+      final service = await unlocked(tester);
+      service.ask({
+        'approvalId': 'a-6',
+        'host': 'demo-host',
+        'identity': {
+          'kind': 'exe',
+          'exe':
+              '/Applications/Tom Secrets Manager.app/Contents/Resources/'
+              'tsm/bin/tsm-browser-host',
+          'args': ['chrome-extension://lcejninmlbnhfnpedlgjjfeelhbgmach/'],
+          'cwd': '/',
+          'parent': {
+            'exe':
+                '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+          },
+          'browserExtension': 'chromium:lcejninmlbnhfnpedlgjjfeelhbgmach',
+        },
+        'refs': ['primary/~01'],
+        'resolved': [
+          {'store': 'primary', 'path': 'Web/Mail', 'kind': 'login'},
+        ],
+        'url': 'https://mail.example.com/login',
+        'browser': true,
+      });
+      await wait(tester);
+      expect(
+        find.text('The browser extension asks for logins'),
+        findsOneWidget,
+      );
+      await snap(tester, 'approval', 'browser');
+    });
+
+    _shot('another device asks to approve a device change', (tester) async {
+      final service = await unlocked(tester);
+      service.emit({
+        'op': 'devicechange_needed',
+        'approvalId': 'bigbeast/dc-1',
+        'host': 'bigbeast',
+        'change': {
+          'id': 'dc-1',
+          'action': 'revoke',
+          'device': 'laptop',
+          'preparedBy': 'bigbeast',
+          'created': '2026-11-30T12:00:00Z',
+        },
+      });
+      await wait(tester);
+      expect(find.byKey(const Key('tsm-devicechange-prompt')), findsOneWidget);
+      await snap(tester, 'devicechange', 'prompt');
+    });
+
     _shot('an approval code issued', (tester) async {
       await unlocked(tester);
       await go(tester, 'Clients');
@@ -1144,6 +1508,56 @@ void main() {
       await go(tester, 'Conflicts');
       expect(find.byKey(const Key('tsm-conflict-list')), findsOneWidget);
       await snap(tester, 'conflicts', 'list');
+    });
+
+    _shot('an older file was put back', (tester) async {
+      final service = FakeService(await tester.runAsync(demoStores) ?? []);
+      service.store('team')
+        ..state = 'rolled_back'
+        ..rollback = {'known': 5, 'found': 3};
+      await unlocked(tester, service: service);
+      await go(tester, 'Status');
+      await tap(tester, find.byKey(const Key('tsm-status-rolled-back-team')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tsm-rolled-back-question')), findsOneWidget);
+      await snap(tester, 'rolledback', 'question');
+    });
+
+    _shot('the branch on GitHub was rewritten', (tester) async {
+      final service = FakeService(await tester.runAsync(demoStores) ?? []);
+      final remote = await tester.runAsync(
+        () => demoVault('team', 'team-demo-pw', (f) {
+          addEntry(f, 'Api/Token', password: 'demo-api-token');
+          addEntry(f, 'Rewritten meanwhile', password: 'demo-remote');
+        }),
+      );
+      service.forcePush(
+        'team',
+        remote!,
+        'f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0',
+      );
+      await unlocked(tester, service: service);
+      final s = session(tester);
+      final token = s.index.firstWhere((v) => v.title == 'Token');
+      await tester.runAsync(() async {
+        try {
+          await s.updateEntry(
+            token.ref,
+            (e) => e.setString(
+              KdbxKeyCommon.PASSWORD,
+              ProtectedValue.fromString('demo-api-token-2'),
+            ),
+          );
+        } on TomSecretsAdminException {
+          // Refused: the branch was rewritten.
+        }
+      });
+      await wait(tester);
+      await go(tester, 'Status');
+      await tap(tester, find.byKey(const Key('tsm-status-rewritten-team')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tsm-rewritten-question')), findsOneWidget);
+      await snap(tester, 'rewritten', 'question');
     });
 
     _shot('a proposal', (tester) async {
@@ -1271,6 +1685,97 @@ void main() {
       expect(find.byKey(const Key('tsm-renew')), findsOneWidget);
       await snap(tester, 'token', 'renewal');
     });
+
+    _shot('a guided rotation prepared', (tester) async {
+      const team = 'github:al-the-bear/demo-vaults/team.kdbx';
+      final stores = await tester.runAsync(() async {
+        final primary = await demoVault('primary', demoPassword, (f) {
+          addEntry(f, 'Db/Main', password: 'demo-db-pw');
+          TomSecretsPrimaryVaults(f).put(
+            TomSecretsVaultKeys(
+              name: 'team',
+              locator: team,
+              password: 'team-demo-pw',
+            ),
+          );
+          TomSecretsDeviceRecords(f).put(
+            TomSecretsDeviceRecord(
+              device: 'bomber',
+              paired: DateTime.utc(2026, 11, 1),
+            ),
+          );
+        });
+        final stored = await demoVault('team', 'team-demo-pw', (f) {
+          addEntry(f, 'Api/Token', password: 'demo-api-token');
+        });
+        return [
+          FakeStore('primary', demoPassword, primary),
+          FakeStore('team', 'team-demo-pw', stored, location: team),
+        ];
+      });
+      await unlocked(tester, service: FakeService(stores!));
+      await go(tester, 'Keys', 5);
+      await tap(tester, find.byKey(const Key('tsm-guided-team')));
+      await wait(tester, 2);
+      await tester.tap(find.byKey(const Key('tsm-guided-go')));
+      await wait(tester, 10);
+      expect(find.byKey(const Key('tsm-guided-running-team')), findsOneWidget);
+      await scrollToTop(
+        tester,
+        find.byKey(const Key('tsm-guided-running-team')),
+      );
+      await snap(tester, 'keys', 'guided');
+    });
+
+    _shot('a vault moved to per-device keys', (tester) async {
+      const secrets = 'github:al-the-bear/demo-vaults/secrets.kdbx.tsmx';
+      final repoKey = TomSecretsRepositoryKey.generate().toBase64();
+      final service = (await tester.runAsync(() async {
+        final self = await TomSecretsSlotKeyPair.generate();
+        final other = await TomSecretsSlotKeyPair.generate();
+        final primary = await demoVault('primary', demoPassword, (f) {
+          addEntry(f, 'Db/Main', password: 'demo-db-pw');
+          TomSecretsPrimaryVaults(f).put(
+            TomSecretsVaultKeys(
+              name: 'secrets',
+              locator: secrets,
+              password: 'secrets-demo-pw',
+              outerKey: repoKey,
+            ),
+          );
+        });
+        final vault = tomSecretsNewVault(
+          tomSecretsVaultCredentials(password: 'secrets-demo-pw'),
+          'secrets',
+          argon2: testArgon2,
+        );
+        addEntry(vault, 'Api/Key', password: 'demo-secrets-key');
+        return FakeService([
+            FakeStore('primary', demoPassword, primary),
+            FakeStore(
+              'secrets',
+              'secrets-demo-pw',
+              await tomSecretsEncodeStored(secrets, vault, outerKey: repoKey),
+              location: secrets,
+              outerKey: repoKey,
+            ),
+          ])
+          ..selfSlot = self
+          ..slotDevices = [self.publicKey, other.publicKey];
+      }))!;
+      await unlocked(
+        tester,
+        service: service,
+        host: (s) => hostOf(s, files: _Files()),
+      );
+      await go(tester, 'Keys', 5);
+      await tap(tester, find.byKey(const Key('tsm-device-keys-secrets')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-device-keys-go')));
+      await wait(tester, 15);
+      expect(find.byKey(const Key('tsm-device-keys-done')), findsOneWidget);
+      await snap(tester, 'perdevicekeys', 'done');
+    });
   });
 
   group('7 pairing and sharing', () {
@@ -1306,6 +1811,31 @@ void main() {
       // Locking closes the window.
       await tester.tap(find.byKey(const Key('tsm-lock')));
       await wait(tester, 5);
+    });
+
+    _shot('a paired device given its device key', (tester) async {
+      final stores = await tester.runAsync(demoStores) ?? [];
+      final key = (await tester.runAsync(
+        TomSecretsSlotKeyPair.generate,
+      ))!.publicKey;
+      final service = FakeService(stores)..changeApprovers = ['bigbeast'];
+      service.pairedDevices.add(
+        TomSecretsDeviceRecord(
+          device: 'laptop',
+          paired: DateTime.utc(2026, 11, 2),
+        ),
+      );
+      await unlocked(tester, service: service);
+      await go(tester, 'Pairing');
+      await tap(tester, find.byKey(const Key('tsm-paired-slot-laptop')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('tsm-paired-slot-field')),
+        key.toBase64(),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('tsm-paired-slot')), findsOneWidget);
+      await snap(tester, 'pairing', 'devicekey');
     });
 
     late TomSecretsMemberKey bob;
@@ -1422,6 +1952,40 @@ void main() {
       expect(find.byKey(const Key('tsm-share-qr')), findsOneWidget);
       await snap(tester, 'share', 'dialog');
     });
+
+    _shot('a share from the inbox', (tester) async {
+      final service = await sharing(tester);
+      await crew(tester);
+      final s = session(tester);
+      final alice = s.memberKeyRecipient!;
+      final package = await tester.runAsync(
+        () => tomSecretsWriteShare(
+          TomSecretsShare(
+            created: DateTime.utc(2026, 11, 20),
+            from: (name: 'Bob', fingerprint: bob.recipient.fingerprint),
+            entries: [
+              TomSecretsSharedEntry(
+                fields: {
+                  'Title': (value: 'Staging API key', protected: false),
+                  'UserName': (value: 'demo-ci', protected: false),
+                  'Password': (value: 'demo-staging-key', protected: true),
+                },
+              ),
+            ],
+          ),
+          recipients: [alice],
+        ),
+      );
+      final name = tomSecretsNewInboxName();
+      service.inboxes['crew'] = {'${alice.fingerprint}/$name': package!};
+      await tester.runAsync(s.checkInbox);
+      await wait(tester, 5);
+      expect(find.text('1 entry from Bob'), findsWidgets);
+      await tap(tester, find.byKey(Key('tsm-inbox-open-$name')));
+      await wait(tester, 2);
+      expect(find.byKey(const Key('tsm-import-share-go')), findsOneWidget);
+      await snap(tester, 'share', 'received');
+    });
   });
 
   group('8 quick access, settings, status', () {
@@ -1455,6 +2019,56 @@ void main() {
       await unlocked(tester, host: macHost);
       await go(tester, 'Settings');
       await snap(tester, 'settings', 'top');
+    });
+
+    _shot('the service this app uses, and the service on its own', (
+      tester,
+    ) async {
+      final service = FakeService(await tester.runAsync(demoStores) ?? []);
+      final hosts = _Hosts(FakeHost(service), FakeHost(service));
+      final preferences = TomSecretsMemoryPreferences();
+      await tester.runAsync(
+        () => preferences.write(
+          TomSecretsServiceChoice.rememberedKey,
+          TomSecretsServiceKind.inApp.name,
+        ),
+      );
+      await pumpApp(
+        tester,
+        TomSecretsHost(
+          service: hosts.inApp,
+          serviceHosts: hosts,
+          preferences: preferences,
+          breachCheck: _quietBreachCheck(),
+          serviceInstaller: const _Installer(),
+        ),
+      );
+      await unlock(tester);
+      await go(tester, 'Settings');
+      await scrollToTop(tester, find.byKey(const Key('tsm-settings-cli')));
+      expect(
+        find.byKey(const Key('tsm-settings-service-install-state')),
+        findsOneWidget,
+      );
+      await snap(tester, 'settings', 'service');
+    });
+
+    _shot('Settings › Unlock with a PIN', (tester) async {
+      final service = FakeService(await tester.runAsync(demoStores) ?? [])
+        ..quickPinOn = true
+        ..quickPin = _demoPin;
+      await pumpApp(tester, macHost(service));
+      await tester.enterText(find.byKey(const Key('tsm-unlock-pin')), _demoPin);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-unlock-with-pin')));
+      await wait(tester, 10);
+      await tester.pumpAndSettle();
+      await go(tester, 'Settings');
+      await scrollToTop(
+        tester,
+        find.byKey(const Key('tsm-settings-pin-state')),
+      );
+      await snap(tester, 'settings', 'unlock');
     });
 
     _shot('the integrations', (tester) async {
