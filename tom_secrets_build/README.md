@@ -233,11 +233,13 @@ browser both render with at `npm ci`.
   (`doc/diagram_style.md`: Mermaid's `base` theme with that palette, then
   the panel, the font stack, `<title>` and `<desc>`). `--force` exports all,
   `--hash` prints each source's hash for a hand-drawn SVG.
-- `tool/export_article.mjs <doc folder>` writes the overview as a Medium
-  article, `doc/article/overview.medium.md` with the diagrams' PNGs in
-  `doc/article/images/` (the conventions are `doc/README.md`'s "The overview
-  as an article"); `--check`, which `:docs` runs, fails when it is stale.
-  The documentation check leaves the generated `article/` folder out.
+- `tool/export_article.mjs <doc folder>` writes the Medium articles of
+  `overview.md`, `password_manager.md` and `server_secrets.md`, each as
+  `doc/article/<document>.medium.md` with its diagrams' PNGs in
+  `doc/article/images/<document>/` (the conventions are `doc/README.md`'s
+  "The articles"); `--check`, which `:docs` runs, fails when one is stale
+  or `article/` holds anything else. The documentation check leaves the
+  generated `article/` folder out.
 - `tool/docs_lib.mjs` holds the parsing, the theme, the class set and the
   post-processing; `tool/mermaid_render.mjs` the rendering through one
   browser. `npm test` (`tool/test/docs.test.mjs`) checks a document that

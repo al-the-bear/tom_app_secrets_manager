@@ -103,8 +103,8 @@ const Map<String, String> secretsCiStageDescriptions = {
       'source renders '
       '(@mermaid-js/mermaid-cli), its exported SVG and PNG are there and '
       'current, every relative link resolves, no line is over 80 characters; '
-      'the overview\'s Medium article current (tool/export_article.mjs '
-      '--check); and the configuration reference (tool/check_configuration.mjs): every '
+      'the Medium articles of the overview, the password manager and the '
+      'server secrets current (tool/export_article.mjs --check); and the configuration reference (tool/check_configuration.mjs): every '
       'environment variable and setting key the three repositories read is in '
       'tom_secrets_manager/doc/configuration.md',
   'release':

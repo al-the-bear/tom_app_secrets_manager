@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-// The overview's article export: the diagrams' comments left out and their
+// The articles' export: the diagrams' comments left out and their
 // images made absolute PNG addresses, relative links absolute, the abstract
 // kept under the title, paragraphs and list items on one line, code kept;
 // and the generated article folder left out of the documentation check.
@@ -11,7 +11,16 @@ import { strict as assert } from 'node:assert';
 import { join, resolve } from 'node:path';
 import { describe, test } from 'node:test';
 
-import { absoluteTarget, articleFromOverview, repositoryBlob, repositoryRaw, unwrap } from '../export_article.mjs';
+import {
+  absoluteTarget,
+  articleDocuments,
+  articleFile,
+  articleFromDocument,
+  articleImages,
+  repositoryBlob,
+  repositoryRaw,
+  unwrap,
+} from '../export_article.mjs';
 import { markdownFiles } from '../docs_lib.mjs';
 
 const overview = `# Demo product
@@ -47,12 +56,12 @@ code stays
 `;
 
 describe('the article', () => {
-  const { markdown, images } = articleFromOverview(overview);
+  const { markdown, images } = articleFromDocument(overview, 'password_manager.md');
   const lines = markdown.split('\n');
 
   test('the diagram becomes its PNG, its comment is left out', () => {
     assert.deepEqual(images, ['1-parts']);
-    assert.ok(markdown.includes(`![The parts](${repositoryRaw}/doc/article/images/1-parts.png)`));
+    assert.ok(markdown.includes(`![The parts](${repositoryRaw}/doc/article/images/password_manager/1-parts.png)`));
     assert.ok(!markdown.includes('mermaid'));
     assert.ok(!markdown.includes('diagram 1-parts'));
   });
@@ -60,7 +69,7 @@ describe('the article', () => {
   test('relative links become GitHub addresses', () => {
     assert.ok(markdown.includes(`[flows](${repositoryBlob}/doc/flows.md#pairing)`));
     assert.ok(markdown.includes(`[core](${repositoryBlob}/tom_secrets_core/README.md)`));
-    assert.ok(markdown.includes(`[this](${repositoryBlob}/doc/overview.md#part)`));
+    assert.ok(markdown.includes(`[this](${repositoryBlob}/doc/password_manager.md#part)`));
     assert.ok(markdown.includes('[GitHub](https://github.com/example)'));
   });
 
@@ -78,7 +87,17 @@ describe('the article', () => {
   });
 
   test('a link out of the repository is refused', () => {
-    assert.throws(() => absoluteTarget('../../elsewhere.md'));
+    assert.throws(() => absoluteTarget('../../elsewhere.md', 'overview.md'));
+  });
+
+  test('the comment names the document it was made from', () => {
+    assert.ok(lines[0].includes('Generated from doc/password_manager.md'));
+  });
+
+  test('each article has its own file and image folder', () => {
+    assert.deepEqual(articleDocuments, ['overview.md', 'password_manager.md', 'server_secrets.md']);
+    assert.equal(articleFile('server_secrets.md'), 'article/server_secrets.medium.md');
+    assert.equal(articleImages('server_secrets.md'), 'article/images/server_secrets');
   });
 
   test('unwrap keeps tables and headings', () => {
