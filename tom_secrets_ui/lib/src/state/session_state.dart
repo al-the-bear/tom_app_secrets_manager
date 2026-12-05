@@ -2400,6 +2400,16 @@ class TomSecretsSession extends ChangeNotifier {
 
   KdbxFile? get _primaryFile => _vaults.values.firstOrNull?.file;
 
+  /// The names of the vaults the primary lists (its own excluded), or none
+  /// while it is not open: what a server may be given.
+  List<String> get listedVaultNames => [
+    if (_primaryFile case final primary?)
+      for (final k in TomSecretsPrimaryVaults(primary).list()) k.name,
+  ];
+
+  /// The primary's store name, or null while it is not open.
+  String? get primaryStore => _vaults.keys.firstOrNull;
+
   /// Why the primary cannot take a member key or a member now (read-only,
   /// not open), or null.
   String? get sharingReadOnlyReason {

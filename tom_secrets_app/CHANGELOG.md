@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.24
+
+- A server paired before server mode is moved into it from the Pairing
+  screen: "Make it a server…" on its line writes its key file with the
+  vaults ticked and moves its grants there (`host.serverMode`); its line
+  then says it held the primary's keys and offers "Rotate the primary's
+  keys…" until the primary is re-keyed. A device line's actions sit under
+  its text, so any number fits. Apps on core 0.2.66, service 0.55.0; the
+  guide.
+
 ## 0.1.23
 
 - A server's key file stays current: the vaults' new keys of a rotation

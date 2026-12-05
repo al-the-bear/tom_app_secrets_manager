@@ -294,6 +294,19 @@ class TomSecretsPairingModel extends ChangeNotifier {
     );
   }
 
+  /// The paired device [host], paired before server mode, becomes a server
+  /// in server mode serving the vaults [names] (`host.serverMode`): its key
+  /// file written by this device, its grants moved into it. Answers the key
+  /// file's locator; the server then switches itself (`tsm server switch`).
+  Future<String> makeServer(String host, List<String> names) async {
+    final answer = await connection.request('host.serverMode', {
+      'host': host,
+      'vaults': names,
+    });
+    await loadDevices();
+    return '${answer['hostKeys']}';
+  }
+
   /// The server [host] serves the vaults [names] from now on: its key file
   /// written by this device (`host.keys.set`).
   Future<void> setServerVaults(String host, List<String> names) async {

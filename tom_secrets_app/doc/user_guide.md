@@ -1694,6 +1694,18 @@ where its key file is; this device then keeps it as a server and writes
 its key file with the vaults ticked. Its line then reads "server mode,
 serves: …".
 
+**A server paired before server mode** opens the primary vault like your
+desktop and holds every listed vault's keys. **"Make it a server…"** on
+its line moves it: tick the vaults it serves and choose "Make it a
+server"; this device writes its key file and moves its grants there. Then
+run `tsm server switch` on the server: it asks for the master password
+once more, forgets the primary's keys and starts again in server mode,
+without a password. Its line then reads "held the primary's keys until
+…" with **"Rotate the primary's keys…"**, the rotation of the
+[Keys](#keys) screen for the primary: do it once the server (the last of
+them, when you move several) has switched. The mark goes once the primary
+is re-keyed.
+
 **A server's key file stays current by itself.** When you rotate a
 vault's keys on the [Keys](#keys) screen (at once or guided), renew a
 token kept in your vaults or re-key a shared vault, this device writes the

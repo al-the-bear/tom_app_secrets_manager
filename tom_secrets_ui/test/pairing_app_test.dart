@@ -907,6 +907,61 @@ void main() {
     expect(find.textContaining('server mode, serves: ops'), findsOneWidget);
   });
 
+  testWidgets('a device paired before server mode: Make it a server… '
+      'writes its key file with the vaults ticked (host.serverMode); its '
+      'line then says it held the primary and offers the rotation', (
+    tester,
+  ) async {
+    service.pairedDevices.add(
+      TomSecretsDeviceRecord(
+        device: 'srv',
+        paired: DateTime.utc(2026, 11, 2),
+        outerKey: 'demo-slot-key',
+      ),
+    );
+    // The primary lists the team vault, which a server may be given.
+    await tester.runAsync(() async {
+      final primary = await demoVault('primary', demoPassword, (f) {
+        TomSecretsPrimaryVaults(f).put(
+          TomSecretsVaultKeys(
+            name: 'team',
+            locator: 'file:/demo/team.kdbx',
+            password: 'team-demo-pw',
+          ),
+        );
+      });
+      service.stores[0]
+        ..stored = primary
+        ..revision = tomSecretsBlobId(primary);
+    });
+    await pairingScreen(tester);
+    expect(
+      find.byKey(const Key('tsm-paired-rotate-primary-srv')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const Key('tsm-paired-make-server-srv')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tsm-make-server')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-make-server-vault-team')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-make-server-go')));
+    await wait(tester, 3);
+    expect(service.serverVaults['srv'], ['team']);
+    expect(find.byKey(const Key('tsm-server-made')), findsOneWidget);
+    expect(find.textContaining('On srv, run'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('server mode, serves: team'), findsOneWidget);
+    expect(
+      find.textContaining('held the primary\'s keys until'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('tsm-paired-make-server-srv')), findsNothing);
+    await tester.tap(find.byKey(const Key('tsm-paired-rotate-primary-srv')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TomSecretsRotateDialog), findsOneWidget);
+  });
+
   testWidgets('locking closes the window', (tester) async {
     await pairingScreen(tester);
     final (_, port) = await openWindow(tester);

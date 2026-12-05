@@ -25,6 +25,7 @@ import '../state/session_state.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/style.dart';
 import '../state/clients.dart';
+import 'rotate_dialog.dart' show tomSecretsShowRotateDialog;
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'grants_view.dart';
 import 'host_settings_dialog.dart';
@@ -489,60 +490,69 @@ class _PairingState extends State<TomSecretsPairingView> {
               ].join(' · '),
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
-            subtitle: Text(
-              [
-                'paired ${date(d.paired)}'
-                    '${d.pairedBy == null ? '' : ' by ${d.pairedBy}'}',
-                'keys received: '
-                    '${d.keyIds.isEmpty ? 'none' : d.keyIds.join(', ')}',
-                if (d.approverKeyId != null)
-                  'approver key since ${date(d.approverKeySince)}',
-                if (d.linkKeySince != null)
-                  'link key since ${date(d.linkKeySince)}',
-                if (d.githubAuth == TomSecretsGitHubAuth.app)
-                  'GitHub: signed in with the App'
-                else if (d.githubAuth == TomSecretsGitHubAuth.token)
-                  'GitHub: a pasted token'
-                      '${d.githubTokenExpires == null ? '' : ' until ${date(d.githubTokenExpires)}'}',
-                if (d.isRevoked)
-                  'revoked ${date(d.revoked)}'
-                      '${d.revocation?['approver'] == null ? '' : ', approved by ${d.revocation!['approver']}'}',
-                if (!d.isRevoked && d.outerKey == null)
-                  'no device key yet: per-device vaults have no slot for it',
-                if (_deviceKeyId(d) case final id?) 'device key $id',
-                if (outcomes[d.device] case final o?
-                    when o['state'] == 'pending')
-                  '${_changeName(o['action'])} waiting for approval',
-                if (outcomes[d.device] case final o?
-                    when o['state'] == 'refused')
-                  '${_changeName(o['action'])} refused',
-                // What that machine's `tsm status` and Status show.
-                if (_serviceWords(d) case final words?)
-                  'service identity: $words',
-                if (d.addresses.isNotEmpty)
-                  'addresses: ${d.addresses.join(', ')}',
-                if (d.labels.isNotEmpty) 'labels: ${d.labels.join(', ')}',
-                // A server in server mode: what its key file gives it.
-                if (d.serverMode && !d.isRevoked)
-                  switch (_model.serversVaults[d.device]) {
-                    null => 'server mode',
-                    final v when v.version == null =>
-                      'server mode: no key file yet',
-                    final v =>
-                      'server mode, serves: '
-                          '${v.served.isEmpty ? 'nothing' : v.served.join(', ')}',
-                  },
-              ].join(' · '),
-            ),
-            trailing: d.isRevoked
-                ? TextButton(
-                    key: Key('tsm-paired-forget-${d.device}'),
-                    onPressed: () => unawaited(_forget(d)),
-                    child: const Text('Forget'),
-                  )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  [
+                    'paired ${date(d.paired)}'
+                        '${d.pairedBy == null ? '' : ' by ${d.pairedBy}'}',
+                    'keys received: '
+                        '${d.keyIds.isEmpty ? 'none' : d.keyIds.join(', ')}',
+                    if (d.approverKeyId != null)
+                      'approver key since ${date(d.approverKeySince)}',
+                    if (d.linkKeySince != null)
+                      'link key since ${date(d.linkKeySince)}',
+                    if (d.githubAuth == TomSecretsGitHubAuth.app)
+                      'GitHub: signed in with the App'
+                    else if (d.githubAuth == TomSecretsGitHubAuth.token)
+                      'GitHub: a pasted token'
+                          '${d.githubTokenExpires == null ? '' : ' until ${date(d.githubTokenExpires)}'}',
+                    if (d.isRevoked)
+                      'revoked ${date(d.revoked)}'
+                          '${d.revocation?['approver'] == null ? '' : ', approved by ${d.revocation!['approver']}'}',
+                    if (!d.isRevoked && d.outerKey == null)
+                      'no device key yet: per-device vaults have no slot for it',
+                    if (_deviceKeyId(d) case final id?) 'device key $id',
+                    if (outcomes[d.device] case final o?
+                        when o['state'] == 'pending')
+                      '${_changeName(o['action'])} waiting for approval',
+                    if (outcomes[d.device] case final o?
+                        when o['state'] == 'refused')
+                      '${_changeName(o['action'])} refused',
+                    // What that machine's `tsm status` and Status show.
+                    if (_serviceWords(d) case final words?)
+                      'service identity: $words',
+                    if (d.addresses.isNotEmpty)
+                      'addresses: ${d.addresses.join(', ')}',
+                    if (d.labels.isNotEmpty) 'labels: ${d.labels.join(', ')}',
+                    // A server in server mode: what its key file gives it.
+                    if (d.serverMode && !d.isRevoked)
+                      switch (_model.serversVaults[d.device]) {
+                        null => 'server mode',
+                        final v when v.version == null =>
+                          'server mode: no key file yet',
+                        final v =>
+                          'server mode, serves: '
+                              '${v.served.isEmpty ? 'nothing' : v.served.join(', ')}',
+                      },
+                    // Moved into server mode while it held the primary: its
+                    // keys are to be rotated once it switched.
+                    if (d.heldPrimary != null && !d.isRevoked)
+                      'held the primary\'s keys until ${date(d.heldPrimary)}: '
+                          'rotate them once it switched',
+                  ].join(' · '),
+                ),
+                // Its actions under the line: they never crowd it out.
+                Wrap(
+                  children: [
+                    if (d.isRevoked)
+                      TextButton(
+                        key: Key('tsm-paired-forget-${d.device}'),
+                        onPressed: () => unawaited(_forget(d)),
+                        child: const Text('Forget'),
+                      ),
+                    if (!d.isRevoked) ...[
                       TextButton(
                         key: Key('tsm-paired-grants-${d.device}'),
                         onPressed: () => unawaited(_grants(d)),
@@ -558,6 +568,18 @@ class _PairingState extends State<TomSecretsPairingView> {
                           key: Key('tsm-paired-vaults-${d.device}'),
                           onPressed: () => unawaited(_serverVaults(d)),
                           child: const Text('Change…'),
+                        ),
+                      if (!d.serverMode && d.outerKey != null)
+                        TextButton(
+                          key: Key('tsm-paired-make-server-${d.device}'),
+                          onPressed: () => unawaited(_makeServer(d)),
+                          child: const Text('Make it a server…'),
+                        ),
+                      if (d.heldPrimary != null)
+                        TextButton(
+                          key: Key('tsm-paired-rotate-primary-${d.device}'),
+                          onPressed: () => unawaited(_rotatePrimary()),
+                          child: const Text('Rotate the primary\'s keys…'),
                         ),
                       if (approvedFor.contains(d.device))
                         TextButton(
@@ -583,7 +605,10 @@ class _PairingState extends State<TomSecretsPairingView> {
                         child: const Text('Revoke'),
                       ),
                     ],
-                  ),
+                  ],
+                ),
+              ],
+            ),
           ),
       ],
     );
@@ -668,6 +693,114 @@ class _PairingState extends State<TomSecretsPairingView> {
     } on TomSecretsAdminException catch (e) {
       if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
     }
+  }
+
+  /// "Make it a server…" on a device paired before server mode, which holds
+  /// the primary (protocol.md 6.11): the vaults it serves chosen out of the
+  /// primary's list, its key file written and its grants moved into it
+  /// (`host.serverMode`); then what is left to do: `tsm server switch` on
+  /// the server, and the primary's keys rotated, since it held them.
+  Future<void> _makeServer(TomSecretsDeviceRecord d) async {
+    final available = context.read<TomSecretsSession>().listedVaultNames;
+    final chosen = <String>{};
+    final names = await showDialog<List<String>>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          key: const Key('tsm-make-server'),
+          title: Text('Make ${d.device} a server?'),
+          content: SizedBox(
+            width: 520,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${d.device} then holds the keys of the vaults ticked '
+                  'only, in its key file, which this device writes; its '
+                  'grants move there too. It no longer opens the primary '
+                  'once it switched: run tsm server switch on it. It held '
+                  'the primary\'s keys until then, so rotate them after.',
+                ),
+                const SizedBox(height: 8),
+                if (available.isEmpty)
+                  const Text('The primary lists no vault to give it.'),
+                for (final name in available)
+                  CheckboxListTile(
+                    key: Key('tsm-make-server-vault-$name'),
+                    dense: true,
+                    value: chosen.contains(name),
+                    title: Text(name),
+                    onChanged: (on) => setDialog(() {
+                      if (on ?? false) {
+                        chosen.add(name);
+                      } else {
+                        chosen.remove(name);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('tsm-make-server-go'),
+              onPressed: () => Navigator.of(context).pop([
+                for (final n in available)
+                  if (chosen.contains(n)) n,
+              ]),
+              child: const Text('Make it a server'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (names == null) return;
+    try {
+      await _model.makeServer(d.device, names);
+    } on TomSecretsAdminException catch (e) {
+      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+      return;
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('tsm-server-made'),
+        title: Text('${d.device} is a server now'),
+        content: SizedBox(
+          width: 520,
+          child: SelectableText(
+            'Its key file gives it '
+            '${names.isEmpty ? 'no vault yet' : names.join(', ')}. On '
+            '${d.device}, run:\n\n  tsm server switch\n\nIt asks for the '
+            'master password once more, forgets the primary\'s keys and '
+            'starts again in server mode, without a password. Then rotate '
+            'the primary\'s keys: Rotate the primary\'s keys… on its line.',
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The primary's keys rotated (the Keys screen's dialog), offered on a
+  /// server that held them before it moved into server mode; the service
+  /// clears the mark once the primary is re-keyed.
+  Future<void> _rotatePrimary() async {
+    final store = context.read<TomSecretsSession>().primaryStore;
+    if (store == null) return;
+    await tomSecretsShowRotateDialog(context, store);
+    await _loadDevices();
   }
 
   /// The labels of [d] (comma-separated), which the grant filters select

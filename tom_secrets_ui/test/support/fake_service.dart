@@ -655,6 +655,24 @@ final class FakeService implements TomSecretsAdminChannel {
           }
         }
         return {'op': 'grantsUpdated', 'updated': updated, 'refused': refused};
+      case 'host.serverMode':
+        _unlocked();
+        final host = '${args['host']}';
+        final at = pairedDevices.indexWhere((d) => d.device == host);
+        if (at < 0) {
+          throw TomSecretsAdminException('not_found', 'no paired device');
+        }
+        pairedDevices[at] = pairedDevices[at].copy(
+          serverMode: true,
+          heldPrimary: DateTime.now().toUtc(),
+        );
+        serverVaults[host] = [for (final n in args['vaults']! as List) '$n'];
+        serverKeysVersions[host] = 1;
+        return {
+          'op': 'ok',
+          'hostKeys': 'file:/demo/hosts/$host.tsmx',
+          'version': 1,
+        };
       case 'host.keys.get' || 'host.keys.set':
         _unlocked();
         final host = '${args['host']}';
