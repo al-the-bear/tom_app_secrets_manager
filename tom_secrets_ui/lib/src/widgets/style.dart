@@ -266,8 +266,8 @@ class TomSecretsSection extends StatelessWidget {
               children: [
                 Icon(icon, size: 16, color: theme.colorScheme.primary),
                 const SizedBox(width: 6),
-                Text(title, style: theme.textTheme.titleSmall),
-                const Spacer(),
+                // A long title wraps on a narrow screen (a phone).
+                Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
                 ?trailing,
               ],
             ),

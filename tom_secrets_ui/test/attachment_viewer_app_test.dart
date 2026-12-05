@@ -133,15 +133,7 @@ void main() {
             .first,
       );
       // Fully on screen, not just its first pixels.
-      await tester.drag(
-        find
-            .descendant(
-              of: find.byKey(const Key('tsm-entry-editor')),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-        const Offset(0, -200),
-      );
+      await tester.ensureVisible(button);
       await tester.pumpAndSettle();
       await tester.tap(button);
       await tester.pumpAndSettle();

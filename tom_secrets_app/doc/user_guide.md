@@ -720,10 +720,38 @@ changes it. The editor holds:
 - "How clients name it": the "Path" and the "Key (tsm.key)", the name a
   program asks for (lower-case dotted names, for example
   `telegram.bot_token`, unique in the vault);
+- "Derive short-lived credentials" (an API token or a login; see
+  [Short-lived credentials](#short-lived-credentials));
 - "Overlays…" (see [System secrets](#system-secrets));
 - "History": earlier versions, each with "Restore".
 
 ![The password generator](images/generator-dialog-light.png)
+
+#### Short-lived credentials
+
+A long-lived cloud key can stay in the vault while programs get only
+credentials made from it that expire by themselves. In an **API token**
+entry, the section "Derive short-lived credentials" chooses:
+
+- **"AWS: temporary keys from STS"**: "User name" is the access key id,
+  "Token" the secret access key. "Role ARN" names the role programs get
+  (without one, a session token of the same user), with "External id",
+  "Lifetime in seconds" (900 to 43200, one hour when empty) and "STS
+  region". `tsm aws-credentials` then prints the temporary keys.
+- **"GitHub App: installation tokens"**: "App id", "Installation id", and
+  the App's private key ("Choose the private key…", the `.pem` file GitHub
+  gave you; kept as the attachment `github-app.pem`). "Repositories" and
+  "Permissions" (`contents:read, metadata:read`) narrow the token.
+
+**"Test"** saves the entry, has the service make one credential now and
+says how long it is valid, or why it failed; the credential itself is
+never shown. For git, a **login** for github.com names the App entry in
+its "Source" field; git then gets an App token with the user name
+`x-access-token`.
+
+"Development only: serve the key itself…" lets a development device read
+the stored key from a development vault when a program names a field; on
+every other device and vault the key is never served.
 
 #### Setting up a one-time code
 

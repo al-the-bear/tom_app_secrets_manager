@@ -209,6 +209,9 @@ final class FakeService implements TomSecretsAdminChannel {
       StreamController.broadcast();
   final List<Map<String, Object?>> requests = [];
 
+  /// What `derive.test` answers (`kind`, `expires`); null refuses it.
+  Map<String, Object?>? deriveTest;
+
   /// The prompts waiting (`approval_needed`), by approval id.
   final Map<String, Map<String, Object?>> waiting = {};
 
@@ -1248,6 +1251,19 @@ final class FakeService implements TomSecretsAdminChannel {
               {...d.toJson(), 'profile': profiles[d.device] ?? 'production'},
           ],
         };
+      case 'derive.test':
+        // Derived credentials (protocol.md 5.2): the answer the fake's
+        // [deriveTest] gives, or a refusal.
+        _unlocked();
+        final answer = deriveTest;
+        if (answer == null) {
+          throw TomSecretsAdminException(
+            'unavailable',
+            'STS refused: AccessDenied',
+            details: {'reason': 'derive'},
+          );
+        }
+        return {'op': 'ok', ...answer};
       case 'device.profile':
         _unlocked();
         if (args['profile'] != 'production') {

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.27
+
+- Derived credentials (protocol.md 5.2): the entry editor's "Derive
+  short-lived credentials" makes an API token an AWS source (role ARN,
+  external id, lifetime, STS region) or a GitHub App source (App id,
+  installation id, the App's private key from a file, repositories and
+  permissions), a login names the source its password comes from, and
+  "Test" has the service make one credential (`derive.test`) and says how
+  long it holds or why it failed, never the credential.
+
 ## 0.1.26
 
 - Device security profiles (protocol.md 6.12): Pairing › a device ›

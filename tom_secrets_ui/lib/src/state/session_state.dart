@@ -1944,6 +1944,47 @@ class TomSecretsSession extends ChangeNotifier {
     return info;
   }
 
+  /// Takes the GitHub App private key file [bytes] into the entry [ref] as
+  /// its `github-app.pem` (protocol.md 5.2) and saves it. Throws
+  /// [FormatException] when the file holds no RSA private key.
+  Future<void> setGitHubAppKey(TomSecretsEntryRef ref, Uint8List bytes) async {
+    final TomSecretsSshPrivateKey key;
+    try {
+      key = await TomSecretsSshPrivateKey.decode(bytes);
+    } on TomSecretsSshKeyException {
+      throw const FormatException('the file holds no private key');
+    }
+    final rsa = key.keyType == 'ssh-rsa';
+    key.dispose();
+    if (!rsa) {
+      throw const FormatException('a GitHub App key is an RSA key');
+    }
+    await updateEntry(ref, (e) {
+      e.removeBinary(const KdbxKey(TomSecretsDeriveFields.githubPem));
+      e.createBinary(
+        isProtected: true,
+        name: TomSecretsDeriveFields.githubPem,
+        bytes: bytes,
+      );
+    });
+  }
+
+  /// Tests the derivation source [ref] through the service (`derive.test`,
+  /// protocol.md 6.3): a credential made now; its kind and expiry, never
+  /// the credential. Throws [TomSecretsAdminException].
+  Future<({String kind, DateTime expires})> testDerivation(
+    TomSecretsEntryRef ref,
+  ) async {
+    final answer = await connection.request('derive.test', {
+      'store': ref.store,
+      'uuid': tomSecretsUuidHex(ref.uuid),
+    });
+    return (
+      kind: answer['kind']! as String,
+      expires: DateTime.parse(answer['expires']! as String),
+    );
+  }
+
   Future<TomSecretsOpenVault> _open(
     String store,
     Map<String, Object?> keys,

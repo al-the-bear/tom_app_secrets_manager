@@ -56,6 +56,19 @@ bool _hidden(String field) =>
     tomSecretsIsPasskeyField(field) ||
     field.startsWith(TomSecretsEntryFields.extraUrlPrefix);
 
+/// The derivation fields the editor's section edits.
+const List<KdbxKey> _deriveFields = [
+  TomSecretsDeriveFields.awsRoleArn,
+  TomSecretsDeriveFields.awsExternalId,
+  TomSecretsDeriveFields.awsDurationSeconds,
+  TomSecretsDeriveFields.awsRegion,
+  TomSecretsDeriveFields.githubAppId,
+  TomSecretsDeriveFields.githubInstallationId,
+  TomSecretsDeriveFields.githubRepositories,
+  TomSecretsDeriveFields.githubPermissions,
+  TomSecretsDeriveFields.source,
+];
+
 final RegExp _keyPattern = RegExp(r'^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$');
 
 /// The editor of [ref].
@@ -121,6 +134,14 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
   String? _otpError;
   bool _keyBusy = false;
   String? _sshError;
+  // Derived credentials (protocol.md 5.2): the source's kind, its fields.
+  TomSecretsDerivationKind? _deriveKind;
+  final Map<KdbxKey, TextEditingController> _derive = {
+    for (final k in _deriveFields) k: TextEditingController(),
+  };
+  bool _serveSource = false;
+  String? _deriveStatus;
+  bool _deriveBusy = false;
 
   TomSecretsSession get _session => context.read<TomSecretsSession>();
 
@@ -128,7 +149,16 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
   void initState() {
     super.initState();
     _load();
-    for (final c in [_title, _user, _password, _notes, _otp, _key, _tags]) {
+    for (final c in [
+      _title,
+      _user,
+      _password,
+      _notes,
+      _otp,
+      _key,
+      _tags,
+      ..._derive.values,
+    ]) {
       c.addListener(_touched);
     }
   }
@@ -199,6 +229,22 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
     ]) {
       c.addListener(_touched);
     }
+    final mark = text(TomSecretsDeriveFields.kind);
+    _deriveKind = TomSecretsDerivationSource.isSource(entry)
+        ? switch (mark) {
+            'github' => TomSecretsDerivationKind.github,
+            'aws' => TomSecretsDerivationKind.aws,
+            _ =>
+              entry.getString(TomSecretsDeriveFields.githubAppId) != null
+                  ? TomSecretsDerivationKind.github
+                  : TomSecretsDerivationKind.aws,
+          }
+        : null;
+    for (final MapEntry(:key, :value) in _derive.entries) {
+      value.text = text(key);
+    }
+    _serveSource = TomSecretsDerivationSource.allowsServingSource(entry);
+    _deriveStatus = null;
     _dirty = false;
     _keyError = null;
     _otpError = null;
@@ -406,6 +452,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
       } else {
         entry.removeString(tomSecretsBreachCheckField);
       }
+      _applyDerive(entry);
       if (_type == TomSecretsEntryType.login) {
         entry.removeString(TomSecretsEntryFields.type);
       } else {
@@ -501,6 +548,9 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
 
   @override
   void dispose() {
+    for (final c in _derive.values) {
+      c.dispose();
+    }
     _autoTypeSequence.dispose();
     for (final (w, q) in _windows) {
       w.dispose();
@@ -903,6 +953,254 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
           key: const Key('tsm-auto-type-outcome'),
           style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
+    ]);
+  }
+
+  /// Writes the derivation fields: a source's mark and fields on an API
+  /// token, the source a login's password is derived from; every other
+  /// `tsm.derive.*` field removed.
+  void _applyDerive(KdbxEntry entry) {
+    for (final MapEntry(:key) in entry.stringEntries.toList()) {
+      if (key.key == TomSecretsDeriveFields.kind.key ||
+          key.key.startsWith(TomSecretsDeriveFields.prefix)) {
+        entry.removeString(key);
+      }
+    }
+    void put(KdbxKey key) {
+      final v = _derive[key]!.text.trim();
+      if (v.isNotEmpty) entry.setString(key, PlainValue(v));
+    }
+
+    if (_type == TomSecretsEntryType.login) {
+      put(TomSecretsDeriveFields.source);
+      return;
+    }
+    final kind = _deriveKind;
+    if (_type != TomSecretsEntryType.apiToken || kind == null) return;
+    entry.setString(TomSecretsDeriveFields.kind, PlainValue(kind.wireName));
+    for (final key in _deriveFields) {
+      if (key == TomSecretsDeriveFields.source) continue;
+      final aws = key.key.startsWith('${TomSecretsDeriveFields.prefix}aws.');
+      if (aws == (kind == TomSecretsDerivationKind.aws)) put(key);
+    }
+    if (_serveSource) {
+      entry.setString(
+        TomSecretsDeriveFields.serveSource,
+        PlainValue('allowed'),
+      );
+    }
+  }
+
+  /// Takes the GitHub App's private key from a file the user picks.
+  Future<void> _pickAppKey() async {
+    final files = context.read<TomSecretsHost>().files;
+    final picked = await files?.pick();
+    if (picked == null) return;
+    setState(() => _deriveBusy = true);
+    try {
+      await _session.setGitHubAppKey(widget.ref, picked.bytes);
+      if (mounted) setState(() => _deriveStatus = 'The App\'s key is kept.');
+    } on FormatException catch (e) {
+      if (mounted) setState(() => _deriveStatus = e.message);
+    } on TomSecretsAdminException catch (e) {
+      if (mounted) {
+        setState(() => _deriveStatus = tomSecretsDescribeAdminError(e));
+      }
+    } finally {
+      if (mounted) setState(() => _deriveBusy = false);
+    }
+  }
+
+  /// Saves pending changes, then makes a credential through the service and
+  /// says its kind and expiry (never the credential).
+  Future<void> _testDerive() async {
+    if (_dirty) await _save();
+    if (!mounted) return;
+    setState(() {
+      _deriveBusy = true;
+      _deriveStatus = null;
+    });
+    try {
+      final r = await _session.testDerivation(widget.ref);
+      if (mounted) {
+        setState(
+          () => _deriveStatus =
+              'Works: a ${r.kind == 'aws' ? 'temporary AWS key' : 'GitHub token'}'
+              ' valid until ${_dateTimeOf(r.expires)}.',
+        );
+      }
+    } on TomSecretsAdminException catch (e) {
+      if (mounted) {
+        setState(() => _deriveStatus = 'Failed: ${e.message}');
+      }
+    } finally {
+      if (mounted) setState(() => _deriveBusy = false);
+    }
+  }
+
+  Widget _deriveField(
+    KdbxKey key,
+    String label,
+    bool readOnly, {
+    String? hint,
+  }) => TextField(
+    key: Key('tsm-derive-${key.key}'),
+    controller: _derive[key],
+    readOnly: readOnly,
+    decoration: InputDecoration(labelText: label, helperText: hint),
+  );
+
+  /// The section "Derive short-lived credentials" (protocol.md 5.2): an API
+  /// token as an AWS or GitHub App source, with the test button; on a login
+  /// the source its password is derived from.
+  Widget _deriveSection(KdbxEntry entry, bool readOnly) {
+    if (_type == TomSecretsEntryType.login) {
+      return _section('Derive short-lived credentials', Icons.timer_outlined, [
+        const Text(
+          'Programs get the password from a GitHub App source in this '
+          'vault instead (git uses it with the user name x-access-token).',
+        ),
+        _deriveField(
+          TomSecretsDeriveFields.source,
+          'Source (reference, e.g. team/Cloud/GitHub App)',
+          readOnly,
+        ),
+      ]);
+    }
+    final kind = _deriveKind;
+    final hasPem =
+        entry.getBinary(const KdbxKey(TomSecretsDeriveFields.githubPem)) !=
+        null;
+    return _section('Derive short-lived credentials', Icons.timer_outlined, [
+      const Text(
+        'Programs never get this entry\'s key: the service answers them with '
+        'a credential it derives from it, which expires by itself.',
+      ),
+      DropdownButton<TomSecretsDerivationKind?>(
+        key: const Key('tsm-derive-kind'),
+        isExpanded: true,
+        value: kind,
+        onChanged: readOnly
+            ? null
+            : (k) => setState(() {
+                _deriveKind = k;
+                _dirty = true;
+              }),
+        items: const [
+          DropdownMenuItem(value: null, child: Text('Off: served as stored')),
+          DropdownMenuItem(
+            value: TomSecretsDerivationKind.aws,
+            child: Text('AWS: temporary keys from STS'),
+          ),
+          DropdownMenuItem(
+            value: TomSecretsDerivationKind.github,
+            child: Text('GitHub App: installation tokens'),
+          ),
+        ],
+      ),
+      if (kind == TomSecretsDerivationKind.aws) ...[
+        const Text(
+          'User name is the access key id, Token the secret access key.',
+        ),
+        _deriveField(
+          TomSecretsDeriveFields.awsRoleArn,
+          'Role ARN',
+          readOnly,
+          hint: 'Without a role: a session token of the same user',
+        ),
+        _deriveField(
+          TomSecretsDeriveFields.awsExternalId,
+          'External id',
+          readOnly,
+        ),
+        _deriveField(
+          TomSecretsDeriveFields.awsDurationSeconds,
+          'Lifetime in seconds',
+          readOnly,
+          hint: '900 to 43200; 3600 when empty',
+        ),
+        _deriveField(
+          TomSecretsDeriveFields.awsRegion,
+          'STS region',
+          readOnly,
+          hint: 'The global endpoint when empty',
+        ),
+      ],
+      if (kind == TomSecretsDerivationKind.github) ...[
+        _deriveField(TomSecretsDeriveFields.githubAppId, 'App id', readOnly),
+        _deriveField(
+          TomSecretsDeriveFields.githubInstallationId,
+          'Installation id',
+          readOnly,
+        ),
+        _deriveField(
+          TomSecretsDeriveFields.githubRepositories,
+          'Repositories',
+          readOnly,
+          hint:
+              'Names, comma-separated; every one of the installation when empty',
+        ),
+        _deriveField(
+          TomSecretsDeriveFields.githubPermissions,
+          'Permissions',
+          readOnly,
+          hint: 'name:level, comma-separated, e.g. contents:read',
+        ),
+        Row(
+          children: [
+            Icon(
+              hasPem ? Icons.check_circle_outline : Icons.error_outline,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                hasPem
+                    ? 'The App\'s private key is kept (github-app.pem).'
+                    : 'The App\'s private key is missing.',
+              ),
+            ),
+            TextButton(
+              key: const Key('tsm-derive-pem'),
+              onPressed: readOnly || _deriveBusy ? null : _pickAppKey,
+              child: const Text('Choose the private key…'),
+            ),
+          ],
+        ),
+      ],
+      if (kind != null) ...[
+        CheckboxListTile(
+          key: const Key('tsm-derive-serve-source'),
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _serveSource,
+          onChanged: readOnly
+              ? null
+              : (on) => setState(() {
+                  _serveSource = on == true;
+                  _dirty = true;
+                }),
+          title: const Text(
+            'Development only: serve the key itself when a program names a '
+            'field (a development vault on a development device)',
+          ),
+        ),
+        Row(
+          children: [
+            FilledButton.tonal(
+              key: const Key('tsm-derive-test'),
+              onPressed: readOnly || _deriveBusy ? null : _testDerive,
+              child: const Text('Test'),
+            ),
+            const SizedBox(width: 12),
+            if (_deriveStatus case final status?)
+              Expanded(
+                child: Text(status, key: const Key('tsm-derive-status')),
+              ),
+          ],
+        ),
+      ],
     ]);
   }
 
@@ -1500,6 +1798,9 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                       ),
               ),
           ]),
+          if (_type == TomSecretsEntryType.apiToken ||
+              _type == TomSecretsEntryType.login)
+            _deriveSection(entry, readOnly != null),
           // Auto-type is the desktop's: a phone types into no other window.
           if (!host.handheld &&
               (_type == TomSecretsEntryType.login ||
