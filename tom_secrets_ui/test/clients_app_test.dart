@@ -9,6 +9,7 @@ library;
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_basics/utilities.dart';
@@ -302,26 +303,180 @@ void main() {
       await wait(tester);
     }
 
-    testWidgets('the allow list: grouped, filtered by host, revoked', (
-      tester,
-    ) async {
+    testWidgets('the grants: grouped, filtered by device, one revoked after '
+        'a confirmation naming it', (tester) async {
       await unlocked(tester);
-      await openTab(tester, 'Allow list');
+      await openTab(tester, 'Grants');
       expect(find.text('Executable /usr/bin/demo-app'), findsOneWidget);
       expect(
         find.text('Script /usr/bin/python3 /srv/demo/job.py'),
         findsOneWidget,
       );
-      expect(find.text('2 grants'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('tsm-grants-host')));
+      expect(find.text('2 of 2 grants'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('tsm-grants-chip-host')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('bomber').last);
       await tester.pumpAndSettle();
-      expect(find.text('1 grants'), findsOneWidget);
+      expect(find.text('1 of 2 grants'), findsOneWidget);
       await tester.tap(find.byKey(const Key('tsm-grant-revoke-g-2')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('tsm-grants-revoke-confirm')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('tsm-grants-revoke-confirm')),
+          matching: find.text('script /usr/bin/python3 /srv/demo/job.py'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('tsm-grants-revoke-go')));
       await wait(tester);
       expect(service.grants.map((g) => g['id']), ['g-1']);
-      expect(find.text('No grants.'), findsOneWidget);
+      expect(find.text('No grant matches.'), findsOneWidget);
+    });
+
+    testWidgets('grant maintenance: the filters as chips and a search, '
+        'grouped by device, several picked and revoked in one go, turned '
+        'into confirm, renewed and shortened, exported as JSON', (
+      tester,
+    ) async {
+      service.grants.addAll([
+        {
+          'id': 'g-3',
+          'host': 'demo-host',
+          'subject': 'tsm-get /bin/zsh => /home/demo/backup.sh => /opt/tsm',
+          'secret': 'team/Api/Token',
+          'decision': 'allow',
+          'created': '2025-01-01T00:00:00Z',
+          'accepted': true,
+        },
+        {
+          'id': 'g-4',
+          'host': 'demo-host',
+          'subject': 'tsm-get /bin/zsh => /home/demo/sync.sh => /opt/tsm',
+          'secret': 'team/Api/Token',
+          'decision': 'allow',
+          'created': '2025-01-01T00:00:00Z',
+          'accepted': true,
+        },
+      ]);
+      await unlocked(tester);
+      await tester.tap(find.text('Clients'));
+      await tester.pumpAndSettle();
+      await wait(tester);
+      // The reminder: two grants made more than six months ago and not
+      // used since; Review opens Grants with that filter.
+      expect(
+        find.textContaining('2 grants unused for 6 months'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('tsm-grants-stale-review')));
+      await tester.pumpAndSettle();
+      await wait(tester);
+      expect(find.text('2 of 4 grants'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilterChip>(find.byKey(const Key('tsm-grants-chip-stale')))
+            .selected,
+        isTrue,
+      );
+      await tester.tap(find.byKey(const Key('tsm-grants-clear')));
+      await tester.pumpAndSettle();
+      expect(find.text('4 of 4 grants'), findsOneWidget);
+
+      // The kind chip: the tsm get grants.
+      await tester.tap(find.byKey(const Key('tsm-grants-chip-kind')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('tsm get').last);
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(find.text('2 of 4 grants'), findsOneWidget);
+      // A search narrows further.
+      await tester.enterText(
+        find.byKey(const Key('tsm-grants-search')),
+        'sync',
+      );
+      await tester.pump();
+      expect(find.text('1 of 4 grants'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('tsm-grants-search')), '');
+      await tester.pump();
+      // Grouped by device.
+      await tester.tap(find.byKey(const Key('tsm-grants-group')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Device').last);
+      await tester.pumpAndSettle();
+      expect(find.text('demo-host'), findsWidgets);
+
+      // Both picked: turned into confirm, then the expiry moved.
+      await tester.tap(find.byKey(const Key('tsm-grants-select-all')));
+      await tester.pump();
+      expect(find.text('Revoke 2 grants'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('tsm-grants-confirm')));
+      await wait(tester);
+      expect(
+        service.grants
+            .where((g) => g['id'] == 'g-3' || g['id'] == 'g-4')
+            .map((g) => g['decision']),
+        ['confirm', 'confirm'],
+      );
+      await tester.tap(find.byKey(const Key('tsm-grants-select-all')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-grants-shorten')));
+      await wait(tester);
+      final ends = DateTime.parse(
+        service.grants.singleWhere((g) => g['id'] == 'g-3')['expires']!
+            as String,
+      );
+      expect(
+        ends.difference(DateTime.now().toUtc()).inDays,
+        inInclusiveRange(29, 30),
+      );
+      await tester.tap(find.byKey(const Key('tsm-grants-select-all')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-grants-renew')));
+      await wait(tester);
+      expect(
+        DateTime.parse(
+          service.grants.singleWhere((g) => g['id'] == 'g-4')['expires']!
+              as String,
+        ).difference(DateTime.now().toUtc()).inDays,
+        inInclusiveRange(364, 365),
+      );
+
+      // Exported as JSON (the clipboard here: no file port).
+      final clip = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            clip.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await tester.tap(find.byKey(const Key('tsm-grants-select-all')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-grants-export')));
+      await wait(tester);
+      final exported = jsonDecode(clip.single) as List;
+      expect(exported.map((g) => (g as Map)['id']), ['g-3', 'g-4']);
+
+      // Revoked in one go, after the confirmation names both.
+      await tester.tap(find.byKey(const Key('tsm-grants-revoke')));
+      await tester.pumpAndSettle();
+      expect(find.text('Revoke 2 grants?'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('tsm-grants-revoke-go')));
+      await wait(tester);
+      expect(service.grants.map((g) => g['id']), ['g-1', 'g-2']);
     });
 
     testWidgets('pre-approve: a grant for another host', (tester) async {

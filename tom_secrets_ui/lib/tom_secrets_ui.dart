@@ -20,6 +20,7 @@ export 'src/ports/pairing_discovery.dart';
 export 'src/ports/service_host.dart';
 export 'src/screens/approval_prompt.dart';
 export 'src/screens/clients_view.dart';
+export 'src/screens/grants_view.dart';
 export 'src/screens/conflicts_view.dart';
 export 'src/screens/entry_editor.dart';
 export 'src/screens/environments_view.dart';

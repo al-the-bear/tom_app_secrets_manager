@@ -212,7 +212,7 @@ void main() {
         },
       });
       await unlocked(tester);
-      await openTab(tester, 'Allow list');
+      await openTab(tester, 'Grants');
       expect(
         find.text('Executable /usr/bin/ssh started by /usr/bin/git'),
         findsOneWidget,

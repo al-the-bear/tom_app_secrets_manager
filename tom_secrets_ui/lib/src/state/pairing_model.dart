@@ -238,26 +238,10 @@ class TomSecretsPairingModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  static TomSecretsDeviceRecord _deviceRecord(Map<String, Object?> m) {
-    DateTime? time(String key) =>
-        m[key] is String ? DateTime.tryParse(m[key]! as String)?.toUtc() : null;
-    return TomSecretsDeviceRecord(
-      device: m['device']! as String,
-      platform: m['platform'] as String?,
-      paired: time('paired') ?? DateTime.utc(1970),
-      pairedBy: m['pairedBy'] as String?,
-      keyIds: [for (final k in (m['keyIds'] as List? ?? const [])) '$k'],
-      approverKeyId: m['approverKeyId'] as String?,
-      approverKeySince: time('approverKeySince'),
-      linkKeySince: time('linkKeySince'),
-      revoked: time('revoked'),
-      githubAuth: TomSecretsGitHubAuth.of(m['githubAuth'] as String?),
-      githubTokenExpires: time('githubTokenExpires'),
-      serviceKey: m['serviceKey'] as String?,
-      outerKey: m['outerKey'] as String?,
-      revocation: (m['revocation'] as Map?)?.cast<String, Object?>(),
-    );
-  }
+  // The record as `pair.list` carries it, its addresses and labels too.
+  static TomSecretsDeviceRecord _deviceRecord(Map<String, Object?> m) =>
+      TomSecretsDeviceRecord.fromJson(m);
+
 
   /// **[C]** Prepares the device change [action] of [device]
   /// (`device.change`): `revoke`, `slot` (its slot public key [outerKey],

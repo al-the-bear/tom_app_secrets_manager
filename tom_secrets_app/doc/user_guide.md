@@ -1136,9 +1136,8 @@ Its tabs:
 - **"Approvals"**: the requests waiting; "Answer…" opens the prompt.
 - **"Waiting on a server"**: the requests waiting on your servers, read
   through the vault (see below).
-- **"Allow list"**: every grant, of every host or one ("Every host"), with
-  what it covers, when it was last used, and "Revoke": to take back an
-  approval, find the program's line and choose "Revoke".
+- **"Grants"**: every grant of every host, to review and take back
+  approvals (see [Grants](#grants) below).
 - **"Pre-approve"**: "Pre-approve a client for a host" before it asks:
   the "Host", "Who" (an executable, an executable started by a parent, a
   script with its interpreter, a folder or an interpreter, by path), the
@@ -1155,6 +1154,51 @@ Its tabs:
 - **"Audit log"**: who read what and with which outcome, filtered by time
   ("Last 1 h" to "Last 30 days"), host, outcome, client and reference. An
   SSH signature names its key, the host and whether it was forwarded.
+
+### Grants
+
+![The grants, filtered by kind, grouped by device, three picked](images/clients-grants-light.png)
+
+**"Grants"** (under Clients) lists the grants of every host: what each
+covers, the device it holds on, its kind, when it was last used and when it
+ends. Over time many accumulate; this is where you find and take them back.
+
+- **The filters** are chips above the list; every chip set must hold:
+  **"Device"** (one or several), **"Label"** (the labels you gave your
+  devices), **"Address range…"** (the devices with an address in a range
+  such as `10.8.0.0/24`: a data centre, the VPN; each device writes its
+  own addresses at every sync), **"Kind"** (tsm run, tsm get, Helper,
+  Browser, Program, Script, Folder, Interpreter, Client token, ssh-agent),
+  **"Decision"**, **"Store"**, **"Program…"** (a path or the start of one),
+  **"Unused for 6 months"**, **"Never used"**, **"Ending within 30
+  days"**, **"Pinned"** and **"Pin no longer matches"** (the program
+  changed since its pin). The search field finds a program, secret, host
+  or id. "Clear filters" shows everything again.
+- **"Group by"** groups the list by program, device, kind or store.
+- **Pick** grants with their boxes, or all shown with the box at the top.
+  Then:
+  - **"Revoke *n* grants"** asks once, naming every grant, and revokes
+    them in one change of the primary vault; each host takes it at once
+    over its approval link, else at its next refresh;
+  - **"Confirm each use"** keeps the program but asks you at every use;
+  - **"Renew for a year"** and **"End in 30 days"** move when they end;
+  - **"Export JSON"** saves them as a file.
+
+  A grant is changed (not revoked) only on this machine and the hosts this
+  device approves for; the others stay as they are, and the notice says so.
+- **"Revoke"** on a line revokes that grant alone, after the same question.
+
+![Revoking three grants](images/clients-grants-revoke-light.png)
+
+When grants have not been used for six months, a line above the tabs says
+so ("3 grants unused for 6 months"): **"Review"** opens Grants with them
+selected by the filter, **"Not now"** hides it until the app starts again.
+
+![The reminder of grants unused for six months](images/clients-grants-stale-light.png)
+
+The same list for one machine is that machine's **"Grants"** on the
+[Pairing](#pairing-another-device) screen. On the command line, `tsm
+grants` takes the same filters.
 
 ### Approval codes
 
@@ -1622,6 +1666,12 @@ not updated when the vault moved to per-device keys):
    with per-device keys is written again with its slot.
 
 ![Set the device key of a paired device](images/pairing-devicekey-light.png)
+
+**"Grants"** on a device's line shows that machine's grants alone, with
+the filters and actions of [Grants](#grants). **"Labels…"** gives the
+machine labels (comma-separated, such as `prod, build-agents`), which the
+Grants filters select machines by; a line shows its labels and the network
+addresses the machine wrote itself.
 
 **"Revoke"** ends the mutual approvals and writes every vault with
 per-device keys again without the device's slot. A revoked device's row

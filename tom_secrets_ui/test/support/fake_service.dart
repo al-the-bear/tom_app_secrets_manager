@@ -617,6 +617,54 @@ final class FakeService implements TomSecretsAdminChannel {
           (g) => g['host'] == args['host'] && g['id'] == args['grantId'],
         );
         return {'op': 'ok'};
+      case 'grants.revokeMany':
+        _unlocked();
+        final ids = (args['grants']! as List).cast<Map>();
+        grants.removeWhere(
+          (g) =>
+              ids.any((i) => i['host'] == g['host'] && i['grantId'] == g['id']),
+        );
+        return {
+          'op': 'grantsRevoked',
+          'revoked': [
+            for (final i in ids) {...i, 'delivered': i['host'] == 'demo-host'},
+          ],
+        };
+      case 'grants.update':
+        _unlocked();
+        final updated = <Map<String, Object?>>[];
+        final refused = <Map<String, Object?>>[];
+        for (final i in (args['grants']! as List).cast<Map>()) {
+          final at = grants.indexWhere(
+            (g) => g['host'] == i['host'] && g['id'] == i['grantId'],
+          );
+          if (at < 0) {
+            refused.add({...i, 'reason': 'not_found'});
+          } else if (i['host'] != 'demo-host') {
+            refused.add({...i, 'reason': 'not_approver'});
+          } else if (args['decision'] != null &&
+              grants[at]['decision'] == 'never') {
+            refused.add({...i, 'reason': 'never'});
+          } else {
+            grants[at] = {
+              ...grants[at],
+              'decision': ?args['decision'],
+              'expires': ?args['expires'],
+            };
+            updated.add({...i, 'delivered': true});
+          }
+        }
+        return {'op': 'grantsUpdated', 'updated': updated, 'refused': refused};
+      case 'device.label':
+        _unlocked();
+        final at = pairedDevices.indexWhere((d) => d.device == args['device']);
+        if (at < 0) {
+          throw TomSecretsAdminException('not_found', 'no device');
+        }
+        pairedDevices[at] = pairedDevices[at].copy(
+          labels: [for (final l in (args['labels']! as List)) '$l'],
+        );
+        return {'op': 'ok'};
       case 'approvals.watch':
         _unlocked();
         if (!pairedHosts.contains(args['host'])) {

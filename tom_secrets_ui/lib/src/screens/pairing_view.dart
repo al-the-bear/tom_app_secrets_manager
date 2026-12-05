@@ -24,7 +24,9 @@ import '../state/service_connection.dart';
 import '../state/session_state.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/style.dart';
+import '../state/clients.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import 'grants_view.dart';
 import 'host_settings_dialog.dart';
 
 /// Opens the Pairing screen on its own page: the First run wizard's offer
@@ -504,6 +506,9 @@ class _PairingState extends State<TomSecretsPairingView> {
                 // What that machine's `tsm status` and Status show.
                 if (_serviceWords(d) case final words?)
                   'service identity: $words',
+                if (d.addresses.isNotEmpty)
+                  'addresses: ${d.addresses.join(', ')}',
+                if (d.labels.isNotEmpty) 'labels: ${d.labels.join(', ')}',
               ].join(' · '),
             ),
             trailing: d.isRevoked
@@ -515,6 +520,16 @@ class _PairingState extends State<TomSecretsPairingView> {
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      TextButton(
+                        key: Key('tsm-paired-grants-${d.device}'),
+                        onPressed: () => unawaited(_grants(d)),
+                        child: const Text('Grants'),
+                      ),
+                      TextButton(
+                        key: Key('tsm-paired-labels-${d.device}'),
+                        onPressed: () => unawaited(_labels(d)),
+                        child: const Text('Labels…'),
+                      ),
                       if (approvedFor.contains(d.device))
                         TextButton(
                           key: Key('tsm-paired-settings-${d.device}'),
@@ -543,6 +558,48 @@ class _PairingState extends State<TomSecretsPairingView> {
           ),
       ],
     );
+  }
+
+  /// A device's page of grants (protocol.md 7.3): the Grants view of its
+  /// host alone.
+  Future<void> _grants(TomSecretsDeviceRecord d) => showDialog<void>(
+    context: context,
+    builder: (context) => Dialog.fullscreen(
+      key: Key('tsm-device-grants-${d.device}'),
+      child: Scaffold(
+        appBar: AppBar(title: Text('Grants of ${d.device}')),
+        body: ChangeNotifierProvider.value(
+          value: _model.connection,
+          child: TomSecretsGrantsView(host: d.device),
+        ),
+      ),
+    ),
+  );
+
+  /// The labels of [d] (comma-separated), which the grant filters select
+  /// devices by.
+  Future<void> _labels(TomSecretsDeviceRecord d) async {
+    final text = await tomSecretsAskText(
+      context,
+      title: 'Labels of ${d.device}',
+      label: 'Labels, comma-separated',
+      helper: 'prod, build-agents: grants are selected by them',
+      value: d.labels.join(', '),
+      action: 'Save',
+      dialogKey: const Key('tsm-paired-labels'),
+      fieldKey: const Key('tsm-paired-labels-field'),
+      goKey: const Key('tsm-paired-labels-save'),
+    );
+    if (text == null) return;
+    try {
+      await TomSecretsClientsApi(_model.connection).setDeviceLabels(d.device, [
+        for (final l in text.split(','))
+          if (l.trim().isNotEmpty) l.trim(),
+      ]);
+      await _model.loadDevices();
+    } on TomSecretsAdminException catch (e) {
+      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+    }
   }
 
   Future<void> _revoke(TomSecretsDeviceRecord d) async {

@@ -1343,6 +1343,94 @@ void main() {
       await snap(tester, 'clients', 'approvals');
     });
 
+    /// A fleet's grants for the Grants view's screenshots: tsm get, a
+    /// helper, a browser, programs, on three hosts, some old and unused.
+    void fleetGrants(FakeService service) {
+      final old = DateTime.utc(2025, 3, 1).toIso8601String();
+      service.grants.addAll([
+        for (final (id, host, subject, secret, used) in [
+          (
+            'g-11',
+            'demo-host',
+            'tsm-get /bin/zsh => /home/demo/bin/backup.sh => /opt/tom-secrets-manager/bin/tsm',
+            'team/Api/Token',
+            null,
+          ),
+          (
+            'g-12',
+            'build1',
+            'tsm-get /bin/bash => /srv/ci/deploy.sh => /opt/tom-secrets-manager/bin/tsm',
+            'team/Api/Token',
+            null,
+          ),
+          (
+            'g-13',
+            'build1',
+            'exe-from-chain /bin/bash => /usr/bin/git => /opt/tom-secrets-manager/bin/git-credential-tsm',
+            'primary/Git/github.com',
+            '2026-11-30T08:00:00Z',
+          ),
+          (
+            'g-14',
+            'build2',
+            'tsm-get /bin/bash => /srv/ci/release.sh => /opt/tom-secrets-manager/bin/tsm',
+            'store team',
+            null,
+          ),
+        ])
+          {
+            'id': id,
+            'host': host,
+            'subject': subject,
+            'secret': secret,
+            'decision': 'allow',
+            'created': old,
+            'expires': '2026-12-20T00:00:00Z',
+            'lastUsed': ?used,
+            'accepted': true,
+          },
+      ]);
+    }
+
+    _shot('the grants, filtered by kind', (tester) async {
+      final service = await unlocked(tester);
+      fleetGrants(service);
+      await go(tester, 'Clients');
+      await tester.tap(find.text('Grants'));
+      await tester.pumpAndSettle();
+      await wait(tester);
+      await tester.tap(find.byKey(const Key('tsm-grants-chip-kind')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('tsm get').last);
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-grants-group')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Device').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-grants-select-all')));
+      await tester.pumpAndSettle();
+      expect(find.text('Revoke 3 grants'), findsOneWidget);
+      await snap(tester, 'clients', 'grants');
+      await tester.tap(find.byKey(const Key('tsm-grants-revoke')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('tsm-grants-revoke-confirm')),
+        findsOneWidget,
+      );
+      await snap(tester, 'clients', 'grants-revoke');
+    });
+
+    _shot('the reminder of unused grants', (tester) async {
+      final service = await unlocked(tester);
+      fleetGrants(service);
+      await go(tester, 'Clients');
+      await wait(tester);
+      expect(find.byKey(const Key('tsm-grants-stale')), findsOneWidget);
+      await snap(tester, 'clients', 'grants-stale');
+    });
+
     _shot('the requests waiting on a server', (tester) async {
       final service = await unlocked(tester);
       Map<String, Object?> published(

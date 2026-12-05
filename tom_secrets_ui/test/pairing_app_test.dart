@@ -791,6 +791,50 @@ void main() {
     expect(service.deviceChangeAnswers.last['decision'], 'never');
   });
 
+  testWidgets('a device\'s page: its addresses and labels shown, its grants '
+      'alone, its labels set', (tester) async {
+    service.pairedDevices.add(
+      TomSecretsDeviceRecord(
+        device: 'laptop',
+        paired: DateTime.utc(2026, 11, 2),
+        addresses: const ['10.8.0.9'],
+      ),
+    );
+    service.grants.add({
+      'id': 'g-9',
+      'host': 'laptop',
+      'subject': 'exe /usr/bin/laptop-tool',
+      'secret': 'all',
+      'decision': 'allow',
+      'created': '2026-11-03T00:00:00Z',
+      'accepted': true,
+    });
+    await pairingScreen(tester);
+    expect(find.textContaining('addresses: 10.8.0.9'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-paired-grants-laptop')));
+    await wait(tester, 3);
+    expect(find.text('Grants of laptop'), findsOneWidget);
+    expect(find.text('1 of 1 grants'), findsOneWidget);
+    expect(find.text('Executable /usr/bin/laptop-tool'), findsOneWidget);
+    expect(find.byKey(const Key('tsm-grants-chip-host')), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('tsm-paired-labels-laptop')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('tsm-paired-labels-field')),
+      'prod, vpn ,',
+    );
+    await tester.tap(find.byKey(const Key('tsm-paired-labels-save')));
+    await wait(tester, 3);
+    expect(
+      service.pairedDevices.singleWhere((d) => d.device == 'laptop').labels,
+      ['prod', 'vpn'],
+    );
+    expect(find.textContaining('labels: prod, vpn'), findsOneWidget);
+  });
+
   testWidgets('locking closes the window', (tester) async {
     await pairingScreen(tester);
     final (_, port) = await openWindow(tester);

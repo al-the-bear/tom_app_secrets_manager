@@ -9,6 +9,8 @@
 library;
 
 import 'package:flutter/foundation.dart';
+import 'package:tom_secrets_client/admin.dart'
+    show TomSecretsGrantDevice, TomSecretsGrantInfo;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show TomSecretsDeviceSettings, TomSecretsSshGrantSecret;
 
@@ -83,6 +85,13 @@ final class TomSecretsGrant {
 
   /// The kind of its subject (`exe`, `script`, `folder`, …).
   String get subjectKind => subject.split(' ').first;
+
+  /// The grant as the filter model reads it (its kind, programs, store,
+  /// pin state).
+  TomSecretsGrantInfo get info => TomSecretsGrantInfo(wire);
+
+  /// The key it is selected by: host and id.
+  String get key => '$host/$id';
 
   /// A browser grant's group: the browser host started by its browser for
   /// its extension (`<family>:<id> <browser> => <host>`, protocol.md 5.5).
@@ -373,6 +382,67 @@ final class TomSecretsClientsApi {
     'grants.revoke',
     {'host': grant.host, 'grantId': grant.id},
   );
+
+  /// The paired devices as the grant filters know them: their addresses
+  /// and labels (`pair.list`).
+  Future<Map<String, TomSecretsGrantDevice>> grantDevices() async {
+    final answer = await connection.request('pair.list');
+    return {
+      for (final d in (answer['devices'] as List? ?? const []).cast<Map>())
+        d['device'] as String? ?? '': TomSecretsGrantDevice.fromJson(
+          d.cast<String, Object?>(),
+        ),
+    };
+  }
+
+  /// Revokes [grants] in one write of the primary (`grants.revokeMany`);
+  /// answers how many their hosts took at once (the others take them at
+  /// their next refresh).
+  Future<({int revoked, int delivered})> revokeMany(
+    List<TomSecretsGrant> grants,
+  ) async {
+    final answer = await connection.request('grants.revokeMany', {
+      'grants': [
+        for (final g in grants) {'host': g.host, 'grantId': g.id},
+      ],
+    });
+    final revoked = (answer['revoked'] as List? ?? const []).cast<Map>();
+    return (
+      revoked: revoked.length,
+      delivered: revoked.where((r) => r['delivered'] == true).length,
+    );
+  }
+
+  /// Turns [grants] into `confirm` ([confirm]) or makes them end at
+  /// [expires] (`grants.update`); answers how many changed and why the
+  /// others did not (`never`, `not_approver`, `not_found`).
+  Future<({int updated, List<String> refused})> updateGrants(
+    List<TomSecretsGrant> grants, {
+    bool confirm = false,
+    DateTime? expires,
+  }) async {
+    final answer = await connection.request('grants.update', {
+      'grants': [
+        for (final g in grants) {'host': g.host, 'grantId': g.id},
+      ],
+      if (confirm) 'decision': 'confirm',
+      if (expires != null) 'expires': expires.toUtc().toIso8601String(),
+    });
+    return (
+      updated: (answer['updated'] as List? ?? const []).length,
+      refused: [
+        for (final r in (answer['refused'] as List? ?? const []).cast<Map>())
+          '${r['reason']}',
+      ],
+    );
+  }
+
+  /// Gives the paired [device] the [labels] (`device.label`).
+  Future<void> setDeviceLabels(String device, List<String> labels) =>
+      connection.request('device.label', {
+        'device': device,
+        'labels': labels,
+      });
 
   /// Adds a grant for [host] before a client asks (a pre-approval): [subject]
   /// (`exe <path>`, `script <interpreter> <path>`, `interpreter <path>`,

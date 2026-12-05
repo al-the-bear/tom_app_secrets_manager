@@ -381,6 +381,15 @@ offering the import and the pairing.
   `TomSecretsHost.mailboxRelayFor`; the package's
   `TomSecretsInboxPackage.relay`). A store whose key changed on another device
   is served read-only from its old copy (`TomSecretsStoreState.keyChanged`).
+- `TomSecretsGrantsView`, `TomSecretsStaleGrantsReminder`: grant
+  maintenance (protocol.md 7.3). The grants of every host (Clients ›
+  Grants) or of one device (Pairing › a device › Grants), selected by
+  `TomSecretsGrantFilter` as chips and a search, grouped
+  (`TomSecretsGrantGrouping`), several picked and revoked
+  (`TomSecretsClientsApi.revokeMany`), turned into confirm or renewed or
+  shortened (`updateGrants`), exported as JSON; the reminder of grants
+  unused for six months (`tomSecretsStaleGrantFilter`) with Review. A
+  device's labels (`setDeviceLabels`, `tomSecretsAskText`).
 - `TomSecretsDevelopmentChecks`, `tomSecretsShowDevelopmentChecksDialog`,
   `tomSecretsDevelopmentLine`: the checks a development vault relaxes
   (`TomSecretsDevelopmentRelaxation`), switched in the New vault dialog and

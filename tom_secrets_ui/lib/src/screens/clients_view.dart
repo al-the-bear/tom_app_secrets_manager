@@ -4,9 +4,9 @@
 /// The Clients screen (part-app, Screens › Clients): the waiting approvals;
 /// the requests waiting on the paired servers, published beside the primary
 /// vault and answered here (the approval watch, protocol.md 7.5);
-/// the allow list of every host, filtered by host and grouped by executable,
-/// by interpreter and script, and by folder, each grant with its secret,
-/// last use and Revoke; pre-approving a client for any host; the approval
+/// the grants of every host with their maintenance (Grants, `grants_view.dart`:
+/// filters, search, group-by, several revoked or changed at once) and the
+/// reminder of grants unused for six months; pre-approving a client for any host; the approval
 /// code a waiting request on a headless machine shows, answered with a
 /// one-time token (and, for a lasting decision, its grant); and the audit
 /// log with filters by time, host, client, reference and outcome.
@@ -17,7 +17,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
+import 'package:tom_secrets_client/admin.dart'
+    show TomSecretsAdminException, TomSecretsGrantFilter;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show TomSecretsSshGrantSecret;
 
@@ -27,71 +28,96 @@ import '../state/service_connection.dart';
 import '../widgets/style.dart';
 import 'approval_prompt.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
-import 'vault_browser.dart' show tomSecretsAge, tomSecretsGuarded;
+import 'grants_view.dart';
+import 'vault_browser.dart' show tomSecretsAge;
 
 /// The Clients screen.
-class TomSecretsClientsView extends StatelessWidget {
+class TomSecretsClientsView extends StatefulWidget {
   /// The screen.
   const TomSecretsClientsView({super.key});
+
+  @override
+  State<TomSecretsClientsView> createState() => _ClientsViewState();
+}
+
+class _ClientsViewState extends State<TomSecretsClientsView> {
+  /// The filter the Grants tab opens with (the reminder's review).
+  TomSecretsGrantFilter _grantsFilter = const TomSecretsGrantFilter();
+  int _grantsOpened = 0;
 
   @override
   Widget build(BuildContext context) {
     final c = context.watch<TomSecretsServiceConnection>();
     final watch = context.watch<TomSecretsApprovalWatch?>();
+    final grantsTab = watch == null ? 1 : 2;
     return DefaultTabController(
       length: watch == null ? 5 : 6,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Material(
-            color: Theme.of(context).colorScheme.surfaceContainerLow,
-            child: TabBar(
-              key: const Key('tsm-clients-tabs'),
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              tabs: [
-                Tab(
-                  child: Badge.count(
-                    count: c.pendingApprovals,
-                    isLabelVisible: c.pendingApprovals > 0,
-                    child: const Padding(
-                      padding: EdgeInsets.only(right: 8),
-                      child: Text('Approvals'),
-                    ),
-                  ),
-                ),
-                if (watch != null)
+      child: Builder(
+        builder: (context) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TomSecretsStaleGrantsReminder(
+              onReview: (filter) {
+                setState(() {
+                  _grantsFilter = filter;
+                  _grantsOpened++;
+                });
+                DefaultTabController.of(context).animateTo(grantsTab);
+              },
+            ),
+            Material(
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              child: TabBar(
+                key: const Key('tsm-clients-tabs'),
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                tabs: [
                   Tab(
-                    key: const Key('tsm-watch-tab'),
                     child: Badge.count(
-                      count: watch.unseen,
-                      isLabelVisible: watch.unseen > 0,
+                      count: c.pendingApprovals,
+                      isLabelVisible: c.pendingApprovals > 0,
                       child: const Padding(
                         padding: EdgeInsets.only(right: 8),
-                        child: Text('Waiting on a server'),
+                        child: Text('Approvals'),
                       ),
                     ),
                   ),
-                const Tab(text: 'Allow list'),
-                const Tab(text: 'Pre-approve'),
-                const Tab(text: 'Approval code'),
-                const Tab(text: 'Audit log'),
-              ],
+                  if (watch != null)
+                    Tab(
+                      key: const Key('tsm-watch-tab'),
+                      child: Badge.count(
+                        count: watch.unseen,
+                        isLabelVisible: watch.unseen > 0,
+                        child: const Padding(
+                          padding: EdgeInsets.only(right: 8),
+                          child: Text('Waiting on a server'),
+                        ),
+                      ),
+                    ),
+                  const Tab(text: 'Grants'),
+                  const Tab(text: 'Pre-approve'),
+                  const Tab(text: 'Approval code'),
+                  const Tab(text: 'Audit log'),
+                ],
+              ),
             ),
-          ),
-          Expanded(
-            child: TabBarView(
-              children: [
-                const _ApprovalsTab(),
-                if (watch != null) _WatchTab(watch),
-                const _AllowListTab(),
-                const _PreApproveTab(),
-                const _ApprovalCodeTab(),
-                const _AuditTab(),
-              ],
+            Expanded(
+              child: TabBarView(
+                children: [
+                  const _ApprovalsTab(),
+                  if (watch != null) _WatchTab(watch),
+                  TomSecretsGrantsView(
+                    key: ValueKey('grants-$_grantsOpened'),
+                    initialFilter: _grantsFilter,
+                  ),
+                  const _PreApproveTab(),
+                  const _ApprovalCodeTab(),
+                  const _AuditTab(),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -420,152 +446,6 @@ class _WatchAnswerDialogState extends State<_WatchAnswerDialog> {
                   pinned: _pinned,
                 )),
           child: const Text('Answer'),
-        ),
-      ],
-    );
-  }
-}
-
-class _AllowListTab extends StatefulWidget {
-  const _AllowListTab();
-
-  @override
-  State<_AllowListTab> createState() => _AllowListState();
-}
-
-class _AllowListState extends State<_AllowListTab> {
-  List<TomSecretsGrant>? _grants;
-  String? _host;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
-    final api = TomSecretsClientsApi(
-      context.read<TomSecretsServiceConnection>(),
-    );
-    try {
-      final grants = await api.grants();
-      if (mounted) setState(() => _grants = grants);
-    } on TomSecretsAdminException catch (e) {
-      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final grants = _grants;
-    if (_error != null) return Center(child: Text(_error!));
-    if (grants == null) return const Center(child: CircularProgressIndicator());
-    final theme = Theme.of(context);
-    final hosts = {for (final g in grants) g.host, ?_host}.toList()..sort();
-    final shown = grants.where((g) => _host == null || g.host == _host);
-    final groups = <String, List<TomSecretsGrant>>{};
-    for (final g in shown) {
-      groups.putIfAbsent(g.group, () => []).add(g);
-    }
-    final api = TomSecretsClientsApi(
-      context.read<TomSecretsServiceConnection>(),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-          child: Row(
-            children: [
-              Text('${shown.length} grants'),
-              const SizedBox(width: 16),
-              DropdownButton<String?>(
-                key: const Key('tsm-grants-host'),
-                value: _host,
-                isDense: true,
-                items: [
-                  const DropdownMenuItem(
-                    value: null,
-                    child: Text('Every host'),
-                  ),
-                  for (final h in hosts)
-                    DropdownMenuItem(value: h, child: Text(h)),
-                ],
-                onChanged: (h) => setState(() => _host = h),
-              ),
-              const Spacer(),
-              IconButton(
-                tooltip: 'Read again',
-                icon: const Icon(Icons.refresh),
-                onPressed: () => unawaited(_load()),
-              ),
-            ],
-          ),
-        ),
-        const Divider(height: 1),
-        Expanded(
-          child: groups.isEmpty
-              ? const Center(child: Text('No grants.'))
-              : ListView(
-                  key: const Key('tsm-grants-list'),
-                  padding: const EdgeInsets.all(8),
-                  children: [
-                    for (final MapEntry(key: group, value: items)
-                        in groups.entries)
-                      TomSecretsSection(
-                        title: group,
-                        icon: Icons.terminal_rounded,
-                        children: [
-                          for (final g in items)
-                            ListTile(
-                              key: Key('tsm-grant-${g.id}'),
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(
-                                g.decision == 'never'
-                                    ? Icons.block
-                                    : g.decision == 'confirm'
-                                    ? Icons.touch_app_outlined
-                                    : Icons.check_circle_outline,
-                                color: g.decision == 'never'
-                                    ? theme.colorScheme.error
-                                    : theme.colorScheme.primary,
-                              ),
-                              title: Text(
-                                g.secretText,
-                                style: const TextStyle(
-                                  fontFamily: 'monospace',
-                                  fontSize: 12,
-                                ),
-                              ),
-                              subtitle: Text(
-                                [
-                                  g.host,
-                                  if (g.subjectKind == 'exe-token')
-                                    'with its client token',
-                                  if (g.decision == 'confirm')
-                                    'each use confirmed',
-                                  g.lastUsed == null
-                                      ? 'not used yet'
-                                      : 'last used ${tomSecretsAge(g.lastUsed!)}',
-                                  if (!g.accepted) 'signature not accepted',
-                                ].join(' · '),
-                              ),
-                              trailing: TextButton(
-                                key: Key('tsm-grant-revoke-${g.id}'),
-                                onPressed: () =>
-                                    tomSecretsGuarded(context, () async {
-                                      await api.revoke(g);
-                                      await _load();
-                                    }),
-                                child: const Text('Revoke'),
-                              ),
-                            ),
-                        ],
-                      ),
-                  ],
-                ),
         ),
       ],
     );

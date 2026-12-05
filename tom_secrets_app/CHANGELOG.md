@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.20
+
+- Grant maintenance: Clients › Grants (in place of the Allow list) finds
+  grants by device, label, address range, kind, decision, store, program,
+  use, end and pin (chips) and a search, groups them by program, device,
+  kind or store, and revokes several at once after a confirmation naming
+  them, turns them into "confirm each use", renews or shortens them, or
+  exports them as JSON. A reminder names the grants unused for six months
+  with Review. Pairing: a device's Grants and Labels…, its addresses and
+  labels on its line. Service 0.50.0, core 0.2.61, client 0.2.46.
+
 ## 0.1.19
 
 - Development vaults: the New vault dialog's kind "Development: relaxed
