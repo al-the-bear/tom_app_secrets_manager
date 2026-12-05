@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.23
+
+- A server's key file stays current: the vaults' new keys of a rotation
+  (at once or guided), a renewed token kept in the vaults and a re-keyed
+  shared vault reach the servers that serve the vault; a guided rotation
+  no longer waits for a server once its key file holds the new key;
+  revoking a server deletes its key file. Apps on core 0.2.65, service
+  0.54.0; the guide.
+
 ## 0.1.22
 
 - Pairing a server (protocol.md 9.8): when a server proves the code, the

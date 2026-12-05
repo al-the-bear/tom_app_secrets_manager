@@ -1694,6 +1694,17 @@ where its key file is; this device then keeps it as a server and writes
 its key file with the vaults ticked. Its line then reads "server mode,
 serves: …".
 
+**A server's key file stays current by itself.** When you rotate a
+vault's keys on the [Keys](#keys) screen (at once or guided), renew a
+token kept in your vaults or re-key a shared vault, this device writes the
+new keys into the key file of every server that serves the vault, and the
+server takes them at its next refresh; a vault you remove is taken off.
+A guided rotation's list of devices still without the new keys counts a
+server done once its key file holds them, and never lists a server that
+does not serve the vault. Rotating this device's own key pairs writes the
+key change into the servers' files too. Revoking a server deletes its key
+file; rotate the keys of the vaults it served, as offered.
+
 **"Revoke"** ends the mutual approvals and writes every vault with
 per-device keys again without the device's slot. A revoked device's row
 has **"Forget"**, which removes its record. The device keeps the keys it
