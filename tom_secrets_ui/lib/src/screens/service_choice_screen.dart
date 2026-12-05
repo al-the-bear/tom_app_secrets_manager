@@ -236,6 +236,10 @@ class _TomSecretsRemotePairDialogState
   String? _error;
   TomSecretsRemoteService? _paired;
 
+  /// The words were not the same: the service was forgotten (and this
+  /// device revoked there).
+  bool _rejected = false;
+
   @override
   void dispose() {
     _address.dispose();
@@ -261,9 +265,44 @@ class _TomSecretsRemotePairDialogState
     }
   }
 
+  /// "Not the same": forgets the service just paired, which revokes this
+  /// device there.
+  Future<void> _notTheSame(TomSecretsRemoteService paired) async {
+    setState(() => _busy = true);
+    try {
+      await widget.choice.forgetRemote(paired.kind);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _rejected = true;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final paired = _paired;
+    if (paired != null && _rejected) {
+      return AlertDialog(
+        key: const Key('tsm-remote-pair-rejected'),
+        title: const Text('Not paired'),
+        content: Text(
+          'The words differ, so ${paired.address} is not the service you '
+          'meant. This app forgot it and revoked this device there. Check '
+          'the address, then run tsm remote pair on the right machine and '
+          'pair again.',
+        ),
+        actions: [
+          FilledButton(
+            key: const Key('tsm-remote-pair-close'),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      );
+    }
     if (paired != null) {
       return AlertDialog(
         title: Text('Paired with ${paired.service}'),
@@ -272,8 +311,8 @@ class _TomSecretsRemotePairDialogState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Its words are below. They are the same as tsm status shows '
-              'on that machine (identity):',
+              'Its words are below. Compare them with what tsm status shows '
+              'on that machine (identity): they must be the same.',
             ),
             const SizedBox(height: 8),
             SelectableText(
@@ -281,13 +320,22 @@ class _TomSecretsRemotePairDialogState
               key: const Key('tsm-remote-pair-words'),
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
+            if (_busy) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+            ],
           ],
         ),
         actions: [
+          TextButton(
+            key: const Key('tsm-remote-pair-not-same'),
+            onPressed: _busy ? null : () => unawaited(_notTheSame(paired)),
+            child: const Text('Not the same'),
+          ),
           FilledButton(
             key: const Key('tsm-remote-pair-done'),
-            onPressed: () => Navigator.pop(context, paired),
-            child: const Text('Done'),
+            onPressed: _busy ? null : () => Navigator.pop(context, paired),
+            child: const Text('The same'),
           ),
         ],
       );

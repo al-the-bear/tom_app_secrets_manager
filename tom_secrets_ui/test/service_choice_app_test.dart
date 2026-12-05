@@ -264,6 +264,34 @@ void main() {
     expect((history.first as Map)['kind'], paired.kind.name);
   });
 
+  testWidgets('remote pairing: words that are not the same forget the '
+      'service at once, which revokes this device there', (tester) async {
+    await pumpApp(tester, ask: true);
+    await tester.tap(find.byKey(const Key('tsm-service-choice-pair')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('tsm-remote-pair-address')),
+      '10.8.0.9:47740',
+    );
+    await tester.enterText(
+      find.byKey(const Key('tsm-remote-pair-code')),
+      '7-guitar-orbit',
+    );
+    await tester.tap(find.byKey(const Key('tsm-remote-pair-go')));
+    await wait(tester);
+    expect(find.byKey(const Key('tsm-remote-pair-words')), findsOneWidget);
+    final paired = hosts.remotes.paired.last;
+    await tester.tap(find.byKey(const Key('tsm-remote-pair-not-same')));
+    await wait(tester);
+    expect(hosts.remotes.forgotten, [paired.id]);
+    expect(find.byKey(const Key('tsm-remote-pair-rejected')), findsOneWidget);
+    expect(find.textContaining('revoked this device there'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-remote-pair-close')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('bigbeast (${paired.address})'), findsNothing);
+    expect(find.byKey(const Key('tsm-service-choice-pair')), findsOneWidget);
+  });
+
   testWidgets('Forget drops a remote service from the choice, its history '
       'and the remembered choice', (tester) async {
     final remote = hosts.remotes.add('nas');

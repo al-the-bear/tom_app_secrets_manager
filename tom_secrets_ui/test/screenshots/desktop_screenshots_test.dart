@@ -850,6 +850,24 @@ void main() {
       await snap(tester, 'servicechoice', 'pair');
     });
 
+    _shot('a service paired: its words to compare', (tester) async {
+      await choice(tester);
+      await tester.tap(find.byKey(const Key('tsm-service-choice-pair')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('tsm-remote-pair-address')),
+        '10.8.0.9:47740',
+      );
+      await tester.enterText(
+        find.byKey(const Key('tsm-remote-pair-code')),
+        '7-guitar-orbit',
+      );
+      await tester.tap(find.byKey(const Key('tsm-remote-pair-go')));
+      await wait(tester);
+      expect(find.byKey(const Key('tsm-remote-pair-not-same')), findsOneWidget);
+      await snap(tester, 'servicechoice', 'pairwords');
+    });
+
     /// The app over a service the check of who answers refuses with
     /// [refusal].
     Future<void> refused(

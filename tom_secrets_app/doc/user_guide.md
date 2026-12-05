@@ -196,9 +196,14 @@ app.
    dialog "Pair with a service" asks for the **"Address"** and the
    **"Code"**; choose **"Pair"**.
 4. The dialog then says "Paired with *name*" and shows the service's eight
-   words. Compare them with what `tsm status` prints there (`identity`),
-   and choose **"Done"**. The service is now selected in the question:
-   "Continue" uses it.
+   words. Compare them with what `tsm status` prints there (`identity`).
+   - **"The same"**: the service is now selected in the question:
+     "Continue" uses it.
+   - **"Not the same"**: it is not the service you meant (a wrong
+     address). The app forgets it at once and revokes this device there;
+     check the address and pair again on the right machine.
+
+![A service paired: its words to compare](images/servicechoice-pairwords-light.png)
 
 From then on the service is offered by its name and address. The app asks
 for its master password when it is locked.
@@ -1029,7 +1034,11 @@ them and fill each once in the next ten minutes), "Always in this browser"
 or "Never". A lasting answer "Covers" "These logins", "Their vaults" or
 "All logins" (preset), and holds for that browser and that extension only:
 another browser, or another extension in the same browser, asks on its
-own. System vaults are never given to a browser. Only the published
+own. The preset is the widest answer: "All logins" gives every login of
+your personal and shared vaults to that browser and extension with one
+click, so you approve each browser once rather than each site. For a
+browser you trust less, choose "These logins" before "Always in this
+browser". System vaults are never given to a browser. Only the published
 extension asks at all (see [Browsers and the browser
 extension](#browsers-and-the-browser-extension)).
 

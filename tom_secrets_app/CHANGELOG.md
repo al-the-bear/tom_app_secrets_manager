@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.18
+
+- Remote pairing's words dialog offers "Not the same" beside "The same":
+  words that differ forget the service at once, which revokes this device
+  there. The user guide says what "Always in this browser" with "All
+  logins" gives a browser.
+
 ## 0.1.17
 
 - A device key set by hand shows its id to compare with the device's
