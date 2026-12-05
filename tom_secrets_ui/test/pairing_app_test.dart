@@ -835,6 +835,31 @@ void main() {
     expect(find.textContaining('labels: prod, vpn'), findsOneWidget);
   });
 
+  testWidgets('a server in server mode: the vaults its key file gives it, '
+      'changed with Change… (host.keys.set)', (tester) async {
+    service.pairedDevices.add(
+      TomSecretsDeviceRecord(
+        device: 'srv',
+        paired: DateTime.utc(2026, 12, 2),
+        serverMode: true,
+      ),
+    );
+    service.serverVaults['srv'] = ['team'];
+    service.serverKeysVersions['srv'] = 1;
+    await pairingScreen(tester);
+    expect(find.textContaining('server mode, serves: team'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-paired-vaults-srv')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tsm-server-vaults')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-server-vault-ops')));
+    await tester.tap(find.byKey(const Key('tsm-server-vault-team')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-server-vaults-save')));
+    await wait(tester, 3);
+    expect(service.serverVaults['srv'], ['ops']);
+    expect(find.textContaining('server mode, serves: ops'), findsOneWidget);
+  });
+
   testWidgets('locking closes the window', (tester) async {
     await pairingScreen(tester);
     final (_, port) = await openWindow(tester);

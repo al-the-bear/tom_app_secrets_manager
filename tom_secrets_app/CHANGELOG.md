@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.21
+
+- A server in server mode on the Pairing screen: its line names the vaults
+  its key file gives it ("server mode, serves: …") and **Change…** chooses
+  them (`host.keys.set`); its grants on the Grants screen are read from its
+  key file. Apps on core 0.2.63, client 0.2.47, service 0.52.0.
+
 ## 0.1.20
 
 - Grant maintenance: Clients › Grants (in place of the Allow list) finds

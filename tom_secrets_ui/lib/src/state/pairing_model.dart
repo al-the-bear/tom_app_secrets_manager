@@ -18,6 +18,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../ports/pairing_discovery.dart';
@@ -228,20 +229,57 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// The device records.
   List<TomSecretsDeviceRecord> get devices => _devices;
 
-  /// Reads the device records (`pair.list`).
+  /// Reads the device records (`pair.list`), and for each server in server
+  /// mode the vaults its key file gives it (`host.keys.get`).
   Future<void> loadDevices() async {
     final answer = await connection.request('pair.list');
     _devices = [
       for (final d in (answer['devices'] as List? ?? const []).cast<Map>())
         _deviceRecord(d.cast<String, Object?>()),
     ];
+    final servers = <String, TomSecretsServerVaults>{};
+    for (final d in _devices) {
+      if (!d.serverMode || d.isRevoked) continue;
+      try {
+        servers[d.device] = await serverVaults(d.device);
+      } on TomSecretsAdminException {
+        // Not one of its approvers, or its key file not readable here.
+      }
+    }
+    _serverVaults = servers;
     notifyListeners();
+  }
+
+  Map<String, TomSecretsServerVaults> _serverVaults = const {};
+
+  /// The vaults of each server in server mode this device approves for, by
+  /// device, as its key file holds them (protocol.md 6.10).
+  Map<String, TomSecretsServerVaults> get serversVaults => _serverVaults;
+
+  /// The vaults the key file of the server [host] gives it, and the ones
+  /// of the primary's list it may be given (`host.keys.get`).
+  Future<TomSecretsServerVaults> serverVaults(String host) async {
+    final answer = await connection.request('host.keys.get', {'host': host});
+    List<String> names(Object? list) => [
+      for (final v in (list as List? ?? const []).cast<Map>()) '${v['name']}',
+    ];
+    return TomSecretsServerVaults(
+      served: names(answer['vaults']),
+      available: names(answer['available']),
+      version: answer['version'] as int?,
+    );
+  }
+
+  /// The server [host] serves the vaults [names] from now on: its key file
+  /// written by this device (`host.keys.set`).
+  Future<void> setServerVaults(String host, List<String> names) async {
+    await connection.request('host.keys.set', {'host': host, 'vaults': names});
+    await loadDevices();
   }
 
   // The record as `pair.list` carries it, its addresses and labels too.
   static TomSecretsDeviceRecord _deviceRecord(Map<String, Object?> m) =>
       TomSecretsDeviceRecord.fromJson(m);
-
 
   /// **[C]** Prepares the device change [action] of [device]
   /// (`device.change`): `revoke`, `slot` (its slot public key [outerKey],
@@ -592,4 +630,25 @@ class TomSecretsPairingModel extends ChangeNotifier {
     _disposed = true;
     super.dispose();
   }
+}
+
+/// The vaults a server in server mode is given in its key file
+/// (protocol.md 6.10): [served], out of the primary's list [available].
+final class TomSecretsServerVaults {
+  /// The vaults [served] out of [available], the key file at [version]
+  /// (null: none written yet).
+  const TomSecretsServerVaults({
+    required this.served,
+    required this.available,
+    this.version,
+  });
+
+  /// The vaults the server serves.
+  final List<String> served;
+
+  /// The vaults of the primary's list it may be given.
+  final List<String> available;
+
+  /// The key file's version, or null when there is none yet.
+  final int? version;
 }

@@ -509,6 +509,16 @@ class _PairingState extends State<TomSecretsPairingView> {
                 if (d.addresses.isNotEmpty)
                   'addresses: ${d.addresses.join(', ')}',
                 if (d.labels.isNotEmpty) 'labels: ${d.labels.join(', ')}',
+                // A server in server mode: what its key file gives it.
+                if (d.serverMode && !d.isRevoked)
+                  switch (_model.serversVaults[d.device]) {
+                    null => 'server mode',
+                    final v when v.version == null =>
+                      'server mode: no key file yet',
+                    final v =>
+                      'server mode, serves: '
+                          '${v.served.isEmpty ? 'nothing' : v.served.join(', ')}',
+                  },
               ].join(' · '),
             ),
             trailing: d.isRevoked
@@ -530,6 +540,12 @@ class _PairingState extends State<TomSecretsPairingView> {
                         onPressed: () => unawaited(_labels(d)),
                         child: const Text('Labels…'),
                       ),
+                      if (_model.serversVaults.containsKey(d.device))
+                        TextButton(
+                          key: Key('tsm-paired-vaults-${d.device}'),
+                          onPressed: () => unawaited(_serverVaults(d)),
+                          child: const Text('Change…'),
+                        ),
                       if (approvedFor.contains(d.device))
                         TextButton(
                           key: Key('tsm-paired-settings-${d.device}'),
@@ -575,6 +591,71 @@ class _PairingState extends State<TomSecretsPairingView> {
       ),
     ),
   );
+
+  /// The vaults the server [d] serves (protocol.md 6.10): chosen out of the
+  /// primary's list and written into its key file by this device.
+  Future<void> _serverVaults(TomSecretsDeviceRecord d) async {
+    final current = _model.serversVaults[d.device];
+    if (current == null) return;
+    final chosen = {...current.served};
+    final names = await showDialog<List<String>>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          key: const Key('tsm-server-vaults'),
+          title: Text('Vaults of ${d.device}'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'The server holds the keys of these vaults only, in its '
+                  'key file; it never opens the primary vault.',
+                ),
+                const SizedBox(height: 8),
+                for (final name in current.available)
+                  CheckboxListTile(
+                    key: Key('tsm-server-vault-$name'),
+                    dense: true,
+                    value: chosen.contains(name),
+                    title: Text(name),
+                    onChanged: (on) => setDialog(() {
+                      if (on ?? false) {
+                        chosen.add(name);
+                      } else {
+                        chosen.remove(name);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('tsm-server-vaults-save'),
+              onPressed: () => Navigator.of(context).pop([
+                for (final n in current.available)
+                  if (chosen.contains(n)) n,
+              ]),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (names == null) return;
+    try {
+      await _model.setServerVaults(d.device, names);
+    } on TomSecretsAdminException catch (e) {
+      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+    }
+  }
 
   /// The labels of [d] (comma-separated), which the grant filters select
   /// devices by.

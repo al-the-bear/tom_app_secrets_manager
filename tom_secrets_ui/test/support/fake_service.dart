@@ -655,6 +655,35 @@ final class FakeService implements TomSecretsAdminChannel {
           }
         }
         return {'op': 'grantsUpdated', 'updated': updated, 'refused': refused};
+      case 'host.keys.get' || 'host.keys.set':
+        _unlocked();
+        final host = '${args['host']}';
+        if (!pairedDevices.any((d) => d.device == host && d.serverMode)) {
+          throw TomSecretsAdminException('not_found', 'no server $host');
+        }
+        if (op == 'host.keys.set') {
+          serverVaults[host] = [
+            for (final n in args['vaults']! as List) '$n',
+          ];
+          serverKeysVersions[host] = (serverKeysVersions[host] ?? 0) + 1;
+          return {'op': 'ok', 'version': serverKeysVersions[host]};
+        }
+        final served = serverVaults[host];
+        return {
+          'op': 'hostKeys',
+          'host': host,
+          'exists': served != null,
+          if (served != null) ...{
+            'version': serverKeysVersions[host],
+            'vaults': [
+              for (final n in served) {'name': n, 'locator': 'file:/demo/$n'},
+            ],
+          },
+          'available': [
+            for (final n in serverVaultsAvailable)
+              {'name': n, 'locator': 'file:/demo/$n'},
+          ],
+        };
       case 'device.label':
         _unlocked();
         final at = pairedDevices.indexWhere((d) => d.device == args['device']);
@@ -1733,6 +1762,15 @@ final class FakeService implements TomSecretsAdminChannel {
   /// The device records (`pair.list`); `pair.record` and `pair.revoke`
   /// change them.
   final List<TomSecretsDeviceRecord> pairedDevices = [];
+
+  /// The vaults each server in server mode is given (`host.keys.set`).
+  final Map<String, List<String>> serverVaults = {};
+
+  /// Each server's key file version.
+  final Map<String, int> serverKeysVersions = {};
+
+  /// The vaults of the primary's list a server may be given.
+  List<String> serverVaultsAvailable = const ['team', 'ops'];
 
   /// Tokens `token.set` refuses, with the `denied` reason.
   final Map<String, String> refusedTokens = {};

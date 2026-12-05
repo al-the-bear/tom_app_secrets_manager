@@ -1673,6 +1673,17 @@ machine labels (comma-separated, such as `prod, build-agents`), which the
 Grants filters select machines by; a line shows its labels and the network
 addresses the machine wrote itself.
 
+**A server in server mode** holds only the vaults its key file gives it,
+never the primary vault. Its line says so, with the vaults it serves
+("server mode, serves: team"), and **"Change…"** chooses them out of your
+vaults: this device writes the server's key file with their keys, sealed
+to the server's device key and yours, and the server takes it at its next
+refresh. The grants you give that server, wherever you give them (its
+prompt, the approval watch, an approval code, the Grants screen), go into
+its key file too, and the server's own approvals and the renewals of the
+grants it uses reach it through you over the approval link. Its Grants
+show what its key file holds.
+
 **"Revoke"** ends the mutual approvals and writes every vault with
 per-device keys again without the device's slot. A revoked device's row
 has **"Forget"**, which removes its record. The device keeps the keys it
