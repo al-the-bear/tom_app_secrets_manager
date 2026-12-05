@@ -621,11 +621,13 @@ service stops or locks first). With the offline cache on, it is marked
 Import screens) creates a further vault beside the primary:
 
 - its **name** (the store name: lower-case letters, digits, `-` and `_`),
-  its **kind** ("Personal: your own passwords" or "System: secrets for the
-  processes"; shared vaults are made under [Sharing](#sharing)), an
-  optional "Purpose" shown in the app and, for a system vault, **the
-  environment it serves in** (`env`; every entry of the vault is bound in
-  it; left empty, it serves in every environment);
+  its **kind** ("Personal: your own passwords", "System: secrets for the
+  processes" or "Development: relaxed checks"; shared vaults are made under
+  [Sharing](#sharing)), an optional "Purpose" shown in the app and, for a
+  system vault, **the environment it serves in** (`env`; every entry of
+  the vault is bound in it; left empty, it serves in every environment);
+- for a development vault, **the checks relaxed for its secrets** (see
+  [Development vaults](#development-vaults));
 - **where it lives**: "Beside the primary" (its GitHub repository or its
   folder), "Another GitHub repository" (`owner/name`, an optional folder,
   and its token when this machine's keychain has none, kept with the vault's
@@ -641,6 +643,33 @@ Import screens) creates a further vault beside the primary:
 vault with its keys in the primary; every machine that opens the primary
 serves it from then on. Save copies of a new key file and repository key,
 and replace your emergency sheet.
+
+### Development vaults
+
+A development vault holds the secrets of a development setup: a local
+database's password, a test account's token. On a developer's machine some
+of the app's checks get in the way: every edit in a project folder asks
+again, and a test runner starts programs with `PYTHONPATH` or
+`NODE_OPTIONS`. A development vault relaxes the checks you choose, for its
+own secrets only:
+
+- "Serve programs started with injection variables (LD_PRELOAD,
+  PYTHONPATH, NODE_OPTIONS, ...)" (on by default);
+- "Pin the program file only, not the other files of its folder" (on by
+  default);
+- "Do not pin lasting answers unless you pin them";
+- "Do not pin the command tsm run starts";
+- "Let prompts wait 10 minutes, without rate limits";
+- "Preselect "Always for this folder" in the prompt".
+
+Choose them when you create the vault, and later with **"Development
+checks…"** in the vault's menu in the tree. A program asking for a
+development secret together with any other secret is checked strictly, and
+the prompt says which checks are relaxed ("Development secrets, checked
+less strictly: …"). A machine without a desktop session (a server) serves a
+development vault only when Settings › This machine names it among the
+served vaults. Keep in a development vault only what a development machine
+may lose: another program of yours can reach it more easily.
 
 **To add an existing vault:** "New vault…", then "Add an existing vault".
 The dialog lists the vault files it finds in the repositories and folders
@@ -990,6 +1019,13 @@ request" while the window is closed). It shows:
   this folder") or "Never". A lasting answer also
   "Covers" "This reference", "Store" or "All", and can be pinned: "Only
   while the program file is unchanged (pinned)".
+
+For secrets of a [development vault](#development-vaults) alone, "Who
+asks" ends with the checks relaxed ("Development secrets, checked less
+strictly: injection variables allowed, …"), and the answer starts from
+them: "Always for this folder" chosen, or no pin, when the vault says so.
+
+![A program asks for development secrets](images/approval-development-light.png)
 
 **When `tsm` asks.** `tsm run` and `tsm get` hand the values to another
 program, and the prompt names it: **"Starts"** the program `tsm run`

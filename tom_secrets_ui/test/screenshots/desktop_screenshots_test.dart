@@ -1400,6 +1400,30 @@ void main() {
       await snap(tester, 'approval', 'prompt');
     });
 
+    _shot('the approval prompt for development secrets', (tester) async {
+      final service = await unlocked(tester);
+      service.ask({
+        ..._prompt('a-1'),
+        'identity': {
+          'kind': 'script',
+          'exe': '/usr/bin/python3',
+          'interpreter': '/usr/bin/python3',
+          'script': '/home/demo/work/demo-app/manage.py',
+          'args': ['runserver'],
+          'cwd': '/home/demo/work/demo-app',
+          'parent': {'exe': '/bin/zsh'},
+        },
+        'refs': ['dev/Db/Local'],
+        'resolved': [
+          {'store': 'dev', 'path': 'Db/Local', 'kind': 'login'},
+        ],
+        'development': ['injection-variables', 'folder-pin', 'folder-decision'],
+      });
+      await wait(tester);
+      expect(find.byKey(const Key('tsm-approval-development')), findsOneWidget);
+      await snap(tester, 'approval', 'development');
+    });
+
     _shot('a new passkey asked for', (tester) async {
       final service = await unlocked(tester);
       service.ask({

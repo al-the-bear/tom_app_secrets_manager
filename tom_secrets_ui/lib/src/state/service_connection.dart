@@ -19,7 +19,10 @@ import 'package:tom_secrets_client/admin.dart'
         tomSecretsRandomBytes;
 
 import 'package:tom_secrets_core/tom_secrets_core.dart'
-    show TomSecretsOfflineCache, TomSecretsSlotPublicKey;
+    show
+        TomSecretsDevelopmentRelaxation,
+        TomSecretsOfflineCache,
+        TomSecretsSlotPublicKey;
 
 import '../ports/service_host.dart';
 import 'proposals.dart';
@@ -970,6 +973,7 @@ final class TomSecretsApprovalPrompt {
     required this.browser,
     required this.passkey,
     required this.passkeyCreate,
+    this.development = const {},
   });
 
   /// The prompt of [event], or null when it names no approval.
@@ -1016,6 +1020,10 @@ final class TomSecretsApprovalPrompt {
           url: c['url'] as String? ?? '',
         ),
         _ => null,
+      },
+      development: {
+        for (final id in (event['development'] as List? ?? const []))
+          if (id is String) ?TomSecretsDevelopmentRelaxation.of(id),
       },
     );
   }
@@ -1081,6 +1089,10 @@ final class TomSecretsApprovalPrompt {
   /// creates (protocol.md 5.8): answered once (saved) or never, nothing
   /// written as a grant; null for any other prompt.
   final ({String rpId, String userName, String url})? passkeyCreate;
+
+  /// The checks relaxed because every secret asked is in a development
+  /// vault relaxing them (protocol.md 7.1); empty for any other request.
+  final Set<TomSecretsDevelopmentRelaxation> development;
 
   /// The site of [url] (its host), or the address as written.
   String get site {

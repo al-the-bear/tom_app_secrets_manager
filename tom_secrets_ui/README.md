@@ -381,6 +381,13 @@ offering the import and the pairing.
   `TomSecretsHost.mailboxRelayFor`; the package's
   `TomSecretsInboxPackage.relay`). A store whose key changed on another device
   is served read-only from its old copy (`TomSecretsStoreState.keyChanged`).
+- `TomSecretsDevelopmentChecks`, `tomSecretsShowDevelopmentChecksDialog`,
+  `tomSecretsDevelopmentLine`: the checks a development vault relaxes
+  (`TomSecretsDevelopmentRelaxation`), switched in the New vault dialog and
+  the vault's "Development checks…" (`TomSecretsSession.relaxationsOf`,
+  `setDevelopmentRelaxations`), and the approval prompt's line for a
+  request of development secrets (`TomSecretsApprovalPrompt.development`),
+  whose answer starts from them (no pin, "Always for this folder").
 - `tomSecretsShowShareDialog`, `tomSecretsShowImportShareDialog`:
   Single-entry exports (part-sharing, BP-34). Share (from the marked
   entries' bar and the entry editor, where the host `sendsShares`; a phone

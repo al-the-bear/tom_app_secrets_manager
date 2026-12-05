@@ -33,7 +33,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
+import 'package:tom_secrets_core/tom_secrets_core.dart'
+    show TomSecretsDevelopmentRelaxation;
+
 import '../state/service_connection.dart';
+import '../widgets/development_checks.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 
@@ -78,6 +82,7 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
   String? _error;
   bool _closing = false;
   bool _browserDefaults = false;
+  bool _developmentDefaults = false;
 
   @override
   void dispose() {
@@ -166,6 +171,23 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
       _browserDefaults = true;
       _secret = 'all';
       _pin = 'off';
+    }
+    final development = prompt.development;
+    if (development.isNotEmpty && !_developmentDefaults) {
+      // Development secrets: the vault's relaxed checks preset the answer.
+      _developmentDefaults = true;
+      if (development.contains(TomSecretsDevelopmentRelaxation.pins)) {
+        _pin = 'off';
+      }
+      if (development.contains(
+            TomSecretsDevelopmentRelaxation.folderDecision,
+          ) &&
+          !ownTsm &&
+          !confirmOnly &&
+          pick == null &&
+          !browser) {
+        _decision = 'folder';
+      }
     }
     // `exe-from` names an executable with its parent (not a script).
     // The service's own tsm is always granted for who receives the values.
@@ -257,6 +279,12 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                     Text(
                       'It connected from another machine.',
                       style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                  if (development.isNotEmpty)
+                    Text(
+                      tomSecretsDevelopmentLine(development),
+                      key: const Key('tsm-approval-development'),
+                      style: TextStyle(color: theme.colorScheme.tertiary),
                     ),
                 ],
               ),

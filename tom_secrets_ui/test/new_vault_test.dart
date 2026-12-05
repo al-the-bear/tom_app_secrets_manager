@@ -450,6 +450,92 @@ void main() {
       expect(TomSecretsMetadata.read(vault!).binding, {'env': 'prod'});
     });
 
+    testWidgets('a development vault: its checks switched in the dialog, '
+        'written into its metadata, changed later from its menu', (
+      tester,
+    ) async {
+      await unlocked(tester);
+      await tester.tap(find.byKey(const Key('tsm-new-vault')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('tsm-newvault-name')), 'dev');
+      await tester.tap(find.byKey(const Key('tsm-newvault-kind')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Development: relaxed checks').last);
+      await tester.pumpAndSettle();
+      bool checked(String id) => tester
+          .widget<CheckboxListTile>(find.byKey(Key('tsm-dev-check-$id')))
+          .value!;
+      // The defaults: injection variables and the folder pin.
+      expect(checked('injection-variables'), isTrue);
+      expect(checked('folder-pin'), isTrue);
+      expect(checked('prompts'), isFalse);
+      await tester.ensureVisible(
+        find.byKey(const Key('tsm-dev-check-prompts')),
+      );
+      await tester.tap(find.byKey(const Key('tsm-dev-check-prompts')));
+      await tester.pump();
+      expect(checked('prompts'), isTrue);
+      await create(tester);
+      expect(find.byKey(const Key('tsm-newvault-result')), findsOneWidget);
+      Future<TomSecretsMetadata> metadata() async => TomSecretsMetadata.read(
+        (await tester.runAsync(
+          () => tomSecretsDecodeStored(
+            'file:/demo/dev.kdbx',
+            service.store('dev').stored,
+            tomSecretsVaultCredentials(password: service.store('dev').password),
+          ),
+        ))!,
+      );
+      var m = await metadata();
+      expect(m.kind, TomSecretsVaultKind.development);
+      expect(m.relaxations, {
+        TomSecretsDevelopmentRelaxation.injectionVariables,
+        TomSecretsDevelopmentRelaxation.folderPin,
+        TomSecretsDevelopmentRelaxation.prompts,
+      });
+      await tester.tap(find.byKey(const Key('tsm-newvault-done')));
+      await tester.pumpAndSettle();
+
+      // Its menu: "Development checks…".
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('tsm-vault-dev')),
+          matching: find.byType(PopupMenuButton<String>),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-vault-development-dev')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tsm-dev-checks-dialog')), findsOneWidget);
+      expect(checked('prompts'), isTrue);
+      await tester.tap(
+        find.byKey(const Key('tsm-dev-check-injection-variables')),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-dev-check-tsm-run-command')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-dev-checks-save')));
+      await wait(tester);
+      m = await metadata();
+      expect(m.relaxations, {
+        TomSecretsDevelopmentRelaxation.folderPin,
+        TomSecretsDevelopmentRelaxation.tsmRunCommand,
+        TomSecretsDevelopmentRelaxation.prompts,
+      });
+      // A personal vault's menu has no such item.
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('tsm-vault-primary')),
+          matching: find.byType(PopupMenuButton<String>),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('tsm-vault-development-primary')),
+        findsNothing,
+      );
+    });
+
     testWidgets('the Environments screen: a configured file the primary '
         'lists no keys for is created as a system vault in its environment; '
         'the header\'s New vault… proposes a system vault', (tester) async {

@@ -30,6 +30,7 @@ import '../ports/desktop_ports.dart';
 import '../state/new_vault.dart';
 import '../state/rotation.dart';
 import '../state/session_state.dart';
+import '../widgets/development_checks.dart';
 import '../widgets/emergency_sheet_offer.dart';
 import '../widgets/generator_dialog.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
@@ -85,6 +86,8 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
   final _token = TextEditingController();
   final _password = TextEditingController();
   late TomSecretsVaultKind _kind = widget.kind;
+  Set<TomSecretsDevelopmentRelaxation> _development =
+      TomSecretsDevelopmentRelaxation.defaults;
   TomSecretsNewVaultPlace _place = TomSecretsNewVaultPlace.besidePrimary;
   bool _generate = true;
   bool _showPassword = false;
@@ -137,6 +140,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
         ? _environment.text.trim()
         : null,
     purpose: _purpose.text,
+    development: _kind == TomSecretsVaultKind.development ? _development : null,
     place: _place,
     repository: _repository.text,
     folder: _folder.text,
@@ -590,6 +594,10 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
               child: Text('System: secrets for the processes'),
             ),
             DropdownMenuItem(
+              value: TomSecretsVaultKind.development,
+              child: Text('Development: relaxed checks'),
+            ),
+            DropdownMenuItem(
               value: TomSecretsVaultKind.shared,
               enabled: false,
               child: Text('Shared: made under Sharing'),
@@ -599,6 +607,20 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
               ? null
               : (k) => setState(() => _kind = k ?? _kind),
         ),
+        if (_kind == TomSecretsVaultKind.development) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Checks relaxed for its secrets',
+            style: theme.textTheme.titleSmall,
+          ),
+          TomSecretsDevelopmentChecks(
+            key: const Key('tsm-newvault-dev-checks'),
+            value: _development,
+            onChanged: _running
+                ? null
+                : (v) => setState(() => _development = v),
+          ),
+        ],
         if (_kind == TomSecretsVaultKind.system) ...[
           const SizedBox(height: 8),
           TextField(

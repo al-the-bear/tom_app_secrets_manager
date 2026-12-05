@@ -1119,6 +1119,9 @@ class TomSecretsSession extends ChangeNotifier {
       kind: spec.kind,
       purpose: purpose == null || purpose.isEmpty ? null : purpose,
       binding: spec.binding,
+      development: spec.kind == TomSecretsVaultKind.development
+          ? spec.development
+          : null,
     ).writeTo(file);
     final bytes = await tomSecretsEncodeStored(
       location,
@@ -1881,6 +1884,26 @@ class TomSecretsSession extends ChangeNotifier {
   /// **[C]** Sets the shared vault [store]'s mailbox relay (null: its own
   /// repository's inbox folders) in its metadata and saves it, so every
   /// member's app reads the same one.
+  /// The checks the vault [store] relaxes for its secrets (a development
+  /// vault's, none for another kind).
+  Set<TomSecretsDevelopmentRelaxation> relaxationsOf(String store) =>
+      resolution.store(store)?.metadata.relaxations ?? const {};
+
+  /// Writes the checks the development vault [store] relaxes and saves it.
+  Future<void> setDevelopmentRelaxations(
+    String store,
+    Set<TomSecretsDevelopmentRelaxation> relaxations,
+  ) async {
+    final vault = _vaults[store];
+    if (vault == null) throw StateError('$store is not open');
+    final metadata = TomSecretsMetadata.read(vault.file);
+    if (metadata.kind != TomSecretsVaultKind.development) {
+      throw StateError('$store is not a development vault');
+    }
+    metadata.copyWith(development: relaxations).writeTo(vault.file);
+    await save(store);
+  }
+
   Future<void> setVaultMailboxRelay(
     String store,
     TomSecretsRelayId? relay,
@@ -2494,9 +2517,7 @@ class TomSecretsSession extends ChangeNotifier {
     final key = memberKeyRecipient;
     final id = memberSigningKeyId;
     if (key == null || id == null) return null;
-    return tomSecretsShortFingerprint(
-      tomSecretsMemberCardFingerprint(key, id),
-    );
+    return tomSecretsShortFingerprint(tomSecretsMemberCardFingerprint(key, id));
   }
 
   /// Makes the user's member key (a hybrid `age` key, DP-177) into the

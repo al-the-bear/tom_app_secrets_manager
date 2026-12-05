@@ -77,7 +77,11 @@ final class _Capture implements TomSecretsCaptureGuard {
   }
 }
 
-Map<String, Object?> _prompt(String id, {bool wantToken = false}) => {
+Map<String, Object?> _prompt(
+  String id, {
+  bool wantToken = false,
+  List<String>? development,
+}) => {
   'approvalId': id,
   'host': 'demo-host',
   'identity': {
@@ -92,6 +96,7 @@ Map<String, Object?> _prompt(String id, {bool wantToken = false}) => {
     {'store': 'primary', 'path': 'Bot', 'kind': 'api-token'},
   ],
   if (wantToken) 'wantClientToken': true,
+  'development': ?development,
 };
 
 void main() {
@@ -209,6 +214,55 @@ void main() {
       service.endPrompt('a-3', 'approved');
       await wait(tester);
       expect(find.byKey(const Key('tsm-approval-prompt')), findsNothing);
+    });
+
+    testWidgets('development secrets: the prompt names the relaxed checks, '
+        'preselects the folder and no pin; a strict prompt neither', (
+      tester,
+    ) async {
+      await unlocked(tester);
+      service.ask(
+        _prompt(
+          'a-1',
+          development: [
+            'injection-variables',
+            'pins',
+            'folder-decision',
+            'unknown-later',
+          ],
+        ),
+      );
+      await wait(tester);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('tsm-approval-development')))
+            .data,
+        'Development secrets, checked less strictly: injection variables '
+        'allowed, not pinned by default, the folder preselected.',
+      );
+      expect(
+        tester
+            .widget<ChoiceChip>(
+              find.byKey(const Key('tsm-approval-decision-folder')),
+            )
+            .selected,
+        isTrue,
+      );
+      await tester.tap(find.byKey(const Key('tsm-approval-answer')));
+      await wait(tester);
+      expect(service.approvals.single['decision'], 'folder');
+      expect(service.approvals.single['folder'], '/usr/local/bin');
+      expect(service.approvals.single['pin'], 'off');
+
+      service.ask(_prompt('a-2'));
+      await wait(tester);
+      expect(find.byKey(const Key('tsm-approval-development')), findsNothing);
+      await tester.tap(find.byKey(const Key('tsm-approval-decision-always')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-approval-answer')));
+      await wait(tester);
+      expect(service.approvals.last['decision'], 'always');
+      expect(service.approvals.last['pin'], 'hash');
     });
 
     testWidgets('Later keeps it under Clients, answered from there; with the '

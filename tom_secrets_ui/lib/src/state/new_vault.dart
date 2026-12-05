@@ -62,6 +62,7 @@ final class TomSecretsNewVaultSpec {
     this.password,
     this.keyFile = TomSecretsNewKeyFile.none,
     this.githubToken,
+    this.development,
   });
 
   /// The store name.
@@ -103,6 +104,9 @@ final class TomSecretsNewVaultSpec {
 
   /// The token of another repository, or null.
   final String? githubToken;
+
+  /// The checks a development vault relaxes, or null (the defaults).
+  final Set<TomSecretsDevelopmentRelaxation>? development;
 
   /// The file binding the vault's metadata carries.
   Map<String, String> get binding =>

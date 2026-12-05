@@ -27,6 +27,7 @@ import 'export_dialog.dart';
 import '../state/service_connection.dart';
 import '../state/overlays.dart' show TomSecretsGrantUse;
 import '../state/session_state.dart';
+import '../widgets/development_checks.dart';
 import '../widgets/style.dart';
 import 'entry_editor.dart';
 import 'gate_screens.dart';
@@ -392,6 +393,19 @@ class _VaultHeader extends StatelessWidget {
             session.showProductGroups = !session.showProductGroups;
             return;
           }
+          if (v == 'development') {
+            final chosen = await tomSecretsShowDevelopmentChecksDialog(
+              context,
+              store: vault.store,
+              initial: session.relaxationsOf(vault.store),
+            );
+            if (chosen == null || !context.mounted) return;
+            await tomSecretsGuarded(
+              context,
+              () => session.setDevelopmentRelaxations(vault.store, chosen),
+            );
+            return;
+          }
           if (v == 'ssh-confirm') {
             await tomSecretsGuarded(
               context,
@@ -419,6 +433,13 @@ class _VaultHeader extends StatelessWidget {
             enabled: session.readOnlyReason(vault.store) == null,
             child: const Text('Confirm every SSH signature'),
           ),
+          if (session.kindOf(vault.store) == TomSecretsVaultKind.development)
+            PopupMenuItem(
+              key: Key('tsm-vault-development-${vault.store}'),
+              value: 'development',
+              enabled: session.readOnlyReason(vault.store) == null,
+              child: const Text('Development checks…'),
+            ),
           if (rewritten)
             const PopupMenuItem(
               value: 'rewritten',

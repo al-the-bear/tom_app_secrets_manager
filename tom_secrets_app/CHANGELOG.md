@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.19
+
+- Development vaults: the New vault dialog's kind "Development: relaxed
+  checks" with the checks relaxed for its secrets (injection variables and
+  the folder pin by default; no pin by default, the `tsm run` command
+  pin, the prompts' limits and wait, "Always for this folder"
+  preselected), changed later with the vault's "Development checks…". The
+  prompt names the relaxed checks and starts from them. Service 0.49.0,
+  core 0.2.60.
+
 ## 0.1.18
 
 - Remote pairing's words dialog offers "Not the same" beside "The same":
