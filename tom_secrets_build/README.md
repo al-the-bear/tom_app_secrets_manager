@@ -132,6 +132,8 @@ Log and step names are paths relative to the folder that holds all three.
 - `:relay`: not part of `:all`: the relay server's container image, below.
 - `:system`: not part of `:all`: the Linux system install and the install
   for one user checked in a container, below.
+- `:credential`: not part of `:all`: the unattended start from a sealed
+  systemd credential on a real systemd in a container, below.
 - `:conformance-root`: not part of `:all`: the conformance suite as root in
   a container, below.
 
@@ -396,6 +398,33 @@ It removes the user and every file it made; Windows keeps the scratch
 user's and the service account's profiles loaded until it restarts, and
 the next run removes them. It prints a PASS or FAIL line per check.
 
+## The sealed-credential check
+
+`./ci.sh :credential` checks the unattended start the `tsm` guide shows
+(`tsm start` › Unattended start) on a real systemd, never on this machine.
+A running Docker is needed. `tool/sealed_credential_check.sh` starts in
+`dart:stable` as a privileged container's first process: it installs
+systemd and the build tools, makes `/` shared (as on a host: systemd moves
+a unit's credentials directory into place from another mount namespace,
+and Docker mounts `/` private) and runs systemd as PID 1, with a unit that
+runs the checks and ends the container with their result (`systemctl
+exit`). The checks build the service and `tsm` from the working tree,
+install them with `tsm install --system`, make a demo user with a demo
+installation and:
+
+- seal the demo master password with `systemd-creds encrypt
+  --with-key=host` (no TPM in a container; `--with-key=tpm2` is the same
+  command where one is);
+- write the guide's unit, check it with `systemd-analyze verify` and
+  enable it, with the user lingering;
+- start it: the service started and unlocked, running as the user in the
+  unit, its endpoints in `/run/user/<uid>/tsm` where the user's own `tsm`
+  finds it, the credential gone once the start finished, no plain password
+  on the disk, and `tsm` without a terminal naming `--password-stdin`;
+- stop it (the service stops with it) and start it again.
+
+The check's own log is `sealed_credential_check.log` in the run's folder,
+mounted into the container, with a PASS or FAIL line per check.
 
 ## The conformance suite as root
 

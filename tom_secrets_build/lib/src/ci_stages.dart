@@ -29,6 +29,7 @@ const List<String> secretsCiStages = [
   'mobile',
   'relay',
   'system',
+  'credential',
   'conformance-root',
 ];
 
@@ -40,6 +41,7 @@ const Set<String> secretsCiStagesNotInAll = {
   'mobile',
   'relay',
   'system',
+  'credential',
   'conformance-root',
 };
 
@@ -131,6 +133,17 @@ const Map<String, String> secretsCiStageDescriptions = {
       'out of their reach, the group dropped, LD_PRELOAD ignored, a key '
       'from before the install signing the new one), uninstall; needs a '
       'running Docker',
+  'credential':
+      'the unattended start with the master password as a systemd '
+      'credential sealed to the host key, on a real systemd in a throwaway '
+      'privileged container (not part of :all; '
+      'tool/sealed_credential_check.sh in the image '
+      '$secretsSystemCheckImage, its log sealed_credential_check.log): the '
+      'service and tsm built from the working tree, `tsm install --system`, '
+      'a demo user, `systemd-creds encrypt --with-key=host`, the unit the tsm '
+      'guide shows started (unlocked where the user\'s own tsm finds it, the '
+      'credential gone once the start finished, the service stopped with '
+      'the unit) and started again; needs a running Docker',
   'conformance-root':
       'the conformance suite as root in a throwaway Linux container (not '
       'part of :all; tool/conformance_root_check.sh in the image '
@@ -139,8 +152,9 @@ const Map<String, String> secretsCiStageDescriptions = {
       'another user, a service answering as another user: protocol.md 3.3); '
       'needs a running Docker',
   'all':
-      'every stage above but :release, :mobile, :relay, :system and '
-      ':conformance-root, in that order, continuing past a red',
+      'every stage above but :release, :mobile, :relay, :system, '
+      ':credential and :conformance-root, in that order, continuing past a '
+      'red',
 };
 
 /// The documents `:docs` checks: the documentation set of
@@ -639,6 +653,8 @@ class SecretsCiStages {
         await _relayImage(run);
       case 'system':
         await _systemInstall(run);
+      case 'credential':
+        await _sealedCredential(run);
       case 'conformance-root':
         await _conformanceRoot(run);
       default:
@@ -725,6 +741,36 @@ extension on SecretsCiStages {
         secretsSystemCheckImage,
         'bash',
         '/mnt/tool/system_install_check.sh',
+      ], workingDirectory: workspace.buildPackageDir),
+    ]);
+  }
+
+  /// The unattended start from a sealed systemd credential, in a throwaway
+  /// privileged container whose first process becomes systemd (never on
+  /// this machine); the check's own log is written into the run's folder.
+  Future<void> _sealedCredential(CiRun run) async {
+    const stage = 'credential';
+    await run.step(stage, 'container', 'credential.container.log', [
+      CiCommand('docker', [
+        'run',
+        '--rm',
+        '--privileged',
+        '--cgroupns=private',
+        '--tmpfs',
+        '/run',
+        '--tmpfs',
+        '/run/lock',
+        '-v',
+        '${workspace.managerRoot}:/mnt/manager:ro',
+        '-v',
+        '${workspace.clientsRoot}:/mnt/clients:ro',
+        '-v',
+        '${p.join(workspace.buildPackageDir, 'tool')}:/mnt/tool:ro',
+        '-v',
+        '${run.runDir}:/mnt/out',
+        secretsSystemCheckImage,
+        'bash',
+        '/mnt/tool/sealed_credential_check.sh',
       ], workingDirectory: workspace.buildPackageDir),
     ]);
   }
