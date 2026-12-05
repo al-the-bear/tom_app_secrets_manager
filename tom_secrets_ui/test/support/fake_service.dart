@@ -662,9 +662,7 @@ final class FakeService implements TomSecretsAdminChannel {
           throw TomSecretsAdminException('not_found', 'no server $host');
         }
         if (op == 'host.keys.set') {
-          serverVaults[host] = [
-            for (final n in args['vaults']! as List) '$n',
-          ];
+          serverVaults[host] = [for (final n in args['vaults']! as List) '$n'];
           serverKeysVersions[host] = (serverKeysVersions[host] ?? 0) + 1;
           return {'op': 'ok', 'version': serverKeysVersions[host]};
         }
@@ -1152,6 +1150,7 @@ final class FakeService implements TomSecretsAdminChannel {
               linkKeySince: DateTime.utc(2026, 11, 15),
               serviceKey: record?['serviceKey'] as String?,
               outerKey: record?['slotKey'] as String?,
+              serverMode: record?['serverMode'] == true,
             ),
           );
         return {'op': 'ok'};

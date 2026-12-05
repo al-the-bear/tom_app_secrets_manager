@@ -249,6 +249,53 @@ void main() {
     expect(tomSecretsPlatformLabel('haiku'), 'haiku');
   });
 
+  testWidgets('a server pairs (protocol.md 9.8): "This is a server", the '
+      'primary never offered, a bundle without any vault naming its key file; '
+      'kept as a server and its key file written with the vaults ticked', (
+    tester,
+  ) async {
+    await pairingScreen(tester);
+    final (code, port) = await openWindow(tester);
+    late Future<TomSecretsPairingReceived> received;
+    await tester.runAsync(() async {
+      received = tomSecretsReceivePairingAt(
+        '127.0.0.1',
+        port,
+        code: code,
+        device: 'srv1',
+        server: true,
+        keysFor: (_, _) async => receiverKeys,
+      );
+      unawaited(received.then((_) {}, onError: (_) {}));
+    });
+    await until(tester, find.byKey(const Key('tsm-pair-server')));
+    expect(find.textContaining('This is a server'), findsOneWidget);
+    expect(find.byKey(const Key('tsm-pair-config')), findsNothing);
+    final primaryBox = tester.widget<CheckboxListTile>(
+      find.byKey(const Key('tsm-pair-vault-primary')),
+    );
+    expect(primaryBox.value, isFalse);
+    expect(primaryBox.onChanged, isNull, reason: 'never a server\'s');
+    await tester.tap(find.byKey(const Key('tsm-pair-confirm')));
+    await until(tester, find.textContaining('srv1 is paired as a server'));
+
+    late TomSecretsPairingReceived got;
+    await tester.runAsync(() async => got = await received);
+    expect(got.bundle.vaults, isEmpty);
+    expect(got.bundle.forServer, isTrue);
+    final primaryLocator = service.stores.first.location;
+    expect(
+      got.bundle.hostKeys,
+      '${primaryLocator.substring(0, primaryLocator.lastIndexOf('/') + 1)}'
+      'hosts/srv1.tsmx',
+    );
+    final record = service.pairRecords.single;
+    expect(record['record'], containsPair('serverMode', true));
+    expect((record['record']! as Map)['keyIds'], isEmpty);
+    expect(service.serverVaults['srv1'], ['team']);
+    await until(tester, find.textContaining('server mode, serves: team'));
+  });
+
   testWidgets('declined: nothing is sent, nothing recorded', (tester) async {
     await pairingScreen(tester);
     final (code, port) = await openWindow(tester);

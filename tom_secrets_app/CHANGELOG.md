@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.22
+
+- Pairing a server (protocol.md 9.8): when a server proves the code, the
+  Pairing screen says "This is a server", offers every vault but the
+  primary, sends a server's bundle (its key file's location, no vault),
+  keeps it as a server and writes its key file with the vaults ticked.
+  Apps on core 0.2.64, client 0.2.48, service 0.53.0.
+
 ## 0.1.21
 
 - A server in server mode on the Pairing screen: its line names the vaults
@@ -209,7 +217,7 @@
 ## 0.1.2
 
 - Imported fields keep their own labels (`tom_secrets_core` 0.2.28): no
-  section prefix such as `Weitere Details · `.
+  section prefix such as "Weitere Details · ".
 - Attachments are shown in the app, from memory only: pictures (PNG, JPEG,
   GIF, WebP, BMP) in a viewer, text files (`.txt`, `.csv`, `.md`, keys,
   `.ovpn` profiles, any UTF-8 text) as selectable text; Save as… stays for

@@ -1684,6 +1684,16 @@ its key file too, and the server's own approvals and the renewals of the
 grants it uses reach it through you over the approval link. Its Grants
 show what its key file holds.
 
+**Pairing a server.** A server pairs into server mode with `tsm pair
+--server` on it (on Linux after `sudo tsm install --system`). When it
+proves the code, the Pairing screen says **"This is a server"**: the
+primary is not offered and the shared configuration is not sent; tick the
+vaults it serves (and paste a token for its repository) and choose "Pair
+*name*". The server receives no vault and no key in the pairing, only
+where its key file is; this device then keeps it as a server and writes
+its key file with the vaults ticked. Its line then reads "server mode,
+serves: …".
+
 **"Revoke"** ends the mutual approvals and writes every vault with
 per-device keys again without the device's slot. A revoked device's row
 has **"Forget"**, which removes its record. The device keeps the keys it

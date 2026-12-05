@@ -361,17 +361,30 @@ class _PairingState extends State<TomSecretsPairingView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          '${m.receiver} proved the code. Choose what it gets:',
+          m.receiverIsServer
+              ? '${m.receiver} proved the code. This is a server: choose the '
+                    'vaults it serves.'
+              : '${m.receiver} proved the code. Choose what it gets:',
           key: const Key('tsm-pair-receiver'),
           style: theme.textTheme.titleSmall,
         ),
+        if (m.receiverIsServer)
+          Text(
+            'It holds only these vaults\' keys, in its key file '
+            '${m.serverKeyFile ?? ''}, which this device writes; it never '
+            'gets the primary vault or the master password.',
+            key: const Key('tsm-pair-server'),
+            style: theme.textTheme.bodySmall,
+          ),
         for (final c in m.choices)
           CheckboxListTile(
             key: Key('tsm-pair-vault-${c.vault.name}'),
             dense: true,
             contentPadding: EdgeInsets.zero,
             value: c.chosen,
-            onChanged: (v) => m.toggle(c, v ?? false),
+            onChanged: m.receiverIsServer && c.vault.primary
+                ? null
+                : (v) => m.toggle(c, v ?? false),
             title: Text(
               c.vault.primary ? '${c.vault.name} (primary)' : c.vault.name,
             ),
@@ -383,7 +396,7 @@ class _PairingState extends State<TomSecretsPairingView> {
               ].join(' · '),
             ),
           ),
-        if (m.configYaml != null)
+        if (m.configYaml != null && !m.receiverIsServer)
           CheckboxListTile(
             key: const Key('tsm-pair-config'),
             dense: true,

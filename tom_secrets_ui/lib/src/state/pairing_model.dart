@@ -210,6 +210,24 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// The receiving device's name, once it proved the code.
   String? get receiver => _receiver;
 
+  bool _receiverServer = false;
+
+  /// Whether the device that proved the code pairs as a server in server
+  /// mode (protocol.md 9.8): it gets its key file with the vaults ticked,
+  /// never the primary vault.
+  bool get receiverIsServer => _receiverServer;
+
+  /// The server's key file beside the primary: `hosts/<receiver>.tsmx` in
+  /// the primary's folder; null before a server proved the code.
+  String? get serverKeyFile {
+    final receiver = _receiver;
+    final primary = _choices.where((c) => c.vault.primary).firstOrNull;
+    if (!_receiverServer || receiver == null || primary == null) return null;
+    final locator = primary.vault.locator;
+    return '${locator.substring(0, locator.lastIndexOf('/') + 1)}'
+        '${tomSecretsHostKeysPath(receiver)}';
+  }
+
   /// The last result or failure, for the user.
   String? get message => _message;
 
@@ -224,6 +242,12 @@ class TomSecretsPairingModel extends ChangeNotifier {
   List<String> get repositories => {
     for (final c in _choices)
       if (c.chosen) ?c.repository,
+    // A server reads its key file from the primary's repository.
+    if (serverKeyFile case final keyFile?)
+      if (TomSecretsVaultLocator.parse(keyFile) case TomSecretsGitHubLocator(
+        :final repositorySlug,
+      ))
+        repositorySlug,
   }.toList()..sort();
 
   /// The device records.
@@ -376,6 +400,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
         code: code,
         device: device,
         bundleFor: _bundleFor,
+        serverBundleFor: _serverBundleFor,
         window: window,
         relayChannel: channel,
       );
@@ -463,6 +488,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   }
 
   Future<TomSecretsPairingBundle?> _bundleFor(String receiver) {
+    _receiverServer = false;
     _receiver = receiver;
     _stage = TomSecretsPairingStage.choosing;
     final decision = _decision = Completer();
@@ -470,8 +496,23 @@ class TomSecretsPairingModel extends ChangeNotifier {
     return decision.future;
   }
 
-  /// Ticks or unticks [choice].
+  /// A server proved the code (protocol.md 9.8): the user chooses the
+  /// vaults its key file gives it; the primary is never one of them.
+  Future<TomSecretsPairingBundle?> _serverBundleFor(String receiver) {
+    _receiverServer = true;
+    _receiver = receiver;
+    for (final c in _choices) {
+      if (c.vault.primary) c.chosen = false;
+    }
+    _stage = TomSecretsPairingStage.choosing;
+    final decision = _decision = Completer();
+    notifyListeners();
+    return decision.future;
+  }
+
+  /// Ticks or unticks [choice]; a server never gets the primary.
   void toggle(TomSecretsPairingChoice choice, bool chosen) {
+    if (_receiverServer && choice.vault.primary) return;
     choice.chosen = chosen;
     notifyListeners();
   }
@@ -483,6 +524,24 @@ class TomSecretsPairingModel extends ChangeNotifier {
     if (decision == null || decision.isCompleted || identity == null) return;
     _stage = TomSecretsPairingStage.sending;
     notifyListeners();
+    final tokensGiven = [
+      for (final r in repositories)
+        if ((tokens[r] ?? '').trim().isNotEmpty)
+          TomSecretsPairingToken(repository: r, token: tokens[r]!.trim()),
+    ];
+    // A server's bundle: no vault, no key; its key file is written once it
+    // paired, with the vaults ticked.
+    if (_receiverServer) {
+      decision.complete(
+        TomSecretsPairingBundle(
+          vaults: const [],
+          giverKeys: identity,
+          hostKeys: serverKeyFile,
+          tokens: tokensGiven,
+        ),
+      );
+      return;
+    }
     decision.complete(
       TomSecretsPairingBundle(
         vaults: [
@@ -562,7 +621,9 @@ class TomSecretsPairingModel extends ChangeNotifier {
         },
       // The receiving device's platform, as its done answer names it.
       'record': {
-        'keyIds': keyIds,
+        // A server holds no vault's keys from the pairing: its key file.
+        'keyIds': given.receiverServer ? const <String>[] : keyIds,
+        if (given.receiverServer) 'serverMode': true,
         'platform': ?given.receiverPlatform,
         // The identity key of the service that device will run.
         'serviceKey': ?keys.serviceKey,
@@ -574,6 +635,24 @@ class TomSecretsPairingModel extends ChangeNotifier {
         if (tomSecretsPairingLink(_identity!, keys) case final link?)
           'link': {'relay': link.relay, 'linkId': link.linkId},
     });
+    if (given.receiverServer) {
+      // Its key file, with the vaults ticked (protocol.md 6.10).
+      final names = [
+        for (final c in _choices)
+          if (c.chosen && !c.vault.primary) c.vault.name,
+      ];
+      await connection.request('host.keys.set', {
+        'host': given.receiver,
+        'vaults': names,
+      });
+      _stage = TomSecretsPairingStage.paired;
+      _message =
+          '${given.receiver} is paired as a server: its key file gives it '
+          '${names.length} vault(s), never the primary.';
+      notifyListeners();
+      await loadDevices();
+      return;
+    }
     _stage = TomSecretsPairingStage.paired;
     _message =
         '${given.receiver} is paired: it received '
