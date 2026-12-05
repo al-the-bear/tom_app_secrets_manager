@@ -1568,10 +1568,13 @@ not updated when the vault moved to per-device keys):
 2. Here, choose **"Set its device key…"** on its row. The dialog "Set the
    device key of *name*" asks for **"Its device key"**: paste it (line
    breaks do not matter; anything that is not a device key is refused with
-   "That is not a device key").
+   "That is not a device key"). Under it the dialog shows **"Device key id
+   …"**: compare it with the id under Status › Device key on that device.
 3. Choose "Set". The change waits for another of your devices to approve
-   it (below; the row says "device key waiting for approval"); then every
-   vault with per-device keys is written again with its slot.
+   it (below; the row says "device key waiting for approval"); the device
+   that approves it is shown the same id. With no other device, the master
+   password approves it, and its dialog shows the id too. Then every vault
+   with per-device keys is written again with its slot.
 
 ![Set the device key of a paired device](images/pairing-devicekey-light.png)
 
@@ -1595,10 +1598,16 @@ instead.
 On the device that is asked, the prompt **"*name* asks you to approve a
 device change"** appears on top. It says what the change does ("Revoke
 laptop: it approves nothing any more, and every vault with per-device keys
-is written again without its slot.", "Set the slot key of laptop by
-hand." or "Forget the revoked device … and its record.") and where it was
-prepared: "Approve it only if you, or someone you trust, asked for it
-there". **"Approve"** carries it out, **"Refuse"** drops it.
+is written again without its slot.", "Set the device key of laptop by hand
+to the key with the id …" or "Forget the revoked device … and its
+record.") and where it was prepared: "Approve it only if you, or someone
+you trust, asked for it there". For a device key it also shows the **"Device
+key id"**: compare it with the id under Status › Device key on that device
+(or `tsm status` there) and approve only if it is the same, as another key
+would let whoever holds it open every vault with per-device keys. A key
+that cannot be read cannot be approved. **"Approve"** carries it out,
+**"Refuse"** drops it. Either way the change is in the audit log (Clients),
+a device key with its id.
 
 ![Another device asks to approve a device change](images/devicechange-prompt-light.png)
 

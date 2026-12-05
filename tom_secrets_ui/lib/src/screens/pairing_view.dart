@@ -584,8 +584,9 @@ class _PairingState extends State<TomSecretsPairingView> {
   }
 
   /// "Set its device key…" on a device whose record has none: the key that
-  /// device's Status (or `tsm status --device-key`) shows, pasted; a device
-  /// change approved like a revocation, after which every vault with
+  /// device's Status (or `tsm status --device-key`) shows, pasted, its id
+  /// shown to compare; a device change approved like a revocation (the
+  /// approver compares the id too), after which every vault with
   /// per-device keys is written again with its slot.
   Future<void> _setDeviceKey(TomSecretsDeviceRecord d) async {
     final key = await showDialog<String>(
@@ -688,6 +689,16 @@ class _PairingState extends State<TomSecretsPairingView> {
                 'No other trusted device can approve it, so the master '
                 'password does.',
               ),
+              if (action == 'slot')
+                if (tomSecretsDeviceKeyIdOf(outerKey) case final id?) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Device key id $id: compare it with the id under Status '
+                    '› Device key on ${d.device} (or `tsm status` there) '
+                    'before you set it.',
+                    key: const Key('tsm-paired-revoke-password-key-id'),
+                  ),
+                ],
               TextField(
                 key: const Key('tsm-paired-revoke-password-field'),
                 controller: password,
@@ -770,6 +781,10 @@ class _DeviceKeyDialogState extends State<_DeviceKeyDialog> {
   final TextEditingController _field = TextEditingController();
   String? _problem;
 
+  /// The id of the key pasted so far, or null.
+  String? get _keyId =>
+      tomSecretsDeviceKeyIdOf(_field.text.replaceAll(RegExp(r'\s'), ''));
+
   @override
   void dispose() {
     _field.dispose();
@@ -826,7 +841,17 @@ class _DeviceKeyDialogState extends State<_DeviceKeyDialog> {
                   errorText: _problem,
                   errorMaxLines: 3,
                 ),
+                onChanged: (_) => setState(() => _problem = null),
               ),
+              if (_keyId case final id?) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Device key id $id: compare it with the id under Status › '
+                  'Device key on $device. The device that approves the '
+                  'change is shown the same id.',
+                  key: const Key('tsm-paired-slot-key-id'),
+                ),
+              ],
             ],
           ),
         ),
@@ -856,15 +881,8 @@ String _changeName(Object? action) => switch (action) {
 
 /// The short id of [d]'s device key (its slot public key), or null when it
 /// has none or it cannot be read.
-String? _deviceKeyId(TomSecretsDeviceRecord d) {
-  final key = d.outerKey;
-  if (key == null) return null;
-  try {
-    return TomSecretsSlotPublicKey.fromBase64(key).keyIdHex;
-  } on Object {
-    return null;
-  }
-}
+String? _deviceKeyId(TomSecretsDeviceRecord d) =>
+    tomSecretsDeviceKeyIdOf(d.outerKey);
 
 /// The words of the identity key [d]'s service presents, or null for a
 /// device that runs none (a phone) or has not said it yet.

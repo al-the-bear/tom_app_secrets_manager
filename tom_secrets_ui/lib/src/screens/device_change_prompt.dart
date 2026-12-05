@@ -100,6 +100,27 @@ class _DeviceChangePromptState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(prompt.what, key: const Key('tsm-devicechange-what')),
+            if (prompt.action == 'slot' && prompt.deviceKeyId != null) ...[
+              const SizedBox(height: 12),
+              Text('Device key id', style: theme.textTheme.labelMedium),
+              SelectableText(
+                prompt.deviceKeyId!,
+                key: const Key('tsm-devicechange-key-id'),
+                style: theme.textTheme.titleMedium!.copyWith(
+                  fontFamily: 'monospace',
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Compare it with the id under Status › Device key on '
+                '${prompt.device} (or `tsm status` there). Approve only if '
+                'it is the same: another key would let whoever holds it '
+                'open every vault with per-device keys.',
+                key: const Key('tsm-devicechange-compare'),
+              ),
+            ],
             const SizedBox(height: 8),
             Text(
               'Prepared on ${prompt.preparedBy}. Approve it only if you, or '
@@ -126,7 +147,12 @@ class _DeviceChangePromptState
         ),
         FilledButton(
           key: const Key('tsm-devicechange-approve'),
-          onPressed: _sending ? null : () => unawaited(_answer(true)),
+          // Why: a device key that cannot be read cannot be compared.
+          onPressed:
+              _sending ||
+                  (prompt.action == 'slot' && prompt.deviceKeyId == null)
+              ? null
+              : () => unawaited(_answer(true)),
           child: const Text('Approve'),
         ),
       ],

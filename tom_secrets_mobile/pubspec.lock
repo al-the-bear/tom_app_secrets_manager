@@ -833,10 +833,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_service
-      sha256: ada7c74b3a5802a38026ab53d379bc1ecc82fcba7610b1b2b817ff4d84c7aa46
+      sha256: fe7baea3f4f4155b69053e6debd0c4a2c451a513f33b34887a0501f216bcae6f
       url: "https://pub.dev"
     source: hosted
-    version: "0.48.0"
+    version: "0.48.1"
   tom_secrets_ui:
     dependency: "direct main"
     description:

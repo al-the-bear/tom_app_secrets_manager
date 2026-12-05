@@ -19,7 +19,7 @@ import 'package:tom_secrets_client/admin.dart'
         tomSecretsRandomBytes;
 
 import 'package:tom_secrets_core/tom_secrets_core.dart'
-    show TomSecretsOfflineCache;
+    show TomSecretsOfflineCache, TomSecretsSlotPublicKey;
 
 import '../ports/service_host.dart';
 import 'proposals.dart';
@@ -1261,16 +1261,40 @@ final class TomSecretsDeviceChangePrompt {
   /// The device it was prepared on.
   final String preparedBy;
 
-  /// The slot key a `slot` change sets (base64), or null.
+  /// The device key a `slot` change sets (its slot public key, base64), or
+  /// null.
   final String? outerKey;
+
+  /// The id of the device key a `slot` change sets, as the device's Status
+  /// (Device key) and `tsm status` show it; null for another change or a
+  /// key that cannot be read.
+  String? get deviceKeyId => tomSecretsDeviceKeyIdOf(outerKey);
 
   /// What it does, in words.
   String get what => switch (action) {
     'revoke' =>
       'Revoke $device: it approves nothing any more, and every vault with '
           'per-device keys is written again without its slot.',
-    'slot' => 'Set the slot key of $device by hand.',
+    'slot' => switch (deviceKeyId) {
+      final id? =>
+        'Set the device key of $device by hand to the key with the id $id: '
+            'every vault with per-device keys is written again with a slot '
+            'for it.',
+      null => 'Set the device key of $device by hand: the key cannot be read.',
+    },
     'forget' => 'Forget the revoked device $device and its record.',
     _ => '$action $device',
   };
+}
+
+/// **[C]** The id of the device key [base64] (a slot public key), as a
+/// device's Status (Device key) and `tsm status` show it: 16 hex digits.
+/// Null for null or a key that cannot be read.
+String? tomSecretsDeviceKeyIdOf(String? base64) {
+  if (base64 == null) return null;
+  try {
+    return TomSecretsSlotPublicKey.fromBase64(base64).keyIdHex;
+  } on Object {
+    return null;
+  }
 }

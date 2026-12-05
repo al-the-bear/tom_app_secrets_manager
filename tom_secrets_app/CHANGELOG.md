@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.17
+
+- A device key set by hand shows its id to compare with the device's
+  Status › Device key: in "Set its device key…" as it is pasted, in the
+  master password's dialog, and in the prompt on the device that approves
+  it, which cannot approve a key it cannot read. The prompt says "device
+  key" like the rest of the app. The service audits the change with the
+  id (service 0.48.1).
+
 ## 0.1.16
 
 - Signed shares: a share is signed with the sender's member signing key

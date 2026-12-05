@@ -1494,20 +1494,24 @@ void main() {
 
     _shot('another device asks to approve a device change', (tester) async {
       final service = await unlocked(tester);
+      final key = (await tester.runAsync(
+        () => TomSecretsSlotKeyPair.fromSecret(List.filled(32, 5)),
+      ))!.publicKey;
       service.emit({
         'op': 'devicechange_needed',
         'approvalId': 'bigbeast/dc-1',
         'host': 'bigbeast',
         'change': {
           'id': 'dc-1',
-          'action': 'revoke',
+          'action': 'slot',
+          'outerKey': key.toBase64(),
           'device': 'laptop',
           'preparedBy': 'bigbeast',
           'created': '2026-11-30T12:00:00Z',
         },
       });
       await wait(tester);
-      expect(find.byKey(const Key('tsm-devicechange-prompt')), findsOneWidget);
+      expect(find.byKey(const Key('tsm-devicechange-key-id')), findsOneWidget);
       await snap(tester, 'devicechange', 'prompt');
     });
 

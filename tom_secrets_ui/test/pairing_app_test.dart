@@ -552,6 +552,12 @@ void main() {
       find.byKey(const Key('tsm-paired-slot-field')),
       '${text.substring(0, 60)}\n${text.substring(60)}\n',
     );
+    await tester.pump();
+    // The pasted key's id, to compare with laptop's Status.
+    expect(
+      tester.widget<Text>(find.byKey(const Key('tsm-paired-slot-key-id'))).data,
+      startsWith('Device key id ${key.keyIdHex}: compare it'),
+    );
     await tester.tap(find.byKey(const Key('tsm-paired-slot-go')));
     await wait(tester, 3);
     expect(service.requests.where((r) => r['op'] == 'device.change').last, {
@@ -593,6 +599,15 @@ void main() {
     expect(
       find.text('Set the device key of laptop with the master password'),
       findsOne,
+    );
+    // The master password path shows the id to compare too.
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const Key('tsm-paired-revoke-password-key-id')),
+          )
+          .data,
+      startsWith('Device key id ${key.keyIdHex}: compare it'),
     );
     await tester.enterText(
       find.byKey(const Key('tsm-paired-revoke-password-field')),
@@ -706,6 +721,74 @@ void main() {
     await wait(tester, 3);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('tsm-devicechange-prompt')), findsNothing);
+  });
+
+  testWidgets('a device key set by hand, asked by another machine: the '
+      'prompt shows the key\'s id to compare with the device\'s Status; a '
+      'key that cannot be read cannot be approved', (tester) async {
+    final key = (await tester.runAsync(
+      TomSecretsSlotKeyPair.generate,
+    ))!.publicKey;
+    await pairingScreen(tester);
+    Map<String, Object?> asked(String id, String outerKey) => {
+      'op': 'devicechange_needed',
+      'approvalId': 'bigbeast/$id',
+      'host': 'bigbeast',
+      'change': {
+        'id': id,
+        'action': 'slot',
+        'device': 'laptop',
+        'outerKey': outerKey,
+        'preparedBy': 'bigbeast',
+        'created': '2026-11-30T12:00:00Z',
+      },
+    };
+    service.emit(asked('dc-1', key.toBase64()));
+    await wait(tester, 3);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('tsm-devicechange-what'))).data,
+      'Set the device key of laptop by hand to the key with the id '
+      '${key.keyIdHex}: every vault with per-device keys is written again '
+      'with a slot for it.',
+    );
+    expect(
+      tester
+          .widget<SelectableText>(
+            find.byKey(const Key('tsm-devicechange-key-id')),
+          )
+          .data,
+      key.keyIdHex,
+    );
+    expect(
+      find.textContaining(
+        'Compare it with the id under Status › Device key '
+        'on laptop',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('slot key'), findsNothing);
+    await tester.tap(find.byKey(const Key('tsm-devicechange-approve')));
+    await wait(tester, 3);
+    expect(service.deviceChangeAnswers.single['decision'], 'approve');
+
+    service.emit(asked('dc-2', 'not a key'));
+    await wait(tester, 3);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('tsm-devicechange-what'))).data,
+      'Set the device key of laptop by hand: the key cannot be read.',
+    );
+    expect(find.byKey(const Key('tsm-devicechange-key-id')), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const Key('tsm-devicechange-approve')),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.byKey(const Key('tsm-devicechange-refuse')));
+    await wait(tester, 3);
+    expect(service.deviceChangeAnswers.last['decision'], 'never');
   });
 
   testWidgets('locking closes the window', (tester) async {
