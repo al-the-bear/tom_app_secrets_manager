@@ -974,6 +974,7 @@ final class TomSecretsApprovalPrompt {
     required this.passkey,
     required this.passkeyCreate,
     this.development = const {},
+    this.profile = 'production',
   });
 
   /// The prompt of [event], or null when it names no approval.
@@ -1025,8 +1026,13 @@ final class TomSecretsApprovalPrompt {
         for (final id in (event['development'] as List? ?? const []))
           if (id is String) ?TomSecretsDevelopmentRelaxation.of(id),
       },
+      profile: event['profile'] as String? ?? 'production',
     );
   }
+
+  /// The security profile of the device that asks (protocol.md 6.12):
+  /// `production`, `dev-server` or `dev-workstation`.
+  final String profile;
 
   /// The approval's id.
   final String approvalId;

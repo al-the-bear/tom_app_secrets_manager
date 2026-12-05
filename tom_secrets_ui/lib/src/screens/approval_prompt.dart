@@ -286,6 +286,16 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                       key: const Key('tsm-approval-development'),
                       style: TextStyle(color: theme.colorScheme.tertiary),
                     ),
+                  // The asking device's security profile (protocol.md
+                  // 6.12): a development profile is named.
+                  if (prompt.profile != 'production')
+                    Text(
+                      '${prompt.host} runs the ${prompt.profile} profile: '
+                      'its development secrets get relaxed checks, every '
+                      'other secret the full ones.',
+                      key: const Key('tsm-approval-profile'),
+                      style: TextStyle(color: theme.colorScheme.tertiary),
+                    ),
                 ],
               ),
               if (pick != null)

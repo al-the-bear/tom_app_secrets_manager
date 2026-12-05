@@ -962,6 +962,47 @@ void main() {
     expect(find.byType(TomSecretsRotateDialog), findsOneWidget);
   });
 
+  testWidgets('a device\'s security profile: a development profile with the '
+      'master password, its badge; production without one', (tester) async {
+    service.pairedDevices.add(
+      TomSecretsDeviceRecord(device: 'build1', paired: DateTime.utc(2026, 12)),
+    );
+    await pairingScreen(tester);
+    expect(find.byKey(const Key('tsm-paired-profile-build1')), findsNothing);
+    await tester.tap(find.byKey(const Key('tsm-paired-security-build1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-security-profile-dev-server')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('tsm-security-profile-password')),
+      demoPassword,
+    );
+    await tester.tap(find.byKey(const Key('tsm-security-profile-go')));
+    await wait(tester, 3);
+    expect(service.profiles['build1'], 'dev-server');
+    expect(find.byKey(const Key('tsm-paired-profile-build1')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('tsm-paired-profile-build1')),
+        matching: find.text('dev-server'),
+      ),
+      findsOneWidget,
+    );
+    // Back to production: no password asked.
+    await tester.tap(find.byKey(const Key('tsm-paired-security-build1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-security-profile-production')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('tsm-security-profile-password')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const Key('tsm-security-profile-go')));
+    await wait(tester, 3);
+    expect(service.profiles['build1'], 'production');
+    expect(find.byKey(const Key('tsm-paired-profile-build1')), findsNothing);
+  });
+
   testWidgets('locking closes the window', (tester) async {
     await pairingScreen(tester);
     final (_, port) = await openWindow(tester);

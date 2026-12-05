@@ -354,6 +354,21 @@ final class TomSecretsHostBridge {
       );
       return;
     }
+    if (op == 'security_profile') {
+      // A device's security profile changed (protocol.md 6.12), here or on
+      // another device: told whether the window is open or not.
+      final notifier = host.notifier;
+      final window = host.window;
+      await notifier?.notify(
+        title: 'Security profile changed',
+        body: event['profile'] == 'production'
+            ? '${event['device']} runs the production profile again.'
+            : '${event['device']} now runs the ${event['profile']} profile: '
+                  'relaxed checks for its development secrets.',
+        onClick: window == null ? null : () => unawaited(window.show()),
+      );
+      return;
+    }
     if (op != 'unlock_needed' &&
         op != 'approval_needed' &&
         op != 'devicechange_needed' &&

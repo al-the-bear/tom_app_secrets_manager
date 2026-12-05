@@ -257,10 +257,14 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// mode the vaults its key file gives it (`host.keys.get`).
   Future<void> loadDevices() async {
     final answer = await connection.request('pair.list');
+    final listed = (answer['devices'] as List? ?? const []).cast<Map>();
     _devices = [
-      for (final d in (answer['devices'] as List? ?? const []).cast<Map>())
-        _deviceRecord(d.cast<String, Object?>()),
+      for (final d in listed) _deviceRecord(d.cast<String, Object?>()),
     ];
+    _profiles = {
+      for (final d in listed)
+        '${d['device']}': '${d['profile'] ?? 'production'}',
+    };
     final servers = <String, TomSecretsServerVaults>{};
     for (final d in _devices) {
       if (!d.serverMode || d.isRevoked) continue;
@@ -275,6 +279,34 @@ class TomSecretsPairingModel extends ChangeNotifier {
   }
 
   Map<String, TomSecretsServerVaults> _serverVaults = const {};
+
+  Map<String, String> _profiles = const {};
+
+  /// Each paired device's security profile as its signed statement verifies
+  /// (protocol.md 6.12): `production`, `dev-server`, `dev-workstation`.
+  String profileOf(String device) => _profiles[device] ?? 'production';
+
+  /// Sets [device]'s security profile (`device.profile`): a development
+  /// profile with the master [password] typed again, `production` without.
+  /// Throws `TomSecretsAdminException` (reason `password_needed`,
+  /// `bad_password`, `device`).
+  Future<void> setProfile(
+    String device,
+    String profile, {
+    String? password,
+  }) async {
+    final fields = {'device': device, 'profile': profile};
+    if (password == null) {
+      await connection.request('device.profile', fields);
+    } else {
+      await connection.requestSealed(
+        'device.profile',
+        fields: fields,
+        sealed: {'password': utf8.encode(password)},
+      );
+    }
+    await loadDevices();
+  }
 
   /// The vaults of each server in server mode this device approves for, by
   /// device, as its key file holds them (protocol.md 6.10).

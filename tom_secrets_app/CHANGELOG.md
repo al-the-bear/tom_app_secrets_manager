@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.26
+
+- Device security profiles (protocol.md 6.12): Pairing › a device ›
+  "Security profile…" sets `production`, `dev-server` or `dev-workstation`
+  (a development profile with the master password typed again); a device
+  on a development profile shows a coloured badge; the approval prompt
+  names the asking device's profile; a profile change brings the
+  notification "Security profile changed". Apps on core 0.2.68, client
+  0.2.49, service 0.57.0; the guide.
+
 ## 0.1.25
 
 - A per-device vault the app writes gives a server in server mode a slot

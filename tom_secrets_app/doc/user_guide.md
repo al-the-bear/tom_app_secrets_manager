@@ -671,6 +671,12 @@ development vault only when Settings › This machine names it among the
 served vaults. Keep in a development vault only what a development machine
 may lose: another program of yours can reach it more easily.
 
+The relaxed checks apply only on a device whose **security profile** allows
+them: `dev-workstation` (a developer's desktop or laptop) or `dev-server`
+(a development or test server). On a `production` device, the default, a
+development vault gets every check. Set a device's profile on the
+[Pairing](#pairing-another-device) screen ("Security profile…").
+
 **To add an existing vault:** "New vault…", then "Add an existing vault".
 The dialog lists the vault files it finds in the repositories and folders
 of your vaults that no vault is listed at, and the vaults removed with their
@@ -1693,6 +1699,25 @@ vaults it serves (and paste a token for its repository) and choose "Pair
 where its key file is; this device then keeps it as a server and writes
 its key file with the vaults ticked. Its line then reads "server mode,
 serves: …".
+
+**A device's security profile.** **"Security profile…"** on a device's
+line (this machine's own among them) sets it:
+
+- `production` (the default): every vault, every check;
+- `dev-server`: development vaults only, with the checks they relax;
+- `dev-workstation`: development vaults with their relaxed checks,
+  personal and shared vaults with every check, no system vault.
+
+A development profile asks for the master password again; back to
+`production` asks for nothing. A device on a development profile shows it
+as a coloured badge on its line, its approval prompts name it ("… runs the
+dev-workstation profile: its development secrets get relaxed checks, every
+other secret the full ones"), and every change brings the notification
+"Security profile changed" on each of your devices. The profile is signed
+by the device that set it, so it cannot be changed on the device itself;
+that device's settings can only turn a relaxation off. A server made
+`dev-server` loses every vault of another kind from its key file at once,
+and cannot be given one.
 
 **A server paired before server mode** opens the primary vault like your
 desktop and holds every listed vault's keys. **"Make it a server…"** on

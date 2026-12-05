@@ -490,6 +490,18 @@ class _PairingState extends State<TomSecretsPairingView> {
               ].join(' · '),
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
+            // A development profile shows (protocol.md 6.12).
+            trailing: _model.profileOf(d.device) == 'production' || d.isRevoked
+                ? null
+                : Chip(
+                    key: Key('tsm-paired-profile-${d.device}'),
+                    label: Text(_model.profileOf(d.device)),
+                    backgroundColor: theme.colorScheme.tertiaryContainer,
+                    labelStyle: TextStyle(
+                      color: theme.colorScheme.onTertiaryContainer,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                  ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -569,6 +581,11 @@ class _PairingState extends State<TomSecretsPairingView> {
                           onPressed: () => unawaited(_serverVaults(d)),
                           child: const Text('Change…'),
                         ),
+                      TextButton(
+                        key: Key('tsm-paired-security-${d.device}'),
+                        onPressed: () => unawaited(_securityProfile(d)),
+                        child: const Text('Security profile…'),
+                      ),
                       if (!d.serverMode && d.outerKey != null)
                         TextButton(
                           key: Key('tsm-paired-make-server-${d.device}'),
@@ -801,6 +818,29 @@ class _PairingState extends State<TomSecretsPairingView> {
     if (store == null) return;
     await tomSecretsShowRotateDialog(context, store);
     await _loadDevices();
+  }
+
+  /// "Security profile…" (protocol.md 6.12): `production`, `dev-server` or
+  /// `dev-workstation` for [d]; a development profile with the master
+  /// password typed again, `production` at once.
+  Future<void> _securityProfile(TomSecretsDeviceRecord d) async {
+    final answer = await showDialog<({String profile, String password})>(
+      context: context,
+      builder: (_) => _SecurityProfileDialog(
+        device: d.device,
+        profile: _model.profileOf(d.device),
+      ),
+    );
+    if (answer == null) return;
+    try {
+      await _model.setProfile(
+        d.device,
+        answer.profile,
+        password: answer.profile == 'production' ? null : answer.password,
+      );
+    } on TomSecretsAdminException catch (e) {
+      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+    }
   }
 
   /// The labels of [d] (comma-separated), which the grant filters select
@@ -1178,4 +1218,104 @@ String? _serviceWords(TomSecretsDeviceRecord d) {
   } on FormatException {
     return null;
   }
+}
+
+/// The security profile dialog of one device (protocol.md 6.12): answers
+/// the profile chosen and the master password typed (for a development
+/// profile), or null when cancelled.
+class _SecurityProfileDialog extends StatefulWidget {
+  const _SecurityProfileDialog({required this.device, required this.profile});
+
+  final String device;
+  final String profile;
+
+  @override
+  State<_SecurityProfileDialog> createState() => _SecurityProfileDialogState();
+}
+
+class _SecurityProfileDialogState extends State<_SecurityProfileDialog> {
+  late String _chosen = widget.profile;
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    key: const Key('tsm-security-profile'),
+    title: Text('Security profile of ${widget.device}'),
+    content: SizedBox(
+      width: 540,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          RadioGroup<String>(
+            groupValue: _chosen,
+            onChanged: (v) => setState(() => _chosen = v ?? _chosen),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (id, text) in const [
+                  (
+                    'production',
+                    'Every vault, every check. For servers and desktops '
+                        'with real secrets.',
+                  ),
+                  (
+                    'dev-server',
+                    'Development vaults only, with the checks they relax. '
+                        'For development and test servers.',
+                  ),
+                  (
+                    'dev-workstation',
+                    'Development vaults with their relaxed checks; personal '
+                        'and shared vaults with every check; no system '
+                        'vault. For a developer\'s desktop or laptop.',
+                  ),
+                ])
+                  RadioListTile<String>(
+                    key: Key('tsm-security-profile-$id'),
+                    value: id,
+                    dense: true,
+                    title: Text(id),
+                    subtitle: Text(text),
+                  ),
+              ],
+            ),
+          ),
+          if (_chosen != 'production') ...[
+            const SizedBox(height: 8),
+            const Text(
+              'A development profile relaxes checks for development '
+              'secrets on that device. Type the master password to '
+              'confirm.',
+            ),
+            TextField(
+              key: const Key('tsm-security-profile-password'),
+              controller: _password,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Master password'),
+            ),
+          ],
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const Key('tsm-security-profile-go'),
+        onPressed: () => Navigator.of(
+          context,
+        ).pop((profile: _chosen, password: _password.text)),
+        child: const Text('Set'),
+      ),
+    ],
+  );
 }

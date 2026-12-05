@@ -82,6 +82,7 @@ Map<String, Object?> _prompt(
   String id, {
   bool wantToken = false,
   List<String>? development,
+  String? profile,
 }) => {
   'approvalId': id,
   'host': 'demo-host',
@@ -98,6 +99,7 @@ Map<String, Object?> _prompt(
   ],
   if (wantToken) 'wantClientToken': true,
   'development': ?development,
+  'profile': ?profile,
 };
 
 void main() {
@@ -225,6 +227,7 @@ void main() {
       service.ask(
         _prompt(
           'a-1',
+          profile: 'dev-workstation',
           development: [
             'injection-variables',
             'pins',
@@ -240,6 +243,10 @@ void main() {
             .data,
         'Development secrets, checked less strictly: injection variables '
         'allowed, not pinned by default, the folder preselected.',
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('tsm-approval-profile'))).data,
+        contains('demo-host runs the dev-workstation profile'),
       );
       expect(
         tester
@@ -258,6 +265,7 @@ void main() {
       service.ask(_prompt('a-2'));
       await wait(tester);
       expect(find.byKey(const Key('tsm-approval-development')), findsNothing);
+      expect(find.byKey(const Key('tsm-approval-profile')), findsNothing);
       await tester.tap(find.byKey(const Key('tsm-approval-decision-always')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('tsm-approval-answer')));

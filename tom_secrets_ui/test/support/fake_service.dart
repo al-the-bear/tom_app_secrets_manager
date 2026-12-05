@@ -1243,8 +1243,22 @@ final class FakeService implements TomSecretsAdminChannel {
         _unlocked();
         return {
           'op': 'pairedDevices',
-          'devices': [for (final d in pairedDevices) d.toJson()],
+          'devices': [
+            for (final d in pairedDevices)
+              {...d.toJson(), 'profile': profiles[d.device] ?? 'production'},
+          ],
         };
+      case 'device.profile':
+        _unlocked();
+        if (args['profile'] != 'production') {
+          throw TomSecretsAdminException(
+            'denied',
+            'the master password is needed',
+            details: {'reason': 'password_needed'},
+          );
+        }
+        profiles['${args['device']}'] = 'production';
+        return {'op': 'ok', 'profile': 'production'};
       case 'compact':
         _unlocked();
         compactions.add(args);
@@ -1789,6 +1803,9 @@ final class FakeService implements TomSecretsAdminChannel {
   /// change them.
   final List<TomSecretsDeviceRecord> pairedDevices = [];
 
+  /// The devices' security profiles as `device.profile` set them.
+  final Map<String, String> profiles = {};
+
   /// The vaults each server in server mode is given (`host.keys.set`).
   final Map<String, List<String>> serverVaults = {};
 
@@ -1842,6 +1859,18 @@ final class FakeService implements TomSecretsAdminChannel {
         _unlocked();
         quickToken = List<int>.generate(32, (i) => i + 1);
         return {'op': 'quickToken', 'token': Uint8List.fromList(quickToken!)};
+      case 'device.profile':
+        _unlocked();
+        if (utf8.decode(sealed['password']!) != demoPassword) {
+          throw denied('bad_password');
+        }
+        profiles['${fields['device']}'] = '${fields['profile']}';
+        emit({
+          'op': 'security_profile',
+          'device': fields['device'],
+          'profile': fields['profile'],
+        });
+        return {'op': 'ok', 'profile': fields['profile']};
       case 'unlock' when sealed.containsKey('pin'):
         if (quickPin == null) throw denied('no_quick_unlock');
         if (utf8.decode(sealed['pin']!) != quickPin) {
