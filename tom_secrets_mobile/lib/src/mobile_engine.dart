@@ -627,10 +627,14 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
   Future<void> _takeNextKeys() async {
     final primary = _vaults.primary;
     if (primary == null) return;
-    // The devices a format-2 write carries.
-    _slots.devices = await tomSecretsSlotDevices(
+    // The devices a format-2 write carries; a server in server mode only
+    // in the vaults it serves.
+    final set = await tomSecretsSlotDeviceSet(
       TomSecretsDeviceRecords(primary.file).list(),
     );
+    _slots
+      ..devices = set.devices
+      ..scoped = set.scoped;
     final next = TomSecretsPrimaryNextKeys.of(primary.file);
     _vaults.primaryNextKeys = next;
     final ids = <String>[];
@@ -1124,6 +1128,11 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
               'slots': {
                 'self': base64.encode(secret),
                 'devices': [for (final d in _slots.devices) d.toBase64()],
+                if (_slots.scoped.isNotEmpty)
+                  'scoped': {
+                    for (final MapEntry(:key, :value) in _slots.scoped.entries)
+                      key: [for (final d in value) d.toBase64()],
+                  },
               },
           };
         } on StateError catch (e) {

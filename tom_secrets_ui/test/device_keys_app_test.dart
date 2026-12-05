@@ -155,6 +155,26 @@ void main() {
     return entry.getString(KdbxKeyCommon.PASSWORD)?.getText();
   }
 
+  testWidgets('to per-device keys: a server in server mode gets a slot only '
+      'when it serves the vault (vaultKeys\' scoped devices)', (tester) async {
+    final server = (await tester.runAsync(TomSecretsSlotKeyPair.generate))!;
+    final elsewhere = (await tester.runAsync(TomSecretsSlotKeyPair.generate))!;
+    service.slotScoped = {
+      _secrets: [server.publicKey],
+      'github:$_repo/other.kdbx.tsmx': [elsewhere.publicKey],
+    };
+    await keysScreen(tester);
+    await tester.tap(find.byKey(const Key('tsm-device-keys-secrets')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-device-keys-go')));
+    await wait(tester, 15);
+    final up = secrets().stored;
+    expect(tomSecretsOuterFormatOf(up), 2);
+    expect(tomSecretsOuterKeyIds(up), contains(server.keyIdHex));
+    expect(tomSecretsOuterKeyIds(up), isNot(contains(elsewhere.keyIdHex)));
+    expect(await apiKey(tester, up, device: server), 'demo-secrets-key');
+  });
+
   testWidgets('to per-device keys and back: the slots, the recovery key '
       'on the sheet, the content kept, the history cut on the way back', (
     tester,
@@ -236,10 +256,7 @@ void main() {
       TomSecretsRepositoryKey.fromBase64(repoKey).keyIdHex,
     ]);
     expect(await apiKey(tester, down, keys: repoKey), 'demo-secrets-key');
-    expect(service.compactions.last, {
-      'repository': _repo,
-      'retentionDays': 0,
-    });
+    expect(service.compactions.last, {'repository': _repo, 'retentionDays': 0});
     await tester.tap(find.byKey(const Key('tsm-device-keys-close')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('tsm-device-keys-secrets')), findsOneWidget);

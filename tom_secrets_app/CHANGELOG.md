@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.25
+
+- A per-device vault the app writes gives a server in server mode a slot
+  only when the server serves it (`vaultKeys`' scoped devices); the phone
+  does the same. Apps on core 0.2.67, service 0.56.0.
+
 ## 0.1.24
 
 - A server paired before server mode is moved into it from the Pairing

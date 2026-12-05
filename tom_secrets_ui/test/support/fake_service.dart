@@ -486,6 +486,11 @@ final class FakeService implements TomSecretsAdminChannel {
             'slots': {
               'self': self.secretBase64(),
               'devices': [for (final d in slotDevices) d.toBase64()],
+              if (slotScoped.isNotEmpty)
+                'scoped': {
+                  for (final MapEntry(:key, :value) in slotScoped.entries)
+                    key: [for (final d in value) d.toBase64()],
+                },
             },
         };
       case 'vaultFile':
@@ -1738,8 +1743,12 @@ final class FakeService implements TomSecretsAdminChannel {
   /// them.
   List<TomSecretsSlotPublicKey> slotDevices = [];
 
+  /// **[C]** The servers in server mode, each for the vaults it serves (by
+  /// vault identity), as `vaultKeys` names them.
+  Map<String, List<TomSecretsSlotPublicKey>> slotScoped = {};
+
   TomSecretsSlotDirectory get _slotDirectory =>
-      TomSecretsSlotDirectory(devices: slotDevices)
+      TomSecretsSlotDirectory(devices: slotDevices, scoped: slotScoped)
         ..selfSecret = selfSlot?.secret;
 
   /// **[C]** This device's slot public key (base64) and its id, as

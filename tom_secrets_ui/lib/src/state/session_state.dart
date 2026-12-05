@@ -1269,6 +1269,15 @@ class TomSecretsSession extends ChangeNotifier {
         for (final d in (slots['devices'] as List? ?? const []))
           TomSecretsSlotPublicKey.fromBase64('$d'),
       ];
+      // The servers in server mode, each for the vaults it serves.
+      _slots.scoped = {
+        for (final MapEntry(:key, :value)
+            in ((slots['scoped'] as Map?) ?? const {}).entries)
+          '$key': [
+            for (final d in value as List)
+              TomSecretsSlotPublicKey.fromBase64('$d'),
+          ],
+      };
     }
     return set;
   }
