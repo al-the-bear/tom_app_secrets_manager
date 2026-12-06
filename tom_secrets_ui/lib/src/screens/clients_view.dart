@@ -13,6 +13,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -22,6 +23,7 @@ import 'package:tom_secrets_client/admin.dart'
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show TomSecretsSshGrantSecret;
 
+import '../ports/desktop_ports.dart' show TomSecretsHost;
 import '../state/approval_watch.dart';
 import '../state/clients.dart';
 import '../state/service_connection.dart';
@@ -987,8 +989,14 @@ class _AuditState extends State<_AuditTab> {
   final _ref = TextEditingController();
   String? _host;
   String? _outcome;
-  List<TomSecretsAuditEntry>? _records;
+  List<TomSecretsAuditLine>? _records;
   String? _error;
+
+  /// The device whose audit is shown: null for this one, else a host this
+  /// device holds the shipped audit of (protocol.md 7.7).
+  String? _device;
+  List<TomSecretsAuditHost> _devices = const [];
+  String? _verified;
 
   @override
   void initState() {
@@ -1008,14 +1016,26 @@ class _AuditState extends State<_AuditTab> {
       context.read<TomSecretsServiceConnection>(),
     );
     final now = DateTime.now();
+    final ref = _ref.text.trim().isEmpty ? null : _ref.text.trim();
     try {
-      final records = await api.audit(
-        from: now.subtract(_period),
-        to: now,
-        ref: _ref.text.trim().isEmpty ? null : _ref.text.trim(),
-      );
+      List<TomSecretsAuditHost> devices;
+      try {
+        devices = await api.auditHosts();
+      } on TomSecretsAdminException {
+        devices = const [];
+      }
+      final device = _device;
+      final records = device == null
+          ? await api.audit(from: now.subtract(_period), to: now, ref: ref)
+          : await api.hostAudit(
+              device,
+              from: now.subtract(_period),
+              to: now,
+              ref: ref,
+            );
       if (mounted) {
         setState(() {
+          _devices = devices;
           _records = records;
           _error = null;
         });
@@ -1025,24 +1045,71 @@ class _AuditState extends State<_AuditTab> {
     }
   }
 
+  /// "Verify the audit of `<host>`": its held chain walked again.
+  Future<void> _verify(String host) async {
+    final api = TomSecretsClientsApi(
+      context.read<TomSecretsServiceConnection>(),
+    );
+    try {
+      final v = await api.verifyAudit(host);
+      final from = (v['baseSeq'] as int? ?? 0) + 1;
+      final text = v['ok'] == true
+          ? 'The audit of $host is whole: records $from to ${v['seq']}, '
+                'signed up to ${v['signedSeq']}.'
+          : 'The audit of $host was changed or cut: '
+                '${v['brokenReason']} at record ${v['brokenSeq']} '
+                '(whole from $from to ${v['seq']}).';
+      if (mounted) setState(() => _verified = text);
+    } on TomSecretsAdminException catch (e) {
+      if (mounted) {
+        setState(() => _verified = tomSecretsDescribeAdminError(e));
+      }
+    }
+  }
+
+  /// The records shown, as JSON, saved where the user chooses.
+  Future<void> _export(List<TomSecretsAuditLine> shown) async {
+    final files = context.read<TomSecretsHost>().files;
+    final name =
+        'audit-${_device ?? 'this-device'}-'
+        '${DateTime.now().toUtc().toIso8601String().substring(0, 10)}.json';
+    final bytes = Uint8List.fromList(
+      utf8.encode(
+        const JsonEncoder.withIndent(
+          '  ',
+        ).convert([for (final r in shown) r.wire]),
+      ),
+    );
+    final saved = await files?.save(name, bytes) ?? false;
+    if (mounted && saved) {
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text('Saved ${shown.length} records')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final records = _records;
     final client = _client.text.trim().toLowerCase();
+    final device = _device;
+    final held = device == null
+        ? null
+        : _devices.where((d) => d.host == device).firstOrNull;
     final shown = [
-      for (final r in records ?? const <TomSecretsAuditEntry>[])
+      for (final r in records ?? const <TomSecretsAuditLine>[])
         if ((_host == null || r.host == _host) &&
             (_outcome == null || r.outcome == _outcome) &&
             (client.isEmpty || r.client.toLowerCase().contains(client)))
           r,
     ];
     final hosts = {
-      for (final r in records ?? const <TomSecretsAuditEntry>[]) r.host,
+      for (final r in records ?? const <TomSecretsAuditLine>[]) r.host,
       ?_host,
     }.toList()..sort();
     final outcomes = {
-      for (final r in records ?? const <TomSecretsAuditEntry>[]) r.outcome,
+      for (final r in records ?? const <TomSecretsAuditLine>[]) r.outcome,
       ?_outcome,
     }.toList()..sort();
     return Column(
@@ -1055,6 +1122,32 @@ class _AuditState extends State<_AuditTab> {
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              DropdownButton<String?>(
+                key: const Key('tsm-audit-device'),
+                value: _device,
+                isDense: true,
+                items: [
+                  const DropdownMenuItem(
+                    value: null,
+                    child: Text('This device'),
+                  ),
+                  for (final d in _devices)
+                    DropdownMenuItem(
+                      value: d.host,
+                      child: Text(
+                        d.alert == null ? d.host : '${d.host} (alert)',
+                      ),
+                    ),
+                ],
+                onChanged: (d) {
+                  setState(() {
+                    _device = d;
+                    _verified = null;
+                    _records = null;
+                  });
+                  unawaited(_load());
+                },
+              ),
               DropdownButton<Duration>(
                 key: const Key('tsm-audit-period'),
                 value: _period,
@@ -1125,9 +1218,47 @@ class _AuditState extends State<_AuditTab> {
                 icon: const Icon(Icons.refresh),
                 onPressed: () => unawaited(_load()),
               ),
+              TextButton.icon(
+                key: const Key('tsm-audit-export'),
+                icon: const Icon(Icons.download_outlined),
+                label: const Text('Export as JSON'),
+                onPressed: shown.isEmpty
+                    ? null
+                    : () => unawaited(_export(shown)),
+              ),
+              if (device != null)
+                TextButton.icon(
+                  key: const Key('tsm-audit-verify'),
+                  icon: const Icon(Icons.verified_outlined),
+                  label: Text('Verify the audit of $device'),
+                  onPressed: () => unawaited(_verify(device)),
+                ),
             ],
           ),
         ),
+        // The chain this device holds of the host, and its alert.
+        if (held != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Text(
+              held.alert ??
+                  'Shipped records ${held.baseSeq + 1} to ${held.seq}, '
+                      'signed up to ${held.signedSeq}'
+                      '${held.signedTime == null ? '' : ', last signed ${tomSecretsAge(held.signedTime!)}'}.',
+              key: const Key('tsm-audit-state'),
+              style: held.alert == null
+                  ? theme.textTheme.bodySmall
+                  : TextStyle(
+                      color: theme.colorScheme.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+            ),
+          ),
+        if (_verified case final verified?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Text(verified, key: const Key('tsm-audit-verified')),
+          ),
         const Divider(height: 1),
         Expanded(
           child: _error != null

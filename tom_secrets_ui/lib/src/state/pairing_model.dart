@@ -96,7 +96,29 @@ class TomSecretsPairingModel extends ChangeNotifier {
              connection,
              stores: stores,
              device: device,
-           ));
+           )) {
+    // A host's audit alert came or cleared (protocol.md 7.7): the lines
+    // follow.
+    _alerts = connection.events.listen((e) {
+      if (e['op'] == 'audit_alert' && !_disposed) unawaited(_reloadAlerts());
+    });
+  }
+
+  StreamSubscription<Map<String, Object?>>? _alerts;
+
+  Future<void> _reloadAlerts() async {
+    try {
+      final audit = await connection.request('audit.hosts');
+      _auditAlerts = {
+        for (final h in (audit['hosts'] as List? ?? const []).cast<Map>())
+          if (h['alert'] case final Map<dynamic, dynamic> alert)
+            '${h['host']}': '${alert['message']}',
+      };
+      if (!_disposed) notifyListeners();
+    } on TomSecretsAdminException {
+      // Locked meanwhile: the next load reads them.
+    }
+  }
 
   final TomSecretsRelay Function(
     TomSecretsRelayId id,
@@ -275,8 +297,18 @@ class TomSecretsPairingModel extends ChangeNotifier {
       }
     }
     _serverVaults = servers;
+    // The hosts' audit chains this device holds (protocol.md 7.7): their
+    // alerts mark the lines red.
+    await _reloadAlerts();
     notifyListeners();
   }
+
+  Map<String, String> _auditAlerts = const {};
+
+  /// The audit alert of each host this device approves for (protocol.md
+  /// 7.7), by device: "the audit of `<host>` is … behind", "… was changed
+  /// or cut".
+  Map<String, String> get auditAlerts => _auditAlerts;
 
   Map<String, TomSecretsServerVaults> _serverVaults = const {};
 
@@ -751,6 +783,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   @override
   void dispose() {
     unawaited(close());
+    unawaited(_alerts?.cancel());
     _disposed = true;
     super.dispose();
   }

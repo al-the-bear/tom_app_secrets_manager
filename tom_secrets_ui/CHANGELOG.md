@@ -2,6 +2,13 @@
 
 ## 0.1.0
 
+- The audit of other devices (protocol.md 7.7): Clients › Audit log
+  chooses "This device" or a host this device approves for, whose shipped
+  records it shows with how far they are held and signed, "Verify the audit
+  of …" and "Export as JSON"; a host whose audit is behind, changed or
+  unsigned shows red on the Pairing screen with the reason, and an
+  `audit_alert` is a notification. The app's own audit-line class is
+  `TomSecretsAuditLine` (core's `TomSecretsAuditEntry` is the chain's).
 - Derived credentials (protocol.md 5.2): the entry editor's "Derive
   short-lived credentials" makes an API token an AWS source (role ARN,
   external id, lifetime, STS region) or a GitHub App source (App id,

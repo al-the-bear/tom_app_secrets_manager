@@ -59,6 +59,31 @@ final class _Notifier implements TomSecretsNotifier {
   }
 }
 
+final class _Files implements TomSecretsFiles {
+  (String, Uint8List)? saved;
+
+  @override
+  Future<({String name, Uint8List bytes})?> pick() async => null;
+
+  @override
+  Future<bool> save(String name, Uint8List bytes) async {
+    saved = (name, bytes);
+    return true;
+  }
+
+  @override
+  Future<String?> choosePath({
+    required bool save,
+    String? suggestedName,
+  }) async => null;
+
+  @override
+  Future<Uint8List> read(String path) async => Uint8List(0);
+
+  @override
+  Future<bool> delete(String path) async => false;
+}
+
 final class _Login implements TomSecretsLoginItem {
   bool enabled = true;
   @override
@@ -681,6 +706,101 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('/usr/bin/demo-app'), findsNothing);
       expect(find.text('/usr/bin/python3 /srv/demo/job.py'), findsOneWidget);
+    });
+  });
+
+  group('the audit of another device (protocol.md 7.7)', () {
+    setUp(() {
+      service.auditHosts['srv'] = {
+        'host': 'srv',
+        'since': '2026-12-01T00:00:00Z',
+        'baseSeq': 0,
+        'seq': 2,
+        'hash': '0' * 64,
+        'signedSeq': 2,
+        'signedTime': DateTime.now().toUtc().toIso8601String(),
+      };
+      final now = DateTime.now().toUtc();
+      service.hostAudit['srv'] = [
+        {
+          'seq': 1,
+          'time': now.subtract(const Duration(minutes: 5)).toIso8601String(),
+          'host': 'srv',
+          'identity': {'kind': 'exe', 'exe': '/usr/bin/deploy'},
+          'refs': ['fleet/Db/main'],
+          'outcome': 'allowed',
+        },
+        {
+          'seq': 2,
+          'time': now.subtract(const Duration(minutes: 1)).toIso8601String(),
+          'host': 'srv',
+          'identity': {'kind': 'exe', 'exe': '/usr/bin/curl'},
+          'refs': ['fleet/Api/token'],
+          'outcome': 'denied:never',
+        },
+      ];
+    });
+
+    testWidgets('the shipped records of a host, filtered, verified and '
+        'exported as JSON; an alert is a notification', (tester) async {
+      final files = _Files();
+      host = TomSecretsHost(
+        service: FakeHost(service),
+        preferences: preferences,
+        clipboard: _Clipboard(),
+        window: window,
+        notifier: notifier,
+        loginItem: login,
+        captureGuard: capture,
+        files: files,
+      );
+      await unlocked(tester);
+      await tester.tap(find.text('Clients'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Audit log'));
+      await tester.pumpAndSettle();
+      await wait(tester);
+      await tester.tap(find.byKey(const Key('tsm-audit-device')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('srv').last);
+      await tester.pumpAndSettle();
+      await wait(tester);
+      expect(find.text('/usr/bin/deploy'), findsOneWidget);
+      expect(find.text('/usr/bin/curl'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('tsm-audit-state'))).data,
+        startsWith('Shipped records 1 to 2, signed up to 2'),
+      );
+      // Filtered by program.
+      await tester.enterText(find.byKey(const Key('tsm-audit-client')), 'curl');
+      await tester.pump();
+      expect(find.text('/usr/bin/deploy'), findsNothing);
+      // Exported: what is shown, as JSON.
+      await tester.tap(find.byKey(const Key('tsm-audit-export')));
+      await wait(tester);
+      expect(files.saved?.$1, startsWith('audit-srv-'));
+      final exported = jsonDecode(utf8.decode(files.saved!.$2)) as List;
+      expect(exported.single['refs'], ['fleet/Api/token']);
+      // Verified.
+      await tester.tap(find.byKey(const Key('tsm-audit-verify')));
+      await wait(tester);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('tsm-audit-verified'))).data,
+        'The audit of srv is whole: records 1 to 2, signed up to 2.',
+      );
+      // An alert while the window is closed: a notification.
+      window.visible = false;
+      service.emit({
+        'op': 'audit_alert',
+        'host': 'srv',
+        'kind': 'broken',
+        'message': 'the audit of srv was changed or cut (gap at record 3)',
+      });
+      await wait(tester);
+      expect(notifier.shown.last, (
+        'An audit was changed or cut',
+        'the audit of srv was changed or cut (gap at record 3)',
+      ));
     });
   });
 

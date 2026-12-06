@@ -479,8 +479,14 @@ class _PairingState extends State<TomSecretsPairingView> {
             dense: true,
             contentPadding: EdgeInsets.zero,
             leading: Icon(
-              d.isRevoked ? Icons.block : Icons.computer,
-              color: d.isRevoked ? theme.colorScheme.error : null,
+              d.isRevoked
+                  ? Icons.block
+                  : _model.auditAlerts.containsKey(d.device)
+                  ? Icons.report_gmailerrorred
+                  : Icons.computer,
+              color: d.isRevoked || _model.auditAlerts.containsKey(d.device)
+                  ? theme.colorScheme.error
+                  : null,
             ),
             title: Text(
               [
@@ -505,6 +511,16 @@ class _PairingState extends State<TomSecretsPairingView> {
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Its audit is behind, broken or unsigned (protocol.md 7.7).
+                if (_model.auditAlerts[d.device] case final alert?)
+                  Text(
+                    alert,
+                    key: Key('tsm-paired-audit-${d.device}'),
+                    style: TextStyle(
+                      color: theme.colorScheme.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 Text(
                   [
                     'paired ${date(d.paired)}'

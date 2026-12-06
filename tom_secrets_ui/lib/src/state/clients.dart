@@ -140,14 +140,49 @@ final class TomSecretsGrant {
   }
 }
 
+/// A host's audit chain as this device holds it (protocol.md 7.7).
+@immutable
+final class TomSecretsAuditHost {
+  const TomSecretsAuditHost._(this.wire);
+
+  /// An `audit.hosts` item.
+  factory TomSecretsAuditHost.fromWire(Map<String, Object?> wire) =>
+      TomSecretsAuditHost._(Map.unmodifiable(wire));
+
+  /// The item as the service sent it.
+  final Map<String, Object?> wire;
+
+  /// The host.
+  String get host => wire['host'] as String? ?? '';
+
+  /// The last entry held and verified.
+  int get seq => wire['seq'] as int? ?? 0;
+
+  /// The entry the held chain starts after.
+  int get baseSeq => wire['baseSeq'] as int? ?? 0;
+
+  /// The last entry a signed head covers.
+  int get signedSeq => wire['signedSeq'] as int? ?? 0;
+
+  /// When the newest head was signed, or null.
+  DateTime? get signedTime =>
+      DateTime.tryParse(wire['signedTime'] as String? ?? '');
+
+  /// The alert now (`lag`, `broken`, `unsigned`), or null.
+  String? get alertKind => (wire['alert'] as Map?)?['kind'] as String?;
+
+  /// The alert in words, or null.
+  String? get alert => (wire['alert'] as Map?)?['message'] as String?;
+}
+
 /// A record of the audit log (`audit.query`).
 @immutable
-final class TomSecretsAuditEntry {
-  const TomSecretsAuditEntry._(this.wire);
+final class TomSecretsAuditLine {
+  const TomSecretsAuditLine._(this.wire);
 
   /// The record as `audit.query` answers it.
-  factory TomSecretsAuditEntry.fromWire(Map<String, Object?> wire) =>
-      TomSecretsAuditEntry._(Map.unmodifiable(wire));
+  factory TomSecretsAuditLine.fromWire(Map<String, Object?> wire) =>
+      TomSecretsAuditLine._(Map.unmodifiable(wire));
 
   /// The record as the service sent it.
   final Map<String, Object?> wire;
@@ -178,6 +213,10 @@ final class TomSecretsAuditEntry {
 
   /// The grant that decided it, or null.
   String? get grantId => wire['grantId'] as String?;
+
+  /// Its number in a host's audit chain (protocol.md 7.7), for a host's
+  /// record this device holds; null for this device's own.
+  int? get seq => wire['seq'] as int?;
 
   /// The device that approved it, or null.
   String? get approver => wire['approver'] as String?;
@@ -439,10 +478,7 @@ final class TomSecretsClientsApi {
 
   /// Gives the paired [device] the [labels] (`device.label`).
   Future<void> setDeviceLabels(String device, List<String> labels) =>
-      connection.request('device.label', {
-        'device': device,
-        'labels': labels,
-      });
+      connection.request('device.label', {'device': device, 'labels': labels});
 
   /// Adds a grant for [host] before a client asks (a pre-approval): [subject]
   /// (`exe <path>`, `script <interpreter> <path>`, `interpreter <path>`,
@@ -481,7 +517,7 @@ final class TomSecretsClientsApi {
 
   /// The audit records between [from] and [to], filtered by the service by
   /// [subject] and [ref].
-  Future<List<TomSecretsAuditEntry>> audit({
+  Future<List<TomSecretsAuditLine>> audit({
     required DateTime from,
     required DateTime to,
     String? subject,
@@ -495,9 +531,44 @@ final class TomSecretsClientsApi {
     });
     return [
       for (final r in (answer['records'] as List? ?? const []).cast<Map>())
-        TomSecretsAuditEntry.fromWire(r.cast<String, Object?>()),
+        TomSecretsAuditLine.fromWire(r.cast<String, Object?>()),
     ]..sort((a, b) => b.time.compareTo(a.time));
   }
+
+  /// The audit chains this device holds of the hosts it approves for
+  /// (`audit.hosts`, protocol.md 7.7).
+  Future<List<TomSecretsAuditHost>> auditHosts() async {
+    final answer = await connection.request('audit.hosts');
+    return [
+      for (final h in (answer['hosts'] as List? ?? const []).cast<Map>())
+        TomSecretsAuditHost.fromWire(h.cast<String, Object?>()),
+    ];
+  }
+
+  /// [host]'s audit records this device holds between [from] and [to]
+  /// (`audit.host.query`), newest first.
+  Future<List<TomSecretsAuditLine>> hostAudit(
+    String host, {
+    required DateTime from,
+    required DateTime to,
+    String? ref,
+  }) async {
+    final answer = await connection.request('audit.host.query', {
+      'host': host,
+      'from': from.toUtc().toIso8601String(),
+      'to': to.toUtc().toIso8601String(),
+      'ref': ?ref,
+    });
+    return [
+      for (final r in (answer['records'] as List? ?? const []).cast<Map>())
+        TomSecretsAuditLine.fromWire(r.cast<String, Object?>()),
+    ]..sort((a, b) => b.time.compareTo(a.time));
+  }
+
+  /// "Verify the audit of [host]" (`audit.verify`): its held chain walked
+  /// again.
+  Future<Map<String, Object?>> verifyAudit(String host) =>
+      connection.request('audit.verify', {'host': host});
 
   /// Every key the service knows a due date of, soonest first.
   Future<List<TomSecretsKeyInfo>> keys() async {

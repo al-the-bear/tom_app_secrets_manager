@@ -369,6 +369,20 @@ final class TomSecretsHostBridge {
       );
       return;
     }
+    if (op == 'audit_alert' && event['kind'] != null) {
+      // A host's audit is behind, broken or unsigned (protocol.md 7.7):
+      // told whether the window is open or not.
+      final notifier = host.notifier;
+      final window = host.window;
+      await notifier?.notify(
+        title: event['kind'] == 'lag'
+            ? 'An audit is behind'
+            : 'An audit was changed or cut',
+        body: '${event['message'] ?? 'the audit of ${event['host']}'}',
+        onClick: window == null ? null : () => unawaited(window.show()),
+      );
+      return;
+    }
     if (op != 'unlock_needed' &&
         op != 'approval_needed' &&
         op != 'devicechange_needed' &&

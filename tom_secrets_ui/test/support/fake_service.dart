@@ -209,6 +209,12 @@ final class FakeService implements TomSecretsAdminChannel {
       StreamController.broadcast();
   final List<Map<String, Object?>> requests = [];
 
+  /// The hosts' audit chains `audit.hosts` lists, by host.
+  final Map<String, Map<String, Object?>> auditHosts = {};
+
+  /// The records `audit.host.query` answers, by host.
+  final Map<String, List<Map<String, Object?>>> hostAudit = {};
+
   /// What `derive.test` answers (`kind`, `expires`); null refuses it.
   Map<String, Object?>? deriveTest;
 
@@ -752,6 +758,42 @@ final class FakeService implements TomSecretsAdminChannel {
             for (final r in audit)
               if (ref == null || (r['refs']! as List).contains(ref)) r,
           ],
+        };
+      // The hosts' audit chains this device holds (protocol.md 7.7).
+      case 'audit.hosts':
+        _unlocked();
+        return {
+          'op': 'auditHosts',
+          'hosts': [for (final h in auditHosts.values) h],
+        };
+      case 'audit.host.query':
+        _unlocked();
+        final ref = args['ref'];
+        return {
+          'op': 'auditRecords',
+          'host': args['host'],
+          'records': [
+            for (final r in hostAudit[args['host']] ?? const [])
+              if (ref == null || (r['refs']! as List).contains(ref)) r,
+          ],
+        };
+      case 'audit.verify':
+        _unlocked();
+        final h = auditHosts[args['host']];
+        if (h == null) {
+          throw TomSecretsAdminException('not_found', 'no such host');
+        }
+        return {
+          'op': 'auditVerified',
+          'host': args['host'],
+          'ok': h['brokenSeq'] == null,
+          'baseSeq': h['baseSeq'] ?? 0,
+          'seq': h['seq'],
+          'signedSeq': h['signedSeq'],
+          if (h['brokenSeq'] != null) ...{
+            'brokenSeq': h['brokenSeq'],
+            'brokenReason': h['brokenReason'],
+          },
         };
       case 'approvers.cliSwitch':
         _unlocked();

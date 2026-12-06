@@ -1187,7 +1187,29 @@ Its tabs:
 - **"Approval code"**: see below.
 - **"Audit log"**: who read what and with which outcome, filtered by time
   ("Last 1 h" to "Last 30 days"), host, outcome, client and reference. An
-  SSH signature names its key, the host and whether it was forwarded.
+  SSH signature names its key, the host and whether it was forwarded. The
+  first list chooses whose audit: **"This device"**, or a device this one
+  approves for, whose audit it shipped here (below). "Export as JSON"
+  saves the records shown.
+
+#### The audit of your other devices
+
+Every device sends its audit to the devices that approve for it, so that
+someone who breaks into it cannot erase what happened before: over the
+approval link within a minute, or through the vault repository every five
+minutes when no approver is connected. Each record is chained to the one
+before and signed by the device, so a removed or changed record shows.
+
+Choose the device in the Audit log's first list to see its records. The
+line above them says which records are here and up to which one they are
+signed. **"Verify the audit of …"** checks the whole chain again and says
+whether it is whole, or where it was changed or cut.
+
+A device whose audit has not come for more than 24 hours (7 days for a
+device on a development profile), was changed or cut, or carries records
+without a signature is shown red on the Pairing screen, with what is
+wrong, and you get a notification. A device that is switched off for a
+few days shows the same: look at it before you assume an attack.
 
 ### Grants
 
@@ -1672,9 +1694,12 @@ ends it early; leaving the screen or locking closes it too.
 
 **"Paired devices"** lists each device with its platform, when and by
 whom it was paired, the key ids it received, its key-pair dates and how it
-reaches GitHub. "no device key yet: per-device vaults have no slot for it"
-marks a device that vaults with [per-device keys](#per-device-keys) hold
-no slot for; a device that has one shows "device key" and its id, the same
+reaches GitHub. A device whose audit is behind or was changed shows red,
+with the reason (see
+[The audit of your other devices](#the-audit-of-your-other-devices)).
+"no device key yet: per-device vaults have no slot for it" marks a device
+that vaults with [per-device keys](#per-device-keys) hold no slot for; a
+device that has one shows "device key" and its id, the same
 id that device's Status (Device key) and `tsm status` show. A device that
 runs a secrets service also shows its **service identity**, eight words
 such as `harbor-violet-cedar-lantern-maple-orbit-pebble-quill`: the same

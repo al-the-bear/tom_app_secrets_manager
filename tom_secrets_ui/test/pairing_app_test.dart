@@ -962,6 +962,53 @@ void main() {
     expect(find.byType(TomSecretsRotateDialog), findsOneWidget);
   });
 
+  testWidgets('a host whose audit is behind or was changed shows red with '
+      'what is wrong, and follows an alert as it comes (protocol.md 7.7)', (
+    tester,
+  ) async {
+    service.pairedDevices.addAll([
+      TomSecretsDeviceRecord(device: 'srv', paired: DateTime.utc(2026, 12)),
+      TomSecretsDeviceRecord(device: 'ok1', paired: DateTime.utc(2026, 12)),
+    ]);
+    service.auditHosts['srv'] = {
+      'host': 'srv',
+      'since': '2026-12-01T00:00:00Z',
+      'seq': 10,
+      'hash': '0' * 64,
+      'signedSeq': 10,
+      'alert': {
+        'kind': 'lag',
+        'message': 'the audit of srv is 30 hours behind',
+      },
+    };
+    service.auditHosts['ok1'] = {
+      'host': 'ok1',
+      'since': '2026-12-01T00:00:00Z',
+      'seq': 3,
+      'hash': '0' * 64,
+      'signedSeq': 3,
+    };
+    await pairingScreen(tester);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('tsm-paired-audit-srv'))).data,
+      'the audit of srv is 30 hours behind',
+    );
+    expect(find.byKey(const Key('tsm-paired-audit-ok1')), findsNothing);
+    // An alert comes for ok1: its line follows.
+    service.auditHosts['ok1']!['alert'] = {
+      'kind': 'broken',
+      'message': 'the audit of ok1 was changed or cut (gap at record 4)',
+    };
+    service.emit({
+      'op': 'audit_alert',
+      'host': 'ok1',
+      'kind': 'broken',
+      'message': 'the audit of ok1 was changed or cut (gap at record 4)',
+    });
+    await wait(tester, 3);
+    expect(find.byKey(const Key('tsm-paired-audit-ok1')), findsOneWidget);
+  });
+
   testWidgets('a device\'s security profile: a development profile with the '
       'master password, its badge; production without one', (tester) async {
     service.pairedDevices.add(
