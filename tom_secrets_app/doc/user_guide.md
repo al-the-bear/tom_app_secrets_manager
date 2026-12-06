@@ -1812,6 +1812,30 @@ approved by …". With no other device to approve it (a single device, or
 the one revoked is your only other one), the master password approves it
 instead.
 
+**"This device was compromised…"** is for a device that was stolen,
+broken into or otherwise lost to an attacker: a desktop, a phone or a
+server. It asks for the master password again and offers two rotations,
+both ticked: **"Rotate the vault keys"** and **"Mark the served secrets for
+rotation"**. **"Revoke and report"** then, at once, closes the device's
+approval links, drops its waiting requests and revokes it with all its
+grants (approved by another of your devices where one approves for this
+one; the report follows once it did). The report says:
+
+- **Served (certain):** the secrets the device's audit shows it was given,
+  each with how often, when last and to which programs, and the derived
+  credentials it got that are still valid;
+- **Reachable (worst case):** every vault it held keys for;
+- **The served list may be incomplete** when this device holds no audit of
+  it, or its audit is behind, broken or unsigned;
+- what was done: the grants revoked, a guided rotation started for every
+  reachable vault (finish it on the [Keys](#keys) screen, "Finish now"),
+  the served secrets tagged `rotate` and expiring today, the derivation
+  sources to rotate at their provider, and what to revoke on GitHub.
+
+**"Save as Markdown…"** keeps the report where you choose; it is in the
+audit log too. The row then says "revoked …, declared compromised". A
+shared vault is re-keyed by its members on the [Sharing](#sharing) screen.
+
 On the device that is asked, the prompt **"*name* asks you to approve a
 device change"** appears on top. It says what the change does ("Revoke
 laptop: it approves nothing any more, and every vault with per-device keys

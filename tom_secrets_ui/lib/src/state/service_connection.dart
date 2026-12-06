@@ -196,6 +196,7 @@ class TomSecretsServiceConnection extends ChangeNotifier {
   final Map<String, TomSecretsApprovalPrompt> _approvals = {};
   final Map<String, TomSecretsDeviceChangePrompt> _deviceChanges = {};
   final Map<String, Map<String, Object?>> _changeOutcomes = {};
+  final Map<String, Map<String, Object?>> _compromised = {};
   final Map<String, Map<String, Object?>> _expiring = {};
   final List<TomSecretsProposal> _proposals = [];
   int _nextProposal = 1;
@@ -260,6 +261,12 @@ class TomSecretsServiceConnection extends ChangeNotifier {
   /// the device it is about.
   Map<String, Map<String, Object?>> get deviceChangeOutcomes =>
       Map.unmodifiable(_changeOutcomes);
+
+  /// **[C]** The compromises declared here that were carried out once their
+  /// revocation was approved (`device_compromised` events: `report`,
+  /// `markdown`), by the device (protocol.md 6.13).
+  Map<String, Map<String, Object?>> get compromiseOutcomes =>
+      Map.unmodifiable(_compromised);
 
   /// The prompts waiting for this app's answer, in the order they came.
   List<TomSecretsApprovalPrompt> get prompts => _approvals.values.toList();
@@ -817,6 +824,10 @@ class TomSecretsServiceConnection extends ChangeNotifier {
       case 'device_change':
         final device = event['device'];
         if (device is String) _changeOutcomes[device] = event;
+        notifyListeners();
+      case 'device_compromised':
+        final device = event['device'];
+        if (device is String) _compromised[device] = event;
         notifyListeners();
       case 'store_state':
         final state = TomSecretsStoreState.fromWire(event);

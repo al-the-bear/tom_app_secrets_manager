@@ -202,13 +202,6 @@ final class TomSecretsEntryView {
   ].join('\n').toLowerCase();
 }
 
-/// The tags of [entry].
-List<String> tomSecretsTagsOf(KdbxEntry entry) => (entry.tags.get() ?? '')
-    .split(';')
-    .map((t) => t.trim())
-    .where((t) => t.isNotEmpty)
-    .toList();
-
 /// Whether [name] is an overlay group (`@host:server1`, part-structure).
 bool tomSecretsIsOverlayGroup(String name) => name.startsWith('@');
 
@@ -3806,37 +3799,6 @@ class TomSecretsSession extends ChangeNotifier {
     return memberName.trim().isEmpty ? 'this device' : memberName.trim();
   }
 
-  /// The vaults a guided rotation of [store] changes: [store] itself, and
-  /// for a new repository key every vault of the same repository under the
-  /// same key (the primary among them when it is one), as the rotation by
-  /// hand does. Answers further vault names and whether the primary is one.
-  ({List<String> further, bool primary}) _guidedTargets(
-    String store, {
-    required bool repositoryKey,
-  }) {
-    final primary = _vaults.values.first;
-    final list = TomSecretsPrimaryVaults(primary.file);
-    final isPrimary = store == primary.store;
-    final location = _locationOf(store)!;
-    final outer = isPrimary ? primary.outerKey : list.byName(store)!.outerKey;
-    final repository = tomSecretsRepositoryOf(location);
-    final further = <String>[
-      if (!isPrimary) store,
-      if (repositoryKey)
-        for (final v in list.list())
-          if (v.name != store &&
-              v.outerKey == outer &&
-              tomSecretsRepositoryOf(v.locator) == repository)
-            v.name,
-    ];
-    final primaryToo =
-        isPrimary ||
-        (repositoryKey &&
-            primary.outerKey == outer &&
-            tomSecretsRepositoryOf(primary.location) == repository);
-    return (further: further, primary: primaryToo);
-  }
-
   /// Prepares a guided rotation of [store]'s keys (step 1): a new key file
   /// ([newKeyFile]) and/or, for a `.tsmx` vault, a new repository key
   /// ([newRepositoryKey]) written beside the old ones into the primary
@@ -3878,58 +3840,21 @@ class TomSecretsSession extends ChangeNotifier {
         'password, and prepare again.',
       );
     }
-    final at = (now ?? DateTime.now()).toUtc();
-    final keyFile = newKeyFile ? TomSecretsKeyFile.generate().toBytes() : null;
-    final outerKey = newRepositoryKey
-        ? TomSecretsRepositoryKey.generate().toBase64()
-        : null;
-    final kind = newKeyFile
-        ? TomSecretsRotationKind.vaultKeys
-        : TomSecretsRotationKind.repositoryKey;
-    String id({List<int>? keyFile, String? outerKey}) =>
-        tomSecretsVaultKeyIds(
-          keyFile: keyFile,
-          outerKey: outerKey,
-        ).firstOrNull ??
-        'none';
-    final oldKeyFile = old['keyFile'] is String
-        ? base64.decode(old['keyFile']! as String)
-        : null;
-    final record = TomSecretsRotation(
-      kind: kind,
-      target: newKeyFile ? store : tomSecretsRepositoryOf(location),
-      oldKeyId: newKeyFile
-          ? id(keyFile: oldKeyFile)
-          : id(outerKey: old['outerKey'] as String?),
-      newKeyId: newKeyFile ? id(keyFile: keyFile) : id(outerKey: outerKey),
-      started: at,
-      endsAt: at.add(tomSecretsRotationPeriod),
+    final record = tomSecretsPrepareGuidedRotation(
+      primary.file,
+      primaryStore: primary.store,
+      primaryLocation: primary.location,
+      primaryOuterKey: primary.outerKey,
+      store: store,
+      newKeyFile: newKeyFile,
+      newRepositoryKey: newRepositoryKey,
+      oldKeyFile: old['keyFile'] is String
+          ? base64.decode(old['keyFile']! as String)
+          : null,
+      oldOuterKey: old['outerKey'] as String?,
       by: await _deviceName(),
-      pending: [
-        for (final r in TomSecretsDeviceRecords(primary.file).list())
-          if (!r.isRevoked) r.device,
-      ],
+      now: now ?? DateTime.now(),
     );
-    // The record first: its lock refuses before anything is written.
-    TomSecretsRotations(primary.file).start(record);
-    final targets = _guidedTargets(store, repositoryKey: newRepositoryKey);
-    final list = TomSecretsPrimaryVaults(primary.file);
-    for (final name in targets.further) {
-      list.put(
-        list
-            .byName(name)!
-            .copyWith(
-              nextKeyFile: name == store ? keyFile : null,
-              nextOuterKey: outerKey,
-            ),
-      );
-    }
-    if (targets.primary) {
-      TomSecretsPrimaryNextKeys(
-        keyFile: isPrimary ? keyFile : null,
-        outerKey: outerKey,
-      ).writeTo(primary.file);
-    }
     await save(primary.store);
     return record;
   }
@@ -4142,16 +4067,10 @@ class TomSecretsSession extends ChangeNotifier {
   /// its secret is changed (at its service too).
   Future<void> markForRotation(Iterable<TomSecretsEntryRef> refs) {
     final today = DateTime.now().toUtc();
-    return _onEntries(refs, (file, entry) {
-      entry.modify(() {
-        final tags = tomSecretsTagsOf(entry);
-        if (!tags.contains(tomSecretsRotateTag)) {
-          entry.tags.set([...tags, tomSecretsRotateTag].join(';'));
-        }
-        entry.times.expires.set(true);
-        entry.times.expiryTime.set(today);
-      });
-    });
+    return _onEntries(
+      refs,
+      (file, entry) => tomSecretsMarkForRotation(entry, today),
+    );
   }
 
   void _reindex() {
@@ -4301,9 +4220,6 @@ final class TomSecretsSharedVaultRead {
   /// The file's revision, which a write names as its base.
   final String revision;
 }
-
-/// The tag of an entry to rotate after a member left a shared vault.
-const String tomSecretsRotateTag = 'rotate';
 
 /// A vault that could be added (`vault.candidates`, protocol.md 6.4).
 @immutable

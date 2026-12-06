@@ -1943,6 +1943,43 @@ final class FakeService implements TomSecretsAdminChannel {
         locked = false;
         emit({'op': 'unlocked'});
         return {'op': 'ok'};
+      case 'device.compromised':
+        _unlocked();
+        if (utf8.decode(sealed['password']!) != demoPassword) {
+          throw denied('bad_password');
+        }
+        final device = fields['device']! as String;
+        final at = pairedDevices.indexWhere((d) => d.device == device);
+        final now = DateTime.utc(2026, 12, 6, 12);
+        pairedDevices[at] = pairedDevices[at].copy(
+          revoked: now,
+          compromised: now,
+          revocation: {'approver': 'mbp', 'by': 'masterPassword'},
+        );
+        final report = TomSecretsCompromiseReport(
+          device: device,
+          at: now,
+          served: [
+            TomSecretsServedSecret(
+              ref: 'team/Api/Token',
+              last: now,
+              count: 3,
+              programs: const ['/usr/bin/deploy'],
+            ),
+          ],
+          reachable: const ['primary', 'team'],
+          auditHeld: true,
+          grantsRevoked: 2,
+          rotations: fields['rotate'] == true
+              ? const ['primary', 'team']
+              : const [],
+          marked: fields['mark'] == true ? const ['team/Token'] : const [],
+        );
+        return {
+          'op': 'deviceCompromised',
+          'report': report.toJson(),
+          'markdown': report.toMarkdown(),
+        };
       case 'device.change':
         _unlocked();
         if (utf8.decode(sealed['password']!) != demoPassword) {

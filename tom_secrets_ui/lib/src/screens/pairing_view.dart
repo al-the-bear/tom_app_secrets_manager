@@ -12,6 +12,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_secrets_client/admin.dart'
     show TomSecretsAdminException, tomSecretsIdentityWords;
@@ -71,12 +72,14 @@ class _PairingState extends State<TomSecretsPairingView> {
     )..addListener(_changed);
     _relays = TomSecretsRelaySettings(host.preferences);
     _connection = context.read<TomSecretsServiceConnection>()
-      ..addListener(_outcomes);
+      ..addListener(_outcomes)
+      ..addListener(_compromiseOutcomes);
     unawaited(_loadDevices());
   }
 
   late final TomSecretsServiceConnection _connection;
   final Set<String> _doneSeen = {};
+  final Set<String> _compromiseSeen = {};
 
   /// A device change carried out (`device_change` `done`): the records are
   /// read again, and the waiting message goes.
@@ -96,6 +99,28 @@ class _PairingState extends State<TomSecretsPairingView> {
               '${(value['rewritten'] as List? ?? const []).length} vault(s) '
               'written again without its slot.',
             ),
+          ),
+        );
+      }
+    }
+  }
+
+  /// A compromise that waited for an approval was carried out
+  /// (`device_compromised`): its report shown once.
+  void _compromiseOutcomes() {
+    for (final MapEntry(:key, :value)
+        in _connection.compromiseOutcomes.entries) {
+      final report = value['report'];
+      if (report is! Map || !_compromiseSeen.add('$key ${report['at']}')) {
+        continue;
+      }
+      unawaited(_loadDevices());
+      if (mounted) {
+        setState(() => _error = null);
+        unawaited(
+          _showCompromiseReport(
+            TomSecretsCompromiseReport.fromJson(report.cast()),
+            '${value['markdown'] ?? ''}',
           ),
         );
       }
@@ -138,7 +163,9 @@ class _PairingState extends State<TomSecretsPairingView> {
 
   @override
   void dispose() {
-    _connection.removeListener(_outcomes);
+    _connection
+      ..removeListener(_outcomes)
+      ..removeListener(_compromiseOutcomes);
     _model
       ..removeListener(_changed)
       ..dispose();
@@ -538,7 +565,8 @@ class _PairingState extends State<TomSecretsPairingView> {
                           '${d.githubTokenExpires == null ? '' : ' until ${date(d.githubTokenExpires)}'}',
                     if (d.isRevoked)
                       'revoked ${date(d.revoked)}'
-                          '${d.revocation?['approver'] == null ? '' : ', approved by ${d.revocation!['approver']}'}',
+                          '${d.revocation?['approver'] == null ? '' : ', approved by ${d.revocation!['approver']}'}'
+                          '${d.compromised == null ? '' : ', declared compromised'}',
                     if (!d.isRevoked && d.outerKey == null)
                       'no device key yet: per-device vaults have no slot for it',
                     if (_deviceKeyId(d) case final id?) 'device key $id',
@@ -579,6 +607,15 @@ class _PairingState extends State<TomSecretsPairingView> {
                         key: Key('tsm-paired-forget-${d.device}'),
                         onPressed: () => unawaited(_forget(d)),
                         child: const Text('Forget'),
+                      ),
+                    if (d.compromised == null)
+                      TextButton(
+                        key: Key('tsm-paired-compromised-${d.device}'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: theme.colorScheme.error,
+                        ),
+                        onPressed: () => unawaited(_compromised(d)),
+                        child: const Text('This device was compromised…'),
                       ),
                     if (!d.isRevoked) ...[
                       TextButton(
@@ -921,6 +958,90 @@ class _PairingState extends State<TomSecretsPairingView> {
     );
     if (go != true) return;
     await _change(d, 'revoke');
+  }
+
+  /// **[C]** "This device was compromised…" (protocol.md 6.13): what it
+  /// does, the two rotations (both preselected) and the master password;
+  /// then the report, or the wait for another device's approval.
+  Future<void> _compromised(TomSecretsDeviceRecord d) async {
+    final asked = await showDialog<_CompromiseAsk>(
+      context: context,
+      builder: (context) => _CompromiseDialog(device: d.device),
+    );
+    if (asked == null) return;
+    try {
+      final result = await _model.declareCompromised(
+        d.device,
+        password: asked.password,
+        rotate: asked.rotate,
+        mark: asked.mark,
+      );
+      if (!mounted) return;
+      if (result.report.state == 'pending') {
+        setState(
+          () => _error =
+              '${d.device} is cut off: its links are closed. Waiting for '
+              '${result.report.approvers.join(' or ')} to approve its '
+              'revocation; the report follows.',
+        );
+        return;
+      }
+      setState(() => _error = null);
+      await _showCompromiseReport(result.report, result.markdown);
+    } on TomSecretsAdminException catch (e) {
+      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+    }
+  }
+
+  /// The report of a compromise: shown, saved as Markdown where the user
+  /// chooses, copied.
+  Future<void> _showCompromiseReport(
+    TomSecretsCompromiseReport report,
+    String markdown,
+  ) async {
+    final files = context.read<TomSecretsHost>().files;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('tsm-compromise-report'),
+        title: Text('${report.device} was declared compromised'),
+        content: SizedBox(
+          width: 640,
+          height: 480,
+          child: SingleChildScrollView(
+            child: SelectableText(
+              markdown,
+              key: const Key('tsm-compromise-report-text'),
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('tsm-compromise-report-copy'),
+            onPressed: () =>
+                unawaited(Clipboard.setData(ClipboardData(text: markdown))),
+            child: const Text('Copy'),
+          ),
+          if (files != null)
+            TextButton(
+              key: const Key('tsm-compromise-report-save'),
+              onPressed: () => unawaited(
+                files.save(
+                  'compromised-${report.device}-'
+                  '${report.at.toIso8601String().substring(0, 10)}.md',
+                  Uint8List.fromList(utf8.encode(markdown)),
+                ),
+              ),
+              child: const Text('Save as Markdown…'),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
   }
 
   /// "Set its device key…" on a device whose record has none: the key that
@@ -1331,6 +1452,108 @@ class _SecurityProfileDialogState extends State<_SecurityProfileDialog> {
           context,
         ).pop((profile: _chosen, password: _password.text)),
         child: const Text('Set'),
+      ),
+    ],
+  );
+}
+
+/// What "This device was compromised…" was asked to do.
+typedef _CompromiseAsk = ({String password, bool rotate, bool mark});
+
+/// The dialog of "This device was compromised…": what happens, the two
+/// rotations (both preselected), the master password typed again.
+class _CompromiseDialog extends StatefulWidget {
+  const _CompromiseDialog({required this.device});
+
+  final String device;
+
+  @override
+  State<_CompromiseDialog> createState() => _CompromiseDialogState();
+}
+
+class _CompromiseDialogState extends State<_CompromiseDialog> {
+  final TextEditingController _password = TextEditingController();
+  bool _rotate = true;
+  bool _mark = true;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  void _go() {
+    if (_password.text.isEmpty) return;
+    Navigator.pop<_CompromiseAsk>(context, (
+      password: _password.text,
+      rotate: _rotate,
+      mark: _mark,
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    key: const Key('tsm-compromise'),
+    title: Text('${widget.device} was compromised?'),
+    content: SizedBox(
+      width: 560,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'At once: ${widget.device} is revoked, its grants are revoked, '
+            'its approval links and waiting requests go, and every vault with '
+            'per-device keys is written again without its slot. Another of '
+            'your devices approves the revocation where one approves for '
+            'this machine. Then a report: what its audit shows it was served '
+            '(certain) and every vault it held keys for (the worst case).',
+          ),
+          CheckboxListTile(
+            key: const Key('tsm-compromise-rotate'),
+            contentPadding: EdgeInsets.zero,
+            value: _rotate,
+            onChanged: (v) => setState(() => _rotate = v ?? true),
+            title: const Text('Rotate the vault keys'),
+            subtitle: const Text(
+              'A guided rotation of every vault it could reach, started '
+              'now; finish it on the Keys screen ("Finish now").',
+            ),
+          ),
+          CheckboxListTile(
+            key: const Key('tsm-compromise-mark'),
+            contentPadding: EdgeInsets.zero,
+            value: _mark,
+            onChanged: (v) => setState(() => _mark = v ?? true),
+            title: const Text('Mark the served secrets for rotation'),
+            subtitle: const Text(
+              'Tagged "rotate", expiring today; derivation sources are named '
+              'to rotate at their provider.',
+            ),
+          ),
+          TextField(
+            key: const Key('tsm-compromise-password'),
+            controller: _password,
+            obscureText: true,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Master password'),
+            onSubmitted: (_) => _go(),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const Key('tsm-compromise-go'),
+        style: FilledButton.styleFrom(
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+        onPressed: _go,
+        child: const Text('Revoke and report'),
       ),
     ],
   );

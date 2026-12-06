@@ -416,6 +416,36 @@ class TomSecretsPairingModel extends ChangeNotifier {
     );
   }
 
+  /// **[C]** "This device was compromised" (`device.compromised`,
+  /// protocol.md 6.13): [device] revoked at once with its grants, approval
+  /// links and waiting requests, the report of what it served and could
+  /// reach, and, with [rotate] and [mark], the guided rotation of those
+  /// vaults and the served secrets tagged `rotate`. [password] is the
+  /// master password, typed again. Answers the report and its Markdown;
+  /// `pending` while another device's approval waits (the rest as
+  /// [TomSecretsServiceConnection.compromiseOutcomes]). Throws
+  /// `TomSecretsAdminException` (reason `bad_password`, ...).
+  Future<({TomSecretsCompromiseReport report, String markdown})>
+  declareCompromised(
+    String device, {
+    required String password,
+    bool rotate = true,
+    bool mark = true,
+  }) async {
+    final answer = await connection.requestSealed(
+      'device.compromised',
+      fields: {'device': device, 'rotate': rotate, 'mark': mark},
+      sealed: {'password': utf8.encode(password)},
+    );
+    await loadDevices();
+    return (
+      report: TomSecretsCompromiseReport.fromJson(
+        (answer['report']! as Map).cast(),
+      ),
+      markdown: '${answer['markdown'] ?? ''}',
+    );
+  }
+
   /// Opens the pairing window: the vaults and their keys read
   /// (`vaultKeys`), this device's keys (`pair.identity`), a fresh code, the
   /// window on the addresses for [window]. Throws when no address can be

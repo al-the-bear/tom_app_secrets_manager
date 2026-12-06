@@ -104,22 +104,6 @@ final class TomSecretsRotated {
 /// [store]'s new keys, the service still holds the old ones.
 typedef TomSecretsPendingRotation = ({String store, String location});
 
-/// The repository a vault at [locator] belongs to for a repository-key
-/// rotation: `github:<owner>/<name>`, or the folder of a `file:` vault.
-String tomSecretsRepositoryOf(String locator) {
-  final parsed = TomSecretsVaultLocator.parse(locator);
-  return switch (parsed) {
-    TomSecretsGitHubLocator() => 'github:${parsed.repositorySlug}',
-    TomSecretsFileLocator() => 'file:${_folderOf(parsed.path)}',
-    _ => locator,
-  };
-}
-
-String _folderOf(String path) {
-  final i = path.replaceAll(r'\', '/').lastIndexOf('/');
-  return i < 0 ? '' : path.substring(0, i);
-}
-
 /// The `github:` repository slug (`owner/name`) of [locator], or null.
 String? tomSecretsGitHubRepositoryOf(String locator) {
   final parsed = TomSecretsVaultLocator.parse(locator);

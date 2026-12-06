@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.29
+
+- "This device was compromised…" (protocol.md 6.13) on a device's line of
+  the Pairing screen: what it does, "Rotate the vault keys" and "Mark the
+  served secrets for rotation" (both ticked), the master password typed
+  again; the device revoked at once with its grants, links and waiting
+  requests, then the report (served, reachable, whether the served list may
+  be incomplete, what was done), copied or saved as Markdown, also when it
+  follows another device's approval. The row says "declared compromised".
+- On core 0.2.71 and service 0.60.0; the guided rotation's prepare is
+  core's `tomSecretsPrepareGuidedRotation`.
+
 ## 0.1.28
 
 - The audit of other devices (protocol.md 7.7): Clients › Audit log

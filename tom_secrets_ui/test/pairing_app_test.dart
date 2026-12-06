@@ -431,6 +431,73 @@ void main() {
     );
   });
 
+  testWidgets('This device was compromised…: both rotations preselected, '
+      'the master password typed again, the report shown; a wrong password '
+      'changes nothing (protocol.md 6.13)', (tester) async {
+    service.pairedDevices.add(
+      TomSecretsDeviceRecord(
+        device: 'laptop',
+        platform: 'linux',
+        paired: DateTime.utc(2026, 11, 2),
+      ),
+    );
+    await pairingScreen(tester);
+    await tester.tap(find.byKey(const Key('tsm-paired-compromised-laptop')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tsm-compromise')), findsOneWidget);
+    CheckboxListTile box(String key) =>
+        tester.widget<CheckboxListTile>(find.byKey(Key(key)));
+    expect(box('tsm-compromise-rotate').value, isTrue);
+    expect(box('tsm-compromise-mark').value, isTrue);
+    await tester.enterText(
+      find.byKey(const Key('tsm-compromise-password')),
+      'not-it',
+    );
+    await tester.tap(find.byKey(const Key('tsm-compromise-go')));
+    await wait(tester, 3);
+    expect(find.byKey(const Key('tsm-compromise-report')), findsNothing);
+    expect(find.textContaining('declared compromised'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('tsm-paired-compromised-laptop')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-compromise-mark')));
+    await tester.enterText(
+      find.byKey(const Key('tsm-compromise-password')),
+      demoPassword,
+    );
+    await tester.tap(find.byKey(const Key('tsm-compromise-go')));
+    await wait(tester, 4);
+    expect(
+      service.requests.where((r) => r['op'] == 'device.compromised').last,
+      {
+        'op': 'device.compromised',
+        'device': 'laptop',
+        'rotate': true,
+        'mark': false,
+        'password': '(sealed)',
+      },
+    );
+    expect(find.byKey(const Key('tsm-compromise-report')), findsOneWidget);
+    final text = tester
+        .widget<SelectableText>(
+          find.byKey(const Key('tsm-compromise-report-text')),
+        )
+        .data!;
+    expect(text, contains('## Served (certain)'));
+    expect(text, contains('`team/Api/Token`: 3 times'));
+    expect(text, contains('## Reachable (worst case)'));
+    await tester.tap(find.text('Close'));
+    await wait(tester, 2);
+    expect(
+      find.textContaining('approved by mbp, declared compromised'),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('tsm-paired-compromised-laptop')),
+      findsNothing,
+    );
+  });
+
   testWidgets('a host this device approves for: its settings read and '
       'changed over the approval link; a store it does not list is refused '
       'with the reason; a device without a link has no Settings', (
