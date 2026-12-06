@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.30
+
+- Alerts on unusual use (protocol.md 7.8), computed here from the audit
+  the paired devices ship: a secret served to a program for the first
+  time under a grant (grouped per device and minute), unusually many
+  secrets read, a program refused 5 times in 10 minutes; development
+  secrets on a development profile quieter. Each is a notification and an
+  entry in Clients › Alerts with the audit records behind it and "Revoke
+  this grant", "This device was compromised…" and "Expected" (which
+  raises the program's baseline for 7 days); the state is shared with
+  `tsm alerts` in `alerts.json` beside the pins. Settings › This machine
+  › "Alerts on unusual use" makes the rules stricter.
+- On client 0.2.51, core 0.2.72 and service 0.60.1.
+
 ## 0.1.29
 
 - "This device was compromised…" (protocol.md 6.13) on a device's line of

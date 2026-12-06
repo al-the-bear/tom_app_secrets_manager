@@ -821,6 +821,9 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(const Key('tsm-settings-serve-team')));
       await tester.pump();
+      // Below the alert settings (protocol.md 7.8): scrolled to.
+      await tester.ensureVisible(find.byKey(const Key('tsm-settings-save')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('tsm-settings-save')));
       await wait(tester);
       expect(service.device['refreshMinutes'], 6);
@@ -831,8 +834,15 @@ void main() {
       );
       // A server: the primary's own entries not served (tsm_vuln10).
       expect(service.device.containsKey('servePrimary'), isFalse);
+      await tester.ensureVisible(
+        find.byKey(const Key('tsm-settings-serve-primary')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('tsm-settings-serve-primary')));
       await tester.pump();
+      // Below the alert settings (protocol.md 7.8): scrolled to.
+      await tester.ensureVisible(find.byKey(const Key('tsm-settings-save')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('tsm-settings-save')));
       await wait(tester);
       expect(service.device['servePrimary'], isFalse);

@@ -2,6 +2,13 @@
 
 ## 0.1.0
 
+- Alerts on unusual use (protocol.md 7.8): `TomSecretsUsageAlerts` polls
+  the shipped audit while unlocked and tells new alerts; Clients › Alerts
+  (`alerts_view.dart`) lists them with their records and the answers
+  "Revoke this grant", "This device was compromised…"
+  (`tomSecretsDeclareCompromised`, shared with the Pairing screen) and
+  "Expected"; `TomSecretsHost.alertState` (null: no alerts, the phone);
+  the Settings screen's `security.alerts.*`.
 - The audit of other devices (protocol.md 7.7): Clients › Audit log
   chooses "This device" or a host this device approves for, whose shipped
   records it shows with how far they are held and signed, "Verify the audit

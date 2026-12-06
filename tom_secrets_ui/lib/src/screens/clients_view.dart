@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// The Clients screen (part-app, Screens › Clients): the waiting approvals;
-/// the requests waiting on the paired servers, published beside the primary
+/// the alerts on unusual use computed from the hosts' shipped audit
+/// (Alerts, `alerts_view.dart`, protocol.md 7.8); the requests waiting on the paired servers, published beside the primary
 /// vault and answered here (the approval watch, protocol.md 7.5);
 /// the grants of every host with their maintenance (Grants, `grants_view.dart`:
 /// filters, search, group-by, several revoked or changed at once) and the
@@ -27,6 +28,8 @@ import '../ports/desktop_ports.dart' show TomSecretsHost;
 import '../state/approval_watch.dart';
 import '../state/clients.dart';
 import '../state/service_connection.dart';
+import '../state/usage_alerts.dart';
+import 'alerts_view.dart';
 import '../widgets/style.dart';
 import 'approval_prompt.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
@@ -51,9 +54,10 @@ class _ClientsViewState extends State<TomSecretsClientsView> {
   Widget build(BuildContext context) {
     final c = context.watch<TomSecretsServiceConnection>();
     final watch = context.watch<TomSecretsApprovalWatch?>();
-    final grantsTab = watch == null ? 1 : 2;
+    final alerts = context.watch<TomSecretsUsageAlerts?>();
+    final grantsTab = 1 + (watch == null ? 0 : 1) + (alerts == null ? 0 : 1);
     return DefaultTabController(
-      length: watch == null ? 5 : 6,
+      length: grantsTab + 4,
       child: Builder(
         builder: (context) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -84,6 +88,18 @@ class _ClientsViewState extends State<TomSecretsClientsView> {
                       ),
                     ),
                   ),
+                  if (alerts != null)
+                    Tab(
+                      key: const Key('tsm-alerts-tab'),
+                      child: Badge.count(
+                        count: alerts.open.length,
+                        isLabelVisible: alerts.open.isNotEmpty,
+                        child: const Padding(
+                          padding: EdgeInsets.only(right: 8),
+                          child: Text('Alerts'),
+                        ),
+                      ),
+                    ),
                   if (watch != null)
                     Tab(
                       key: const Key('tsm-watch-tab'),
@@ -107,6 +123,7 @@ class _ClientsViewState extends State<TomSecretsClientsView> {
               child: TabBarView(
                 children: [
                   const _ApprovalsTab(),
+                  if (alerts != null) TomSecretsAlertsView(alerts),
                   if (watch != null) _WatchTab(watch),
                   TomSecretsGrantsView(
                     key: ValueKey('grants-$_grantsOpened'),

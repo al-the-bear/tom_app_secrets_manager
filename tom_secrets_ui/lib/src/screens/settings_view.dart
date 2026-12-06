@@ -8,7 +8,9 @@
 ///   `settings.set`): the files served and the default environment, the lock
 ///   mode with its timeouts, the approval timeout and the code's validity,
 ///   the pull interval, the offline cache, the reminder period, the approval
-///   link; and command-line approvals (DP-19), switchable only here.
+///   link, the alerts on unusual use (`security.alerts.*`, stricter only,
+///   protocol.md 7.8); and command-line approvals (DP-19), switchable only
+///   here.
 /// - **Unlock** (the quick unlock, protocol.md 6.4): the PIN (set, change,
 ///   remove, the attempts left), the biometric after a lock, and what each
 ///   survives.
@@ -40,6 +42,7 @@ import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 import 'package:tom_secrets_client/admin.dart'
     show
         TomSecretsAdminException,
+        TomSecretsAlertRules,
         TomSecretsBrowser,
         TomSecretsBrowserHostState,
         tomSecretsChromiumDevelopmentId,
@@ -252,6 +255,103 @@ class _SettingsState extends State<TomSecretsSettingsView> {
 
   Map<String, Object?> get _lock =>
       (_draft['serviceLock'] as Map? ?? const {}).cast<String, Object?>();
+
+  Map<String, Object?> get _security =>
+      (_draft['security'] as Map? ?? const {}).cast<String, Object?>();
+
+  Map<String, Object?> get _alerts =>
+      (_security['alerts'] as Map? ?? const {}).cast<String, Object?>();
+
+  /// Sets the alert setting `security.alerts.<key>` (null: its default).
+  void _setAlert(String key, Object? value) {
+    final alerts = {..._alerts};
+    if (value == null) {
+      alerts.remove(key);
+    } else {
+      alerts[key] = value;
+    }
+    final security = {..._security};
+    if (alerts.isEmpty) {
+      security.remove('alerts');
+    } else {
+      security['alerts'] = alerts;
+    }
+    _set('security', security.isEmpty ? null : security);
+  }
+
+  /// The alerts on unusual use this device computes for its hosts
+  /// (protocol.md 7.8): each only stricter than the production rules.
+  List<Widget> _alertSettings() {
+    Widget choice(String key, String label, int fallback, List<int> values) =>
+        Row(
+          children: [
+            Expanded(child: Text(label)),
+            DropdownButton<int>(
+              key: Key('tsm-settings-alerts-$key'),
+              isDense: true,
+              value: values.contains(_alerts[key])
+                  ? _alerts[key]! as int
+                  : fallback,
+              items: [
+                for (final v in values)
+                  DropdownMenuItem(
+                    value: v,
+                    child: Text(v == fallback ? '$v (default)' : '$v'),
+                  ),
+              ],
+              onChanged: (v) => _setAlert(key, v == fallback ? null : v),
+            ),
+          ],
+        );
+    return [
+      _whose(
+        'Alerts on unusual use: computed here from the audit your paired '
+        'hosts ship; stricter only (Clients › Alerts)',
+      ),
+      SwitchListTile(
+        key: const Key('tsm-settings-alerts-firstUse'),
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        title: const Text(
+          'Alert first uses of development secrets on development hosts '
+          'too',
+        ),
+        value: _alerts['firstUse'] == true,
+        onChanged: (v) => _setAlert('firstUse', v ? true : null),
+      ),
+      choice(
+        'volumeLimit',
+        'Distinct secrets a program may read in 10 minutes',
+        TomSecretsAlertRules.defaultVolumeLimit,
+        const [20, 15, 10, 5],
+      ),
+      choice(
+        'volumeFactor',
+        'Times its 7-day hourly median a program may read in an hour',
+        TomSecretsAlertRules.defaultVolumeFactor,
+        const [3, 2, 1],
+      ),
+      choice(
+        'volumeFloor',
+        'The hourly limit is at least',
+        TomSecretsAlertRules.defaultVolumeFloor,
+        const [10, 8, 5, 3],
+      ),
+      choice(
+        'developmentFactor',
+        'How many times higher development secrets\' limits are on '
+            'development hosts',
+        TomSecretsAlertRules.defaultDevelopmentFactor,
+        const [5, 3, 2, 1],
+      ),
+      choice(
+        'refusals',
+        'Refusals of one program in 10 minutes that alert',
+        TomSecretsAlertRules.defaultRefusals,
+        const [5, 4, 3, 2],
+      ),
+    ];
+  }
 
   void _setLock(String key, Object? value) {
     final lock = {..._lock};
@@ -631,6 +731,8 @@ class _SettingsState extends State<TomSecretsSettingsView> {
           ),
           onChanged: (_) => setState(() => _deviceMessage = null),
         ),
+        const Divider(),
+        ..._alertSettings(),
         const SizedBox(height: 8),
         Row(
           children: [

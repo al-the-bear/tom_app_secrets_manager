@@ -1168,6 +1168,8 @@ Clients › Pre-approve; without one it is refused without asking.
 Its tabs:
 
 - **"Approvals"**: the requests waiting; "Answer…" opens the prompt.
+- **"Alerts"**: unusual use on your other devices (see
+  [Alerts on unusual use](#alerts-on-unusual-use) below).
 - **"Waiting on a server"**: the requests waiting on your servers, read
   through the vault (see below).
 - **"Grants"**: every grant of every host, to review and take back
@@ -1210,6 +1212,44 @@ device on a development profile), was changed or cut, or carries records
 without a signature is shown red on the Pairing screen, with what is
 wrong, and you get a notification. A device that is switched off for a
 few days shows the same: look at it before you assume an attack.
+
+#### Alerts on unusual use
+
+From the audit your other devices send it, the app watches for use that
+may mean a device or a program was taken over, and tells you with a
+notification and an entry under **Clients › Alerts**:
+
+- **A secret served for the first time**: a device gave a secret to a
+  program that never received it before under that grant, without you
+  answering a prompt for it, for example "bigbeast served `fleet/Db/main`
+  to `/usr/bin/python3 deploy.py` for the first time (store grant)." The
+  first uses of one device within a minute come as one alert.
+- **Unusually many secrets read**: a program read more than 20 different
+  secrets in 10 minutes, or in an hour more than 3 times what it usually
+  reads in an hour (at least 10).
+- **A program refused again and again**: 5 refusals in 10 minutes.
+
+Each alert shows the audit records behind it ("The audit records behind
+it") and three answers:
+
+- **"Revoke this grant"**: the grant that served it is revoked; the
+  program asks again at its next request.
+- **"This device was compromised…"**: the same as on the Pairing screen
+  (see [Pairing another device](#pairing-another-device)).
+- **"Expected"**: it was you. The program's first use of that secret is
+  not alerted again, and for 7 days it may read as many secrets as it did
+  then.
+
+"Show the alerts already answered" lists those too, with your answer. On a
+device of a development profile, the secrets of your development vaults
+raise no first-use alert and may be read 5 times as often; every other
+secret keeps the normal rules. Settings › This machine › "Alerts on
+unusual use" makes the rules stricter (a first-use alert for development
+secrets too, lower limits), never looser. The alerts are computed here,
+not on the other device, so a device someone broke into cannot hide them
+without its audit falling behind, which shows on the Pairing screen. A
+device you paired just now is watched from then on; what it recorded
+before raises nothing.
 
 ### Grants
 

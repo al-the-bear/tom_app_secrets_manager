@@ -215,6 +215,9 @@ final class FakeService implements TomSecretsAdminChannel {
   /// The records `audit.host.query` answers, by host.
   final Map<String, List<Map<String, Object?>>> hostAudit = {};
 
+  /// The open development vaults `settings.get` names (protocol.md 7.8).
+  final List<String> developmentStores = [];
+
   /// What `derive.test` answers (`kind`, `expires`); null refuses it.
   Map<String, Object?>? deriveTest;
 
@@ -1556,6 +1559,7 @@ final class FakeService implements TomSecretsAdminChannel {
             for (final s in stores) s.name,
             for (final s in unserved) s.name,
           ],
+          'development': developmentStores,
         };
       // A paired host's settings over its approval link (protocol.md 6.3):
       // [hostSettings] by host; a served store it does not list refused.

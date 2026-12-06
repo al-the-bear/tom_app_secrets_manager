@@ -119,6 +119,7 @@ class _PairingState extends State<TomSecretsPairingView> {
         setState(() => _error = null);
         unawaited(
           _showCompromiseReport(
+            context,
             TomSecretsCompromiseReport.fromJson(report.cast()),
             '${value['markdown'] ?? ''}',
           ),
@@ -964,84 +965,16 @@ class _PairingState extends State<TomSecretsPairingView> {
   /// does, the two rotations (both preselected) and the master password;
   /// then the report, or the wait for another device's approval.
   Future<void> _compromised(TomSecretsDeviceRecord d) async {
-    final asked = await showDialog<_CompromiseAsk>(
-      context: context,
-      builder: (context) => _CompromiseDialog(device: d.device),
-    );
-    if (asked == null) return;
     try {
-      final result = await _model.declareCompromised(
+      final outcome = await tomSecretsDeclareCompromised(
+        context,
+        _model,
         d.device,
-        password: asked.password,
-        rotate: asked.rotate,
-        mark: asked.mark,
       );
-      if (!mounted) return;
-      if (result.report.state == 'pending') {
-        setState(
-          () => _error =
-              '${d.device} is cut off: its links are closed. Waiting for '
-              '${result.report.approvers.join(' or ')} to approve its '
-              'revocation; the report follows.',
-        );
-        return;
-      }
-      setState(() => _error = null);
-      await _showCompromiseReport(result.report, result.markdown);
+      if (mounted && outcome != null) setState(() => _error = outcome.pending);
     } on TomSecretsAdminException catch (e) {
       if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
     }
-  }
-
-  /// The report of a compromise: shown, saved as Markdown where the user
-  /// chooses, copied.
-  Future<void> _showCompromiseReport(
-    TomSecretsCompromiseReport report,
-    String markdown,
-  ) async {
-    final files = context.read<TomSecretsHost>().files;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        key: const Key('tsm-compromise-report'),
-        title: Text('${report.device} was declared compromised'),
-        content: SizedBox(
-          width: 640,
-          height: 480,
-          child: SingleChildScrollView(
-            child: SelectableText(
-              markdown,
-              key: const Key('tsm-compromise-report-text'),
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            key: const Key('tsm-compromise-report-copy'),
-            onPressed: () =>
-                unawaited(Clipboard.setData(ClipboardData(text: markdown))),
-            child: const Text('Copy'),
-          ),
-          if (files != null)
-            TextButton(
-              key: const Key('tsm-compromise-report-save'),
-              onPressed: () => unawaited(
-                files.save(
-                  'compromised-${report.device}-'
-                  '${report.at.toIso8601String().substring(0, 10)}.md',
-                  Uint8List.fromList(utf8.encode(markdown)),
-                ),
-              ),
-              child: const Text('Save as Markdown…'),
-            ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
   }
 
   /// "Set its device key…" on a device whose record has none: the key that
@@ -1556,5 +1489,94 @@ class _CompromiseDialogState extends State<_CompromiseDialog> {
         child: const Text('Revoke and report'),
       ),
     ],
+  );
+}
+
+/// **[C]** "This device was compromised…" (protocol.md 6.13) for [device],
+/// from the Pairing screen or an alert (Clients › Alerts, 7.8): the dialog
+/// (what it does, the two rotations preselected, the master password), then
+/// [model]'s `device.compromised` and the report. Answers null when it was
+/// cancelled, else whether it is done or waits for another device's
+/// approval (`pending` says so). Throws `TomSecretsAdminException`.
+Future<({bool done, String? pending})?> tomSecretsDeclareCompromised(
+  BuildContext context,
+  TomSecretsPairingModel model,
+  String device,
+) async {
+  final asked = await showDialog<_CompromiseAsk>(
+    context: context,
+    builder: (context) => _CompromiseDialog(device: device),
+  );
+  if (asked == null) return null;
+  final result = await model.declareCompromised(
+    device,
+    password: asked.password,
+    rotate: asked.rotate,
+    mark: asked.mark,
+  );
+  if (result.report.state == 'pending') {
+    return (
+      done: false,
+      pending:
+          '$device is cut off: its links are closed. Waiting for '
+          '${result.report.approvers.join(' or ')} to approve its '
+          'revocation; the report follows.',
+    );
+  }
+  if (context.mounted) {
+    await _showCompromiseReport(context, result.report, result.markdown);
+  }
+  return (done: true, pending: null);
+}
+
+/// The report of a compromise: shown, saved as Markdown where the user
+/// chooses, copied.
+Future<void> _showCompromiseReport(
+  BuildContext context,
+  TomSecretsCompromiseReport report,
+  String markdown,
+) async {
+  final files = context.read<TomSecretsHost>().files;
+  await showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      key: const Key('tsm-compromise-report'),
+      title: Text('${report.device} was declared compromised'),
+      content: SizedBox(
+        width: 640,
+        height: 480,
+        child: SingleChildScrollView(
+          child: SelectableText(
+            markdown,
+            key: const Key('tsm-compromise-report-text'),
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('tsm-compromise-report-copy'),
+          onPressed: () =>
+              unawaited(Clipboard.setData(ClipboardData(text: markdown))),
+          child: const Text('Copy'),
+        ),
+        if (files != null)
+          TextButton(
+            key: const Key('tsm-compromise-report-save'),
+            onPressed: () => unawaited(
+              files.save(
+                'compromised-${report.device}-'
+                '${report.at.toIso8601String().substring(0, 10)}.md',
+                Uint8List.fromList(utf8.encode(markdown)),
+              ),
+            ),
+            child: const Text('Save as Markdown…'),
+          ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
   );
 }

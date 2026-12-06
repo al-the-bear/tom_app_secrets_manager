@@ -18,6 +18,7 @@ import 'package:tom_core_storage/settings.dart' show TomGatedSecretStore;
 import 'package:tom_credentials_ui/tom_credentials_ui.dart'
     show TomKeyFilePicker;
 import 'package:tom_host_ui/tom_host_ui.dart' show TomFlutterClipboardPort;
+import 'package:tom_secrets_client/admin.dart' show TomSecretsAlertState;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show TomSecretsBreachCheck, TomSecretsRelay, TomSecretsRelayId;
 
@@ -344,6 +345,7 @@ final class TomSecretsHost {
     this.serviceInstaller,
     this.serviceHosts,
     this.askServiceAtStart = false,
+    this.alertState,
   });
 
   /// A host with the service only, for tests and a host without desktop
@@ -402,6 +404,12 @@ final class TomSecretsHost {
   /// Whether this start shows the choice of the service whatever is
   /// remembered (Shift, Alt on Windows, held at the start).
   final bool askServiceAtStart;
+
+  /// **[C]** Where the alerts on unusual use keep what was told and
+  /// decided (protocol.md 7.8; the desktop: `alerts.json` beside the pin
+  /// file, shared with `tsm alerts`), or null where this device computes
+  /// no alerts (the phone): then Clients has no Alerts.
+  final TomSecretsAlertState? alertState;
 
   /// Installs the service on its own, or null where the host has
   /// no install (the phone, a test).

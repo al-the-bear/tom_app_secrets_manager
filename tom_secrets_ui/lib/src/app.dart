@@ -30,6 +30,7 @@ import 'state/os_unlock.dart';
 import 'state/service_choice.dart';
 import 'state/service_connection.dart';
 import 'state/session_state.dart';
+import 'state/usage_alerts.dart';
 import 'state/windows_passkeys.dart';
 import 'widgets/style.dart';
 
@@ -122,6 +123,15 @@ class _TomSecretsAppState extends State<TomSecretsApp> {
     notifier: widget.host.notifier,
     window: widget.host.window,
   );
+  // The alerts on unusual use, where this device computes them (7.8).
+  late final TomSecretsUsageAlerts? _alerts = widget.host.alertState == null
+      ? null
+      : TomSecretsUsageAlerts(
+          connection: _connection,
+          notifier: widget.host.notifier,
+          window: widget.host.window,
+          state: widget.host.alertState,
+        );
   late final TomSecretsHostBridge _bridge = TomSecretsHostBridge(
     host: widget.host,
     connection: _connection,
@@ -136,6 +146,7 @@ class _TomSecretsAppState extends State<TomSecretsApp> {
     _bridge.start();
     _health.start();
     _watch.start();
+    _alerts?.start();
     unawaited(_quickAccess.registerHotkeys());
     if (widget.connection == null) {
       final choice = _choice;
@@ -150,6 +161,7 @@ class _TomSecretsAppState extends State<TomSecretsApp> {
     _bridge.dispose();
     _health.dispose();
     _watch.dispose();
+    _alerts?.dispose();
     _quickAccess.dispose();
     _ownBreachCheck?.close();
     _autofill?.dispose();
@@ -174,6 +186,8 @@ class _TomSecretsAppState extends State<TomSecretsApp> {
       ChangeNotifierProvider.value(value: _health),
       ChangeNotifierProvider.value(value: _quickAccess),
       ChangeNotifierProvider<TomSecretsApprovalWatch?>.value(value: _watch),
+      // Null where this device computes no alerts (watched as nullable).
+      ChangeNotifierProvider<TomSecretsUsageAlerts?>.value(value: _alerts),
       // Null where the host has no AutoFill (watched as nullable).
       ChangeNotifierProvider<TomSecretsAutofill?>.value(value: _autofill),
       ChangeNotifierProvider<TomSecretsWindowsPasskeys?>.value(

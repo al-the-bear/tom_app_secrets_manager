@@ -16,7 +16,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:tom_secrets_client/admin.dart'
     show
+        TomSecretsAlertState,
         TomSecretsDataDirectoryException,
+        tomSecretsAlertStateFile,
         tomSecretsDataDirectory,
         tomSecretsPrepareDataDirectory;
 import 'package:tom_secrets_desktop/tom_secrets_desktop.dart';
@@ -175,6 +177,11 @@ Future<void> main(List<String> args) async {
             browserHostExecutable: serviceHost.browserHostExecutable,
           ),
     entryRequests: entryRequests,
+    // The alerts on unusual use (protocol.md 7.8): the state beside the
+    // pin file, shared with tsm alerts.
+    alertState: TomSecretsAlertState(
+      File(tomSecretsAlertStateFile(environment: serviceHost.environment)),
+    ),
   );
   runApp(TomSecretsApp(host: host));
 }
