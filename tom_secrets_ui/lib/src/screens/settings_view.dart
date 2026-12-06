@@ -722,9 +722,11 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             helperText:
                 'A program started with LD_PRELOAD, PYTHONPATH, '
                 'NODE_OPTIONS or the like can run other code inside it; '
-                'its requests are refused unless the variable is named '
-                'here.',
-            helperMaxLines: 3,
+                'its requests are refused. A variable named here is let '
+                'through only for the secrets of development vaults on a '
+                'development device (dev-server, dev-workstation); on '
+                'production it is ignored.',
+            helperMaxLines: 4,
             errorText: _injectionNames == null
                 ? 'Only injection variables can be named.'
                 : null,

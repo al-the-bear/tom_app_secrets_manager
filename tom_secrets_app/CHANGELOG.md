@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.32
+
+- The injection variables a device allows ("Programs may be started
+  with") are let through only for the secrets of development vaults on a
+  development device; on a `production` device they are ignored and
+  status names them (protocol.md decision 83). The app carries
+  `tom_secrets_service` 0.62.0.
+
 ## 0.1.31
 
 - System secrets have a maximum age (365 days unless their vault or entry

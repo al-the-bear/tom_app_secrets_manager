@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- Settings' "Programs may be started with" says the variables named are let
+  through only for development secrets on a development device, and are
+  ignored on `production` (protocol.md decision 83).
 - The maximum age of system secrets (tsm_vuln28): Health's "Past their
   age", the Keys screen's `secret_age` rows ("Open the entry") and the
   device setting "Maximum age of a system secret on this machine", the

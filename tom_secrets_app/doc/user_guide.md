@@ -2358,8 +2358,12 @@ is kept in, is in the
 - "Programs may be started with (injection variables, comma-separated;
   empty: none)". A program started with `LD_PRELOAD`, `PYTHONPATH`,
   `NODE_OPTIONS` or a similar variable can run other code inside it, so
-  its requests are refused unless the variable is named here. Name only
-  what your setup needs; any other name is refused.
+  its requests are refused. A variable named here is let through only for
+  the secrets of development vaults on a development device (`dev-server`,
+  `dev-workstation`); on a `production` device it is ignored, and it never
+  covers a personal, shared or system secret: start such a program without
+  the variable (a wrapper that unsets it). Name only what your setup
+  needs; any other name is refused.
 
 "Save" applies them; some apply at the next unlock, and the message says
 which. **"Command-line approvals"** lets `tsm allow` and `tsm approve-code`
