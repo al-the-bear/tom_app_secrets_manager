@@ -127,6 +127,7 @@ class TomSecretsHealth extends ChangeNotifier {
   bool _started = false;
   bool _disposed = false;
   int? _seenRevision;
+  int? _seenAgeRevision;
   bool _scheduled = false;
   bool _running = false;
   bool _again = false;
@@ -211,6 +212,7 @@ class TomSecretsHealth extends ChangeNotifier {
     now: _clock(),
     policy: TomSecretsHealthPolicy(oldAfter: oldAfter),
     breachCount: breachEnabled ? (e, _) => _breachCountOf(e) : null,
+    ages: session.secretAges,
   );
 
   /// Keeps the entry [ref] out of the breach check, or lets it in again,
@@ -360,6 +362,12 @@ class TomSecretsHealth extends ChangeNotifier {
   void _onSession() {
     // The session notifies on every selection and search too; only a new
     // index (vaults loaded, saved, changed elsewhere, locked) matters here.
+    // The device's age settings change the report too (tsm_vuln28).
+    if (session.ageRevision != _seenAgeRevision) {
+      _seenAgeRevision = session.ageRevision;
+      _report = null;
+      notifyListeners();
+    }
     if (session.indexRevision == _seenRevision) return;
     _seenRevision = session.indexRevision;
     _report = null;

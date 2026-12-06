@@ -452,8 +452,7 @@ class _ShareDialogState extends State<_ShareDialog> {
               lowErrorCorrection: true,
             ),
           ),
-        ]
-        else
+        ] else
           Text(
             'Too long for a QR code: send the text or the file.',
             key: const Key('tsm-share-no-qr'),

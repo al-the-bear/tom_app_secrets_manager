@@ -304,6 +304,7 @@ final class TomSecretsKeyInfo {
     'member_key' => 'Your member key ($subject)',
     'certificate' => 'Certificate $subject',
     'pgp_key' => 'PGP key $subject',
+    'secret_age' => 'Secret $subject: its maximum age',
     _ => key,
   };
 
@@ -311,8 +312,13 @@ final class TomSecretsKeyInfo {
   bool get expired => daysLeft < 0;
 
   /// Its reminder step now: `first`, `7`, `1` or `expired <date>` (the
-  /// service's steps; a snooze lasts until the step changes).
-  String get step => tomSecretsReminderStep(daysLeft, DateTime.now());
+  /// service's steps; a snooze lasts until the step changes); a secret's
+  /// age a week at a time.
+  String get step => tomSecretsReminderStep(
+    daysLeft,
+    DateTime.now(),
+    weekly: kind == 'secret_age',
+  );
 }
 
 /// What `keys.rotate` did.
@@ -361,8 +367,15 @@ final class TomSecretsPairsRotation {
 }
 
 /// The reminder step of a key [daysLeft] days from its date at [now]: `first`,
-/// `7`, `1`, or `expired <date>` (once a day once expired).
-String tomSecretsReminderStep(int daysLeft, DateTime now) => daysLeft < 0
+/// `7`, `1`, or `expired <date>` (once a day once expired); [weekly] (a
+/// secret's age, tsm_vuln28): `week <n>`, one a week from 30 days before.
+String tomSecretsReminderStep(
+  int daysLeft,
+  DateTime now, {
+  bool weekly = false,
+}) => weekly
+    ? 'week ${(30 - daysLeft) ~/ 7}'
+    : daysLeft < 0
     ? 'expired ${now.toUtc().toIso8601String().substring(0, 10)}'
     : daysLeft <= 1
     ? '1'

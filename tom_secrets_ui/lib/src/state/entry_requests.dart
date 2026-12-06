@@ -7,7 +7,6 @@
 /// entry is there, then shown in the vault browser.
 library;
 
-
 import 'package:flutter/foundation.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart' show KdbxUuid;
 

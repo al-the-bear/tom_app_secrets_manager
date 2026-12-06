@@ -64,9 +64,7 @@ void main() {
       expect(button, findsOneWidget);
       final frame = tester.getRect(button);
       final labels = find.descendant(of: button, matching: find.byType(Text));
-      final texts = [
-        for (final t in tester.widgetList<Text>(labels)) t.data,
-      ];
+      final texts = [for (final t in tester.widgetList<Text>(labels)) t.data];
       expect(texts, [
         '(b) when idle',
         '(a) never',

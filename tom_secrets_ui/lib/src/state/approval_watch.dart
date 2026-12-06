@@ -71,6 +71,9 @@ final class TomSecretsWatchedRequest {
     return (p?['script'] ?? p?['exe']) as String?;
   }
 
+  /// The systemd system unit the program runs in (Linux), or null.
+  String? get unit => _identity['unit'] as String?;
+
   /// The references asked for.
   List<String> get refs => [
     for (final r in (wire['refs'] as List?) ?? const []) '$r',
@@ -277,15 +280,19 @@ final class TomSecretsApprovalWatch extends ChangeNotifier {
     String secret = 'ref',
     String? folder,
     bool pinned = true,
+    bool unitPinned = true,
   }) async {
+    final lasting = decision != 'once' && decision != 'never';
     await connection.request('approvals.watch.answer', {
       'host': request.host,
       'approvalId': request.approvalId,
       'decision': decision,
       'secret': secret,
       'folder': ?folder,
-      if (decision != 'once' && decision != 'never')
-        'pin': pinned ? 'hash' : 'off',
+      if (lasting) 'pin': pinned ? 'hash' : 'off',
+      // Only inside the systemd unit the program was measured in
+      // (protocol.md 7.3); the service ignores it where it names none.
+      if (lasting && unitPinned) 'unit': true,
     });
     final list = _requests[request.host];
     list?.removeWhere((r) => r.approvalId == request.approvalId);

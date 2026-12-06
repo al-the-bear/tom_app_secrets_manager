@@ -1145,6 +1145,13 @@ is known by it from then on. "Only when started by …" makes a lasting answer
 hold only while the program is started by the same parent (for example the
 `ssh` that `git` starts).
 
+On Linux a program a systemd unit started shows its "systemd unit" (for
+example `deploy.service`), and a lasting answer offers "Only when started
+by deploy.service", ticked: the grant then holds only while the program runs
+in that unit, and the same program started by hand or by another program is
+refused without asking. Untick it for a program you also start yourself.
+Root can move a process into a unit; your other programs cannot.
+
 ![Save a passkey for a site?](images/approval-passkey-light.png)
 
 **An SSH signature** (the ssh-agent) opens "A program wants to use an SSH
@@ -1645,7 +1652,19 @@ only through your devices.
 "Rotation ages and reminders (this machine)" sets the days before a GitHub
 token or any other key that reminders start, and the rotation ages of the
 key pairs, your member key, the primary's keys and the other vaults' keys.
-"Save" keeps them.
+"Maximum age of a system secret on this machine" shortens the maximum age
+of every system vault's secrets here (empty: each vault's own). "Save"
+keeps them.
+
+**System secrets past their age.** Every entry of a system vault has a
+maximum age: 365 days from its secret's last change unless the vault (its
+menu, "Maximum age of its secrets…") or the entry (the entry editor's
+"Maximum age") says otherwise. From 30 days before it, the entry is listed
+here with an hourglass ("Open the entry" opens it) and in Health, and a
+notification "A secret is due for rotation" comes once a week. Change the
+secret where it is issued, then in its entry: the age starts again. A
+development vault's secrets are not reminded of unless this machine's
+`security.ageReminders` is on; personal and shared vaults never are.
 
 ## Pairing another device
 
@@ -1736,7 +1755,10 @@ ends it early; leaving the screen or locking closes it too.
 whom it was paired, the key ids it received, its key-pair dates and how it
 reaches GitHub. A device whose audit is behind or was changed shows red,
 with the reason (see
-[The audit of your other devices](#the-audit-of-your-other-devices)).
+[The audit of your other devices](#the-audit-of-your-other-devices)). A
+server that lacked protection at its last unlock shows it beside its line,
+for example "Hardening: memory not locked (LimitMEMLOCK=infinity),
+unencrypted swap" (the service guide says how to fix each).
 "no device key yet: per-device vaults have no slot for it" marks a device
 that vaults with [per-device keys](#per-device-keys) hold no slot for; a
 device that has one shows "device key" and its id, the same
@@ -2187,6 +2209,10 @@ click opens the entry:
   list ("Old after": six months, one year (the default), two or three
   years), read from the entry's history.
 - **Expiring**: entries whose Expires date is within 30 days, or past.
+- **Past their age**: a system vault's secrets within 30 days of their
+  maximum age, or past it (see [Rotation ages and
+  reminders](#rotation-ages-and-reminders)), with the date the secret was
+  changed.
 - **Short keys**: SSH keys, certificates and PGP keys below today's
   guidance: RSA below 3072 bits, an elliptic curve below 256 bits, DSA.
   They still work and are still served; open the entry to generate a new

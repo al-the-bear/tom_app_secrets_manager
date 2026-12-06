@@ -384,6 +384,57 @@ void main() {
       );
     });
 
+    test('a system secret near its maximum age: its own notification once '
+        'a week, beside the daily one of the keys (tsm_vuln28)', () async {
+      final connection = TomSecretsServiceConnection(FakeHost(service));
+      addTearDown(connection.dispose);
+      service.keys = [
+        _key('secret_age', 'secret-age:team/Api/Token', 12, vault: 'team'),
+      ];
+      await connection.connect();
+      await connection.unlock(demoPassword);
+      final reminders = TomSecretsReminders(connection, preferences);
+      expect(reminders.due.single.isSecretAge, isTrue);
+      expect(reminders.due.single.label, contains('the secret team/Api/Token'));
+      final day = DateTime(2026, 11, 15, 9);
+      expect(await reminders.notifyDaily(notifier, now: day), isTrue);
+      expect(notifier.shown.single.$1, 'A secret is due for rotation');
+      // Not the next days: once a week.
+      for (final d in [1, 3, 6]) {
+        expect(
+          await reminders.notifyDaily(
+            notifier,
+            now: day.add(Duration(days: d)),
+          ),
+          isFalse,
+          reason: 'day $d',
+        );
+      }
+      expect(
+        await reminders.notifyDaily(
+          notifier,
+          now: day.add(const Duration(days: 7)),
+        ),
+        isTrue,
+      );
+      expect(notifier.shown, hasLength(2));
+      // A key due the same day is still told once a day, on its own.
+      service.keys = [
+        ...service.keys,
+        _key('vault_keys', 'vault-keys:team', 3, vault: 'team'),
+      ];
+      await connection.refreshStatus();
+      expect(
+        await reminders.notifyDaily(
+          notifier,
+          now: day.add(const Duration(days: 8)),
+        ),
+        isTrue,
+      );
+      expect(notifier.shown.last.$1, 'A key is due');
+      expect(notifier.shown, hasLength(3));
+    });
+
     test('an offline copy older than 7 days is stale', () {
       final now = DateTime.utc(2026, 11, 15, 12);
       TomSecretsStoreState at(String state, Duration age) =>

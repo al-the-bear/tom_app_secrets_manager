@@ -354,6 +354,85 @@ class TomSecretsSession extends ChangeNotifier {
   TomSecretsVaultKind kindOf(String store) =>
       resolution.store(store)?.metadata.kind ?? TomSecretsVaultKind.personal;
 
+  // The device's age settings (tsm_vuln28), read at every load.
+  int? _secretMaxAgeDays;
+  bool _developmentAgeReminders = false;
+  int _ageRevision = 0;
+
+  /// Counts the changes of the device's age settings ([secretAges]).
+  int get ageRevision => _ageRevision;
+
+  /// The system secrets' ages over the open vaults (tsm_vuln28): every
+  /// entry of a system vault (a development vault's where the device opts
+  /// in) against its maximum age, the device setting applied.
+  List<TomSecretsSecretAge> get secretAges => [
+    for (final v in _vaults.values)
+      ...tomSecretsSecretAges(
+        v.file,
+        store: v.store,
+        deviceMaxAgeDays: _secretMaxAgeDays,
+        development: _developmentAgeReminders,
+      ),
+  ];
+
+  /// The age of the entry [ref], or null when it gets no age reminders.
+  TomSecretsSecretAge? secretAgeOf(TomSecretsEntryRef ref) {
+    final entry = entryOf(ref);
+    if (entry == null) return null;
+    for (final age in secretAges) {
+      if (age.store == ref.store && age.entry.uuid == entry.uuid) return age;
+    }
+    return null;
+  }
+
+  /// Reads the device's age settings (`secretMaxAgeDays`,
+  /// `security.ageReminders`) again; the Settings screen calls it after a
+  /// save. A service that cannot answer leaves the ages as they were.
+  Future<void> refreshAgeSettings() async {
+    try {
+      final device = await _deviceSettings();
+      final days = device.secretMaxAgeDays;
+      final development = device.security['security.ageReminders'] == true;
+      if (days == _secretMaxAgeDays &&
+          development == _developmentAgeReminders) {
+        return;
+      }
+      _secretMaxAgeDays = days;
+      _developmentAgeReminders = development;
+      _ageRevision++;
+      notifyListeners();
+    } on Object {
+      // Locked meanwhile, or a service of another version: kept.
+    }
+  }
+
+  /// The vault [store]'s maximum age of its secrets (`tsm.maxAgeDays` of
+  /// its metadata entry), or null: the default, 365 days.
+  int? maxAgeDaysOf(String store) {
+    final vault = _vaults[store];
+    if (vault == null) return null;
+    return tomSecretsMaxAgeDaysOf(
+      tomSecretsMetadataEntry(
+        vault.file,
+      )?.getString(tomSecretsMaxAgeField)?.getText(),
+    );
+  }
+
+  /// Sets the vault [store]'s maximum age of its secrets ([days] null: the
+  /// default) in its metadata entry and saves it, so every device reads it.
+  Future<void> setVaultMaxAgeDays(String store, int? days) async {
+    final vault = _vaults[store];
+    if (vault == null) throw StateError('$store is not open');
+    final meta = tomSecretsMetadataEntry(vault.file);
+    if (meta == null) throw StateError('$store has no metadata entry');
+    if (days == null || days < 1) {
+      meta.removeString(tomSecretsMaxAgeField);
+    } else {
+      meta.setString(tomSecretsMaxAgeField, PlainValue('$days'));
+    }
+    await save(store);
+  }
+
   /// The indexed form of [ref] (its path, bindings and key), or null.
   TomSecretsIndexedEntry? indexedOf(TomSecretsEntryRef ref) =>
       resolution.indexed(ref.store, ref.uuid);
@@ -1612,6 +1691,7 @@ class TomSecretsSession extends ChangeNotifier {
       _loading = false;
       notifyListeners();
     }
+    await refreshAgeSettings();
     await _migrateSshKeys();
     if (!_refreshingSharedKeys) {
       _refreshingSharedKeys = true;

@@ -290,6 +290,7 @@ class TomSecretsServiceConnection extends ChangeNotifier {
     bool sshHost = false,
     bool withParent = false,
     String? pick,
+    bool unit = false,
   }) async {
     final waiting = _approvals[approvalId];
     final token = decision == 'always' && (waiting?.wantClientToken ?? false)
@@ -305,6 +306,7 @@ class TomSecretsServiceConnection extends ChangeNotifier {
       if (sshHost) 'sshHost': true,
       if (withParent) 'withParent': true,
       'pick': ?pick,
+      if (unit) 'unit': true,
     });
     _approvals.remove(approvalId);
     notifyListeners();
@@ -1143,6 +1145,10 @@ final class TomSecretsApprovalPrompt {
 
   /// Its parent process's executable, or null.
   String? get parentExe => (identity['parent'] as Map?)?['exe'] as String?;
+
+  /// The systemd system unit it runs in (Linux, protocol.md 7.1), or null;
+  /// a lasting answer may hold only inside it (`unit`, protocol.md 7.3).
+  String? get unit => identity['unit'] as String?;
 
   /// Who started [parentExe] (a helper's tool: the terminal that ran git),
   /// or null; a helper's lasting grant names it too (tsm_vuln6).

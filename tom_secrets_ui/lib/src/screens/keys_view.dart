@@ -80,7 +80,12 @@ class _KeysState extends State<TomSecretsKeysView> {
       final pending = await session.pendingRotations();
       if (!mounted) return;
       setState(() {
-        _keys = keys;
+        // Every system secret has an age (tsm_vuln28): only those reminded
+        // of (30 days before it) are rows here; Health lists the same.
+        _keys = [
+          for (final k in keys)
+            if (k.kind != 'secret_age' || k.reminding) k,
+        ];
         _settings = settings;
         _pending = pending;
         _draft = settings.device.toJson();
@@ -278,6 +283,9 @@ class _KeysState extends State<TomSecretsKeysView> {
     try {
       await _api.writeSettings(TomSecretsDeviceSettings.fromJson(_draft));
       await c.refreshStatus();
+      if (mounted) {
+        await context.read<TomSecretsSession>().refreshAgeSettings();
+      }
       if (mounted) setState(() => _agesMessage = 'Saved.');
       await _load();
     } on TomSecretsAdminException catch (e) {
@@ -350,25 +358,29 @@ class _KeysState extends State<TomSecretsKeysView> {
     );
   }
 
-  /// The entry of a certificate or PGP key row (`certificate:<store>/<title>`,
-  /// `pgp-key:<store>/<title>`), or null when it is not open here.
+  /// The entry of a certificate, PGP key or secret-age row
+  /// (`certificate:<store>/<title>`, `pgp-key:<store>/<title>`,
+  /// `secret-age:<store>/<title>`), or null when it is not open here.
   TomSecretsEntryRef? _typedEntry(TomSecretsKeyInfo k) {
     final subject = k.subject;
     final slash = subject.indexOf('/');
     if (slash < 0) return null;
     final store = subject.substring(0, slash);
     final title = subject.substring(slash + 1);
-    final type = k.kind == 'certificate'
-        ? TomSecretsEntryType.certificate
-        : TomSecretsEntryType.pgpKey;
+    final type = switch (k.kind) {
+      'certificate' => TomSecretsEntryType.certificate,
+      'pgp_key' => TomSecretsEntryType.pgpKey,
+      _ => null, // a secret's age: any type
+    };
     final vault = context.read<TomSecretsSession>().vault(store);
     if (vault == null) return null;
     for (final e in vault.file.body.rootGroup.getAllEntries()) {
       if (e.label == title &&
-          TomSecretsEntryType.of(
-                e.getString(TomSecretsEntryFields.type)?.getText(),
-              ) ==
-              type) {
+          (type == null ||
+              TomSecretsEntryType.of(
+                    e.getString(TomSecretsEntryFields.type)?.getText(),
+                  ) ==
+                  type)) {
         return TomSecretsEntryRef(store, e.uuid);
       }
     }
@@ -389,7 +401,7 @@ class _KeysState extends State<TomSecretsKeysView> {
         : '${k.daysLeft} days left';
     final rotation = switch (k.kind) {
       'github_token' => 'Renew…',
-      'certificate' || 'pgp_key' => 'Open the entry',
+      'certificate' || 'pgp_key' || 'secret_age' => 'Open the entry',
       _ => 'Rotate…',
     };
     return ListTile(
@@ -402,6 +414,7 @@ class _KeysState extends State<TomSecretsKeysView> {
         'member_key' => Icons.badge_outlined,
         'certificate' => Icons.verified_outlined,
         'pgp_key' => Icons.key_outlined,
+        'secret_age' => Icons.hourglass_bottom_rounded,
         _ => Icons.devices_other_outlined,
       }, color: colour),
       title: Text(k.title, style: const TextStyle(fontWeight: FontWeight.w500)),
@@ -437,7 +450,9 @@ class _KeysState extends State<TomSecretsKeysView> {
               onPressed: () => unawaited(_rotateMemberKey()),
               child: Text(rotation),
             )
-          else if ((k.kind == 'certificate' || k.kind == 'pgp_key') &&
+          else if ((k.kind == 'certificate' ||
+                  k.kind == 'pgp_key' ||
+                  k.kind == 'secret_age') &&
               _typedEntry(k) != null)
             TextButton(
               key: Key('tsm-key-open-${k.key}'),
@@ -927,8 +942,36 @@ class _KeysState extends State<TomSecretsKeysView> {
           1,
           120,
         ),
+        // The secrets programs use (tsm_vuln28): shortens every system
+        // vault's maximum age on this machine, never lengthens one.
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Maximum age of a system secret on this machine, days '
+                '(empty: each vault\'s own, 365 by default)',
+              ),
+            ),
+            SizedBox(
+              width: 96,
+              child: TextFormField(
+                key: const Key('tsm-keys-secret-max-age'),
+                initialValue: '${_draft['secretMaxAgeDays'] ?? ''}',
+                keyboardType: TextInputType.number,
+                onChanged: (text) => setState(() {
+                  final days = tomSecretsMaxAgeDaysOf(text);
+                  _draft = {..._draft}..remove('secretMaxAgeDays');
+                  if (days != null) {
+                    _draft['secretMaxAgeDays'] = days.clamp(1, 3650);
+                  }
+                }),
+              ),
+            ),
+          ],
+        ),
         Text(
-          'Then 7 days and 1 day before, and once a day once a key is due. '
+          'Then 7 days and 1 day before, and once a day once a key is due; '
+          'a system secret\'s age from 30 days before, once a week. '
           'A vault\'s keys have their own due date above.',
           style: Theme.of(context).textTheme.bodySmall,
         ),

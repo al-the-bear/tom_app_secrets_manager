@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.31
+
+- System secrets have a maximum age (365 days unless their vault or entry
+  says otherwise, a device setting shortening it): listed in Health and
+  Keys from 30 days before it, with a notification once a week.
+- An approval for a program a systemd unit started (Linux) holds only in
+  that unit unless unticked.
+- The Pairing screen shows what a server lacked at its last unlock (memory
+  lock, unencrypted swap, on a development profile core dumps and
+  attaching).
+- tom_secrets_core 0.2.73, tom_secrets_client 0.2.52, tom_secrets_service
+  0.61.0.
+
 ## 0.1.30
 
 - Alerts on unusual use (protocol.md 7.8), computed here from the audit

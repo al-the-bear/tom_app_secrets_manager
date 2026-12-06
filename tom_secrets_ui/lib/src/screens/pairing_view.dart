@@ -549,6 +549,13 @@ class _PairingState extends State<TomSecretsPairingView> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                // What the server lacks (tsm_vuln28): warnings only.
+                if (_model.hardeningWarnings[d.device] case final warnings?)
+                  Text(
+                    tomSecretsHardeningWarningText(warnings),
+                    key: Key('tsm-paired-hardening-${d.device}'),
+                    style: TextStyle(color: theme.colorScheme.tertiary),
+                  ),
                 Text(
                   [
                     'paired ${date(d.paired)}'
@@ -1147,6 +1154,17 @@ String tomSecretsLostDeviceGitHubAdvice(TomSecretsGitHubAuth? auth) =>
             'GitHub Apps); every signed-in device must sign in again.',
       null => '',
     };
+
+/// A server's hardening [warnings] (tsm_vuln28, the kinds of its audit's
+/// `hardening` record) as the device list says them.
+String tomSecretsHardeningWarningText(List<String> warnings) =>
+    'Hardening: ${[for (final w in warnings) switch (w) {
+        'memory_lock' => 'memory not locked (LimitMEMLOCK=infinity)',
+        'swap' => 'unencrypted swap',
+        'core_dumps' => 'core dumps on',
+        'attach' => 'other processes may attach',
+        _ => w,
+      }].join(', ')}';
 
 /// How a device's platform (`macos`, `ios`, ...) is shown; another name
 /// is shown as it is.

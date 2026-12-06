@@ -142,6 +142,9 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
   bool _serveSource = false;
   String? _deriveStatus;
   bool _deriveBusy = false;
+  // A system secret's maximum age in days (`tsm.maxAgeDays`, tsm_vuln28);
+  // empty: the vault's.
+  final _maxAge = TextEditingController();
 
   TomSecretsSession get _session => context.read<TomSecretsSession>();
 
@@ -157,6 +160,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
       _otp,
       _key,
       _tags,
+      _maxAge,
       ..._derive.values,
     ]) {
       c.addListener(_touched);
@@ -245,6 +249,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
     }
     _serveSource = TomSecretsDerivationSource.allowsServingSource(entry);
     _deriveStatus = null;
+    _maxAge.text = text(tomSecretsMaxAgeField);
     _dirty = false;
     _keyError = null;
     _otpError = null;
@@ -453,6 +458,11 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
         entry.removeString(tomSecretsBreachCheckField);
       }
       _applyDerive(entry);
+      if (tomSecretsMaxAgeDaysOf(_maxAge.text) case final days?) {
+        entry.setString(tomSecretsMaxAgeField, PlainValue('$days'));
+      } else {
+        entry.removeString(tomSecretsMaxAgeField);
+      }
       if (_type == TomSecretsEntryType.login) {
         entry.removeString(TomSecretsEntryFields.type);
       } else {
@@ -548,6 +558,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
 
   @override
   void dispose() {
+    _maxAge.dispose();
     for (final c in _derive.values) {
       c.dispose();
     }
@@ -1036,6 +1047,35 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
     } finally {
       if (mounted) setState(() => _deriveBusy = false);
     }
+  }
+
+  /// The section "Maximum age" of a system vault's entry (tsm_vuln28): the
+  /// days its secret may go unchanged, and when it was changed.
+  Widget _maxAgeSection(KdbxEntry entry, bool readOnly) {
+    final changed = tomSecretsSecretChanged(entry);
+    final age = _session.secretAgeOf(widget.ref);
+    return _section('Maximum age', Icons.hourglass_bottom_rounded, [
+      Text(
+        [
+          if (changed != null) 'Its secret was changed on ${_dateOf(changed)}.',
+          if (age != null)
+            'It is due for rotation on ${_dateOf(age.due)} '
+                '(${age.maxAgeDays} days).',
+        ].join(' '),
+      ),
+      TextField(
+        key: const Key('tsm-entry-max-age'),
+        controller: _maxAge,
+        readOnly: readOnly,
+        keyboardType: TextInputType.number,
+        decoration: const InputDecoration(
+          labelText: 'Maximum age in days',
+          helperText:
+              'Empty: the vault\'s (365 days unless it says otherwise). A '
+              'device setting may shorten it.',
+        ),
+      ),
+    ]);
   }
 
   Widget _deriveField(
@@ -1801,6 +1841,10 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
           if (_type == TomSecretsEntryType.apiToken ||
               _type == TomSecretsEntryType.login)
             _deriveSection(entry, readOnly != null),
+          if (_session.kindOf(widget.ref.store)
+              case TomSecretsVaultKind.system ||
+                  TomSecretsVaultKind.development)
+            _maxAgeSection(entry, readOnly != null),
           // Auto-type is the desktop's: a phone types into no other window.
           if (!host.handheld &&
               (_type == TomSecretsEntryType.login ||

@@ -326,6 +326,7 @@ class _WatchTabState extends State<_WatchTab> {
         secret: chosen.secret,
         folder: chosen.folder,
         pinned: chosen.pinned,
+        unitPinned: chosen.unitPinned,
       );
     } on TomSecretsAdminException catch (e) {
       if (context.mounted) {
@@ -342,6 +343,7 @@ typedef _WatchAnswer = ({
   String secret,
   String? folder,
   bool pinned,
+  bool unitPinned,
 });
 
 /// The answer to a published request: once by default; a lasting answer
@@ -359,6 +361,8 @@ class _WatchAnswerDialogState extends State<_WatchAnswerDialog> {
   String _decision = 'once';
   String _secret = 'ref';
   bool _pinned = true;
+  // Preselected where a systemd unit started the program (protocol.md 7.3).
+  bool _unitPinned = true;
   final _folder = TextEditingController();
 
   @override
@@ -386,6 +390,7 @@ class _WatchAnswerDialogState extends State<_WatchAnswerDialog> {
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
             if (r.parent != null) Text('Started by ${r.parent}'),
+            if (r.unit != null) Text('In the systemd unit ${r.unit}'),
             const SizedBox(height: 6),
             Text('Asks for ${r.refs.join(', ')}'),
             const SizedBox(height: 10),
@@ -445,6 +450,14 @@ class _WatchAnswerDialogState extends State<_WatchAnswerDialog> {
                 value: _pinned,
                 onChanged: (v) => setState(() => _pinned = v),
               ),
+              if (r.unit != null)
+                SwitchListTile(
+                  key: const Key('tsm-watch-unit'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Only when started by ${r.unit}'),
+                  value: _unitPinned,
+                  onChanged: (v) => setState(() => _unitPinned = v),
+                ),
             ],
           ],
         ),
@@ -463,6 +476,7 @@ class _WatchAnswerDialogState extends State<_WatchAnswerDialog> {
                   secret: _lasting ? _secret : 'ref',
                   folder: _decision == 'folder' ? _folder.text.trim() : null,
                   pinned: _pinned,
+                  unitPinned: _unitPinned && r.unit != null,
                 )),
           child: const Text('Answer'),
         ),

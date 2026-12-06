@@ -243,6 +243,9 @@ class _IssueSection extends StatelessWidget {
       'One leak opens every account sharing the password.',
     TomSecretsHealthIssue.old => 'Not changed for a long time.',
     TomSecretsHealthIssue.expiring => 'Expires within 30 days, or has expired.',
+    TomSecretsHealthIssue.maxAge =>
+      'A system secret within 30 days of its maximum age, or past it: '
+          'change it where it is issued, then in its entry.',
     TomSecretsHealthIssue.shortKey =>
       'Below today\'s guidance (RSA 3072 bits, curves 256 bits); still '
           'served. Open the entry to generate an Ed25519 replacement.',

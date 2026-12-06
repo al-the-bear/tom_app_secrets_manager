@@ -2,6 +2,18 @@
 
 ## 0.1.0
 
+- The maximum age of system secrets (tsm_vuln28): Health's "Past their
+  age", the Keys screen's `secret_age` rows ("Open the entry") and the
+  device setting "Maximum age of a system secret on this machine", the
+  entry editor's "Maximum age", the vault menu's "Maximum age of its
+  secrets…", a notification once a week (`TomSecretsSession.secretAges`,
+  `setVaultMaxAgeDays`, `refreshAgeSettings`).
+- Grants pinned to the systemd unit (protocol.md 7.3): the approval prompt
+  shows the program's unit and preselects "Only when started by `<unit>`";
+  Clients › Waiting on a server the same.
+- A server's hardening warnings beside it on the Pairing screen
+  (`TomSecretsPairingModel.hardeningWarnings`,
+  `tomSecretsHardeningWarningText`).
 - Alerts on unusual use (protocol.md 7.8): `TomSecretsUsageAlerts` polls
   the shipped audit while unlocked and tells new alerts; Clients › Alerts
   (`alerts_view.dart`) lists them with their records and the answers

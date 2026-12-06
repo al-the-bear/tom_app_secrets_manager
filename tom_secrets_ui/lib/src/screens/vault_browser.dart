@@ -406,6 +406,24 @@ class _VaultHeader extends StatelessWidget {
             );
             return;
           }
+          if (v == 'max-age') {
+            final current = session.maxAgeDaysOf(vault.store);
+            final text = await _ask(
+              context,
+              title: 'Maximum age of its secrets',
+              label: 'Days (empty: 365)',
+              initial: current == null ? '' : '$current',
+            );
+            if (text == null || !context.mounted) return;
+            await tomSecretsGuarded(
+              context,
+              () => session.setVaultMaxAgeDays(
+                vault.store,
+                tomSecretsMaxAgeDaysOf(text),
+              ),
+            );
+            return;
+          }
           if (v == 'ssh-confirm') {
             await tomSecretsGuarded(
               context,
@@ -433,6 +451,15 @@ class _VaultHeader extends StatelessWidget {
             enabled: session.readOnlyReason(vault.store) == null,
             child: const Text('Confirm every SSH signature'),
           ),
+          if (session.kindOf(vault.store)
+              case TomSecretsVaultKind.system ||
+                  TomSecretsVaultKind.development)
+            PopupMenuItem(
+              key: Key('tsm-vault-max-age-${vault.store}'),
+              value: 'max-age',
+              enabled: session.readOnlyReason(vault.store) == null,
+              child: const Text('Maximum age of its secrets…'),
+            ),
           if (session.kindOf(vault.store) == TomSecretsVaultKind.development)
             PopupMenuItem(
               key: Key('tsm-vault-development-${vault.store}'),

@@ -77,6 +77,9 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
   TextEditingController? _folder;
   bool _sshHost = true;
   bool _withParent = false;
+  // Preselected: a program a systemd unit started keeps its grant only
+  // inside that unit (protocol.md 7.3); unticking is allowed.
+  bool _unit = true;
   String? _picked;
   bool _sending = false;
   String? _error;
@@ -115,6 +118,7 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
             _decision != 'folder' &&
             !(prompt?.browser ?? false),
         pick: picking && _decision != 'never' ? _picked : null,
+        unit: lasting && _unit && _decision != 'never' && prompt?.unit != null,
       );
       if (mounted) Navigator.of(context).pop();
     } on TomSecretsAdminException catch (e) {
@@ -275,6 +279,7 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                   line('Started by', prompt.parentExe),
                   line('Which runs', prompt.parentScript),
                   line('Which was started by', prompt.launcherExe),
+                  line('systemd unit', prompt.unit),
                   if (prompt.remote)
                     Text(
                       'It connected from another machine.',
@@ -627,6 +632,15 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                         onChanged: (v) =>
                             setState(() => _withParent = v == true),
                         title: Text('Only when started by ${prompt.parentExe}'),
+                      ),
+                    if (prompt.unit != null && _decision != 'never')
+                      CheckboxListTile(
+                        key: const Key('tsm-approval-unit'),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: _unit,
+                        onChanged: (v) => setState(() => _unit = v == true),
+                        title: Text('Only when started by ${prompt.unit}'),
                       ),
                     CheckboxListTile(
                       key: const Key('tsm-approval-pin'),

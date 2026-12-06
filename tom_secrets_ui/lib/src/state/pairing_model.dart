@@ -109,10 +109,17 @@ class TomSecretsPairingModel extends ChangeNotifier {
   Future<void> _reloadAlerts() async {
     try {
       final audit = await connection.request('audit.hosts');
+      final hosts = (audit['hosts'] as List? ?? const []).cast<Map>();
       _auditAlerts = {
-        for (final h in (audit['hosts'] as List? ?? const []).cast<Map>())
+        for (final h in hosts)
           if (h['alert'] case final Map<dynamic, dynamic> alert)
             '${h['host']}': '${alert['message']}',
+      };
+      _hardening = {
+        for (final h in hosts)
+          if (h['hardening'] case final List<dynamic> warnings
+              when warnings.isNotEmpty)
+            '${h['host']}': [for (final w in warnings) '$w'],
       };
       if (!_disposed) notifyListeners();
     } on TomSecretsAdminException {
@@ -309,6 +316,13 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// 7.7), by device: "the audit of `<host>` is … behind", "… was changed
   /// or cut".
   Map<String, String> get auditAlerts => _auditAlerts;
+
+  Map<String, List<String>> _hardening = const {};
+
+  /// What each server lacked at its last unlock (tsm_vuln28, its audit's
+  /// `hardening` record), by device: `memory_lock`, `swap`, and on a
+  /// development profile `core_dumps`, `attach`.
+  Map<String, List<String>> get hardeningWarnings => _hardening;
 
   Map<String, TomSecretsServerVaults> _serverVaults = const {};
 

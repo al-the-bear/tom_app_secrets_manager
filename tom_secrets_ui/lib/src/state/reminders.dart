@@ -20,6 +20,10 @@ abstract final class TomSecretsReminderKeys {
 
   /// The day (`yyyy-mm-dd`) the last reminder notification was shown.
   static const notifiedOn = 'reminders.notifiedOn';
+
+  /// The day (`yyyy-mm-dd`) the last notification of the secrets' ages
+  /// was shown (once a week, tsm_vuln28).
+  static const ageNotifiedOn = 'reminders.ageNotifiedOn';
 }
 
 /// A key due a reminder, as the service reported it.
@@ -50,6 +54,7 @@ final class TomSecretsDueKey {
       'vault-keys' => 'the keys of $subject',
       'approver-key' => 'the approver key pair of $subject',
       'link-key' => 'the approval-link key pair of $subject',
+      'secret-age' => 'the secret $subject',
       _ => key,
     };
     return daysLeft < 0
@@ -57,8 +62,13 @@ final class TomSecretsDueKey {
         : '$what (${daysLeft == 0 ? 'today' : 'in $daysLeft days'})';
   }
 
+  /// Whether it is a system secret's maximum age (tsm_vuln28), reminded of
+  /// once a week.
+  bool get isSecretAge => key.startsWith('secret-age:');
+
   /// Its reminder step now.
-  String get step => tomSecretsReminderStep(daysLeft, DateTime.now());
+  String get step =>
+      tomSecretsReminderStep(daysLeft, DateTime.now(), weekly: isSecretAge);
 }
 
 /// The reminders of [connection] with the snoozes kept in [preferences].
@@ -112,27 +122,57 @@ final class TomSecretsReminders {
 
   /// Shows the day's notification through [notifier] when a key is due and
   /// none was shown today (part-key-rotation: once a day while a reminder is
-  /// due and the app runs); [onClick] runs on its click. Answers whether it
-  /// notified.
+  /// due and the app runs), and the week's for the system secrets past or
+  /// near their maximum age (tsm_vuln28: once a week); [onClick] runs on its
+  /// click. Answers whether it notified.
   Future<bool> notifyDaily(
     TomSecretsNotifier notifier, {
     required DateTime now,
     void Function()? onClick,
   }) async {
-    final keys = due;
-    if (keys.isEmpty) return false;
+    final keys = [
+      for (final k in due)
+        if (!k.isSecretAge) k,
+    ];
+    final ages = [
+      for (final k in due)
+        if (k.isSecretAge) k,
+    ];
     final today = now.toIso8601String().substring(0, 10);
-    if (preferences.read(TomSecretsReminderKeys.notifiedOn) == today) {
-      return false;
+    var notified = false;
+    if (keys.isNotEmpty &&
+        preferences.read(TomSecretsReminderKeys.notifiedOn) != today) {
+      await preferences.write(TomSecretsReminderKeys.notifiedOn, today);
+      await notifier.notify(
+        title: keys.length == 1
+            ? 'A key is due'
+            : '${keys.length} keys are due',
+        body:
+            '${keys.take(3).map((k) => k.label).join(', ')}'
+            '${keys.length > 3 ? ', …' : ''}. Open Keys to renew or rotate.',
+        onClick: onClick,
+      );
+      notified = true;
     }
-    await preferences.write(TomSecretsReminderKeys.notifiedOn, today);
-    await notifier.notify(
-      title: keys.length == 1 ? 'A key is due' : '${keys.length} keys are due',
-      body:
-          '${keys.take(3).map((k) => k.label).join(', ')}'
-          '${keys.length > 3 ? ', …' : ''}. Open Keys to renew or rotate.',
-      onClick: onClick,
+    final last = DateTime.tryParse(
+      preferences.read(TomSecretsReminderKeys.ageNotifiedOn) ?? '',
     );
-    return true;
+    final weekDue =
+        last == null ||
+        DateTime.parse(today).difference(last) >= const Duration(days: 7);
+    if (ages.isNotEmpty && weekDue) {
+      await preferences.write(TomSecretsReminderKeys.ageNotifiedOn, today);
+      await notifier.notify(
+        title: ages.length == 1
+            ? 'A secret is due for rotation'
+            : '${ages.length} secrets are due for rotation',
+        body:
+            '${ages.take(3).map((k) => k.label).join(', ')}'
+            '${ages.length > 3 ? ', …' : ''}. Open Keys to change them.',
+        onClick: onClick,
+      );
+      notified = true;
+    }
+    return notified;
   }
 }
