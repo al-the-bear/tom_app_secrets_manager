@@ -413,8 +413,8 @@ install them with `tsm install --system`, make a demo user with a demo
 installation and:
 
 - seal the demo master password with `systemd-creds encrypt
-  --with-key=host` (no TPM in a container; `--with-key=tpm2` is the same
-  command where one is);
+  --with-key=host` (no TPM in a container; the TPM variant is the next
+  section's check);
 - write the guide's unit, check it with `systemd-analyze verify` and
   enable it, with the user lingering;
 - start it: the service started and unlocked, running as the user in the
@@ -425,6 +425,39 @@ installation and:
 
 The check's own log is `sealed_credential_check.log` in the run's folder,
 mounted into the container, with a PASS or FAIL line per check.
+
+## The sealed-credential check with a TPM
+
+`tool/sealed_credential_tpm2_check.sh <work directory>` checks the same
+unattended start with the password sealed to a TPM 2.0
+(`--with-key=tpm2`). It is not a `ci.sh` stage: it needs QEMU, `swtpm`
+and a hardware hypervisor (macOS on Apple silicon: `brew install qemu
+swtpm`; Linux with KVM), and a person runs it. It boots two throwaway
+Ubuntu 24.04 machines (systemd 255), each with a TPM 2.0 of its own
+(`swtpm`, its state kept across boots), and on machine A:
+
+- installs the TPM2 libraries (it records that sealing fails without
+  them), builds the service and `tsm` from the working tree, installs them
+  with `tsm install --system` and makes a demo user with a demo
+  installation;
+- seals the demo master password to the TPM (opening without the host
+  key), writes the guide's unit and enables it;
+- checks the start as `:credential` does: at once, after a reboot and
+  after a power cycle (QEMU and the TPM stopped and started); systemd 255
+  keeps the decrypted credential in `/run/credentials/<unit>` while the
+  unit is active, so the check takes it as in memory, never swapped, and
+  unreadable by another user;
+- extends PCR 7: the default seal no longer opens and the unit does not
+  start, a seal with `--tpm2-pcrs=` still opens;
+- removes the unit, the sealed file, the system install and the demo
+  user, and finds nothing of them left.
+
+Machine B gets the sealed file copied from A and refuses it. The work
+directory keeps the downloads (the Ubuntu cloud image, the Dart SDK for
+the guest; use a `ztmp/` folder) and the log
+`sealed_credential_tpm2_check.log`, a PASS or FAIL line per check; the
+machines are deleted at the end (`TSM_TPM2_KEEP=1` leaves them running
+after a failure).
 
 ## The conformance suite as root
 
