@@ -423,14 +423,14 @@ While the app is open and unlocked it looks on GitHub for changes:
 An entry you save or add shows at once; writing it to GitHub takes a few
 seconds, and meanwhile the top bar shows "Saving…".
 
-In the background, until the app locks, it goes on looking every few
-minutes (15 by default, Settings › "In the background, look for changes
-every"), read-only: a change made on another device comes into the vaults
-the app holds, so they are current when you come back. It writes nothing
-then: an edit that could not reach GitHub is written when you return. Android lets the app go on
-while it keeps it running; iOS pauses it within seconds, so on an iPhone
-the look happens when you return. Nothing happens while the app is closed
-or locked. The flows document draws
+In the background, until the app locks, it goes on looking every few minutes
+(15 by default, Settings › "In the background, look for changes every"),
+read-only: a change made on another device comes into the vaults the app
+holds, so they are current when you come back. It writes nothing then: an
+edit that could not reach GitHub is written when you return. Android lets
+the app go on while it keeps it running; iOS pauses it within seconds, so on
+an iPhone the look happens when you return. Nothing happens while the app is
+closed or locked. The flows document draws
 [the phone's refresh](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/flows.md#the-phones-refresh).
 
 **New keys of your own vaults.** When the desktop app runs a guided rotation
