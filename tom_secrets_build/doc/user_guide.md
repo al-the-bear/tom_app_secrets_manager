@@ -196,7 +196,8 @@ git); the version is `tom_secrets_app`'s.
 **To make the release of every platform:**
 
 1. Run `./ci.sh :all` and see it green.
-2. On a Mac (Apple silicon): `./ci.sh :release`.
+2. On a Mac (Apple silicon): `./ci.sh :release`, then
+   `./ci.sh :macos-dist` (the notarised DMG and `.pkg`, below).
 3. On a Linux x64 desktop: `./ci.sh :release` (the tray needs
    `libayatana-appindicator3-dev`).
 4. On Windows x64: `.\ci.ps1 :release` (Visual Studio with ATL and the
@@ -255,13 +256,33 @@ certificate.
    .\windows\install_signing_certificate.ps1 -Certificate <the .cer>
    ```
 
-**macOS**: `:release` signs the app bundle ad-hoc (`codesign -s -`); it is
-not notarised, so users open it the first time with Control-click › Open.
-The AutoFill provider and the Safari extension need the Apple Developer
-team: the team is named in `tom_secrets_app/macos/Runner/Configs/
-Autofill.xcconfig` (`TSM_TEAM_ID`), and that build is made and signed in
-Xcode with the team's provisioning profiles. `:release` makes the ad-hoc
-build only, and `:analyze` compiles both targets unsigned.
+**macOS**: `:release` signs the app bundle ad-hoc (`codesign -s -`).
+`:macos-dist` then signs it with the team's **Developer ID Application**
+identity under the hardened runtime, notarises and staples it, and packs
+it into a notarised DMG; `tsm`, the service and the browser host go into a
+`.pkg` signed with the **Developer ID Installer** identity, notarised and
+stapled. It needs, once per Mac:
+
+1. both certificates of the team in the login keychain;
+2. a notarisation profile:
+
+   ```sh
+   xcrun notarytool store-credentials tsm-notary
+   ```
+
+   (an App Store Connect API key, or the Apple ID with an app-specific
+   password);
+3. at the first signing with each identity, the keychain's dialog answered
+   with **Always Allow**.
+
+`TSM_TEAM_ID` (default `76GL2352WM`), `TSM_MACOS_SIGNING_IDENTITY`,
+`TSM_MACOS_INSTALLER_IDENTITY` and `TSM_NOTARY_PROFILE` (default
+`tsm-notary`) choose them; without the identities or the profile the stage
+is red and says what is missing. The AutoFill provider and the Safari
+extension need the team's provisioning profiles too: the team is named in
+`tom_secrets_app/macos/Runner/Configs/Autofill.xcconfig` (`TSM_TEAM_ID`),
+and `:analyze` compiles both targets unsigned; the signed release does not
+carry them yet.
 
 ## Publishing to tom_binaries
 
@@ -275,13 +296,20 @@ archives, the extension's packages, the APK and one combined `SHA256SUMS`.
    folder.
 2. Combine the checksums: `cat */SHA256SUMS | sort -k2 -u > SHA256SUMS`,
    and check them with `shasum -a 256 -c SHA256SUMS`.
-3. Create the release:
+3. Create the release (a `0.x` version as a pre-release, its notes saying
+   the product is in development):
 
    ```sh
-   gh release create tom_secrets_manager-v<version> \
+   gh release create tom_secrets_manager-v<version> --prerelease \
      --repo al-the-bear/tom_binaries --title "Tom Secrets Manager <version>" \
-     ./*.zip ./*.tar.gz ./*.msix ./*.apk SHA256SUMS
+     ./*.zip ./*.tar.gz ./*.dmg ./*.pkg ./*.msix ./*.apk SHA256SUMS
    ```
+
+4. Update the Homebrew tap: copy `release/<version>/homebrew/Casks/*.rb`
+   (written by `:macos-dist`) into a clone of `al-the-bear/homebrew-tom`,
+   commit and push; then `brew update` and
+   `brew install --cask al-the-bear/tom/tom-secrets-manager` on a Mac
+   (the tap trusted once with `brew trust al-the-bear/tom`).
 
 Before the first release of a component, `tom_binaries`' `LICENSE` needs a
 row for it.

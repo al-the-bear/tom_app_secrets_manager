@@ -14,6 +14,7 @@ export 'src/ci_tool.dart';
 export 'src/ci_workspace.dart';
 export 'src/keychain_leftovers.dart';
 export 'src/licence_boundary.dart';
+export 'src/macos_dist.dart';
 export 'src/msix.dart';
 export 'src/release.dart';
 export 'src/standalone.dart';

@@ -56,11 +56,34 @@ Download the archive for your platform from the release and unpack it (the
 repository README's [Installing](../../README.md#installing) lists the
 archives). Check it against the release's `SHA256SUMS` first.
 
-**To install on macOS:**
+**To install on macOS** (Apple silicon, macOS 12 or later), either:
 
-1. Move `Tom Secrets Manager.app` to `/Applications`.
-2. Open it the first time with Control-click › Open, and confirm: the app
-   is ad-hoc signed, not notarised, so macOS asks once.
+- with Homebrew:
+
+  ```sh
+  brew tap al-the-bear/tom
+  brew trust al-the-bear/tom
+  brew install --cask al-the-bear/tom/tom-secrets-manager
+  ```
+
+  (`brew trust` once: Homebrew loads a tap's casks only once you trust
+  it; `brew upgrade --cask tom-secrets-manager` takes a new version); or
+- from the release's `tom_secrets_manager-<version>-macos-arm64.dmg`:
+  open it and drag `Tom Secrets Manager.app` onto `Applications`.
+
+The app is signed with the project's Developer ID and notarised by Apple,
+so it opens like any downloaded app. The release is a pre-release (version
+`0.x`): the product is in development.
+
+**A Mac without the app** (a server or a build machine) takes the tools
+alone: `brew install --cask al-the-bear/tom/tom-secrets-tsm` (the tap
+trusted as above; the installer asks for an administrator's password), or
+the
+release's `tom_secrets_tsm-<version>-macos-arm64.pkg`. It installs `tsm`,
+the service and the browser host into `/usr/local/tom-secrets-manager/bin`,
+on the `PATH` of new login shells, and runs nothing; `tsm install` then
+runs the service on its own. `brew uninstall --cask tom-secrets-tsm`
+removes it.
 
 **To install on Windows from the archive:**
 

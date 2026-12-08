@@ -426,7 +426,8 @@ List<String> secretsCopyExtensionPackages(String packagesDir, String outDir) {
 }
 
 /// Writes `SHA256SUMS` over every archive, APK, MSIX package, its signing
-/// certificate (`.cer`) and signed Firefox package (`.xpi`) in [outDir].
+/// certificate (`.cer`), signed Firefox package (`.xpi`), macOS DMG and
+/// installer package (`.pkg`) in [outDir].
 void secretsWriteSums(String outDir) => _writeSums(outDir);
 
 void _writeSums(String outDir) {
@@ -442,7 +443,9 @@ void _writeSums(String outDir) {
                 f.path.endsWith('.apk') ||
                 f.path.endsWith('.msix') ||
                 f.path.endsWith('.cer') ||
-                f.path.endsWith('.xpi'),
+                f.path.endsWith('.xpi') ||
+                f.path.endsWith('.dmg') ||
+                f.path.endsWith('.pkg'),
           )
           .toList()
         ..sort((a, b) => a.path.compareTo(b.path));

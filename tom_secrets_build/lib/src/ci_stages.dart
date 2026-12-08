@@ -11,6 +11,7 @@ import 'package:tom_build_base/ci.dart';
 
 import 'ci_workspace.dart';
 import 'licence_boundary.dart';
+import 'macos_dist.dart';
 import 'msix.dart';
 import 'release.dart';
 
@@ -26,6 +27,7 @@ const List<String> secretsCiStages = [
   'standalone',
   'docs',
   'release',
+  'macos-dist',
   'mobile',
   'relay',
   'system',
@@ -33,11 +35,12 @@ const List<String> secretsCiStages = [
   'conformance-root',
 ];
 
-/// The stages `:all` leaves out: the releases and the relay's image are
-/// built when one is made; the system install's check and the conformance
+/// The stages `:all` leaves out: the releases, the macOS distribution and
+/// the relay's image are built when one is made; the system install's check and the conformance
 /// suite as root need Docker.
 const Set<String> secretsCiStagesNotInAll = {
   'release',
+  'macos-dist',
   'mobile',
   'relay',
   'system',
@@ -116,6 +119,21 @@ const Map<String, String> secretsCiStageDescriptions = {
       'certificate, and the browser extension\'s store packages with SHA256SUMS in '
       'tom_secrets_build/release/<version>/, and '
       'a smoke run of the assembled tsm and service on a demo installation',
+  'macos-dist':
+      'the macOS distribution of the release :release built (not part of '
+      ':all; macOS only, after :release): the app signed with the team\'s '
+      'Developer ID Application identity (hardened runtime, '
+      'Release.entitlements, every nested binary of tsm/bin signed '
+      'inside-out), its self-check of its own service, notarised and '
+      'stapled, in a DMG signed, notarised and stapled; tsm, the service '
+      'and the browser host as a .pkg signed with the Developer ID '
+      'Installer identity (into /usr/local/tom-secrets-manager, no '
+      'scripts), notarised and stapled; spctl --assess and stapler '
+      'validate of all three; the zips made again from the signed code; '
+      'the Homebrew casks in release/<version>/homebrew/Casks; '
+      'SHA256SUMS. TSM_TEAM_ID, TSM_MACOS_SIGNING_IDENTITY, '
+      'TSM_MACOS_INSTALLER_IDENTITY and TSM_NOTARY_PROFILE choose the '
+      'identities and the notarisation profile',
   'mobile':
       'the mobile app\'s Android release (not part of :all): the APK signed '
       'with the key TSM_ANDROID_SIGNING names, as '
@@ -152,9 +170,9 @@ const Map<String, String> secretsCiStageDescriptions = {
       'another user, a service answering as another user: protocol.md 3.3); '
       'needs a running Docker',
   'all':
-      'every stage above but :release, :mobile, :relay, :system, '
-      ':credential and :conformance-root, in that order, continuing past a '
-      'red',
+      'every stage above but :release, :macos-dist, :mobile, :relay, '
+      ':system, :credential and :conformance-root, in that order, '
+      'continuing past a red',
 };
 
 /// The documents `:docs` checks: the documentation set of
@@ -647,6 +665,8 @@ class SecretsCiStages {
         ]);
       case 'release':
         await _release(run);
+      case 'macos-dist':
+        await _macosDist(run);
       case 'mobile':
         await _mobile(run);
       case 'relay':
@@ -1075,6 +1095,135 @@ extension on SecretsCiStages {
     } finally {
       demo.deleteSync(recursive: true);
     }
+  }
+}
+
+extension on SecretsCiStages {
+  /// The macOS distribution of the release `:release` built: one step per
+  /// phase of `bin/macos_dist.dart`, stopping at the first red.
+  Future<void> _macosDist(CiRun run) async {
+    const stage = 'macos-dist';
+    final platform = secretsReleasePlatform();
+    if (!platform.startsWith('macos')) {
+      run.skip(stage, 'macos-dist', 'macos_dist.log', 'macOS only');
+      return;
+    }
+    final appPackage = p.join(workspace.repoRoot, 'tom_secrets_app');
+    final version = secretsPubspecVersion(p.join(appPackage, 'pubspec.yaml'));
+    final releaseRoot = p.join(workspace.buildPackageDir, 'release');
+    final outDir = p.join(releaseRoot, version);
+    final stageApp = p.join(
+      outDir,
+      'stage-$platform',
+      'app',
+      secretsMacAppName,
+    );
+    if (!Directory(stageApp).existsSync()) {
+      run.fail(
+        stage,
+        'release',
+        'macos_dist.log',
+        'no assembled app of $version in ${workspace.relative(outDir)}: '
+            'run ci.sh :release first',
+      );
+      return;
+    }
+    final found = await secretsMacSigningOf(Platform.environment);
+    if (found.signing == null) {
+      run.fail(stage, 'signing', 'macos_dist.log', found.problem!);
+      return;
+    }
+    final inputs = SecretsMacDistInputs(
+      version: version,
+      platform: platform,
+      outDir: outDir,
+      work: p.join(releaseRoot, 'work-$platform-dist'),
+      appEntitlements: p.join(
+        appPackage,
+        'macos',
+        'Runner',
+        'Release.entitlements',
+      ),
+      signing: found.signing!,
+    );
+    final inputsFile = File(p.join(releaseRoot, 'macos_dist_inputs.json'))
+      ..writeAsStringSync(jsonEncode(inputs.toJson()));
+    CiCommand phase(SecretsMacDistPhase phase, [String? arg]) => run.tool(
+      _buildPackage,
+      ['run', 'bin/macos_dist.dart', inputsFile.path, phase.name, ?arg],
+    );
+    await run.step(
+      stage,
+      'sign',
+      'macos_dist.sign.log',
+      [phase(SecretsMacDistPhase.sign)],
+      produces: p.join(
+        inputs.app,
+        'Contents',
+        '_CodeSignature',
+        'CodeResources',
+      ),
+    );
+    if (!run.outcomes.last.ok) return;
+
+    // The signed app starts its own service from its tools folder, and the
+    // signed tools start and stop the service, both over a demo
+    // installation in the system's temporary folder (a Unix socket path is
+    // limited to 104 bytes on macOS).
+    final demo = Directory.systemTemp.createTempSync('tsmdist');
+    try {
+      final desktop = CiPackage(
+        name: workspace.relative(
+          p.join(workspace.repoRoot, 'tom_secrets_desktop'),
+        ),
+        directory: p.join(workspace.repoRoot, 'tom_secrets_desktop'),
+        isFlutter: false,
+      );
+      final appDemo = p.join(demo.path, 'app');
+      final toolsDemo = p.join(demo.path, 'tools');
+      await run.step(stage, 'check', 'macos_dist.check.log', [
+        run.tool(desktop, ['run', 'tool/demo_installation.dart', appDemo]),
+        CiCommand('sh', [
+          '-c',
+          'printf %s "\$1" > "\$2"',
+          'sh',
+          secretsReleaseSmokePassword,
+          p.join(appDemo, 'data', 'check-password'),
+        ], workingDirectory: workspace.buildPackageDir),
+        phase(SecretsMacDistPhase.checkApp, appDemo),
+        run.tool(desktop, ['run', 'tool/demo_installation.dart', toolsDemo]),
+        run.tool(_buildPackage, [
+          'run',
+          'bin/smoke_release.dart',
+          p.join(inputs.tools, 'bin'),
+          toolsDemo,
+          secretsReleaseSmokePassword,
+        ]),
+      ]);
+    } finally {
+      demo.deleteSync(recursive: true);
+    }
+    if (!run.outcomes.last.ok) return;
+    await run.step(stage, 'notarize app', 'macos_dist.notarize_app.log', [
+      phase(SecretsMacDistPhase.notarizeApp),
+    ]);
+    if (!run.outcomes.last.ok) return;
+    await run.step(stage, 'dmg', 'macos_dist.dmg.log', [
+      phase(SecretsMacDistPhase.dmg),
+    ], produces: inputs.dmg);
+    await run.step(stage, 'pkg', 'macos_dist.pkg.log', [
+      phase(SecretsMacDistPhase.pkg),
+    ], produces: inputs.pkg);
+    if (!File(inputs.dmg).existsSync() || !File(inputs.pkg).existsSync()) {
+      return;
+    }
+    await run.step(
+      stage,
+      'assess',
+      'macos_dist.assess.log',
+      [phase(SecretsMacDistPhase.finish)],
+      produces: p.join(outDir, 'homebrew', 'Casks', '$secretsAppCaskToken.rb'),
+    );
   }
 }
 

@@ -128,6 +128,8 @@ Log and step names are paths relative to the folder that holds all three.
 - `:docs`: the documentation check, below.
 - `:all`: the stages above, in that order.
 - `:release`: not part of `:all`: the release for this platform, below.
+- `:macos-dist`: not part of `:all`, macOS only, after `:release`: the
+  notarised DMG, the service-only `.pkg` and the Homebrew casks, below.
 - `:mobile`: not part of `:all`: the mobile app's Android release, below.
 - `:relay`: not part of `:all`: the relay server's container image, below.
 - `:system`: not part of `:all`: the Linux system install and the install
@@ -332,6 +334,75 @@ The version is `tom_secrets_app`'s. The archives are published as a release of
 the `al-the-bear/tom_binaries` repository on GitHub, tag
 `tom_secrets_manager-v<version>`, with `SHA256SUMS`.
 
+## The macOS distribution
+
+`./ci.sh :macos-dist` runs on a Mac after `:release` and takes the app and
+the tools `:release` assembled in `release/<version>/stage-macos-arm64/`. It
+needs the team's identities in the login keychain and a notarisation
+profile (Configuration, below). Its steps:
+
+1. `sign`: copies of the app and the tools signed with the **Developer ID
+   Application** identity, under the hardened runtime with a secure
+   timestamp, inside-out: `tsm/lib` and `tsm/bin` first, then app
+   extensions and frameworks, the bundle last with the app's
+   `Runner/Release.entitlements`. The Dart executables (`tsm`, the service,
+   the browser host) get `com.apple.security.cs.allow-unsigned-executable-memory`,
+   without which the hardened runtime kills them (exit 137). Then `codesign
+   --verify --strict --deep`.
+2. `check`: the signed app's self-check of its own service
+   (`--check-service` over a demo installation: started from its tools
+   folder, in-app, unlocked, stopped), and the signed tools' smoke run.
+3. `notarize app`: the app as a zip to `notarytool submit --wait`, then
+   stapled.
+4. `dmg`: the stapled app with a link to `/Applications` in a DMG
+   (`hdiutil`, UDZO), signed, notarised and stapled:
+   `tom_secrets_manager-<version>-macos-arm64.dmg`.
+5. `pkg`: the signed tools as `tom_secrets_tsm-<version>-macos-arm64.pkg`
+   (`pkgbuild`, receipt `de.kyaw.tomSecretsApp.tools`), signed with the
+   **Developer ID Installer** identity (`productsign`), notarised and
+   stapled. It installs `bin/`, `lib/` and the licences into
+   `/usr/local/tom-secrets-manager` and the file
+   `/etc/paths.d/tom-secrets-manager`, which puts that `bin` on the `PATH`
+   of new login shells. It has no scripts: nothing runs as root, and
+   `tsm install` (the service on its own) stays the user's step.
+6. `assess`: `spctl --assess` of the app (`execute`), the DMG (`open`) and
+   the package (`install`), each "Notarized Developer ID";
+   `stapler validate` of all three; `pkgutil --check-signature`. The app
+   and tools zips of `release/<version>/` are made again from the signed
+   code, `SHA256SUMS` written over everything, and the Homebrew casks
+   written into `release/<version>/homebrew/Casks/`.
+
+A notarisation that is not accepted is red with Apple's log in the step's
+log. The first signing with each identity brings up the keychain's
+dialog ("codesign wants to sign using key …"): answer **Always Allow**
+with the login password, once per identity.
+
+### The Homebrew tap
+
+The public repository `al-the-bear/homebrew-tom` is the tap. It holds the
+two casks `:macos-dist` writes:
+
+- `tom-secrets-manager`: the app, from the DMG;
+- `tom-secrets-tsm`: the service-only package (a cask, since Homebrew
+  installs a `.pkg` only as one); uninstalling removes what the package's
+  receipt names.
+
+Both point at the assets of the GitHub release `tom_secrets_manager-v<version>`
+of `al-the-bear/tom_binaries`, with their SHA-256. To publish a version:
+
+1. `gh release create tom_secrets_manager-v<version> --repo
+   al-the-bear/tom_binaries --prerelease` with the DMG, the `.pkg`, the
+   zips, the extension's packages and `SHA256SUMS` (a `0.x` version is a
+   pre-release: the notes say it is in development);
+2. copy `release/<version>/homebrew/Casks/*.rb` into a clone of
+   `al-the-bear/homebrew-tom`, commit and push;
+3. check: `brew update`, `brew install --cask al-the-bear/tom/tom-secrets-manager`
+   (after `brew tap al-the-bear/tom` and `brew trust al-the-bear/tom` once:
+   Homebrew loads a third-party tap's casks only once it is trusted),
+   start the app.
+
+The tap has no GitHub Actions, as every repository of the project.
+
 ## The mobile release
 
 `./ci.sh :mobile` builds the mobile app's Android release on any platform
@@ -493,6 +564,12 @@ same committed source.
 - `TSM_ANDROID_SIGNING`: the Android signing properties file of `:mobile`.
 - `TSM_WINDOWS_SIGNING`: the Windows signing properties file of `:release`
   on Windows (the MSIX package).
+- `TSM_TEAM_ID`: the Apple team whose Developer ID identities
+  `:macos-dist` signs with (default `76GL2352WM`);
+  `TSM_MACOS_SIGNING_IDENTITY` and `TSM_MACOS_INSTALLER_IDENTITY` name an
+  identity in full instead; `TSM_NOTARY_PROFILE` is the `notarytool`
+  keychain profile (default `tsm-notary`, made with `xcrun notarytool
+  store-credentials tsm-notary`). Nothing of them is in a repository.
 - `secretsLicenceExceptions` (`lib/src/licence_boundary.dart`): the licence
   exceptions in force.
 - `secretsStandaloneExceptions` (`lib/src/standalone.dart`): the places the

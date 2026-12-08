@@ -15,9 +15,12 @@ libraries and `tsm`).
 Each release is a release of the `al-the-bear/tom_binaries` repository on
 GitHub (tag `tom_secrets_manager-v<version>`), one archive per platform:
 
-- **macOS (Apple silicon)**, `tom_secrets_manager-<version>-macos-arm64.zip`:
-  unzip, move `Tom Secrets Manager.app` to `/Applications`; the app is
-  ad-hoc signed, so open it the first time with Control-click › Open.
+- **macOS (Apple silicon)**, `brew tap al-the-bear/tom`, `brew trust
+  al-the-bear/tom` (once), `brew install --cask
+  al-the-bear/tom/tom-secrets-manager`; or
+  `tom_secrets_manager-<version>-macos-arm64.dmg`: open it and drag the
+  app onto `Applications`. The app is signed with the project's Developer
+  ID and notarised (the `.zip` holds the same app).
 - **Windows (x64)**, `tom_secrets_manager-<version>-windows-x64.zip`: unzip
   into a folder of your choice and start `tom_secrets_app.exe`; or
   `tom_secrets_manager-<version>-windows-x64.msix`, the package Windows
@@ -30,8 +33,8 @@ GitHub (tag `tom_secrets_manager-v<version>`), one archive per platform:
 
 `SHA256SUMS` beside the archives holds their checksums
 (`shasum -a 256 -c SHA256SUMS` on macOS, `sha256sum -c SHA256SUMS` on
-Linux). The macOS app is signed ad-hoc and not notarised, which is why the
-first start goes through Control-click › Open; the MSIX package is signed
+Linux). The macOS DMG, app and `.pkg` are signed with the project's
+Developer ID and notarised by Apple; the MSIX package is signed
 with a self-signed certificate; the Windows ZIP is unsigned, so Windows may
 show SmartScreen's "Windows protected your PC" once (More info › Run
 anyway).
@@ -47,7 +50,10 @@ ln -s "/Applications/Tom Secrets Manager.app/Contents/Resources/tsm/bin/tsm" /us
 
 A server without a desktop takes `tom_secrets_tsm-<version>-<platform>` of
 the same release: `tsm` and the service alone (`bin/`, `lib/`), started and
-unlocked with `tsm start` and `tsm unlock`.
+unlocked with `tsm start` and `tsm unlock`. On macOS it is also a notarised
+installer package, `tom_secrets_tsm-<version>-macos-arm64.pkg` (`brew
+install --cask al-the-bear/tom/tom-secrets-tsm`), which puts them into
+`/usr/local/tom-secrets-manager/bin` on the `PATH`.
 
 Phones and tablets install the mobile app without an app store: the Android
 APK from `tom_binaries`, the iOS build from Xcode under a free personal team.
