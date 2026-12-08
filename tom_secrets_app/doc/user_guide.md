@@ -85,6 +85,12 @@ on the `PATH` of new login shells, and runs nothing; `tsm install` then
 runs the service on its own. `brew uninstall --cask tom-secrets-tsm`
 removes it.
 
+**To install on Windows from the Microsoft Store** (while the app is in
+development, for the testers the project invites): open the Store link of
+the invitation, choose Get, and start "Tom Secrets Manager" from the Start
+menu. The Store keeps it up to date; it carries the passkey plugin like the
+MSIX package below, without a certificate to trust.
+
 **To install on Windows from the archive:**
 
 1. Unzip it into a folder of your choice.

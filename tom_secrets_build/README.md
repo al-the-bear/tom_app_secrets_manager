@@ -128,6 +128,8 @@ Log and step names are paths relative to the folder that holds all three.
 - `:docs`: the documentation check, below.
 - `:all`: the stages above, in that order.
 - `:release`: not part of `:all`: the release for this platform, below.
+- `:store`: not part of `:all`, Windows only, after `:release`: the
+  Microsoft Store package, below.
 - `:macos-dist`: not part of `:all`, macOS only, after `:release`: the
   notarised DMG, the service-only `.pkg` and the Homebrew casks, below.
 - `:mobile`: not part of `:all`: the mobile app's Android release, below.
@@ -404,6 +406,30 @@ of `al-the-bear/tom_binaries`, with their SHA-256. To publish a version:
    start the app.
 
 The tap has no GitHub Actions, as every repository of the project.
+
+## The Microsoft Store package
+
+`.\ci.ps1 :store` runs on Windows after `:release` and packs the app folder
+`:release` assembled (`release/<version>/stage-windows-x64/app/`, with
+`tsm`, the service, the browser host and the passkey plugin in `tsm\bin`)
+with the manifest and logos of `tom_secrets_app/windows/packaging` under
+the Microsoft Store's identity (`secretsStoreIdentity`: the name
+`PeterKyaw.TomSecretsManager`, the publisher
+`CN=4421D297-1007-4750-8443-0D40DFCB06EF`, the display name "Peter Kyaw";
+package family name `PeterKyaw.TomSecretsManager_9gpmp480srycc`). The
+manifest keeps `runFullTrust`, `unvirtualizedResources` and the passkey
+plugin's COM server. The package is left unsigned: the Store signs it.
+Written to `release/<version>/store/`: the `.msix` and the `.msixupload`
+Partner Center takes. The version must be higher than the last one
+submitted, and its fourth number stays 0 (the Store's).
+
+The service admits the Store-installed app as it admits the self-signed
+package: by the real paths of the app and of its `tsm\bin` (the app names
+itself in the installed service's `install.json` at every start), and the
+same package's files in a newer version (`tomSecretsSamePackagedApp`: the
+same identity name, architecture and publisher id under `WindowsApps`). The
+self-signed package and the Store's are different packages and never admit
+each other's files.
 
 ## The mobile release
 
