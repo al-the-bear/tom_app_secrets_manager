@@ -8,7 +8,7 @@ plugins {
 }
 
 android {
-    namespace = "de.kyaw.tomSecretsApp.mobile"
+    namespace = "de.kyaw.tomSecretsApp"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -18,7 +18,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "de.kyaw.tomSecretsApp.mobile"
+        applicationId = "de.kyaw.tomSecretsApp"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION

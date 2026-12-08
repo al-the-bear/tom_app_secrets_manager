@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-package de.kyaw.tomSecretsApp.mobile
+package de.kyaw.tomSecretsApp
 
 import android.app.Activity
 import android.content.Intent

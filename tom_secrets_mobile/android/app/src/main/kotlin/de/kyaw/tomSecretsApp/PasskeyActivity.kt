@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-package de.kyaw.tomSecretsApp.mobile
+package de.kyaw.tomSecretsApp
 
 import android.app.Activity
 import android.content.Context
@@ -304,9 +304,9 @@ class PasskeyActivity : FragmentActivity() {
     }
 
     companion object {
-        const val EXTRA_KIND = "de.kyaw.tomSecretsApp.mobile.PASSKEY_KIND"
-        const val EXTRA_CREDENTIAL_ID = "de.kyaw.tomSecretsApp.mobile.CREDENTIAL_ID"
-        const val EXTRA_ANSWER = "de.kyaw.tomSecretsApp.mobile.PASSKEY_ANSWER"
+        const val EXTRA_KIND = "de.kyaw.tomSecretsApp.PASSKEY_KIND"
+        const val EXTRA_CREDENTIAL_ID = "de.kyaw.tomSecretsApp.CREDENTIAL_ID"
+        const val EXTRA_ANSWER = "de.kyaw.tomSecretsApp.PASSKEY_ANSWER"
         const val KIND_GET = "get"
         const val KIND_CREATE = "create"
         const val KIND_ENTRIES = "entries"
