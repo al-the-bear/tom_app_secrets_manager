@@ -465,9 +465,9 @@ iPhone and iPad:
    App Store profile "TSM iOS AppStore" (installed in Xcode's profiles);
    `ExportOptions.plist` exports for App Store Connect with the same. Debug
    and Profile sign automatically, for builds from Xcode onto a device. The
-   version and build number are `tom_secrets_mobile`'s pubspec
-   (`0.1.0+1`): **raise the build number before each upload**, App Store
-   Connect refuses one it has.
+   version and build number are `tom_secrets_mobile`'s pubspec (`version:
+   <version>+<build>`): **raise the build number before each upload**, App
+   Store Connect refuses one it has.
 2. `validate`, `upload`: `xcrun altool --validate-app` and `--upload-app`
    under the App Store Connect API key named by `TSM_ASC_KEY_ID`,
    `TSM_ASC_ISSUER_ID` and `TSM_ASC_KEY_PATH` (the `AuthKey_<key id>.p8`
