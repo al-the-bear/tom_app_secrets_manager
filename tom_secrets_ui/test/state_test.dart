@@ -8,6 +8,7 @@
 /// Demo data only.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -357,6 +358,45 @@ void main() {
         (e) => e.setString(KdbxKeyCommon.URL, PlainValue('https://c.example')),
       );
       expect(seen, isEmpty);
+    });
+
+    test('an edit shows at once: the index changes before the save is '
+        'answered, and the store is saving until then', () async {
+      await unlocked();
+      final main = session.index.firstWhere((e) => e.title == 'Main');
+      final hold = service.holdSaves = Completer<void>();
+      var notified = 0;
+      void count() => notified++;
+      session.addListener(count);
+      addTearDown(() => session.removeListener(count));
+      final saving = session.updateEntry(
+        main.ref,
+        (e) => e.label = 'Main renamed',
+      );
+      await settle();
+      expect(session.view(main.ref)!.title, 'Main renamed');
+      expect(session.saving, {'primary'});
+      expect(notified, greaterThan(0));
+      expect(service.saves, isEmpty, reason: 'the service has not answered');
+      hold.complete();
+      await saving;
+      expect(session.saving, isEmpty);
+      expect(service.saves, hasLength(1));
+      expect(session.view(main.ref)!.title, 'Main renamed');
+    });
+
+    test('a new entry is opened at once, while its save goes out', () async {
+      await unlocked();
+      final hold = service.holdSaves = Completer<void>();
+      final creating = session.createEntry('team', title: 'Webhook');
+      await settle();
+      final selected = session.selectedEntry;
+      expect(selected, isNotNull);
+      expect(session.view(selected!)!.title, 'Webhook');
+      expect(session.saving, {'team'});
+      hold.complete();
+      expect(await creating, selected);
+      expect(session.saving, isEmpty);
     });
 
     test('an edit is saved against the revision read', () async {

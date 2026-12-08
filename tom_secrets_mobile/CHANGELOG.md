@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
+- Build 3: while the app is open it checks for changes every 30 seconds
+  (Settings › "While this app is open, check for changes every"; the
+  minutes setting is now "In the background, look for changes every"); the
+  sync button shows a spinner and the last fetch; an entry saved or added
+  shows at once, with "Saving…" in the top bar while it goes to GitHub.
 - Build 2: a phone without a desktop makes its primary. "By hand" checks
   the place on GitHub first (`tom_secrets_core`'s
   `TomSecretsGitHubPrimaryLocation`): a vault there is set up as before; a

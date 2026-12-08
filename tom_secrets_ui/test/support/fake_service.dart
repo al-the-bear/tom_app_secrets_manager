@@ -316,6 +316,9 @@ final class FakeService implements TomSecretsAdminChannel {
   /// How many times `reload` was asked for.
   int reloads = 0;
 
+  /// While set, `reload` is refused with it (GitHub unreachable).
+  TomSecretsAdminException? failReloads;
+
   /// The hosts paired with this device (an approval token can be made).
   final Set<String> pairedHosts = {'bomber'};
 
@@ -387,6 +390,10 @@ final class FakeService implements TomSecretsAdminChannel {
   /// What a request reports as its progress (sent, total), in order, each
   /// before its answer (a large save going in chunks).
   List<(int, int)> progressSteps = const [];
+
+  /// While set, a `save` waits for it before it is answered (a commit to
+  /// GitHub takes seconds).
+  Completer<void>? holdSaves;
 
   @override
   Future<Map<String, Object?>> request(
@@ -518,6 +525,7 @@ final class FakeService implements TomSecretsAdminChannel {
         };
       case 'save':
         _unlocked();
+        await holdSaves?.future;
         final s = store(args['store']! as String);
         if (s.forcedHead != null) {
           // The branch was rewritten without a compaction: refused, held,
@@ -1334,6 +1342,7 @@ final class FakeService implements TomSecretsAdminChannel {
       case 'reload':
         _unlocked();
         reloads++;
+        if (failReloads case final refusal?) throw refusal;
         // The refresh takes the keys the primary lists for each further
         // vault (another member re-keyed a shared vault: its new keys).
         for (final x in stores.skip(1)) {

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.35
+
+- Refresh: a button in the top bar and Cmd+R (Ctrl+R on Windows and
+  Linux) fetch every vault now, with the time of the last fetch beside it;
+  while the window is open the app also checks for changes every 30 seconds
+  (Settings › "While this app is open, check for changes every").
+- An entry saved or added shows at once; "Saving…" with a spinner stays in
+  the top bar while its commit goes to GitHub (a few seconds).
+
 ## 0.1.34
 
 - The app icon: the Tom bear of enterprise-flutter.dev with TSM written

@@ -265,11 +265,32 @@ class _ShellState extends State<TomSecretsMobileShell> {
         appBar: AppBar(
           title: const Text('Tom Secrets'),
           actions: [
-            IconButton(
-              key: const Key('tsm-mobile-sync'),
-              tooltip: 'Sync',
-              icon: const Icon(Icons.sync_rounded),
-              onPressed: () => unawaited(_sync(context)),
+            if (context.watch<TomSecretsSession>().saving.isNotEmpty)
+              const Padding(
+                padding: EdgeInsets.only(right: 4),
+                child: TomSecretsSavingIndicator(),
+              ),
+            Builder(
+              builder: (context) {
+                final refresher = context.watch<TomSecretsRefresher>();
+                final last = refresher.lastFetch;
+                return IconButton(
+                  key: const Key('tsm-mobile-sync'),
+                  tooltip: last == null
+                      ? 'Sync'
+                      : 'Sync (fetched ${tomSecretsClockTime(last)})',
+                  icon: refresher.refreshing
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.sync_rounded),
+                  onPressed: refresher.refreshing
+                      ? null
+                      : () => unawaited(_sync(context)),
+                );
+              },
             ),
             IconButton(
               key: const Key('tsm-mobile-lock'),
@@ -319,10 +340,10 @@ class _ShellState extends State<TomSecretsMobileShell> {
 
   Future<void> _sync(BuildContext context) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    try {
-      await context.read<TomSecretsServiceConnection>().reload();
-    } on TomSecretsAdminException catch (e) {
-      messenger?.showSnackBar(SnackBar(content: Text(e.message)));
+    final refresher = context.read<TomSecretsRefresher>();
+    await refresher.refresh();
+    if (refresher.problem case final problem?) {
+      messenger?.showSnackBar(SnackBar(content: Text(problem)));
     }
   }
 

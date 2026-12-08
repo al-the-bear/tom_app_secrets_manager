@@ -413,15 +413,20 @@ lists every vault with where it is.
 
 While the app is open and unlocked it looks on GitHub for changes:
 
-- every few minutes: 15 by default, Settings › "Look for changes on GitHub
-  every";
+- every 30 seconds by default, Settings › "While this app is open, check
+  for changes every": an entry saved on another device shows here within
+  that time;
 - when you come back to it;
 - **to refresh by hand:** pull a list down, or choose the sync button at
-  the top.
+  the top (its tooltip says when the vaults were fetched last).
 
-In the background, until the app locks, it goes on looking, read-only: a
-change made on another device comes into the vaults the app holds, so they
-are current when you come back. It writes nothing then: an edit that could
+An entry you save or add shows at once; writing it to GitHub takes a few
+seconds, and meanwhile the top bar shows "Saving…".
+
+In the background, until the app locks, it goes on looking every few
+minutes (15 by default, Settings › "In the background, look for changes
+every"), read-only: a change made on another device comes into the vaults
+the app holds, so they are current when you come back. It writes nothing then: an edit that could
 not reach GitHub is written when you return. Android lets the app go on
 while it keeps it running; iOS pauses it within seconds, so on an iPhone
 the look happens when you return. Nothing happens while the app is closed
@@ -593,7 +598,10 @@ deleted on their own.
   you to type it now and then. Turned off,
   the key kept behind it is forgotten and every unlock asks for the master
   password (or the PIN, after a lock).
-- **"Look for changes on GitHub every"**: 5, 15, 30 or 60 minutes.
+- **"While this app is open, check for changes every"**: 15 or 30 seconds
+  (the default), 1, 2 or 5 minutes, or off.
+- **"In the background, look for changes every"**: 5, 15, 30 or 60
+  minutes.
 - **"Lock in the background after"**: at once, 30 s, 1 min or 5 min.
 - **"Clear the clipboard after"**: 15 s, 30 s, 1 min or 2 min.
 - **"Health"**: the [Health](#health) screen.

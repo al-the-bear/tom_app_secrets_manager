@@ -11,6 +11,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
@@ -24,6 +25,7 @@ import '../state/approval_watch.dart';
 import '../state/auto_type.dart';
 import '../state/health.dart';
 import '../state/integrations.dart';
+import '../state/refresher.dart';
 import '../state/reminders.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
@@ -303,6 +305,8 @@ class _MainShellState extends State<TomSecretsMainShell> {
         _search.requestFocus();
       };
       bindings[key(LogicalKeyboardKey.keyL)] = _lock;
+      bindings[key(LogicalKeyboardKey.keyR)] = () =>
+          unawaited(context.read<TomSecretsRefresher>().refresh());
       bindings[key(LogicalKeyboardKey.keyN)] = () =>
           unawaited(tomSecretsNewEntry(context));
       bindings[key(LogicalKeyboardKey.digit1)] = () => session.listView = false;
@@ -552,6 +556,11 @@ class _MainShellState extends State<TomSecretsMainShell> {
                                 child: const Icon(Icons.key_outlined),
                               ),
                             ),
+                          if (session.saving.isNotEmpty) ...[
+                            const TomSecretsSavingIndicator(),
+                            const SizedBox(width: 8),
+                          ],
+                          const TomSecretsRefreshButton(),
                           IconButton(
                             key: const Key('tsm-lock'),
                             tooltip: 'Lock',
@@ -705,4 +714,90 @@ class TomSecretsReminderBanner extends StatelessWidget {
       ],
     );
   }
+}
+
+/// "Saving…" with a small spinner, while a save goes to GitHub
+/// ([TomSecretsSession.saving]): the change is shown already, its commit
+/// takes seconds.
+class TomSecretsSavingIndicator extends StatelessWidget {
+  /// The indicator.
+  const TomSecretsSavingIndicator({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final stores = context.watch<TomSecretsSession>().saving;
+    return Tooltip(
+      message: 'Saving ${stores.join(', ')} to GitHub',
+      child: Row(
+        key: const Key('tsm-saving'),
+        mainAxisSize: MainAxisSize.min,
+        children: const [
+          SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          SizedBox(width: 6),
+          Text('Saving…'),
+        ],
+      ),
+    );
+  }
+}
+
+/// The Refresh action (Cmd/Ctrl+R): fetches every vault now, with the time
+/// of the last fetch beside it and a spinner while it runs.
+class TomSecretsRefreshButton extends StatelessWidget {
+  /// The button.
+  const TomSecretsRefreshButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final refresher = context.watch<TomSecretsRefresher>();
+    final last = refresher.lastFetch;
+    final problem = refresher.problem;
+    final shortcut = defaultTargetPlatform == TargetPlatform.macOS
+        ? '⌘R'
+        : 'Ctrl+R';
+    final fetched = last == null
+        ? 'not fetched yet'
+        : 'fetched ${tomSecretsClockTime(last)}';
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          problem == null ? fetched : 'fetch failed',
+          key: const Key('tsm-last-fetch'),
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: problem == null
+                ? Theme.of(context).colorScheme.onSurfaceVariant
+                : Theme.of(context).colorScheme.error,
+          ),
+        ),
+        IconButton(
+          key: const Key('tsm-refresh'),
+          tooltip: problem == null
+              ? 'Refresh: fetch every vault now ($shortcut); $fetched'
+              : 'Refresh ($shortcut); the last fetch failed: $problem',
+          onPressed: refresher.refreshing
+              ? null
+              : () => unawaited(refresher.refresh()),
+          icon: refresher.refreshing
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.refresh),
+        ),
+      ],
+    );
+  }
+}
+
+/// [at] in local time as `HH:MM:SS`.
+String tomSecretsClockTime(DateTime at) {
+  final local = at.toLocal();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
 }

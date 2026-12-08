@@ -166,6 +166,18 @@ void main() {
     }
   }
 
+  /// Until the saves on their way to GitHub are written ("Saving…" gone):
+  /// an edit shows at once, its commit comes after.
+  Future<void> saved(WidgetTester tester) async {
+    // The shell's bar may be behind the open entry: offstage counts.
+    final saving = find.byKey(const Key('tsm-saving'), skipOffstage: false);
+    for (var i = 0; i < 60 && saving.evaluate().isNotEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+      await wait(tester, 1);
+    }
+    expect(saving, findsNothing);
+  }
+
   void size(WidgetTester tester, Size size) {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -1005,6 +1017,7 @@ void main() {
     await wait(tester, 1);
     expect(documents.shared.single.$1, 'cert.pem');
     expect(utf8.decode(documents.shared.single.$2), 'demo certificate');
+    await saved(tester);
   });
 
   testWidgets('the GitHub token\'s reminder two weeks ahead opens Settings', (

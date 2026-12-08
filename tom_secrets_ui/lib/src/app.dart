@@ -27,6 +27,7 @@ import 'state/autofill.dart';
 import 'state/first_run_model.dart';
 import 'state/health.dart';
 import 'state/os_unlock.dart';
+import 'state/refresher.dart';
 import 'state/service_choice.dart';
 import 'state/service_connection.dart';
 import 'state/session_state.dart';
@@ -50,7 +51,8 @@ class TomSecretsApp extends StatefulWidget {
   State<TomSecretsApp> createState() => _TomSecretsAppState();
 }
 
-class _TomSecretsAppState extends State<TomSecretsApp> {
+class _TomSecretsAppState extends State<TomSecretsApp>
+    with WidgetsBindingObserver {
   // The host of the kind chosen at start-up, where the app chooses.
   late final TomSecretsSwitchingServiceHost? _switching =
       widget.host.serviceHosts == null
@@ -76,6 +78,10 @@ class _TomSecretsAppState extends State<TomSecretsApp> {
     widget.host.preferences,
     systemVaultsReadOnly: widget.host.systemVaultsReadOnly,
     mailboxRelayFor: widget.host.mailboxRelayFor,
+  );
+  late final TomSecretsRefresher _refresher = TomSecretsRefresher(
+    connection: _connection,
+    preferences: widget.host.preferences,
   );
   late final TomProtectedClipboard _clipboard = TomProtectedClipboard(
     port: widget.host.clipboard,
@@ -143,6 +149,7 @@ class _TomSecretsAppState extends State<TomSecretsApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _bridge.start();
     _health.start();
     _watch.start();
@@ -156,8 +163,19 @@ class _TomSecretsAppState extends State<TomSecretsApp> {
     unawaited(_windowsPasskeys?.refresh());
   }
 
+  /// The check while open runs while the window or screen is shown
+  /// (resumed, or inactive: a desktop window that lost the focus).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _refresher.foreground =
+        state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive;
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _refresher.dispose();
     _bridge.dispose();
     _health.dispose();
     _watch.dispose();
@@ -182,6 +200,7 @@ class _TomSecretsAppState extends State<TomSecretsApp> {
       // nullable).
       ChangeNotifierProvider<TomSecretsServiceChoice?>.value(value: _choice),
       ChangeNotifierProvider.value(value: _session),
+      ChangeNotifierProvider.value(value: _refresher),
       ChangeNotifierProvider.value(value: _osUnlock),
       ChangeNotifierProvider.value(value: _health),
       ChangeNotifierProvider.value(value: _quickAccess),

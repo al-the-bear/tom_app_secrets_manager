@@ -8,11 +8,13 @@
 /// only.
 library;
 
+import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_basics/utilities.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
@@ -328,6 +330,54 @@ void main() {
     await tester.pump();
     expect(find.text('Bot'), findsOneWidget);
     expect(find.text('Token'), findsNothing);
+  });
+
+  testWidgets('Refresh: the toolbar button and Cmd/Ctrl+R reload every '
+      'vault, the last fetch beside it; an edit shows at once with "Saving…" '
+      'until the service answered', (tester) async {
+    await pumpApp(tester);
+    await unlock(tester);
+    Future<void> run() async {
+      for (var i = 0; i < 3; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+      }
+    }
+
+    final before = service.reloads;
+    expect(find.byKey(const Key('tsm-refresh')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-refresh')));
+    await run();
+    expect(service.reloads, before + 1);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('tsm-last-fetch'))).data,
+      startsWith('fetched '),
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await run();
+    expect(service.reloads, before + 2);
+
+    final session = Provider.of<TomSecretsSession>(
+      tester.element(find.byKey(const Key('tsm-refresh'))),
+      listen: false,
+    );
+    final main = session.index.firstWhere((e) => e.title == 'Main');
+    final hold = service.holdSaves = Completer<void>();
+    final saving = session.updateEntry(
+      main.ref,
+      (e) => e.label = 'Main renamed',
+    );
+    await run();
+    expect(find.byKey(const Key('tsm-saving')), findsOneWidget);
+    expect(session.view(main.ref)!.title, 'Main renamed');
+    hold.complete();
+    await tester.runAsync(() => saving);
+    await run();
+    expect(find.byKey(const Key('tsm-saving')), findsNothing);
   });
 
   testWidgets('the editor: masked, revealed, copied through the protected '

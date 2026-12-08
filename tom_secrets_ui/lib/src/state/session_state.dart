@@ -2116,10 +2116,19 @@ class TomSecretsSession extends ChangeNotifier {
   TomSecretsSaveProgress? get saveProgress => _saveProgress;
   TomSecretsSaveProgress? _saveProgress;
 
+  /// The stores whose save is on its way to the service (a GitHub commit
+  /// takes seconds): the shells show "Saving…" while it is not empty.
+  Set<String> get saving => Set.unmodifiable(_saving);
+  final Set<String> _saving = {};
+
   /// Saves [store]'s file through the service (protocol.md 6.4) against the
   /// revision it was read at, then reads back what was written. Throws
   /// `TomSecretsAdminException`; on `stale_base` the vault is read again and
   /// the edit has to be made once more.
+  ///
+  /// The change made in the held copy is listed at once, before the save
+  /// goes out: the save (the encoding, then the service's commit to GitHub)
+  /// takes seconds, and [saving] names the store meanwhile.
   ///
   /// [keys] are the primary's new keys when its file is re-keyed (`save`'s
   /// `keys`, protocol.md 6.4).
@@ -2130,20 +2139,24 @@ class TomSecretsSession extends ChangeNotifier {
   }) async {
     final vault = _vaultOf(store);
     if (vault == null) throw StateError('$store is not open');
-    final bytes = await tomSecretsEncodeStored(
-      vault.location,
-      vault.file,
-      outerKey: vault.writtenOuterKeys,
-      cipher: vault.cipher ?? TomSecretsOuterCipher.xchacha20Poly1305,
-      slots: _slots,
-    );
+    _saving.add(store);
     _ownSaves.add(store);
+    _reindex();
+    notifyListeners();
+    Uint8List? bytes;
     try {
+      final encoded = bytes = await tomSecretsEncodeStored(
+        vault.location,
+        vault.file,
+        outerKey: vault.writtenOuterKeys,
+        cipher: vault.cipher ?? TomSecretsOuterCipher.xchacha20Poly1305,
+        slots: _slots,
+      );
       final answer = await connection.request(
         'save',
         {
           'store': store,
-          'bytes': base64.encode(bytes),
+          'bytes': base64.encode(encoded),
           'baseRevision': vault.revision,
           'keys': ?keys,
           if (recipients != null) 'recipients': base64.encode(recipients),
@@ -2175,8 +2188,9 @@ class TomSecretsSession extends ChangeNotifier {
       }
       rethrow;
     } finally {
-      bytes.fillRange(0, bytes.length, 0);
+      bytes?.fillRange(0, bytes.length, 0);
       _saveProgress = null;
+      _saving.remove(store);
       _ownSaves.remove(store);
       _reindex();
       notifyListeners();
@@ -2224,8 +2238,15 @@ class TomSecretsSession extends ChangeNotifier {
     }
     parent.addEntry(entry);
     final ref = TomSecretsEntryRef(store, entry.uuid);
-    await save(store);
+    // Opened at once, while the save goes out; a save refused (the vault
+    // read again) leaves no such entry to show.
     if (select) _selectedEntry = ref;
+    try {
+      await save(store);
+    } on Object {
+      if (_selectedEntry == ref && entryOf(ref) == null) _selectedEntry = null;
+      rethrow;
+    }
     notifyListeners();
     return ref;
   }

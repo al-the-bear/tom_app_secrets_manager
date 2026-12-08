@@ -410,6 +410,26 @@ Windows and Linux), or choose "Lock" in the tray menu. The service also locks
 by itself as [Settings](#settings) say (when idle, after a longest unlocked
 time, or never). Locking drops every open vault from the app's memory.
 
+**To refresh:** choose the refresh button in the top bar, beside the lock,
+or press Cmd+R (Ctrl+R on Windows and Linux). The app fetches every vault
+from GitHub at once; a vault that did not change costs one quick request.
+Beside the button "fetched 21:30:15" says when the vaults were fetched last
+(by the button, the check while the app is open, or the service's own
+timer); "fetch failed" when the last fetch did not get through, with the
+reason in the button's tooltip.
+
+While the app is open, it also looks for changes by itself every 30
+seconds (Settings › "While this app is open, check for changes every"), so
+an entry saved on another device shows here within that time. The
+service's own timer ("Minutes between pulls of the GitHub vaults") goes on
+when the window is closed.
+
+**Saving.** An entry you save or add shows in the list at once. Writing it
+to GitHub takes a few seconds (a commit of the vault's file): meanwhile the
+top bar shows "Saving…" with a small spinner, and its tooltip names the
+vault. When it is gone, the change is on GitHub and the other devices
+fetch it at their next look.
+
 Other screens you may meet before unlocking:
 
 - **"The service is not running"**: "Start the service".
@@ -2377,7 +2397,10 @@ is kept in, is in the
   "Longest unlocked time, hours (0: no limit)";
 - "Seconds a request waits for an approval";
 - "Minutes an approval code is valid";
-- "Minutes between pulls of the GitHub vaults (0: off)";
+- "Minutes between pulls of the GitHub vaults (0: off)": the service's own
+  timer, also while the window is closed;
+- "While this app is open, check for changes every": 15 or 30 seconds (the
+  default), 1, 2 or 5 minutes, or off; this device's alone, taken at once;
 - "Keep the last fetched vault files on this disk as an offline cache"
   (off by default: the vaults are kept in memory only, and a restarted
   service waits for GitHub; on, the service starts without GitHub, but a

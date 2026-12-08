@@ -2,6 +2,17 @@
 
 ## 0.1.0
 
+- An edit shows at once: `TomSecretsSession.save` lists the change in the
+  held copy before the save goes out, a new entry opens at once, and
+  `saving` names the stores whose save is on its way (a GitHub commit takes
+  seconds); the shells show `TomSecretsSavingIndicator` ("Saving…")
+  meanwhile.
+- `TomSecretsRefresher`: the Refresh action (the service's `reload`) with
+  the last fetch and its failure, and the check while the app is open and
+  in front, every 30 seconds unless changed (Settings › "While this app is
+  open, check for changes every", `TomSecretsRefreshWhileOpenField`; 0
+  turns it off). The desktop shell's top bar has `TomSecretsRefreshButton`
+  ("fetched HH:MM:SS") and Cmd/Ctrl+R.
 - Settings' "Programs may be started with" says the variables named are let
   through only for development secrets on a development device, and are
   ignored on `production` (protocol.md decision 83).

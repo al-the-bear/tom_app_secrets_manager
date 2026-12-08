@@ -175,8 +175,12 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
             child: Text(m),
           ),
         const Divider(),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: TomSecretsRefreshWhileOpenField(),
+        ),
         _choice(
-          'Look for changes on GitHub every',
+          'In the background, look for changes every',
           TomSecretsMobileKeys.refreshMinutes,
           _settings.refreshMinutes,
           const [5, 15, 30, 60],

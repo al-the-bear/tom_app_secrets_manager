@@ -67,6 +67,7 @@ export 'src/state/overlays.dart';
 export 'src/state/pairing_invitation.dart';
 export 'src/state/pairing_model.dart';
 export 'src/state/proposals.dart';
+export 'src/state/refresher.dart';
 export 'src/state/relay_settings.dart';
 export 'src/state/reminders.dart';
 export 'src/state/rotation.dart';

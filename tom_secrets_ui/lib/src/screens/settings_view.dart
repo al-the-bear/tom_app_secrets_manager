@@ -63,6 +63,7 @@ import '../state/auto_type.dart';
 import '../state/autofill.dart';
 import '../state/integrations.dart';
 import '../state/os_unlock.dart';
+import '../state/refresher.dart';
 import '../state/service_choice.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
@@ -674,6 +675,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
           seconds('refreshMinutes', 5),
           (v) => _set('refreshMinutes', v),
         ),
+        const TomSecretsRefreshWhileOpenField(),
         SwitchListTile(
           key: const Key('tsm-settings-cache'),
           dense: true,
@@ -2005,6 +2007,48 @@ class _UnlockSectionState extends State<TomSecretsUnlockSettings> {
             padding: const EdgeInsets.only(top: 4),
             child: Text(_message!, key: const Key('tsm-settings-pin-message')),
           ),
+      ],
+    );
+  }
+}
+
+/// "While this app is open, check for changes every …": the refresher's
+/// interval ([TomSecretsRefresher]), this device's alone and taken at once
+/// (no Save); 30 s unless changed.
+class TomSecretsRefreshWhileOpenField extends StatelessWidget {
+  /// The field.
+  const TomSecretsRefreshWhileOpenField({super.key});
+
+  /// [seconds] as the setting shows it.
+  static String label(int seconds) => switch (seconds) {
+    0 => 'off',
+    < 60 => '$seconds seconds',
+    60 => '1 minute',
+    _ => '${seconds ~/ 60} minutes',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final refresher = context.watch<TomSecretsRefresher>();
+    final current = refresher.interval?.inSeconds ?? 0;
+    final choices = {...tomSecretsRefreshWhileOpenChoices, current}.toList()
+      ..sort();
+    return Row(
+      children: [
+        const Flexible(
+          child: Text('While this app is open, check for changes every  '),
+        ),
+        DropdownButton<int>(
+          key: const Key('tsm-settings-refresh-open'),
+          value: current,
+          items: [
+            for (final c in choices)
+              DropdownMenuItem(value: c, child: Text(label(c))),
+          ],
+          onChanged: (v) {
+            if (v != null) unawaited(refresher.setIntervalSeconds(v));
+          },
+        ),
       ],
     );
   }
