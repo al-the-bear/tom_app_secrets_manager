@@ -11,7 +11,7 @@ import os
 import struct
 import sys
 
-ORIGIN = 'safari-web-extension://com.althebear.tomSecretsApp.safari/'
+ORIGIN = 'safari-web-extension://de.kyaw.tomSecretsApp.safari/'
 
 
 def write(message):

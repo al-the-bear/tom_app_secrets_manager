@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.33
+
+- The bundle ids are the ones registered for the team 76GL2352WM: the macOS
+  app `de.kyaw.tomSecretsApp`, its AutoFill provider and Safari extension
+  `de.kyaw.tomSecretsApp.autofill` and `.safari`, the iOS app
+  `de.kyaw.tomSecretsApp.mobile`; the App Group of a team-signed build is
+  `group.de.kyaw.tomSecretsApp` (`Autofill.xcconfig`). `tom_secrets_client`
+  ^0.2.53 admits the renamed Safari extension.
+
 ## 0.1.32
 
 - The injection variables a device allows ("Programs may be started

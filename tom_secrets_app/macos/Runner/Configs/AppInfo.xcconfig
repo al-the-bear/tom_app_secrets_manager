@@ -8,7 +8,7 @@
 PRODUCT_NAME = tom_secrets_app
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.althebear.tomSecretsApp
+PRODUCT_BUNDLE_IDENTIFIER = de.kyaw.tomSecretsApp
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 Peter Nicolai Alexis Kyaw. BSD-3-Clause.

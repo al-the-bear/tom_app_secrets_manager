@@ -121,9 +121,10 @@ carries the browser extension's Safari build (`tom_secrets_browser/extension`,
 - The handler runs sandboxed, and the host it starts inherits the sandbox,
   so neither reaches the runtime directory in `$TMPDIR`. The service
   therefore also offers its client socket in the App Group container,
-  `~/Library/Group Containers/<team>.tom.secrets/tsm/client.sock`, when it
-  runs from the app and the app names its group (`TSMAppGroup` in
-  `Info.plist`). The handler points the host there (`TSM_RUNTIME_DIR`).
+  `~/Library/Group Containers/<group>/tsm/client.sock`
+  (`group.de.kyaw.tomSecretsApp`), when it runs from the app and the app
+  names its group (`TSMAppGroup` in `Info.plist`). The handler points the
+  host there (`TSM_RUNTIME_DIR`).
 - Passkeys in Safari go through the AutoFill provider; the Safari build has
   no page-world WebAuthn script.
 
@@ -133,7 +134,8 @@ carries the browser extension's Safari build (`tom_secrets_browser/extension`,
 - The extension target is in `Runner.xcodeproj` but not embedded in the
   app: the App Group needs the team's provisioning profile (DP-176), as
   for the AutoFill provider. `TSM_APP_GROUP` in
-  `Runner/Configs/Autofill.xcconfig` follows from `TSM_TEAM_ID`.
+  `Runner/Configs/Autofill.xcconfig` follows from `TSM_TEAM_ID` (the group
+  registered for that team).
 - Compile it unsigned:
   `xcodebuild -project macos/Runner.xcodeproj -target TomSecretsSafari
   CODE_SIGNING_ALLOWED=NO build` (`ci.sh :analyze` does, after the

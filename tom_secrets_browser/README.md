@@ -121,7 +121,7 @@ and `propose` against the real service are the service's own tests
   the same from the host's measured arguments (protocol.md 5.5).
 - Safari has no stdio host. The macOS app's Safari Web Extension starts
   this host from the app's tools folder through its Swift handler, with the
-  origin `safari-web-extension://com.althebear.tomSecretsApp.safari/`
+  origin `safari-web-extension://de.kyaw.tomSecretsApp.safari/`
   (`tomSecretsSafariExtensionId`), and points it at the service's client
   socket in the App Group container (`TSM_RUNTIME_DIR`). It is in the
   team-signed build of the app only (`tom_secrets_app/README.md`).

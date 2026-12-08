@@ -13,7 +13,7 @@ import SafariServices
 import os
 
 final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
-  private static let log = Logger(subsystem: "com.althebear.tomSecretsApp.safari", category: "host")
+  private static let log = Logger(subsystem: "de.kyaw.tomSecretsApp.safari", category: "host")
 
   /// One bridge per extension process: its sessions live as long as it.
   private static let bridge = SafariBridge(launch: launchHost)
@@ -35,7 +35,7 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
       executable: SafariHostLocation.host(extensionBundle: bundle.bundleURL),
       arguments: [
         SafariHostLocation.origin(
-          extensionBundleId: bundle.bundleIdentifier ?? "com.althebear.tomSecretsApp.safari")
+          extensionBundleId: bundle.bundleIdentifier ?? "de.kyaw.tomSecretsApp.safari")
       ],
       environment: environment)
   }

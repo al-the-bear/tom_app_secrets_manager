@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- The Safari extension is `de.kyaw.tomSecretsApp.safari`
+  (`tom_secrets_client` ^0.2.53).
 - Clickjacking (tsm_vuln12): a click on a shield, in the list or in the bar
   is acted on only when it is drawn normally, where the extension put it,
   uncovered and not just shown or moved (`src/visibility.ts`; in Chromium

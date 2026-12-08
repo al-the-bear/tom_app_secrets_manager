@@ -14,7 +14,7 @@ import XCTest
 
 final class SafariBridgeTests: XCTestCase {
   private let origin = SafariHostLocation.origin(
-    extensionBundleId: "com.althebear.tomSecretsApp.safari")
+    extensionBundleId: "de.kyaw.tomSecretsApp.safari")
 
   private func script() throws -> URL {
     try XCTUnwrap(Bundle.module.url(forResource: "Resources/fake_host", withExtension: "py"))
@@ -123,7 +123,7 @@ final class SafariBridgeTests: XCTestCase {
           fileURLWithPath: "/Users/demo/Library/Group Containers/ABCDE12345.tom.secrets")
       ).path,
       "/Users/demo/Library/Group Containers/ABCDE12345.tom.secrets/tsm")
-    XCTAssertEqual(origin, "safari-web-extension://com.althebear.tomSecretsApp.safari/")
+    XCTAssertEqual(origin, "safari-web-extension://de.kyaw.tomSecretsApp.safari/")
   }
 
   func testTheFramingIsNativeMessagings() throws {

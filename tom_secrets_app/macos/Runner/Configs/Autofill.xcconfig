@@ -5,7 +5,11 @@
 // the Apple Developer team. TSM_TEAM_ID stays empty until the team-signed
 // build (tsm_finalize_user12, DP-176): the app, the provider, the Safari
 // extension and the service then find no group (it reads `.tom.secrets`).
+// The App Group is the one registered for the team 76GL2352WM; another team
+// names its own group in a TSM_APP_GROUP_FOR_TEAM_<team id> line.
 TSM_TEAM_ID =
-TSM_APP_GROUP = $(TSM_TEAM_ID).tom.secrets
+TSM_APP_GROUP_FOR_TEAM_ = .tom.secrets
+TSM_APP_GROUP_FOR_TEAM_76GL2352WM = group.de.kyaw.tomSecretsApp
+TSM_APP_GROUP = $(TSM_APP_GROUP_FOR_TEAM_$(TSM_TEAM_ID))
 TSM_AUTOFILL_APP_GROUP = $(TSM_APP_GROUP)
 TSM_AUTOFILL_KEYCHAIN_GROUP = $(TSM_TEAM_ID).tom.secrets.autofill
