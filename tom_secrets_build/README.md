@@ -414,7 +414,17 @@ the repository: `storeFile`, `storePassword`, `keyAlias`, `keyPassword`;
 without a complete one the stage is red, never signed with the debug key),
 copied to `release/<version>/tom_secrets_mobile-<version>-android.apk` (the
 version is `tom_secrets_mobile`'s) and listed in that folder's `SHA256SUMS`.
-It is installed directly on the phone (DP-204). The iOS app is not a release
+It is installed directly on the phone (DP-204). The stage also builds the app
+bundle for Google Play (`flutter build appbundle --release`, the same key:
+Play App Signing uses the release key, which is also the upload key), as
+`release/<version>/tom_secrets_mobile-<version>-android.aab` (not in
+`SHA256SUMS`: it is uploaded to Play, not published), and checks that the
+APK (`apksigner`) and the bundle (`keytool`) carry the same certificate, so
+an APK install and the app Play delivers update each other. The bundle is
+uploaded to Play's internal testing track in the Play Console by hand;
+raise the build number in the pubspec (`0.1.0+2`, …) before each upload.
+The app targets the API level Flutter sets (36), which Play requires. The
+iOS app is not a release
 file: it goes through TestFlight (`:ios-store`, below), or is built from
 Xcode onto the device.
 

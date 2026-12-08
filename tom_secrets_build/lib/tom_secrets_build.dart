@@ -9,6 +9,7 @@
 /// scripts `ci.sh`, `ci.ps1` and `ci.cmd` start `bin/tom_secrets_build.dart`.
 library;
 
+export 'src/android_store.dart';
 export 'src/ci_stages.dart';
 export 'src/ci_tool.dart';
 export 'src/ci_workspace.dart';

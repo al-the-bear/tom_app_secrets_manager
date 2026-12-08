@@ -226,7 +226,11 @@ TSM_ANDROID_SIGNING=/home/demo/keys/tsm-android.properties ./ci.sh :mobile
 
 Without a complete file the stage is red; it never signs with the debug
 key. Keep the key and its passwords backed up: an app signed with another
-key cannot update the installed one.
+key cannot update the installed one. The same key signs the app bundle for
+Google Play (`release/<version>/tom_secrets_mobile-<version>-android.aab`):
+Play App Signing uses it too, and the stage checks the APK and the bundle
+carry the same certificate. Upload the bundle in the Play Console (Testing
+› Internal testing › Create new release), after raising the build number.
 
 **Windows** (`:release`): the MSIX package is signed with a self-signed
 certificate.

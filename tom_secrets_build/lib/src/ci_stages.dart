@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:tom_build_base/ci.dart';
 
+import 'android_store.dart';
 import 'ci_workspace.dart';
 import 'ios_store.dart';
 import 'licence_boundary.dart';
@@ -138,10 +139,13 @@ const Map<String, String> secretsCiStageDescriptions = {
       'TSM_MACOS_INSTALLER_IDENTITY and TSM_NOTARY_PROFILE choose the '
       'identities and the notarisation profile',
   'mobile':
-      'the mobile app\'s Android release (not part of :all): the APK signed '
-      'with the key TSM_ANDROID_SIGNING names, as '
+      'the mobile app\'s Android release (not part of :all): the APK and the '
+      'app bundle for Google Play, both signed with the key '
+      'TSM_ANDROID_SIGNING names (Play App Signing uses the same key), '
+      'checked to carry the same certificate; '
       'tom_secrets_mobile-<version>-android.apk beside the release archives, '
-      'in SHA256SUMS; iOS is installed from Xcode (DP-130)',
+      'in SHA256SUMS, and -android.aab beside it for the Play upload; iOS '
+      'is :ios-store\'s',
   'ios-store':
       'the mobile app\'s iOS/iPadOS store build (not part of :all; macOS '
       'only): flutter build ipa of tom_secrets_mobile with its App Store '
@@ -884,9 +888,34 @@ extension on SecretsCiStages {
       produces: built,
     );
     if (!File(built).existsSync()) return;
+    // The app bundle for Google Play, with the same key (Play App Signing
+    // uses it too), so the APK and the app Play delivers update each other.
+    final bundle = secretsBuiltAab(mobile);
+    await run.step(
+      stage,
+      'aab',
+      'mobile.aab.log',
+      [
+        run.tool(app, ['build', 'appbundle', '--release']),
+      ],
+      needsFlutter: true,
+      produces: bundle,
+    );
+    if (!File(bundle).existsSync()) return;
+    await run.step(stage, 'signers', 'mobile.signers.log', [
+      run.tool(_buildPackage, [
+        'run',
+        'bin/mobile_signers.dart',
+        mobile,
+        built,
+        bundle,
+      ]),
+    ]);
+    if (!run.outcomes.last.ok) return;
     final outDir = p.join(workspace.buildPackageDir, 'release', version);
     Directory(outDir).createSync(recursive: true);
     File(built).copySync(p.join(outDir, secretsMobileApkName(version)));
+    File(bundle).copySync(p.join(outDir, secretsMobileAabName(version)));
     secretsWriteSums(outDir);
   }
 

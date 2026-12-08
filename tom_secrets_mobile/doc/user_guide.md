@@ -45,8 +45,15 @@ the phone keeps where is in the
 
 ## Installing
 
-On Android the app is installed without an app store. On an iPhone or iPad
-it comes from TestFlight, or is built from Xcode.
+On Android the app comes from Google Play's internal test, or is installed
+from the release's APK; both carry the same signature, so either updates the
+other. On an iPhone or iPad it comes from TestFlight, or is built from
+Xcode.
+
+**To install from Google Play** (while the app is in development, for the
+testers the project invites): open the opt-in link on the phone in Chrome,
+choose "Become a tester", then "Download it on Google Play", and install it
+in the Play Store app, signed in with the invited Google account.
 
 **To install from TestFlight** (iPhone or iPad, iOS 15 or later; while the
 app is in development, for the testers the project invites):
