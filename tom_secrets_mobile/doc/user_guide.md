@@ -426,8 +426,8 @@ seconds, and meanwhile the top bar shows "Saving…".
 In the background, until the app locks, it goes on looking every few
 minutes (15 by default, Settings › "In the background, look for changes
 every"), read-only: a change made on another device comes into the vaults
-the app holds, so they are current when you come back. It writes nothing then: an edit that could
-not reach GitHub is written when you return. Android lets the app go on
+the app holds, so they are current when you come back. It writes nothing
+then: an edit that could not reach GitHub is written when you return. Android lets the app go on
 while it keeps it running; iOS pauses it within seconds, so on an iPhone
 the look happens when you return. Nothing happens while the app is closed
 or locked. The flows document draws

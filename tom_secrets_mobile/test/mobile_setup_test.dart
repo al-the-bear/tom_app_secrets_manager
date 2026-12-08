@@ -13,8 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:tom_core_storage/settings.dart';
 import 'package:tom_github_api/testing.dart';
-import 'package:tom_kdbx_store/tom_kdbx_store.dart'
-    show KdbxArgon2, KdbxArgon2Type;
+import 'package:tom_kdbx_store/tom_kdbx_store.dart' show KdbxArgon2Type;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_mobile/tom_secrets_mobile.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
@@ -26,12 +25,6 @@ import 'support/net_switch.dart';
 const _newRepo = 'al-the-bear/phone-vaults';
 const _newPrimary = 'github:$_newRepo/primary.kdbx';
 const _password = 'phone-primary-pw';
-
-const _argon2 = KdbxArgon2(
-  type: KdbxArgon2Type.argon2id,
-  memory: 19 << 20,
-  iterations: 2,
-);
 
 void main() {
   late FakeGitHubServer server;
@@ -52,7 +45,6 @@ void main() {
       platform: 'ios',
       httpClient: net,
       githubBaseUrl: FakeGitHubServer.baseUrl,
-      argon2: _argon2,
     );
   });
 

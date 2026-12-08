@@ -782,7 +782,7 @@ packages:
     source: hosted
     version: "0.1.1"
   tom_kdbx_store:
-    dependency: "direct main"
+    dependency: "direct dev"
     description:
       name: tom_kdbx_store
       sha256: "459d77c99785a6f3777950a0a236bcc42233ec3062c823b77e39efcbb4ac60c9"

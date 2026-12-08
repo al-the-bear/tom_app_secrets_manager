@@ -17,7 +17,6 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:tom_core_storage/settings.dart' show TomSecretStore;
-import 'package:tom_kdbx_store/tom_kdbx_store.dart' show KdbxArgon2;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart' show TomSecretsPreferences;
 
@@ -33,7 +32,6 @@ final class TomSecretsMobileSetup {
     this.platform,
     this.httpClient,
     this.githubBaseUrl = 'https://api.github.com',
-    this.argon2 = tomSecretsDefaultArgon2,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -47,10 +45,6 @@ final class TomSecretsMobileSetup {
 
   /// GitHub's API.
   final String githubBaseUrl;
-
-  /// The key derivation of a primary made on the phone (the desktop First
-  /// run's).
-  final KdbxArgon2 argon2;
 
   /// The device preferences.
   final TomSecretsPreferences preferences;
@@ -244,9 +238,9 @@ final class TomSecretsMobileSetup {
     final slot = await TomSecretsSlotKeyPair.generate();
     final location = _location(given.locator, given.token, name);
     try {
+      // The desktop First run's key derivation (tomSecretsDefaultArgon2).
       await location.createPrimary(
         masterPassword,
-        argon2: argon2,
         deviceRecord: TomSecretsDeviceRecord(
           device: name,
           platform: platform,
