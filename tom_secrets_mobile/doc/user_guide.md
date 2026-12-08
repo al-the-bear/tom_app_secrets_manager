@@ -45,7 +45,16 @@ the phone keeps where is in the
 
 ## Installing
 
-The app is installed without an app store.
+On Android the app is installed without an app store. On an iPhone or iPad
+it comes from TestFlight, or is built from Xcode.
+
+**To install from TestFlight** (iPhone or iPad, iOS 15 or later; while the
+app is in development, for the testers the project invites):
+
+1. Accept the invitation e-mail, or the invitation in App Store Connect,
+   and install Apple's TestFlight app.
+2. In TestFlight, choose "Tom Secrets Manager" › Install. TestFlight
+   updates it when a new build comes; a build starts for 90 days.
 
 **To install on Android** (Android 7 or later; the Autofill service needs
 Android 8, passkeys Android 14):
@@ -57,8 +66,8 @@ Android 8, passkeys Android 14):
 3. Choose "Install". Play Protect may ask once about an unknown developer:
    choose to install anyway.
 
-**To install on an iPhone or iPad** (iOS 15 or later; a Mac with Xcode and
-Flutter):
+**To build it from Xcode onto an iPhone or iPad** (iOS 15 or later; a Mac
+with Xcode and Flutter):
 
 1. In a clone of the `tom_app_secrets_manager` repository, run
    `flutter pub get` in `tom_secrets_mobile`, then open
@@ -67,12 +76,15 @@ Flutter):
    "Personal Team". If Xcode says the bundle identifier is not available,
    change it to one of your own.
 3. Connect the device, choose it as the destination and choose Run (or run
-   `flutter run --release` in `tom_secrets_mobile`).
+   `flutter run --profile` in `tom_secrets_mobile`; the Release
+   configuration signs for the App Store with the project's team and
+   profile).
 4. On the device, the first time: switch on Settings › Privacy & Security ›
    Developer Mode (iOS 16 and later; the device restarts), then trust your
    developer app under Settings › General › VPN & Device Management.
 
-A build under the free personal team starts for 7 days. Two days before,
+A build from Xcode under the free personal team starts for 7 days (a
+TestFlight build never shows this). Two days before,
 the app shows "This build stops starting on *date*: install it again from
 Xcode": connect the device and choose Run again. The vaults and the keys
 stay as they were.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.34
+
+- The app icon: the Tom bear of enterprise-flutter.dev with TSM written
+  bottom to top (`design/tsm-icon.svg`, rendered by `tom_secrets_build`'s
+  `tool/app_icons.py`), on macOS and Windows; Flutter's placeholder is gone.
+
 ## 0.1.33
 
 - The bundle ids are the ones registered for the team 76GL2352WM: the macOS

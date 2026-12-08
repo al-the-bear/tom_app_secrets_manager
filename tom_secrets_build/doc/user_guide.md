@@ -203,7 +203,8 @@ git); the version is `tom_secrets_app`'s.
 4. On Windows x64: `.\ci.ps1 :release` (Visual Studio with ATL and the
    Windows SDK 10.0.26100; CMake on `PATH`). It also builds the passkey
    plugin and the MSIX package (below).
-5. For the phone: `./ci.sh :mobile` anywhere with the Android SDK.
+5. For the phone: `./ci.sh :mobile` anywhere with the Android SDK; for
+   iPhone and iPad `./ci.sh :ios-store` on the Mac (TestFlight, below).
 6. Start the app from each archive once on a clean account and walk the
    First run.
 
@@ -283,6 +284,23 @@ extension need the team's provisioning profiles too: the team is named in
 `tom_secrets_app/macos/Runner/Configs/Autofill.xcconfig` (`TSM_TEAM_ID`),
 and `:analyze` compiles both targets unsigned; the signed release does not
 carry them yet.
+
+**iOS/iPadOS** (`:ios-store`): the store build is signed with the team's
+"Apple Distribution" identity and the App Store profile "TSM iOS AppStore"
+(both on the Mac), and uploaded with an App Store Connect API key:
+
+```sh
+export TSM_ASC_KEY_ID=<key id>
+export TSM_ASC_ISSUER_ID=<issuer id>
+export TSM_ASC_KEY_PATH=$HOME/.tom/apple/AuthKey_<key id>.p8
+./ci.sh :ios-store
+```
+
+Raise the build number in `tom_secrets_mobile/pubspec.yaml` (`0.1.0+2`, …)
+before each upload. Once App Store Connect has processed the build,
+TestFlight offers it to the internal group; answer the export compliance
+questions for the build there until the encryption documentation is
+settled.
 
 ## Publishing to tom_binaries
 

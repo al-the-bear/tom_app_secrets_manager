@@ -131,6 +131,8 @@ Log and step names are paths relative to the folder that holds all three.
 - `:macos-dist`: not part of `:all`, macOS only, after `:release`: the
   notarised DMG, the service-only `.pkg` and the Homebrew casks, below.
 - `:mobile`: not part of `:all`: the mobile app's Android release, below.
+- `:ios-store`: not part of `:all`, macOS only: the mobile app's iOS/iPadOS
+  store build uploaded for TestFlight, below.
 - `:relay`: not part of `:all`: the relay server's container image, below.
 - `:system`: not part of `:all`: the Linux system install and the install
   for one user checked in a container, below.
@@ -413,8 +415,48 @@ without a complete one the stage is red, never signed with the debug key),
 copied to `release/<version>/tom_secrets_mobile-<version>-android.apk` (the
 version is `tom_secrets_mobile`'s) and listed in that folder's `SHA256SUMS`.
 It is installed directly on the phone (DP-204). The iOS app is not a release
-file: it is built from Xcode onto the device under the user's free personal
-team (DP-130).
+file: it goes through TestFlight (`:ios-store`, below), or is built from
+Xcode onto the device.
+
+## The iOS store build
+
+`./ci.sh :ios-store` (macOS, Xcode) builds and uploads the mobile app for
+iPhone and iPad:
+
+1. `ipa`: `flutter build ipa --release --export-options-plist=ios/ExportOptions.plist`
+   in `tom_secrets_mobile`. The Runner target's Release configuration signs
+   manually with team 76GL2352WM, the identity "Apple Distribution" and the
+   App Store profile "TSM iOS AppStore" (installed in Xcode's profiles);
+   `ExportOptions.plist` exports for App Store Connect with the same. Debug
+   and Profile sign automatically, for builds from Xcode onto a device. The
+   version and build number are `tom_secrets_mobile`'s pubspec
+   (`0.1.0+1`): **raise the build number before each upload**, App Store
+   Connect refuses one it has.
+2. `validate`, `upload`: `xcrun altool --validate-app` and `--upload-app`
+   under the App Store Connect API key named by `TSM_ASC_KEY_ID`,
+   `TSM_ASC_ISSUER_ID` and `TSM_ASC_KEY_PATH` (the `AuthKey_<key id>.p8`
+   file, outside every repository; altool finds it through
+   `API_PRIVATE_KEYS_DIR`, its folder). altool exits 0 whether it succeeded
+   or not: `bin/ios_store.dart` reads its verdict (`VERIFY SUCCEEDED`,
+   `UPLOAD SUCCEEDED`) and makes the step red with altool's errors
+   otherwise.
+
+App Store Connect processes the build (a few minutes), and TestFlight
+offers it to the internal group. `Info.plist` does not set
+`ITSAppUsesNonExemptEncryption`: App Store Connect asks the export
+compliance questions for each build until the encryption documentation is
+settled; then the key and its `ITSEncryptionExportComplianceCode` go in.
+
+## The app icons
+
+Every app's icon comes from `design/tsm-icon.svg` (the Tom bear of
+enterprise-flutter.dev with TSM written bottom to top on the right; opaque,
+as iOS requires). `python3 tom_secrets_build/tool/app_icons.py` (macOS,
+Pillow) renders it: the iOS/iPadOS icon set and the Android launcher icons
+of `tom_secrets_mobile`, the macOS icon set (on macOS's grid, rounded) and
+the Windows icon of `tom_secrets_app`, and `design/tsm-icon-1024.png` and
+`-512.png` for the store listings. Run it after changing the SVG and commit
+what it wrote.
 
 ## The system install's check
 
@@ -564,6 +606,9 @@ same committed source.
 - `TSM_ANDROID_SIGNING`: the Android signing properties file of `:mobile`.
 - `TSM_WINDOWS_SIGNING`: the Windows signing properties file of `:release`
   on Windows (the MSIX package).
+- `TSM_ASC_KEY_ID`, `TSM_ASC_ISSUER_ID`, `TSM_ASC_KEY_PATH`: the App Store
+  Connect API key of `:ios-store` (its id, its issuer id, its
+  `AuthKey_<key id>.p8` file outside the repositories).
 - `TSM_TEAM_ID`: the Apple team whose Developer ID identities
   `:macos-dist` signs with (default `76GL2352WM`);
   `TSM_MACOS_SIGNING_IDENTITY` and `TSM_MACOS_INSTALLER_IDENTITY` name an

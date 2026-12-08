@@ -6,7 +6,7 @@ description: >-
   fetches the vaults from GitHub into memory only (part-mobile). License:
   BSD-3-Clause.
 publish_to: none
-version: 0.1.0
+version: 0.1.0+1
 
 environment:
   sdk: ^3.10.8

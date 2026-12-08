@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:tom_build_base/ci.dart';
 
 import 'ci_workspace.dart';
+import 'ios_store.dart';
 import 'licence_boundary.dart';
 import 'macos_dist.dart';
 import 'msix.dart';
@@ -29,6 +30,7 @@ const List<String> secretsCiStages = [
   'release',
   'macos-dist',
   'mobile',
+  'ios-store',
   'relay',
   'system',
   'credential',
@@ -42,6 +44,7 @@ const Set<String> secretsCiStagesNotInAll = {
   'release',
   'macos-dist',
   'mobile',
+  'ios-store',
   'relay',
   'system',
   'credential',
@@ -139,6 +142,13 @@ const Map<String, String> secretsCiStageDescriptions = {
       'with the key TSM_ANDROID_SIGNING names, as '
       'tom_secrets_mobile-<version>-android.apk beside the release archives, '
       'in SHA256SUMS; iOS is installed from Xcode (DP-130)',
+  'ios-store':
+      'the mobile app\'s iOS/iPadOS store build (not part of :all; macOS '
+      'only): flutter build ipa of tom_secrets_mobile with its App Store '
+      'export options (team 76GL2352WM, the profile "TSM iOS AppStore"), '
+      'version and build number from its pubspec, validated and uploaded to '
+      'App Store Connect (xcrun altool) for TestFlight; the API key named by '
+      'TSM_ASC_KEY_ID, TSM_ASC_ISSUER_ID and TSM_ASC_KEY_PATH',
   'relay':
       'the relay server\'s container image (not part of :all): docker build '
       'of tom_secrets_relay (its Dockerfile: the AOT bundle on scratch), '
@@ -170,8 +180,8 @@ const Map<String, String> secretsCiStageDescriptions = {
       'another user, a service answering as another user: protocol.md 3.3); '
       'needs a running Docker',
   'all':
-      'every stage above but :release, :macos-dist, :mobile, :relay, '
-      ':system, :credential and :conformance-root, in that order, '
+      'every stage above but :release, :macos-dist, :mobile, :ios-store, '
+      ':relay, :system, :credential and :conformance-root, in that order, '
       'continuing past a red',
 };
 
@@ -669,6 +679,8 @@ class SecretsCiStages {
         await _macosDist(run);
       case 'mobile':
         await _mobile(run);
+      case 'ios-store':
+        await _iosStore(run);
       case 'relay':
         await _relayImage(run);
       case 'system':
@@ -1099,6 +1111,62 @@ extension on SecretsCiStages {
 }
 
 extension on SecretsCiStages {
+  /// The mobile app's store build for iOS/iPadOS, uploaded for TestFlight:
+  /// the IPA, its validation, the upload; each a step, stopping at a red.
+  Future<void> _iosStore(CiRun run) async {
+    const stage = 'ios-store';
+    if (!Platform.isMacOS) {
+      run.skip(stage, 'ios-store', 'ios_store.log', 'macOS only');
+      return;
+    }
+    final found = secretsAscKeyOf(Platform.environment);
+    if (found.key == null) {
+      run.fail(stage, 'key', 'ios_store.key.log', found.problem!);
+      return;
+    }
+    // The key is checked here, before the build; bin/ios_store.dart reads
+    // it from the same environment for altool.
+    final mobile = p.join(workspace.repoRoot, 'tom_secrets_mobile');
+    final app = CiPackage(
+      name: workspace.relative(mobile),
+      directory: mobile,
+      isFlutter: true,
+    );
+    final ipa = secretsIosIpa(mobile);
+    final old = File(ipa);
+    if (old.existsSync()) old.deleteSync();
+    await run.step(
+      stage,
+      'ipa',
+      'ios_store.ipa.log',
+      [
+        run.tool(app, ['pub', 'get']),
+        run.tool(app, [
+          'build',
+          'ipa',
+          '--release',
+          '--export-options-plist=$secretsIosExportOptions',
+        ]),
+      ],
+      needsFlutter: true,
+      produces: ipa,
+    );
+    if (!run.outcomes.last.ok) return;
+    CiCommand altool({required bool upload}) => run.tool(_buildPackage, [
+      'run',
+      'bin/ios_store.dart',
+      upload ? 'upload' : 'validate',
+      ipa,
+    ]);
+    await run.step(stage, 'validate', 'ios_store.validate.log', [
+      altool(upload: false),
+    ]);
+    if (!run.outcomes.last.ok) return;
+    await run.step(stage, 'upload', 'ios_store.upload.log', [
+      altool(upload: true),
+    ]);
+  }
+
   /// The macOS distribution of the release `:release` built: one step per
   /// phase of `bin/macos_dist.dart`, stopping at the first red.
   Future<void> _macosDist(CiRun run) async {

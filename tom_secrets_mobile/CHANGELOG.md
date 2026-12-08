@@ -2,6 +2,14 @@
 
 ## 0.1.0
 
+- The App Store build (build 1): the Release configuration signs with team
+  76GL2352WM and the App Store profile "TSM iOS AppStore"
+  (`ios/ExportOptions.plist`), uploaded for TestFlight by
+  `tom_secrets_build`'s `:ios-store`; `flutter run --profile` builds onto a
+  device. The reinstall banner stays a development build's: a store build
+  has no embedded provisioning profile.
+- The app icon: the Tom bear with TSM (`design/tsm-icon.svg`), on iOS and
+  Android.
 - The Android package name is `de.kyaw.tomSecretsApp` (applicationId,
   namespace and the Kotlin package), as registered in the Google Play
   Console; the iOS app is `de.kyaw.tomSecretsApp.mobile`.

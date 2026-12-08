@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!--
+  The App Store export of the store build (tom_secrets_build's :ios-store):
+  team 76GL2352WM, the App Store profile "TSM iOS AppStore" made in the
+  Apple Developer portal. The Release configuration of the Runner target
+  signs with the same team and profile; Debug signs automatically, for
+  builds from Xcode onto a device.
+-->
+<dict>
+	<key>method</key>
+	<string>app-store-connect</string>
+	<key>destination</key>
+	<string>export</string>
+	<key>teamID</key>
+	<string>76GL2352WM</string>
+	<key>signingStyle</key>
+	<string>manual</string>
+	<key>signingCertificate</key>
+	<string>Apple Distribution</string>
+	<key>provisioningProfiles</key>
+	<dict>
+		<key>de.kyaw.tomSecretsApp.mobile</key>
+		<string>TSM iOS AppStore</string>
+	</dict>
+	<key>uploadSymbols</key>
+	<true/>
+	<key>manageAppVersionAndBuildNumber</key>
+	<false/>
+</dict>
+</plist>

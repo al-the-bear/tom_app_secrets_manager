@@ -32,6 +32,7 @@ void main() {
       expect(resolve(['macos-dist']), [
         'macos-dist',
       ], reason: 'only when named');
+      expect(resolve(['ios-store']), ['ios-store'], reason: 'only when named');
       expect(resolve(['mobile']), ['mobile'], reason: 'only when named');
       expect(resolve(['relay']), ['relay'], reason: 'only when named');
       expect(resolve(['system']), ['system'], reason: 'only when named');
