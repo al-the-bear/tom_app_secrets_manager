@@ -13,6 +13,49 @@ import 'package:tom_secrets_build/tom_secrets_build.dart';
 import 'package:tom_secrets_testkit/tom_secrets_testkit.dart';
 
 void main() {
+  test('notarytool authenticates with the profile named, else the App '
+      'Store Connect API key when all three of its variables are set, '
+      'else the profile tsm-notary', () {
+    const key = {
+      'TSM_ASC_KEY_ID': 'DEMOKEY123',
+      'TSM_ASC_ISSUER_ID': '00000000-0000-0000-0000-000000000000',
+      'TSM_ASC_KEY_PATH': '/demo/AuthKey_DEMOKEY123.p8',
+    };
+    expect(secretsNotaryAuth(const {}).arguments, [
+      '--keychain-profile',
+      'tsm-notary',
+    ]);
+    final byKey = secretsNotaryAuth(key);
+    expect(byKey.arguments, [
+      '--key',
+      '/demo/AuthKey_DEMOKEY123.p8',
+      '--key-id',
+      'DEMOKEY123',
+      '--issuer',
+      '00000000-0000-0000-0000-000000000000',
+    ]);
+    expect(byKey.label, 'the App Store Connect API key DEMOKEY123');
+    expect(
+      secretsNotaryAuth({...key, 'TSM_NOTARY_PROFILE': 'other'}).arguments,
+      ['--keychain-profile', 'other'],
+    );
+    expect(
+      secretsNotaryAuth({...key, 'TSM_ASC_KEY_PATH': ' '}).arguments,
+      ['--keychain-profile', 'tsm-notary'],
+      reason: 'a key without its file is no key',
+    );
+    final signing = SecretsMacSigning(
+      teamId: '76GL2352WM',
+      appIdentity: 'Developer ID Application: Demo (76GL2352WM)',
+      installerIdentity: 'Developer ID Installer: Demo (76GL2352WM)',
+      notaryAuth: byKey.arguments,
+    );
+    expect(
+      SecretsMacSigning.fromJson(signing.toJson()).notaryAuth,
+      byKey.arguments,
+    );
+  });
+
   test('the app is signed inside-out: the tools\' libraries and executables '
       '(as tools, links skipped), extensions, frameworks, the bundle last', () {
     final root = secretsScratchDir('mac_sign_order');

@@ -139,7 +139,9 @@ const Map<String, String> secretsCiStageDescriptions = {
       'the Homebrew casks in release/<version>/homebrew/Casks; '
       'SHA256SUMS. TSM_TEAM_ID, TSM_MACOS_SIGNING_IDENTITY, '
       'TSM_MACOS_INSTALLER_IDENTITY and TSM_NOTARY_PROFILE choose the '
-      'identities and the notarisation profile',
+      'identities and the notarisation profile; without the profile '
+      'variable, the API key of :ios-store (TSM_ASC_KEY_ID, '
+      'TSM_ASC_ISSUER_ID, TSM_ASC_KEY_PATH) when set',
   'store':
       'the Microsoft Store package of the release :release built (not part '
       'of :all; Windows only, after :release): the assembled app with tsm, '

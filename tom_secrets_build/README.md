@@ -343,7 +343,7 @@ the `al-the-bear/tom_binaries` repository on GitHub, tag
 `./ci.sh :macos-dist` runs on a Mac after `:release` and takes the app and
 the tools `:release` assembled in `release/<version>/stage-macos-arm64/`. It
 needs the team's identities in the login keychain and a notarisation
-profile (Configuration, below). Its steps:
+profile or the App Store Connect API key (Configuration, below). Its steps:
 
 1. `sign`: copies of the app and the tools signed with the **Developer ID
    Application** identity, under the hardened runtime with a secure
@@ -650,7 +650,12 @@ same committed source.
   `TSM_MACOS_SIGNING_IDENTITY` and `TSM_MACOS_INSTALLER_IDENTITY` name an
   identity in full instead; `TSM_NOTARY_PROFILE` is the `notarytool`
   keychain profile (default `tsm-notary`, made with `xcrun notarytool
-  store-credentials tsm-notary`). Nothing of them is in a repository.
+  store-credentials tsm-notary`). Without `TSM_NOTARY_PROFILE`, when the
+  App Store Connect API key of `:ios-store` is set (`TSM_ASC_KEY_ID`,
+  `TSM_ASC_ISSUER_ID`, `TSM_ASC_KEY_PATH`), `notarytool` uses that key and
+  needs no keychain item (a shell without a window session cannot write
+  one: "User interaction is not allowed"). Nothing of them is in a
+  repository.
 - `secretsLicenceExceptions` (`lib/src/licence_boundary.dart`): the licence
   exceptions in force.
 - `secretsStandaloneExceptions` (`lib/src/standalone.dart`): the places the

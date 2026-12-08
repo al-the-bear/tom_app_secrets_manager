@@ -19,6 +19,11 @@ import 'package:path/path.dart' as p;
 import 'package:tom_secrets_client/admin.dart'
     show tomSecretsDeleteDataDirectoryKeychainItems;
 
+import 'ios_store.dart'
+    show
+        secretsAscIssuerIdVariable,
+        secretsAscKeyIdVariable,
+        secretsAscKeyPathVariable;
 import 'release.dart';
 
 /// The environment variable naming the Apple Developer team the signing
@@ -45,6 +50,37 @@ const String secretsNotaryProfileVariable = 'TSM_NOTARY_PROFILE';
 
 /// The notarisation profile, when [secretsNotaryProfileVariable] is not set.
 const String secretsDefaultNotaryProfile = 'tsm-notary';
+
+/// How `notarytool` is to authenticate, from [environment]: the keychain
+/// profile [secretsNotaryProfileVariable] names when it is set; else the App
+/// Store Connect API key of `:ios-store` when all three of its variables
+/// are set (no keychain item needed: a shell without a window session
+/// cannot write one); else the profile [secretsDefaultNotaryProfile]. The
+/// arguments for `notarytool`, and how the messages name them.
+({List<String> arguments, String label}) secretsNotaryAuth(
+  Map<String, String> environment,
+) {
+  String? value(String name) {
+    final v = environment[name]?.trim();
+    return v == null || v.isEmpty ? null : v;
+  }
+
+  final profile = value(secretsNotaryProfileVariable);
+  final keyId = value(secretsAscKeyIdVariable);
+  final issuer = value(secretsAscIssuerIdVariable);
+  final keyPath = value(secretsAscKeyPathVariable);
+  if (profile == null && keyId != null && issuer != null && keyPath != null) {
+    return (
+      arguments: ['--key', keyPath, '--key-id', keyId, '--issuer', issuer],
+      label: 'the App Store Connect API key $keyId',
+    );
+  }
+  final name = profile ?? secretsDefaultNotaryProfile;
+  return (
+    arguments: ['--keychain-profile', name],
+    label: 'the notarisation profile $name',
+  );
+}
 
 /// The receipt identifier of the service-only package (`pkgutil --pkgs`).
 const String secretsMacToolsPackageId = 'de.kyaw.tomSecretsApp.tools';
@@ -182,7 +218,7 @@ class SecretsMacSigning {
     required this.teamId,
     required this.appIdentity,
     required this.installerIdentity,
-    required this.notaryProfile,
+    required this.notaryAuth,
   });
 
   /// From JSON.
@@ -191,7 +227,7 @@ class SecretsMacSigning {
         teamId: json['teamId']! as String,
         appIdentity: json['appIdentity']! as String,
         installerIdentity: json['installerIdentity']! as String,
-        notaryProfile: json['notaryProfile']! as String,
+        notaryAuth: (json['notaryAuth']! as List).cast<String>(),
       );
 
   /// The Apple Developer team.
@@ -203,15 +239,15 @@ class SecretsMacSigning {
   /// The Developer ID Installer identity.
   final String installerIdentity;
 
-  /// The `notarytool` keychain profile.
-  final String notaryProfile;
+  /// How `notarytool` authenticates ([secretsNotaryAuth]'s arguments).
+  final List<String> notaryAuth;
 
   /// As JSON.
   Map<String, Object?> toJson() => {
     'teamId': teamId,
     'appIdentity': appIdentity,
     'installerIdentity': installerIdentity,
-    'notaryProfile': notaryProfile,
+    'notaryAuth': notaryAuth,
   };
 }
 
@@ -255,23 +291,21 @@ Future<({SecretsMacSigning? signing, String? problem})> secretsMacSigningOf(
           '$secretsMacInstallerIdentityVariable)',
     );
   }
-  final profile =
-      environment[secretsNotaryProfileVariable]?.trim().isNotEmpty == true
-      ? environment[secretsNotaryProfileVariable]!.trim()
-      : secretsDefaultNotaryProfile;
+  final notary = secretsNotaryAuth(environment);
   final history = await Process.run('xcrun', [
     'notarytool',
     'history',
-    '--keychain-profile',
-    profile,
+    ...notary.arguments,
   ]);
   if (history.exitCode != 0) {
     return (
       signing: null,
       problem:
-          'the notarisation profile $profile does not answer '
-          '(xcrun notarytool store-credentials $profile; or set '
-          '$secretsNotaryProfileVariable): '
+          '${notary.label} does not answer (xcrun notarytool '
+          'store-credentials $secretsDefaultNotaryProfile, or set '
+          '$secretsNotaryProfileVariable, or the API key: '
+          '$secretsAscKeyIdVariable, $secretsAscIssuerIdVariable, '
+          '$secretsAscKeyPathVariable): '
           '${'${history.stdout}${history.stderr}'.trim()}',
     );
   }
@@ -280,7 +314,7 @@ Future<({SecretsMacSigning? signing, String? problem})> secretsMacSigningOf(
       teamId: team,
       appIdentity: app!,
       installerIdentity: installer!,
-      notaryProfile: profile,
+      notaryAuth: notary.arguments,
     ),
     problem: null,
   );
@@ -406,7 +440,7 @@ Future<void> secretsMacDistribute(
     case SecretsMacDistPhase.notarizeApp:
       final zip = p.join(inputs.work, 'notarize-app.zip');
       await _zip(inputs.app, zip);
-      await secretsNotarize(zip, inputs.signing.notaryProfile, log: say);
+      await secretsNotarize(zip, inputs.signing.notaryAuth, log: say);
       File(zip).deleteSync();
       await _run('xcrun', ['stapler', 'staple', inputs.app], say);
     case SecretsMacDistPhase.dmg:
@@ -545,7 +579,7 @@ Future<void> _dmg(
     inputs.signing.appIdentity,
     inputs.dmg,
   ], say);
-  await secretsNotarize(inputs.dmg, inputs.signing.notaryProfile, log: say);
+  await secretsNotarize(inputs.dmg, inputs.signing.notaryAuth, log: say);
   await _run('xcrun', ['stapler', 'staple', inputs.dmg], say);
 }
 
@@ -593,7 +627,7 @@ Future<void> _pkg(
     inputs.pkg,
   ], say);
   File(unsigned).deleteSync();
-  await secretsNotarize(inputs.pkg, inputs.signing.notaryProfile, log: say);
+  await secretsNotarize(inputs.pkg, inputs.signing.notaryAuth, log: say);
   await _run('xcrun', ['stapler', 'staple', inputs.pkg], say);
 }
 
@@ -729,12 +763,12 @@ cask "$secretsToolsCaskToken" do
 end
 ''';
 
-/// Submits [file] to Apple's notary service under the keychain profile
-/// [profile] and waits; throws [StateError] with the notary log when it is
-/// not accepted.
+/// Submits [file] to Apple's notary service, authenticated with [auth]
+/// ([secretsNotaryAuth]'s arguments), and waits; throws [StateError] with the
+/// notary log when it is not accepted.
 Future<void> secretsNotarize(
   String file,
-  String profile, {
+  List<String> auth, {
   void Function(String line)? log,
 }) async {
   final say = log ?? (_) {};
@@ -743,8 +777,7 @@ Future<void> secretsNotarize(
     'notarytool',
     'submit',
     file,
-    '--keychain-profile',
-    profile,
+    ...auth,
     '--wait',
     '--output-format',
     'json',
@@ -758,8 +791,7 @@ Future<void> secretsNotarize(
       'notarytool',
       'log',
       status.id!,
-      '--keychain-profile',
-      profile,
+      ...auth,
     ]);
     detail = '${l.stdout}${l.stderr}'.trim();
     say(detail);
