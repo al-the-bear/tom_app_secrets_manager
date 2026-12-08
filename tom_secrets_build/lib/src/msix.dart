@@ -14,6 +14,7 @@ library;
 
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:path/path.dart' as p;
 
 /// The environment variable naming the Windows signing properties file
@@ -49,14 +50,77 @@ String secretsMsixVersion(String version) {
 String secretsMsixArchitecture(String platform) =>
     platform.endsWith('arm64') ? 'arm64' : 'x64';
 
-/// The package manifest [template] filled in.
+/// Who a package is: its identity name, its publisher (a certificate
+/// subject) and the publisher's name as Windows shows it.
+final class SecretsMsixIdentity {
+  /// An identity.
+  const SecretsMsixIdentity({
+    required this.name,
+    required this.publisher,
+    required this.publisherDisplayName,
+  });
+
+  /// The package of the project's own (self-signed) certificate whose
+  /// subject is [publisher]: `TomSecretsManager`.
+  const SecretsMsixIdentity.selfSigned(this.publisher)
+    : name = 'TomSecretsManager',
+      publisherDisplayName = 'Tom Secrets Manager';
+
+  /// The identity name (`Identity Name`).
+  final String name;
+
+  /// The publisher (`Identity Publisher`).
+  final String publisher;
+
+  /// The publisher's display name (`PublisherDisplayName`).
+  final String publisherDisplayName;
+
+  /// The package family name Windows derives: the name, `_`, and the
+  /// publisher id (13 characters of Crockford base32 over the first 8 bytes
+  /// of SHA-256 of the UTF-16LE publisher).
+  String get familyName => '${name}_${secretsPublisherId(publisher)}';
+}
+
+/// The Microsoft Store's identity of the app (Partner Center, product
+/// `9PHK8WZ7639G`): the package `ci.ps1 :store` builds for upload.
+const SecretsMsixIdentity secretsStoreIdentity = SecretsMsixIdentity(
+  name: 'PeterKyaw.TomSecretsManager',
+  publisher: 'CN=4421D297-1007-4750-8443-0D40DFCB06EF',
+  publisherDisplayName: 'Peter Kyaw',
+);
+
+/// The publisher id of a package family name for [publisher]: SHA-256 of
+/// its UTF-16LE text, the first 8 bytes in Crockford's base32 (13
+/// characters, lowercase), as Windows computes it.
+String secretsPublisherId(String publisher) {
+  final units = <int>[
+    for (final c in publisher.codeUnits) ...[c & 0xff, c >> 8],
+  ];
+  final digest = crypto.sha256.convert(units).bytes.sublist(0, 8);
+  var bits = BigInt.zero;
+  for (final b in digest) {
+    bits = (bits << 8) | BigInt.from(b);
+  }
+  // 64 bits padded to 65 = 13 groups of 5.
+  bits = bits << 1;
+  const alphabet = '0123456789abcdefghjkmnpqrstvwxyz';
+  final out = StringBuffer();
+  for (var i = 12; i >= 0; i--) {
+    out.write(alphabet[((bits >> (i * 5)) & BigInt.from(31)).toInt()]);
+  }
+  return out.toString();
+}
+
+/// The package manifest [template] filled in for [identity].
 String secretsMsixManifest(
   String template, {
   required String version,
-  required String publisher,
+  required SecretsMsixIdentity identity,
   required String architecture,
 }) => template
-    .replaceAll('{publisher}', _xml(publisher))
+    .replaceAll('{identity_name}', _xml(identity.name))
+    .replaceAll('{publisher_display_name}', _xml(identity.publisherDisplayName))
+    .replaceAll('{publisher}', _xml(identity.publisher))
     .replaceAll('{version}', secretsMsixVersion(version))
     .replaceAll('{architecture}', architecture)
     .replaceAll('{plugin_class_id}', secretsPasskeyPluginClassId);
@@ -188,20 +252,22 @@ int _compareVersions(String a, String b) {
 
 /// Packs [appDistribution] (the assembled app, its tools folder with the
 /// passkey plugin) with the manifest and assets of [packagingDir] into
-/// [outDir]/[secretsMsixName] and signs it with [signing]; answers the
-/// package's path. [layoutDir] is the package's layout, replaced.
+/// [outDir]/[secretsMsixName] under [identity] and signs it with [signing]
+/// (null: left unsigned, for the Microsoft Store, which signs it); answers
+/// the package's path. [layoutDir] is the package's layout, replaced.
 Future<String> secretsPackMsix({
   required String appDistribution,
   required String packagingDir,
   required String layoutDir,
   required String version,
   required String platform,
-  required SecretsWindowsSigning signing,
+  required SecretsMsixIdentity identity,
+  required SecretsWindowsSigning? signing,
   required String outDir,
 }) async {
   final makeappx = secretsWindowsSdkTool('makeappx.exe');
   final signtool = secretsWindowsSdkTool('signtool.exe');
-  if (makeappx == null || signtool == null) {
+  if (makeappx == null || (signing != null && signtool == null)) {
     throw StateError(
       'the Windows SDK (makeappx.exe, signtool.exe) is not installed',
     );
@@ -217,13 +283,15 @@ Future<String> secretsPackMsix({
     secretsMsixManifest(
       File(p.join(packagingDir, 'AppxManifest.xml')).readAsStringSync(),
       version: version,
-      publisher: signing.publisher,
+      identity: identity,
       architecture: secretsMsixArchitecture(platform),
     ),
   );
+  Directory(outDir).createSync(recursive: true);
   final package = p.join(outDir, secretsMsixName(version, platform));
   await _run(makeappx, ['pack', '/o', '/d', layout.path, '/p', package]);
-  await _run(signtool, [
+  if (signing == null) return package;
+  await _run(signtool!, [
     'sign',
     '/fd',
     'SHA256',
@@ -234,6 +302,31 @@ Future<String> secretsPackMsix({
     package,
   ]);
   return package;
+}
+
+/// The Store upload's file name: the package in a `.msixupload` (a zip of
+/// the `.msix`), what Partner Center takes.
+String secretsMsixUploadName(String version, String platform) =>
+    'tom_secrets_manager-$version-$platform.msixupload';
+
+/// Wraps the unsigned Store package [msix] as [upload] (a zip holding it);
+/// answers [upload].
+Future<String> secretsMsixUpload(String msix, String upload) async {
+  final zip = '$upload.zip';
+  for (final f in [upload, zip]) {
+    if (File(f).existsSync()) File(f).deleteSync();
+  }
+  // tar picks the zip format by the archive's extension.
+  await _run('tar', [
+    '-a',
+    '-cf',
+    zip,
+    '-C',
+    p.dirname(msix),
+    p.basename(msix),
+  ]);
+  File(zip).renameSync(upload);
+  return upload;
 }
 
 /// Writes the public certificate of [signing]'s `.pfx` (DER, no private

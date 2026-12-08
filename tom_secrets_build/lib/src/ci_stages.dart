@@ -30,6 +30,7 @@ const List<String> secretsCiStages = [
   'docs',
   'release',
   'macos-dist',
+  'store',
   'mobile',
   'ios-store',
   'relay',
@@ -44,6 +45,7 @@ const List<String> secretsCiStages = [
 const Set<String> secretsCiStagesNotInAll = {
   'release',
   'macos-dist',
+  'store',
   'mobile',
   'ios-store',
   'relay',
@@ -138,6 +140,15 @@ const Map<String, String> secretsCiStageDescriptions = {
       'SHA256SUMS. TSM_TEAM_ID, TSM_MACOS_SIGNING_IDENTITY, '
       'TSM_MACOS_INSTALLER_IDENTITY and TSM_NOTARY_PROFILE choose the '
       'identities and the notarisation profile',
+  'store':
+      'the Microsoft Store package of the release :release built (not part '
+      'of :all; Windows only, after :release): the assembled app with tsm, '
+      'the service, the browser host and the passkey plugin packed under '
+      'the Store\'s identity (PeterKyaw.TomSecretsManager, its publisher '
+      'and display name; runFullTrust and the plugin\'s COM server kept), '
+      'unsigned (the Store signs it), as '
+      'release/<version>/store/tom_secrets_manager-<version>-<platform>.msix '
+      'and the .msixupload Partner Center takes',
   'mobile':
       'the mobile app\'s Android release (not part of :all): the APK and the '
       'app bundle for Google Play, both signed with the key '
@@ -184,7 +195,8 @@ const Map<String, String> secretsCiStageDescriptions = {
       'another user, a service answering as another user: protocol.md 3.3); '
       'needs a running Docker',
   'all':
-      'every stage above but :release, :macos-dist, :mobile, :ios-store, '
+      'every stage above but :release, :macos-dist, :store, :mobile, '
+      ':ios-store, '
       ':relay, :system, :credential and :conformance-root, in that order, '
       'continuing past a red',
 };
@@ -681,6 +693,8 @@ class SecretsCiStages {
         await _release(run);
       case 'macos-dist':
         await _macosDist(run);
+      case 'store':
+        await _store(run);
       case 'mobile':
         await _mobile(run);
       case 'ios-store':
@@ -1140,6 +1154,44 @@ extension on SecretsCiStages {
 }
 
 extension on SecretsCiStages {
+  /// The Microsoft Store package of the release `:release` assembled: the
+  /// same app folder under the Store's identity, unsigned, and its upload.
+  Future<void> _store(CiRun run) async {
+    const stage = 'store';
+    final platform = secretsReleasePlatform();
+    if (!platform.startsWith('windows')) {
+      run.skip(stage, 'store', 'store.log', 'Windows only');
+      return;
+    }
+    final appPackage = p.join(workspace.repoRoot, 'tom_secrets_app');
+    final version = secretsPubspecVersion(p.join(appPackage, 'pubspec.yaml'));
+    final outDir = p.join(workspace.buildPackageDir, 'release', version);
+    final app = p.join(outDir, 'stage-$platform', 'app', secretsAppFolderName);
+    if (!Directory(app).existsSync()) {
+      run.fail(
+        stage,
+        'release',
+        'store.log',
+        'no assembled app of $version in ${workspace.relative(outDir)}: run '
+            'ci.ps1 :release first',
+      );
+      return;
+    }
+    final storeDir = p.join(outDir, 'store');
+    await run.step(stage, 'package', 'store.package.log', [
+      run.tool(_buildPackage, [
+        'run',
+        'bin/store_package.dart',
+        app,
+        p.join(appPackage, 'windows', 'packaging'),
+        p.join(outDir, 'stage-$platform', 'store-layout'),
+        version,
+        platform,
+        storeDir,
+      ]),
+    ], produces: p.join(storeDir, secretsMsixUploadName(version, platform)));
+  }
+
   /// The mobile app's store build for iOS/iPadOS, uploaded for TestFlight:
   /// the IPA, its validation, the upload; each a step, stopping at a red.
   Future<void> _iosStore(CiRun run) async {

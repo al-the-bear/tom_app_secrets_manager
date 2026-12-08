@@ -10,7 +10,8 @@ Writes:
 - the Android launcher icons of tom_secrets_mobile (mipmap-*/ic_launcher.png);
 - the macOS icon set of tom_secrets_app (the square shrunk to macOS's grid,
   824 of 1024 px, with rounded corners on transparency);
-- the Windows icon of tom_secrets_app (windows/runner/resources/app_icon.ico);
+- the Windows icon of tom_secrets_app (windows/runner/resources/app_icon.ico)
+  and its MSIX package's logos (windows/packaging/Assets);
 - design/tsm-icon-1024.png and design/tsm-icon-512.png for the store listings.
 
 Needs macOS (qlmanage) and Pillow. Run it again after changing the SVG and
@@ -100,6 +101,16 @@ def macos(square: Image.Image) -> None:
 def windows(square: Image.Image) -> None:
     path = ROOT / "tom_secrets_app/windows/runner/resources/app_icon.ico"
     square.save(path, sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
+    # The MSIX package's logos (AppxManifest.xml names them): the Store
+    # logo, the Start tile and the taskbar icon (plated and unplated).
+    assets = ROOT / "tom_secrets_app/windows/packaging/Assets"
+    for name, size in {
+        "StoreLogo.png": 50,
+        "Square150x150Logo.png": 150,
+        "Square44x44Logo.png": 44,
+        "Square44x44Logo.targetsize-44_altform-unplated.png": 44,
+    }.items():
+        save(square, assets / name, size)
 
 
 def main() -> int:

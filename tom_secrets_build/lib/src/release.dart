@@ -300,6 +300,7 @@ Future<SecretsRelease> secretsAssembleRelease(
       layoutDir: p.join(stage.path, 'msix'),
       version: inputs.version,
       platform: inputs.platform,
+      identity: SecretsMsixIdentity.selfSigned(signing.publisher),
       signing: signing,
       outDir: inputs.outDir,
     );

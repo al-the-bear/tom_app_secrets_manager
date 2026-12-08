@@ -35,12 +35,21 @@ void main() {
     final manifest = secretsMsixManifest(
       File(p.join(packaging, 'AppxManifest.xml')).readAsStringSync(),
       version: '0.1.0',
-      publisher: 'CN=Tom Secrets Manager Demo & Co',
+      identity: const SecretsMsixIdentity.selfSigned(
+        'CN=Tom Secrets Manager Demo & Co',
+      ),
       architecture: 'x64',
     );
     expect(
       manifest,
       contains('Publisher="CN=Tom Secrets Manager Demo &amp; Co"'),
+    );
+    expect(manifest, contains('Name="TomSecretsManager"'));
+    expect(
+      manifest,
+      contains(
+        '<PublisherDisplayName>Tom Secrets Manager</PublisherDisplayName>',
+      ),
     );
     expect(manifest, contains('Version="0.1.0.0"'));
     expect(manifest, contains('ProcessorArchitecture="x64"'));
@@ -257,5 +266,36 @@ void main() {
         '$thumbprint False CN=Tom Secrets Manager Demo',
       );
     }, skip: Platform.isWindows ? null : 'needs Windows PowerShell');
+  });
+
+  test('the Store\'s identity: its name, publisher and display name in the '
+      'manifest, and the package family name Partner Center shows', () {
+    final packaging = p.join(_repo, 'tom_secrets_app', 'windows', 'packaging');
+    final manifest = secretsMsixManifest(
+      File(p.join(packaging, 'AppxManifest.xml')).readAsStringSync(),
+      version: '0.1.34',
+      identity: secretsStoreIdentity,
+      architecture: 'x64',
+    );
+    expect(manifest, contains('Name="PeterKyaw.TomSecretsManager"'));
+    expect(
+      manifest,
+      contains('Publisher="CN=4421D297-1007-4750-8443-0D40DFCB06EF"'),
+    );
+    expect(
+      manifest,
+      contains('<PublisherDisplayName>Peter Kyaw</PublisherDisplayName>'),
+    );
+    expect(manifest, contains('Name="runFullTrust"'));
+    expect(manifest, contains(r'Executable="tsm\bin\tsm-passkey-plugin.exe"'));
+    expect(manifest, isNot(contains('{')));
+    expect(
+      secretsStoreIdentity.familyName,
+      'PeterKyaw.TomSecretsManager_9gpmp480srycc',
+    );
+    expect(
+      secretsMsixUploadName('0.1.34', 'windows-x64'),
+      'tom_secrets_manager-0.1.34-windows-x64.msixupload',
+    );
   });
 }

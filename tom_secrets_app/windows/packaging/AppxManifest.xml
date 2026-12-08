@@ -3,7 +3,10 @@
   The Tom Secrets Manager's MSIX package (Windows 11): the app with `tsm`,
   the service, the browser host and the passkey plugin in tsm\bin. The
   release stage (tom_secrets_build, ci.ps1 :release) fills in the fields in
-  braces and signs the package. The passkey plugin is the package's COM
+  braces and signs the package with the project's own certificate
+  (identity TomSecretsManager); ci.ps1 :store fills them in with the
+  Microsoft Store's identity and leaves the package unsigned (the Store
+  signs it). The passkey plugin is the package's COM
   server: Windows starts it with -PluginActivated for a passkey request.
   Write virtualisation is off, so the service's runtime folder in
   %LOCALAPPDATA% and the integrations' files are the ones tsm and the
@@ -18,13 +21,13 @@
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap uap10 com desktop6 rescap">
   <Identity
-    Name="TomSecretsManager"
+    Name="{identity_name}"
     Publisher="{publisher}"
     Version="{version}"
     ProcessorArchitecture="{architecture}" />
   <Properties>
     <DisplayName>Tom Secrets Manager</DisplayName>
-    <PublisherDisplayName>Tom Secrets Manager</PublisherDisplayName>
+    <PublisherDisplayName>{publisher_display_name}</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
     <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
