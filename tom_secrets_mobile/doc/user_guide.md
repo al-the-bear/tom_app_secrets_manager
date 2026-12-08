@@ -163,17 +163,35 @@ The relays:
 
 With an address too, the address is tried first.
 
-**To set up by hand** (a primary without a key file or outer encryption):
+**To set up by hand** (a primary without a key file or outer encryption,
+or a new one made on the phone, without a desktop):
 
 1. Choose **"By hand"**.
 2. Type "This device's name", the "Primary vault"
-   (`github:owner/repository/primary.kdbx`) and a "GitHub token".
-3. Choose **"Set up"**.
+   (`github:owner/repository/primary.kdbx`) and a "GitHub token": a
+   fine-grained token for that repository with read and write access to
+   its contents.
+3. Choose **"Set up"**. The phone looks at that place on GitHub first:
+   - **A vault is there:** the phone is set up, and the unlock screen asks
+     for its master password, once.
+   - **Nothing is there yet:** the screen says "There is no vault at … yet"
+     and offers a new one. Type its "Master password" (at least 10
+     characters) and "The master password again", then choose **"Create a
+     new vault here"**. The phone writes the new vault to the repository
+     and unlocks it at once. The master password opens it on every device
+     and nobody can recover it: keep it safe.
+   - **The place cannot be used:** the screen says why, and nothing is set
+     up. GitHub knows no such repository the token can see (check the name,
+     and that the token is granted it); GitHub refused the token (mistyped,
+     expired or revoked); the repository has no commit yet (create it with
+     a README on GitHub first); the file there is not a vault (name another
+     file); or GitHub could not be reached (check the network).
 
 ![Setting up by hand](images/setup-hand-light.png)
 
-A primary with a key file or an outer encryption needs the pairing. Either
-way, the unlock screen then asks for the master password, once.
+A primary with a key file or an outer encryption needs the pairing. A new
+vault made on the phone has neither: a desktop paired with the phone later
+can add them.
 
 ## Unlocking and locking
 
@@ -421,8 +439,10 @@ it opens no vault re-keyed under it: set it up again by pairing.
 
 **Per-device keys.** Pairing gives the phone a device key of its own, kept
 in the keychain. The phone opens and writes the vaults the desktop gave
-per-device keys with it; nothing is asked. A phone set up by hand has no
-device key: pair it to open such vaults.
+per-device keys with it; nothing is asked. A phone that made its primary
+itself has a device key of its own too, named in the primary, so a desktop
+paired later gives it per-device keys. A phone set up by hand with an
+existing vault has no device key: pair it to open such vaults.
 
 **New keys of a shared vault.** Shared vaults (vaults you share with other
 people) open on the phone like your own. When a member is removed from one

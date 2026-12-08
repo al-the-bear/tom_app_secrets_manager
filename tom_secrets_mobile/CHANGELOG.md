@@ -2,6 +2,16 @@
 
 ## 0.1.0
 
+- Build 2: a phone without a desktop makes its primary. "By hand" checks
+  the place on GitHub first (`tom_secrets_core`'s
+  `TomSecretsGitHubPrimaryLocation`): a vault there is set up as before; a
+  free place offers "Create a new vault here" (the master password twice,
+  at least 10 characters), writes the new primary to GitHub with the
+  phone's token and the phone's device record (its new slot public key in
+  it; `tom_secrets_core` 0.2.76), keeps the slot secret in the keychain and
+  unlocks at once; every other place is refused with its reason (no
+  repository the token can see, a refused token, a repository without a
+  commit, a file that is not a vault, no network).
 - The App Store build (build 1): the Release configuration signs with team
   76GL2352WM and the App Store profile "TSM iOS AppStore"
   (`ios/ExportOptions.plist`), uploaded for TestFlight by

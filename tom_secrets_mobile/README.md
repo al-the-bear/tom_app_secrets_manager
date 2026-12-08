@@ -52,6 +52,14 @@ A phone runs no secrets service and keeps no copy of a vault:
   the phone the
   vaults' locators, key files, repository keys and a GitHub token of its
   own; the master password never travels.
+- **Set up by hand, also without a desktop.** A primary's place on GitHub
+  and a token are typed; the phone checks the place first. A vault there is
+  opened at the unlock; a free place offers a new primary made on the phone
+  (the master password typed twice, Argon2id, no key file or outer
+  encryption), written to GitHub with the phone's device record and slot
+  key in it, and unlocked at once. A place that cannot be used says why: no
+  such repository for the token, a refused token, a repository without a
+  commit, a file that is not a vault, no network.
 - **System vaults are read-only** on a phone (BP-40).
 - **Shared vaults** (phase C) open like any vault the primary lists. When
   another member re-keyed one (a member removed), the next unlock reads its
@@ -180,7 +188,10 @@ switch on their own.
   header and checked before a vault is opened (`TomSecretsKdfGuardedOpener`).
 - `lib/src/mobile_setup.dart`, `lib/src/setup_screen.dart`: the setup, what
   a pairing delivered into the keychain and the preferences, or a primary
-  set up by hand.
+  set up by hand: the place on GitHub checked first
+  (`TomSecretsGitHubPrimaryLocation` of `tom_secrets_core`), an existing
+  vault opened, a new primary made where nothing is (with the phone's slot
+  secret), every other place refused with its reason.
 - `lib/src/mobile_shell.dart`, `lib/src/mobile_settings_view.dart`: the
   shell and the settings.
 - `lib/src/mobile_lifecycle.dart`: the refresh (read-only in the

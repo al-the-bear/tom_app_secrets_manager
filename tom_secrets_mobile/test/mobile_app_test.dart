@@ -298,6 +298,138 @@ void main() {
     clear('locator', 'token');
   });
 
+  Future<void> byHand(
+    WidgetTester tester, {
+    required String locator,
+    String token = demoToken,
+  }) async {
+    await tester.pumpWidget(app());
+    await wait(tester, 1);
+    await tester.tap(find.text('By hand'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('tsm-mobile-setup-device')),
+      'iphone',
+    );
+    await tester.enterText(
+      find.byKey(const Key('tsm-mobile-setup-locator')),
+      locator,
+    );
+    await tester.enterText(
+      find.byKey(const Key('tsm-mobile-setup-token')),
+      token,
+    );
+    await tester.tap(find.byKey(const Key('tsm-mobile-setup-save')));
+    await wait(tester, 6);
+  }
+
+  String? setupError(WidgetTester tester) {
+    final error = find.byKey(const Key('tsm-mobile-setup-error'));
+    return error.evaluate().isEmpty ? null : tester.widget<Text>(error).data;
+  }
+
+  testWidgets('by hand at a free place: a new vault is offered, its master '
+      'password typed twice, made on GitHub and unlocked at once', (
+    tester,
+  ) async {
+    // Tall enough that the whole form is built (the list builds lazily).
+    size(tester, const Size(400, 1600));
+    const repo = 'al-the-bear/phone-vaults';
+    server.commitFiles(repo, {'README.md': '# vaults'});
+    await byHand(tester, locator: 'github:$repo/primary.kdbx');
+    expect(find.byKey(const Key('tsm-mobile-setup-free')), findsOneWidget);
+    expect(preferences.read(TomSecretsMobileKeys.primary), isNull);
+
+    Future<void> create(String password, String repeat) async {
+      await tester.enterText(
+        find.byKey(const Key('tsm-mobile-setup-password')),
+        password,
+      );
+      await tester.enterText(
+        find.byKey(const Key('tsm-mobile-setup-repeat')),
+        repeat,
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('tsm-mobile-setup-create')),
+      );
+      await tester.tap(find.byKey(const Key('tsm-mobile-setup-create')));
+      await wait(tester, 2);
+    }
+
+    await create('short', 'short');
+    expect(setupError(tester), contains('at least 10 characters'));
+    await create('phone-primary-pw', 'phone-primary-px');
+    expect(setupError(tester), 'The two passwords differ.');
+    expect(server.bytesAt(repo, 'primary.kdbx'), isNull);
+
+    await create('phone-primary-pw', 'phone-primary-pw');
+    for (
+      var i = 0;
+      i < 60 && find.byKey(const Key('tsm-mobile-tabs')).evaluate().isEmpty;
+      i++
+    ) {
+      await wait(tester, 1);
+    }
+    expect(find.byKey(const Key('tsm-mobile-tabs')), findsOneWidget);
+    expect(server.bytesAt(repo, 'primary.kdbx'), isNotNull);
+    expect(
+      preferences.read(TomSecretsMobileKeys.primary),
+      'github:$repo/primary.kdbx',
+    );
+    // The phone's device record goes to GitHub after the unlock, on the
+    // GitHub client's timer.
+    await tester.pump(const Duration(seconds: 10));
+    await wait(tester, 4);
+  });
+
+  testWidgets('by hand at a vault: the phone is set up and the unlock screen '
+      'opens it', (tester) async {
+    size(tester, const Size(400, 860));
+    const plain = 'github:$demoRepo/plain.kdbx';
+    await tester.runAsync(
+      () => demo.put(
+        plain,
+        DemoVaults.vault(
+          'primary',
+          Credentials(ProtectedValue.fromString('plain-demo-pw')),
+          const {},
+        ),
+      ),
+    );
+    await byHand(tester, locator: plain);
+    expect(setupError(tester), isNull);
+    expect(preferences.read(TomSecretsMobileKeys.primary), plain);
+    expect(find.byKey(const Key('tsm-unlock-passphrase')), findsOneWidget);
+  });
+
+  testWidgets('by hand at a place that cannot be used: it says why, and '
+      'nothing is set up', (tester) async {
+    size(tester, const Size(400, 860));
+    server.commitFiles(demoRepo, {'notes.kdbx': 'a note'});
+    await byHand(tester, locator: 'github:$demoRepo/notes.kdbx');
+    expect(setupError(tester), contains('is not a vault'));
+
+    await byHand(tester, locator: 'github:al-the-bear/no-such/primary.kdbx');
+    expect(
+      setupError(tester),
+      contains('GitHub knows no repository al-the-bear/no-such'),
+    );
+
+    server.canned.add(
+      http.Response(jsonEncode({'message': 'Bad credentials'}), 401),
+    );
+    await byHand(tester, locator: demoPrimary, token: 'wrong-token');
+    expect(setupError(tester), contains('GitHub refused the token'));
+
+    net.down = true;
+    await byHand(tester, locator: demoPrimary);
+    expect(setupError(tester), contains('check the network'));
+
+    expect(preferences.read(TomSecretsMobileKeys.primary), isNull);
+    expect(find.byKey(const Key('tsm-mobile-setup-save')), findsOneWidget);
+    expect(find.byKey(const Key('tsm-mobile-setup-free')), findsNothing);
+  });
+
   testWidgets('the app\'s own groups (.tom-secrets, the metadata entries) '
       'are in no list and no search; Settings › "Show the app\'s own '
       'groups" lists them with a lock, read-only', (tester) async {

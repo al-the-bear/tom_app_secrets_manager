@@ -8,12 +8,16 @@
 /// the device preferences (the primary's locator, the device name). The
 /// master password never travels: the user types it once on the phone. A
 /// primary without key file and outer key can also be set up by hand, its
-/// locator and a token pasted.
+/// locator and a token pasted: the place is checked first, an existing
+/// vault there is opened, and a free place gets a new primary made on the
+/// phone (a phone without a desktop).
 library;
 
 import 'dart:convert';
 
+import 'package:http/http.dart' as http;
 import 'package:tom_core_storage/settings.dart' show TomSecretStore;
+import 'package:tom_kdbx_store/tom_kdbx_store.dart' show KdbxArgon2;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart' show TomSecretsPreferences;
 
@@ -21,8 +25,32 @@ import 'mobile_engine.dart';
 
 /// The phone's setup: where its primary is, what it is called.
 final class TomSecretsMobileSetup {
-  /// The setup kept in [preferences] and [keychain].
-  TomSecretsMobileSetup({required this.preferences, required this.keychain});
+  /// The setup kept in [preferences] and [keychain]; GitHub at
+  /// [githubBaseUrl] through [httpClient] (tests).
+  TomSecretsMobileSetup({
+    required this.preferences,
+    required this.keychain,
+    this.platform,
+    this.httpClient,
+    this.githubBaseUrl = 'https://api.github.com',
+    this.argon2 = tomSecretsDefaultArgon2,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
+
+  /// `ios` or `android`, named in a primary made here, or null.
+  final String? platform;
+
+  final DateTime Function() _clock;
+
+  /// The HTTP client GitHub is reached through, or null for a new one.
+  final http.Client? httpClient;
+
+  /// GitHub's API.
+  final String githubBaseUrl;
+
+  /// The key derivation of a primary made on the phone (the desktop First
+  /// run's).
+  final KdbxArgon2 argon2;
 
   /// The device preferences.
   final TomSecretsPreferences preferences;
@@ -114,6 +142,72 @@ final class TomSecretsMobileSetup {
     }
   }
 
+  /// The primary [locator] names for a setup by hand (a `github:` vault
+  /// without outer encryption) and [token] checked. Throws
+  /// [TomSecretsLocatorException] or [ArgumentError].
+  ({TomSecretsGitHubLocator locator, String token}) _byHand(
+    String locator,
+    String token,
+  ) {
+    final text = locator.trim();
+    if (text.isEmpty) {
+      throw ArgumentError(
+        'Name the primary vault: github:owner/repository/primary.kdbx.',
+      );
+    }
+    final parsed = TomSecretsVaultLocator.parse(text);
+    if (parsed is! TomSecretsGitHubLocator) {
+      throw ArgumentError(
+        'On a phone the primary is a github: vault '
+        '(github:owner/repository/primary.kdbx).',
+      );
+    }
+    if (parsed.fileName.endsWith(tomSecretsOuterSuffix)) {
+      throw ArgumentError(
+        'An outer-encrypted primary needs its repository key: pair with a '
+        'desktop.',
+      );
+    }
+    if (token.trim().isEmpty) {
+      throw ArgumentError(
+        'A GitHub token is needed: a fine-grained token for '
+        '${parsed.repositorySlug} (contents read and write).',
+      );
+    }
+    return (locator: parsed, token: token.trim());
+  }
+
+  TomSecretsGitHubPrimaryLocation _location(
+    TomSecretsGitHubLocator locator,
+    String token,
+    String device,
+  ) => TomSecretsGitHubPrimaryLocation(
+    locator,
+    token: token,
+    device: device,
+    httpClient: httpClient == null ? null : _Unclosed(httpClient!),
+    baseUrl: githubBaseUrl,
+  );
+
+  /// What the place [locator] names holds, seen with [token]: a vault (set
+  /// up with [setUpByHand]), free (a new primary with [createPrimary]), or
+  /// a file that is no vault. Throws [TomSecretsLocatorException],
+  /// [ArgumentError] (the locator, the token) or
+  /// [TomSecretsFirstRunException] (the token refused, no such repository,
+  /// a repository without a commit, no network).
+  Future<TomSecretsGitHubLocationState> inspect({
+    required String locator,
+    required String token,
+  }) async {
+    final given = _byHand(locator, token);
+    final location = _location(given.locator, given.token, 'phone');
+    try {
+      return await location.inspect();
+    } finally {
+      location.close();
+    }
+  }
+
   /// Sets the phone up by hand: the primary at [locator] (a `github:` vault
   /// without key file or outer encryption), [token] for its repository.
   /// Throws [TomSecretsLocatorException] or [ArgumentError].
@@ -122,23 +216,66 @@ final class TomSecretsMobileSetup {
     required String token,
     required String device,
   }) async {
-    final parsed = TomSecretsVaultLocator.parse(locator.trim());
-    if (parsed is! TomSecretsGitHubLocator) {
-      throw ArgumentError('the primary is a github: vault on a phone');
+    final given = _byHand(locator, token);
+    await _keep(given.locator, given.token, device);
+  }
+
+  /// Makes a new primary at [locator], which must be free, opened with
+  /// [masterPassword] alone (no key file, no outer encryption, as on the
+  /// desktop's First run without them), one commit by [device] with
+  /// [token] holding this phone's device record with its new slot public
+  /// key (no desktop pairs it, so nobody else writes that record); then
+  /// sets the phone up with it as [setUpByHand] does, the slot secret kept
+  /// in the keychain as a pairing keeps it. Throws
+  /// [TomSecretsLocatorException], [ArgumentError] and
+  /// [TomSecretsFirstRunException] (`primaryExists` when the place holds a
+  /// file); nothing is kept on the phone when the vault was not written.
+  Future<void> createPrimary({
+    required String locator,
+    required String token,
+    required String device,
+    required String masterPassword,
+  }) async {
+    final given = _byHand(locator, token);
+    if (masterPassword.isEmpty) {
+      throw ArgumentError('Choose a master password.');
     }
-    if (parsed.fileName.endsWith(tomSecretsOuterSuffix)) {
-      throw ArgumentError(
-        'an outer-encrypted primary needs its repository key: pair with a '
-        'desktop',
+    final name = device.trim();
+    final slot = await TomSecretsSlotKeyPair.generate();
+    final location = _location(given.locator, given.token, name);
+    try {
+      await location.createPrimary(
+        masterPassword,
+        argon2: argon2,
+        deviceRecord: TomSecretsDeviceRecord(
+          device: name,
+          platform: platform,
+          paired: _clock().toUtc(),
+          githubAuth: TomSecretsGitHubAuth.token,
+          outerKey: slot.publicKey.toBase64(),
+        ),
       );
+    } finally {
+      location.close();
     }
-    if (token.trim().isEmpty) throw ArgumentError('a GitHub token is needed');
     await keychain.write(
-      tomSecretsGitHubTokenHandle(parsed.owner, parsed.repository),
-      token.trim(),
+      tomSecretsSlotKeyHandle(name),
+      base64.encode(slot.secret),
+    );
+    await _keep(given.locator, given.token, device);
+  }
+
+  Future<void> _keep(
+    TomSecretsGitHubLocator locator,
+    String token,
+    String device,
+  ) async {
+    await keychain.write(
+      tomSecretsGitHubTokenHandle(locator.owner, locator.repository),
+      token,
     );
     await preferences.write(TomSecretsMobileKeys.device, device.trim());
-    await preferences.write(TomSecretsMobileKeys.primary, parsed.toString());
+    await preferences.write(TomSecretsMobileKeys.primary, locator.toString());
   }
 
   /// Forgets the setup (the keys and tokens stay in the keychain until the
@@ -147,4 +284,18 @@ final class TomSecretsMobileSetup {
     await preferences.write(TomSecretsMobileKeys.primary, null);
     await preferences.write(TomSecretsMobileKeys.device, null);
   }
+}
+
+/// [inner] without its close: the app's client outlives a location.
+final class _Unclosed extends http.BaseClient {
+  _Unclosed(this.inner);
+
+  final http.Client inner;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      inner.send(request);
+
+  @override
+  void close() {}
 }

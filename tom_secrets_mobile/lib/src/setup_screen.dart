@@ -7,7 +7,9 @@
 /// open window is found by its announcement), or through a GitHub
 /// repository the desktop's pairing also waits on (part-relay, with the
 /// phone's own token for it; the address first when there is one) — or the
-/// primary set up by hand.
+/// primary set up by hand: the place checked first, an existing vault
+/// opened, a free place offered a new vault made here, and every place that
+/// cannot be used said why.
 library;
 
 import 'dart:io';
@@ -19,7 +21,8 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart'
         TomSecretsCodeScanner,
         TomSecretsPairingDiscovery,
         TomSecretsPairingInvitation,
-        tomSecretsFindPairingWindow;
+        tomSecretsFindPairingWindow,
+        tomSecretsMinimumPasswordLength;
 
 import 'mobile_setup.dart';
 
@@ -109,6 +112,10 @@ Future<TomSecretsMobileReceived> tomSecretsMobileReceive({
   );
 }
 
+/// Called once the phone is set up; [unlockWith] is the master password of
+/// a primary just made here, which the app unlocks with at once.
+typedef TomSecretsMobileOnSetUp = void Function({String? unlockWith});
+
 /// The setup screen; [onSetUp] runs once the phone is set up.
 class TomSecretsMobileSetupScreen extends StatefulWidget {
   /// The screen writing into [setup].
@@ -126,7 +133,7 @@ class TomSecretsMobileSetupScreen extends StatefulWidget {
   final TomSecretsMobileSetup setup;
 
   /// Called once the phone is set up.
-  final VoidCallback onSetUp;
+  final TomSecretsMobileOnSetUp onSetUp;
 
   /// How a pairing is received.
   final TomSecretsMobileReceive receive;
@@ -156,7 +163,11 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
   final _device = TextEditingController();
   final _locator = TextEditingController();
   final _token = TextEditingController();
+  final _password = TextEditingController();
+  final _repeat = TextEditingController();
   bool _byHand = false;
+  // The place named by hand is free: a new vault is offered there.
+  bool _offerCreate = false;
   bool _busy = false;
   String? _error;
   String? _received;
@@ -172,6 +183,8 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
       _device,
       _locator,
       _token,
+      _password,
+      _repeat,
     ]) {
       c.dispose();
     }
@@ -317,25 +330,94 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
     }
   }
 
+  String get _deviceName =>
+      _device.text.trim().isEmpty ? 'phone' : _device.text.trim();
+
+  /// The place named by hand checked: a vault there is set up (the unlock
+  /// opens it), a free place offers a new vault, anything else says why.
   Future<void> _setUpByHand() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _offerCreate = false;
+    });
+    try {
+      final state = await widget.setup.inspect(
+        locator: _locator.text,
+        token: _token.text,
+      );
+      switch (state) {
+        case TomSecretsGitHubLocationState.vault:
+          await widget.setup.setUpByHand(
+            locator: _locator.text,
+            token: _token.text,
+            device: _deviceName,
+          );
+          widget.onSetUp();
+        case TomSecretsGitHubLocationState.free:
+          setState(() => _offerCreate = true);
+        case TomSecretsGitHubLocationState.notAVault:
+          setState(
+            () => _error =
+                'The file at ${_locator.text.trim()} is not a vault: name '
+                'another file, or remove that one from the repository.',
+          );
+      }
+    } on Object catch (e) {
+      setState(() => _error = _problemOf(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// A new vault made at the free place, then unlocked with its password.
+  Future<void> _create() async {
+    final password = _password.text;
+    if (password.length < tomSecretsMinimumPasswordLength) {
+      setState(
+        () => _error =
+            'The master password needs at least '
+            '$tomSecretsMinimumPasswordLength characters.',
+      );
+      return;
+    }
+    if (password != _repeat.text) {
+      setState(() => _error = 'The two passwords differ.');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await widget.setup.setUpByHand(
+      await widget.setup.createPrimary(
         locator: _locator.text,
         token: _token.text,
-        device: _device.text.trim().isEmpty ? 'phone' : _device.text,
+        device: _deviceName,
+        masterPassword: password,
       );
-      widget.onSetUp();
-    } on TomSecretsLocatorException catch (e) {
-      setState(() => _error = e.message);
-    } on ArgumentError catch (e) {
-      setState(() => _error = '${e.message}');
+      _password.clear();
+      _repeat.clear();
+      widget.onSetUp(unlockWith: password);
+    } on Object catch (e) {
+      setState(() => _error = _problemOf(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// What the user is told for [e] from a setup by hand.
+  static String _problemOf(Object e) => switch (e) {
+    TomSecretsFirstRunException(:final message) => message,
+    TomSecretsLocatorException(:final message) =>
+      'That is not a vault location: $message',
+    ArgumentError(:final message) => '$message',
+    _ => 'The setup failed: $e',
+  };
+
+  /// The location or the token changed: what was checked no longer holds.
+  void _placeChanged() {
+    if (_offerCreate) setState(() => _offerCreate = false);
   }
 
   @override
@@ -458,12 +540,16 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
               const SizedBox(height: 8),
               const Text(
                 'A primary vault without a key file or outer encryption: its '
-                'location and a fine-grained GitHub token for its repository.',
+                'location and a fine-grained GitHub token for its repository '
+                '(contents read and write). When no vault is there yet, a new '
+                'one can be made here.',
               ),
               const SizedBox(height: _fieldGap),
               TextField(
                 key: const Key('tsm-mobile-setup-locator'),
                 controller: _locator,
+                autocorrect: false,
+                onChanged: (_) => _placeChanged(),
                 decoration: const InputDecoration(
                   labelText: 'Primary vault',
                   hintText: 'github:owner/repository/primary.kdbx',
@@ -474,14 +560,53 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                 key: const Key('tsm-mobile-setup-token'),
                 controller: _token,
                 obscureText: true,
+                autocorrect: false,
+                onChanged: (_) => _placeChanged(),
                 decoration: const InputDecoration(labelText: 'GitHub token'),
               ),
               const SizedBox(height: 16),
-              FilledButton(
-                key: const Key('tsm-mobile-setup-save'),
-                onPressed: _busy ? null : _setUpByHand,
-                child: const Text('Set up'),
-              ),
+              if (!_offerCreate)
+                FilledButton(
+                  key: const Key('tsm-mobile-setup-save'),
+                  onPressed: _busy ? null : _setUpByHand,
+                  child: const Text('Set up'),
+                )
+              else ...[
+                Text(
+                  'There is no vault at ${_locator.text.trim()} yet. Create '
+                  'a new vault here: choose its master password. It opens '
+                  'the vault on every device; nobody can recover it.',
+                  key: const Key('tsm-mobile-setup-free'),
+                ),
+                const SizedBox(height: _fieldGap),
+                TextField(
+                  key: const Key('tsm-mobile-setup-password'),
+                  controller: _password,
+                  obscureText: true,
+                  autocorrect: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Master password',
+                    helperText:
+                        'At least $tomSecretsMinimumPasswordLength characters.',
+                  ),
+                ),
+                const SizedBox(height: _fieldGap),
+                TextField(
+                  key: const Key('tsm-mobile-setup-repeat'),
+                  controller: _repeat,
+                  obscureText: true,
+                  autocorrect: false,
+                  decoration: const InputDecoration(
+                    labelText: 'The master password again',
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  key: const Key('tsm-mobile-setup-create'),
+                  onPressed: _busy ? null : _create,
+                  child: const Text('Create a new vault here'),
+                ),
+              ],
             ],
             if (_busy)
               const Padding(

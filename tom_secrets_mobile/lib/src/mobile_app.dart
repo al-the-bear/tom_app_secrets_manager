@@ -134,6 +134,9 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
   late final TomSecretsMobileSetup _setup = TomSecretsMobileSetup(
     preferences: widget.preferences,
     keychain: widget.keychain,
+    platform: widget.platform,
+    httpClient: widget.httpClient,
+    githubBaseUrl: widget.githubBaseUrl ?? 'https://api.github.com',
   );
   TomSecretsMobileEngine? _engine;
   DateTime? _expiry;
@@ -171,6 +174,19 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
     if (widget.autofillUnlock == null && widget.passkeyUnlock == null) {
       _attachAutofill(_engine!);
     }
+  }
+
+  /// A primary just made on this phone unlocked with its [password]: the
+  /// user typed it twice a moment ago. A failure leaves the unlock screen,
+  /// where it is typed again and the reason is shown.
+  void _unlockNew(String password) {
+    final engine = _engine;
+    if (engine == null) return;
+    unawaited(
+      engine
+          .request('unlock', {'password': password})
+          .then<void>((_) {}, onError: (Object _) {}),
+    );
   }
 
   /// The service asks the running app (DP-175): its state, the logins from
@@ -323,7 +339,10 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
           scanner: widget.scanner,
           discovery: widget.discovery,
           ownAddresses: widget.ownAddresses ?? tomSecretsPairingAddresses,
-          onSetUp: () => setState(_open),
+          onSetUp: ({unlockWith}) {
+            setState(_open);
+            if (unlockWith != null) _unlockNew(unlockWith);
+          },
         ),
       );
     }
