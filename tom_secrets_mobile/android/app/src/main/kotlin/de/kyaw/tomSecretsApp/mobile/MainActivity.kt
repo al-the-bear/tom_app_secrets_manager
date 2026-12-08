@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-package dev.enterpriseflutter.tom_secrets_mobile
+package de.kyaw.tomSecretsApp.mobile
 
 import android.app.ActivityManager
 import android.content.ClipData
@@ -286,7 +286,7 @@ open class MainActivity : FlutterFragmentActivity() {
         const val ENGINE = "tom_secrets_main"
 
         /** The service's onSaveRequest: the app opens with the login. */
-        const val ACTION_PROPOSE = "dev.enterpriseflutter.tom_secrets_mobile.PROPOSE"
+        const val ACTION_PROPOSE = "de.kyaw.tomSecretsApp.mobile.PROPOSE"
     }
 
     /** Where an attachment waits for the app it is shared with. */

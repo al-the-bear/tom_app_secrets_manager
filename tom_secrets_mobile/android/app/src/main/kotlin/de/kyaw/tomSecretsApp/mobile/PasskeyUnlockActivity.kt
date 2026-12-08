@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-package dev.enterpriseflutter.tom_secrets_mobile
+package de.kyaw.tomSecretsApp.mobile
 
 import android.app.Activity
 import android.content.Intent
@@ -64,6 +64,6 @@ class PasskeyUnlockActivity : MainActivity() {
 
     companion object {
         const val CHANNEL = "tom_secrets_mobile/passkey_unlock"
-        const val EXTRA_REQUEST = "dev.enterpriseflutter.tom_secrets_mobile.PASSKEY_REQUEST"
+        const val EXTRA_REQUEST = "de.kyaw.tomSecretsApp.mobile.PASSKEY_REQUEST"
     }
 }

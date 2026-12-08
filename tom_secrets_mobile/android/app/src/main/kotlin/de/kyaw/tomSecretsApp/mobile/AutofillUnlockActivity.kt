@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-package dev.enterpriseflutter.tom_secrets_mobile
+package de.kyaw.tomSecretsApp.mobile
 
 import android.app.Activity
 import android.content.Intent

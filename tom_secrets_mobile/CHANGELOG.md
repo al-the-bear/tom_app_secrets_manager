@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- The Android package name is `de.kyaw.tomSecretsApp.mobile`, the same id
+  as the iOS app (applicationId, namespace and the Kotlin package), fixed
+  before the first Google Play upload.
 - On `tom_secrets_service` 0.43.0 and `tom_secrets_core` 0.2.54: every
   vault read checks its key derivation (tsm_vuln6).
 

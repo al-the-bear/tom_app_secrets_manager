@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-package dev.enterpriseflutter.tom_secrets_mobile
+package de.kyaw.tomSecretsApp.mobile
 
 import android.app.Activity
 import android.app.assist.AssistStructure
@@ -161,6 +161,6 @@ class AutofillAuthActivity : FragmentActivity() {
         const val CHANNEL = "tom_secrets_mobile/autofill"
 
         /** The unlock activity's answer: the logins as bundles. */
-        const val EXTRA_LOGINS = "dev.enterpriseflutter.tom_secrets_mobile.LOGINS"
+        const val EXTRA_LOGINS = "de.kyaw.tomSecretsApp.mobile.LOGINS"
     }
 }

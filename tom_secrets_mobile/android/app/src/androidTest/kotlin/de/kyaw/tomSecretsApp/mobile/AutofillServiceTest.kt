@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-package dev.enterpriseflutter.tom_secrets_mobile
+package de.kyaw.tomSecretsApp.mobile
 
 import android.app.Instrumentation
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -34,7 +34,7 @@ import java.util.regex.Pattern
 class AutofillServiceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
-    private val app = "dev.enterpriseflutter.tom_secrets_mobile"
+    private val app = "de.kyaw.tomSecretsApp.mobile"
     private var previous = ""
 
     @Before
