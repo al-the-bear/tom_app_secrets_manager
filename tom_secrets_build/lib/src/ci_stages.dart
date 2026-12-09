@@ -11,6 +11,7 @@ import 'package:tom_build_base/ci.dart';
 
 import 'android_store.dart';
 import 'ci_workspace.dart';
+import 'deb.dart';
 import 'ios_store.dart';
 import 'licence_boundary.dart';
 import 'macos_dist.dart';
@@ -31,6 +32,7 @@ const List<String> secretsCiStages = [
   'release',
   'macos-dist',
   'store',
+  'deb',
   'mobile',
   'ios-store',
   'relay',
@@ -46,6 +48,7 @@ const Set<String> secretsCiStagesNotInAll = {
   'release',
   'macos-dist',
   'store',
+  'deb',
   'mobile',
   'ios-store',
   'relay',
@@ -151,6 +154,16 @@ const Map<String, String> secretsCiStageDescriptions = {
       'unsigned (the Store signs it), as '
       'release/<version>/store/tom_secrets_manager-<version>-<platform>.msix '
       'and the .msixupload Partner Center takes',
+  'deb':
+      'the Debian packages of the release :release built (not part of '
+      ':all; Linux only, after :release; dpkg-dev, rsync, file, patchelf): '
+      'tom-secrets-service (tsm, the service, the browser host, a systemd '
+      'user unit, not enabled) and tom-secrets-manager (the desktop app, its '
+      '.desktop file and icons; Depends on the service package of the same '
+      'version), both under /usr/lib/tom-secrets-manager, as '
+      'release/<version>/deb/<package>_<version>-<revision>_<arch>.deb '
+      '(TSM_DEB_REVISION, default 1); lintian, when installed, must pass '
+      'without an error or a warning',
   'mobile':
       'the mobile app\'s Android release (not part of :all): the APK and the '
       'app bundle for Google Play, both signed with the key '
@@ -197,7 +210,7 @@ const Map<String, String> secretsCiStageDescriptions = {
       'another user, a service answering as another user: protocol.md 3.3); '
       'needs a running Docker',
   'all':
-      'every stage above but :release, :macos-dist, :store, :mobile, '
+      'every stage above but :release, :macos-dist, :store, :deb, :mobile, '
       ':ios-store, '
       ':relay, :system, :credential and :conformance-root, in that order, '
       'continuing past a red',
@@ -697,6 +710,8 @@ class SecretsCiStages {
         await _macosDist(run);
       case 'store':
         await _store(run);
+      case 'deb':
+        await _deb(run);
       case 'mobile':
         await _mobile(run);
       case 'ios-store':
@@ -1156,6 +1171,86 @@ extension on SecretsCiStages {
 }
 
 extension on SecretsCiStages {
+  /// The Debian packages of the Linux release `:release` assembled, and
+  /// lintian over them when it is installed.
+  Future<void> _deb(CiRun run) async {
+    const stage = 'deb';
+    final platform = secretsReleasePlatform();
+    if (!platform.startsWith('linux')) {
+      run.skip(stage, 'deb', 'deb.log', 'Linux only');
+      return;
+    }
+    final appPackage = p.join(workspace.repoRoot, 'tom_secrets_app');
+    final version = secretsPubspecVersion(p.join(appPackage, 'pubspec.yaml'));
+    final releaseRoot = p.join(workspace.buildPackageDir, 'release');
+    final outDir = p.join(releaseRoot, version);
+    final stageDir = p.join(outDir, 'stage-$platform');
+    final app = p.join(stageDir, 'app', secretsAppFolderName);
+    final tools = p.join(
+      stageDir,
+      'tools',
+      'tom_secrets_tsm-$version-$platform',
+    );
+    if (!Directory(app).existsSync() || !Directory(tools).existsSync()) {
+      run.fail(
+        stage,
+        'release',
+        'deb.log',
+        'no assembled release of $version in '
+            '${workspace.relative(outDir)}: run ci.sh :release first',
+      );
+      return;
+    }
+    final revision =
+        Platform.environment[secretsDebRevisionVariable]?.trim().isNotEmpty ==
+            true
+        ? Platform.environment[secretsDebRevisionVariable]!.trim()
+        : '1';
+    final packaging = p.join(appPackage, 'linux', 'packaging');
+    final inputs = SecretsDebInputs(
+      version: version,
+      revision: revision,
+      platform: platform,
+      app: app,
+      tools: tools,
+      desktopFile: p.join(packaging, '$secretsLinuxAppId.desktop'),
+      icons: p.join(packaging, 'icons'),
+      licence: p.join(workspace.repoRoot, 'LICENSE'),
+      thirdParty: p.join(workspace.repoRoot, 'THIRD_PARTY.md'),
+      notices: p.join(tools, 'licenses'),
+      work: p.join(releaseRoot, 'work-$platform-deb'),
+      outDir: p.join(outDir, 'deb'),
+      date: DateTime.now(),
+    );
+    final inputsFile = File(p.join(releaseRoot, 'deb_inputs.json'))
+      ..writeAsStringSync(jsonEncode(inputs.toJson()));
+    final debs = [
+      for (final package in [secretsDebServicePackage, secretsDebAppPackage])
+        p.join(
+          inputs.outDir,
+          secretsDebFileName(package, inputs.debVersion, inputs.arch),
+        ),
+    ];
+    await run.step(stage, 'packages', 'deb.packages.log', [
+      run.tool(_buildPackage, ['run', 'bin/deb_package.dart', inputsFile.path]),
+    ], produces: debs.last);
+    if (!run.outcomes.last.ok) return;
+    final lintian = await Process.run('which', ['lintian']);
+    if (lintian.exitCode != 0) {
+      run.skip(stage, 'lintian', 'deb.lintian.log', 'lintian not installed');
+      return;
+    }
+    await run.step(stage, 'lintian', 'deb.lintian.log', [
+      CiCommand('lintian', [
+        '--fail-on',
+        'error,warning',
+        '--no-tag-display-limit',
+        '--info',
+        ...debs,
+      ], workingDirectory: workspace.buildPackageDir),
+    ]);
+  }
+
   /// The Microsoft Store package of the release `:release` assembled: the
   /// same app folder under the Store's identity, unsigned, and its upload.
   Future<void> _store(CiRun run) async {

@@ -12,6 +12,9 @@ Writes:
   824 of 1024 px, with rounded corners on transparency);
 - the Windows icon of tom_secrets_app (windows/runner/resources/app_icon.ico)
   and its MSIX package's logos (windows/packaging/Assets);
+- the Linux icon theme files of tom_secrets_app
+  (linux/packaging/icons/hicolor/<size>x<size>/apps/de.kyaw.tomSecretsApp.png),
+  which the Debian package installs;
 - design/tsm-icon-1024.png and design/tsm-icon-512.png for the store listings.
 
 Needs macOS (qlmanage) and Pillow. Run it again after changing the SVG and
@@ -113,6 +116,12 @@ def windows(square: Image.Image) -> None:
         save(square, assets / name, size)
 
 
+def linux(square: Image.Image) -> None:
+    icons = ROOT / "tom_secrets_app/linux/packaging/icons/hicolor"
+    for size in (16, 32, 48, 64, 128, 256, 512):
+        save(square, icons / f"{size}x{size}" / "apps" / "de.kyaw.tomSecretsApp.png", size)
+
+
 def main() -> int:
     if shutil.which("qlmanage") is None:
         print("app_icons.py: needs macOS (qlmanage renders the SVG)", file=sys.stderr)
@@ -122,9 +131,10 @@ def main() -> int:
     android(square)
     macos(square)
     windows(square)
+    linux(square)
     save(square, ROOT / "design" / "tsm-icon-1024.png", 1024)
     save(square, ROOT / "design" / "tsm-icon-512.png", 512)
-    print("wrote the iOS, Android, macOS and Windows icons and the store PNGs")
+    print("wrote the iOS, Android, macOS, Windows and Linux icons and the store PNGs")
     return 0
 
 

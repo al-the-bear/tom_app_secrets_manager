@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tom Secrets Manager: APT repository</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f1f5f9;padding:.8rem;overflow-x:auto}</style>
+</head>
+<body>
+<h1>Tom Secrets Manager: APT repository</h1>
+<p>Debian and Ubuntu packages of <a href="https://enterprise-flutter.dev/">Tom Secrets Manager</a>
+(amd64, arm64; in development). <code>tom-secrets-manager</code> is the desktop app,
+<code>tom-secrets-service</code> the service and the command line <code>tsm</code> alone (a server).</p>
+<h2>Set it up</h2>
+<pre>sudo curl -fsSL https://al-the-bear.github.io/tom_apt_repository/tom-secrets-manager.gpg -o /usr/share/keyrings/tom-secrets-manager.gpg
+echo "deb [signed-by=/usr/share/keyrings/tom-secrets-manager.gpg] https://al-the-bear.github.io/tom_apt_repository stable main" | sudo tee /etc/apt/sources.list.d/tom-secrets-manager.list
+sudo apt update
+sudo apt install tom-secrets-manager   # or tom-secrets-service on a server</pre>
+<p>The suite <code>testing</code> has the newer test builds: write <code>testing</code> instead of <code>stable</code>.
+The key's fingerprint: <code>4D2E AD97 3973 FB5C C5C3 19D1 2B4F C47E C92D C5ED</code>.</p>
+<p>Packages are signed in the release files of each suite; only the current version of each package is kept.</p>
+</body>
+</html>

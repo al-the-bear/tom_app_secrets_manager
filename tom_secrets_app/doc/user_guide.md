@@ -125,7 +125,32 @@ MSIX package below, without a certificate to trust.
 Without the certificate step, App Installer refuses the package as
 untrusted.
 
-**To install on Linux:**
+**To install on Ubuntu or Debian** (amd64 or arm64), from the project's
+APT repository:
+
+1. Add its key and the repository:
+
+   ```sh
+   sudo curl -fsSL \
+     https://al-the-bear.github.io/tom_apt_repository/tom-secrets-manager.gpg \
+     -o /usr/share/keyrings/tom-secrets-manager.gpg
+   echo "deb [signed-by=/usr/share/keyrings/tom-secrets-manager.gpg]" \
+     "https://al-the-bear.github.io/tom_apt_repository stable main" \
+     | sudo tee /etc/apt/sources.list.d/tom-secrets-manager.list
+   ```
+
+   `testing` in place of `stable` takes the test releases.
+2. `sudo apt update && sudo apt install tom-secrets-manager`.
+3. Start "Tom Secrets Manager" from the applications menu, or
+   `tom-secrets-manager` in a shell. `tsm` is on the `PATH` (the package
+   `tom-secrets-service`, which the app's package installs with it).
+
+Updates come with `sudo apt upgrade`. On a server without a desktop,
+`sudo apt install tom-secrets-service` installs `tsm` and the service
+alone; `systemctl --user enable --now tom-secrets-manager.service` starts
+the service at login (the `tsm` user guide says more).
+
+**To install on Linux from the archive:**
 
 1. Unpack the archive into a folder of your choice.
 2. Start `tom_secrets_app`. The tray icon needs a desktop with an

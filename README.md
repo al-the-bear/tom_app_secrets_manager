@@ -26,6 +26,12 @@ GitHub (tag `tom_secrets_manager-v<version>`), one archive per platform:
   `tom_secrets_manager-<version>-windows-x64.msix`, the package Windows
   passkeys need (its certificate trusted first: the desktop app's user
   guide has the steps).
+- **Ubuntu and Debian (amd64, arm64)**, from the APT repository at
+  <https://al-the-bear.github.io/tom_apt_repository>: its page has the
+  key and the one-line `sources.list` setup, then
+  `sudo apt install tom-secrets-manager` (the app and `tsm`) or
+  `tom-secrets-service` (`tsm` and the service alone, for a server). The
+  suite `stable` holds the releases, `testing` the test releases.
 - **Linux (x64)**, `tom_secrets_manager-<version>-linux-x64.tar.gz`: unpack
   into a folder of your choice and start `tom_secrets_app`; the tray needs an
   AppIndicator (StatusNotifierItem) host, the keychain a Secret Service

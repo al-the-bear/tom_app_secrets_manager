@@ -1,0 +1,25 @@
+# The build image of the Linux release and its Debian packages (ci.sh
+# :release :deb), Ubuntu 24.04 for the host's architecture (amd64 or arm64):
+# the Flutter SDK the macOS builds use, Node.js for the browser extension,
+# the Linux desktop build's libraries, dpkg-dev and lintian.
+# tool/deb_in_container.sh builds and runs it.
+FROM ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl git unzip xz-utils zip \
+      clang cmake ninja-build pkg-config file rsync python3 procps \
+      libgtk-3-dev liblzma-dev libstdc++-12-dev \
+      libayatana-appindicator3-dev libsecret-1-dev libjsoncpp-dev \
+      libx11-dev libxtst-dev \
+      dpkg-dev lintian patchelf \
+    && rm -rf /var/lib/apt/lists/*
+ARG NODE_VERSION=22.22.0
+RUN arch=$(dpkg --print-architecture | sed 's/amd64/x64/') \
+    && curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${arch}.tar.xz" \
+      | tar -xJ -C /opt \
+    && ln -s /opt/node-v${NODE_VERSION}-linux-${arch}/bin/* /usr/local/bin/
+ARG FLUTTER_VERSION=3.47.9
+RUN git clone --depth 1 -b "${FLUTTER_VERSION}" https://github.com/flutter/flutter /opt/flutter \
+    && /opt/flutter/bin/flutter config --no-analytics --enable-linux-desktop >/dev/null \
+    && /opt/flutter/bin/flutter precache --linux >/dev/null
+ENV PATH=/opt/flutter/bin:/opt/flutter/bin/cache/dart-sdk/bin:$PATH

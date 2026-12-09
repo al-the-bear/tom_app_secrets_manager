@@ -130,6 +130,8 @@ Log and step names are paths relative to the folder that holds all three.
 - `:release`: not part of `:all`: the release for this platform, below.
 - `:store`: not part of `:all`, Windows only, after `:release`: the
   Microsoft Store package, below.
+- `:deb`: not part of `:all`, Linux only, after `:release`: the two
+  Debian packages, below.
 - `:macos-dist`: not part of `:all`, macOS only, after `:release`: the
   notarised DMG, the service-only `.pkg` and the Homebrew casks, below.
 - `:mobile`: not part of `:all`: the mobile app's Android release, below.
@@ -337,6 +339,80 @@ service ended with its channel), and removes the package again.
 The version is `tom_secrets_app`'s. The archives are published as a release of
 the `al-the-bear/tom_binaries` repository on GitHub, tag
 `tom_secrets_manager-v<version>`, with `SHA256SUMS`.
+
+## The Debian packages
+
+`./ci.sh :deb` runs on Linux after `:release` and packs what `:release`
+assembled (`release/<version>/stage-<platform>/`) into two packages for the
+host's architecture (`amd64` or `arm64`), in `release/<version>/deb/`:
+
+- `tom-secrets-service`: `tsm` (also as `git-credential-tsm` and
+  `docker-credential-tsm` in `/usr/bin`), the service and the browser host
+  in `/usr/lib/tom-secrets-manager/tsm/bin`, and the systemd user unit
+  `tom-secrets-manager.service` (`tsm start` and `tsm stop`), which the
+  package does not enable; the system install stays `sudo tsm install
+  --system`;
+- `tom-secrets-manager`: the desktop app in `/usr/lib/tom-secrets-manager`
+  (`/usr/bin/tom-secrets-manager`), its `.desktop` file and icons under the
+  application id `de.kyaw.tomSecretsApp`; it depends on the service package
+  of the same version.
+
+Both keep the release's layout, the app with `tsm/bin` beside it, so the
+app finds the service and the service admits the app. The version is the
+app's, with the Debian revision `TSM_DEB_REVISION` (default `1`): `0.1.35-1`.
+The libraries come from `dpkg-shlibdeps`; the Flutter plugins' libraries
+get `$ORIGIN` as their RUNPATH (`patchelf`). `lintian`, when installed,
+must find no error and no warning; the overrides the packages carry
+(`/usr/share/lintian/overrides`) each say why.
+
+`tool/deb_in_container.sh [--arch amd64|arm64] [--revision N]` runs
+`:release :deb` in a throwaway Ubuntu 24.04 container built from
+`linux/Dockerfile.deb` (Flutter, Node.js, the build libraries, dpkg-dev,
+lintian, patchelf), from copies of the three working trees, and copies the
+packages back. The architecture not the host's runs emulated (amd64 on
+Apple silicon through Docker Desktop, about 25 minutes). Under emulation
+the release's smoke run is red: the service identifies a program by
+`/proc/<pid>/exe`, which there names the emulator (`qemu-x86_64`), so it
+refuses `tsm` as unidentifiable. The packages are written all the same;
+run them on a host of their architecture before publishing.
+
+### The APT repository
+
+The packages are published in the APT repository
+`al-the-bear/tom_apt_repository`, served by GitHub Pages at
+<https://al-the-bear.github.io/tom_apt_repository>, with the suites
+`stable` and `testing` (component `main`, `amd64` and `arm64`):
+
+```sh
+tool/apt_publish.sh <clone> testing release/<version>/deb/*.deb --push
+```
+
+`<clone>` is a clone of the repository. `reprepro`, in a throwaway
+container, adds the packages to the suite, signs its `Release` files with
+the repository key and exports the public key (`tom-secrets-manager.gpg`
+and `.asc`). `--push` commits the result as one new commit and
+force-pushes it as `main`. Old versions go by themselves: the suite keeps
+one version per package and architecture, `deleteunreferenced` removes
+the files no suite names, and the branch holds one commit. The repository
+has no GitHub Actions; a person runs the script.
+
+The key: `TSM_APT_GNUPGHOME` (default `~/.tom/apt/gnupg`) holds its secret
+key, `TSM_APT_KEY` names it (default the fingerprint
+`4D2E AD97 3973 FB5C C5C3  19D1 2B4F C47E C92D C5ED`). Its copy in the
+vault is the backup; nothing of it is in a repository.
+
+Installing on Ubuntu or Debian:
+
+```sh
+sudo curl -fsSL https://al-the-bear.github.io/tom_apt_repository/tom-secrets-manager.gpg \
+  -o /usr/share/keyrings/tom-secrets-manager.gpg
+echo "deb [signed-by=/usr/share/keyrings/tom-secrets-manager.gpg] https://al-the-bear.github.io/tom_apt_repository stable main" \
+  | sudo tee /etc/apt/sources.list.d/tom-secrets-manager.list
+sudo apt update && sudo apt install tom-secrets-manager
+```
+
+`testing` in place of `stable` takes the test releases; `apt install
+tom-secrets-service` alone installs `tsm` and the service for a server.
 
 ## The macOS distribution
 
@@ -645,6 +721,11 @@ same committed source.
 - `TSM_ASC_KEY_ID`, `TSM_ASC_ISSUER_ID`, `TSM_ASC_KEY_PATH`: the App Store
   Connect API key of `:ios-store` (its id, its issuer id, its
   `AuthKey_<key id>.p8` file outside the repositories).
+- `TSM_DEB_REVISION`: the Debian revision of `:deb` (default `1`).
+- `TSM_APT_GNUPGHOME`, `TSM_APT_KEY`: the APT repository key's folder and
+  fingerprint (`tool/apt_publish.sh`).
+- `TSM_MANAGER_REPO`, `TSM_CLIENTS_REPO`: the two other repositories for
+  `tool/deb_in_container.sh` (default: found as the CI finds them).
 - `TSM_TEAM_ID`: the Apple team whose Developer ID identities
   `:macos-dist` signs with (default `76GL2352WM`);
   `TSM_MACOS_SIGNING_IDENTITY` and `TSM_MACOS_INSTALLER_IDENTITY` name an
@@ -665,8 +746,8 @@ same committed source.
 
 - `:release` builds for the platform it runs on only: each platform's
   archives are made on a machine of that platform.
-- The macOS app is signed ad-hoc, not with a developer identity, and not
-  notarised.
+- `:release`'s macOS app is signed ad-hoc; `:macos-dist` signs it with
+  the Developer ID and notarises it.
 - A runner of the conformance suite without its toolchain is red, not
   skipped.
 
