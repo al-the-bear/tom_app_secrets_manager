@@ -501,6 +501,9 @@ String secretsPubspecVersion(String pubspecPath) {
 /// library loaded: the unlock creates the device's hybrid keys) and
 /// stopped.
 ///
+/// A service the user installed on its own (`tsm install`) is kept out
+/// (`TSM_INSTALL_DIR` names an empty folder of the installation).
+///
 /// On macOS `tsm` and the service keep their keychain items in a scratch
 /// keychain of the installation (`TSM_KEYCHAIN`), deleted afterwards: the
 /// freshly built, ad-hoc signed `tsm` never reads the user's own
@@ -519,6 +522,10 @@ Future<bool> secretsSmokeRelease({
     'TSM_RUNTIME_DIR': p.join(installation, 'run'),
     // tsm's pins of the demo service stay with the demo installation.
     'TSM_CONFIG_DIR': p.join(installation, 'config'),
+    // A service installed on its own for the user (`tsm install`) is not
+    // this release's: its record would make tsm and the service expect the
+    // installed programs, and the release's tsm be refused.
+    'TSM_INSTALL_DIR': p.join(installation, 'no-install'),
   };
   final keychain = Platform.isMacOS
       ? await secretsScratchKeychain(p.join(installation, 'smoke'))

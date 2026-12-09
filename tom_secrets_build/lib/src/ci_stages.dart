@@ -14,7 +14,7 @@ import 'ci_workspace.dart';
 import 'deb.dart';
 import 'ios_store.dart';
 import 'licence_boundary.dart';
-import 'macos_autofill.dart';
+import 'macos_extensions.dart';
 import 'macos_dist.dart';
 import 'msix.dart';
 import 'release.dart';
@@ -150,9 +150,11 @@ const Map<String, String> secretsCiStageDescriptions = {
       'Developer ID Application identity (hardened runtime, '
       'Release.entitlements, every nested binary of tsm/bin signed '
       'inside-out; with the team\'s Developer ID profiles TSM macOS App '
-      'DevID and TSM macOS AutoFill DevID (TSM_MACOS_APP_PROFILE, '
-      'TSM_MACOS_AUTOFILL_PROFILE) the AutoFill provider built for the '
-      'team and embedded, else left out with a warning), its self-check of its own service, notarised and '
+      'DevID, TSM macOS AutoFill DevID and TSM macOS Safari DevID '
+      '(TSM_MACOS_APP_PROFILE, TSM_MACOS_AUTOFILL_PROFILE, '
+      'TSM_MACOS_SAFARI_PROFILE) the AutoFill provider and the Safari Web '
+      'Extension built for the team and embedded, each left out with a '
+      'warning without its profile), its self-check of its own service, notarised and '
       'stapled, in a DMG signed, notarised and stapled; tsm, the service '
       'and the browser host as a .pkg signed with the Developer ID '
       'Installer identity (into /usr/local/tom-secrets-manager, no '
@@ -1403,95 +1405,131 @@ extension on SecretsCiStages {
     ]);
   }
 
-  /// The AutoFill provider for the team-signed distribution: built for
-  /// [team] (its groups resolved, unsigned), with the app's and its own
-  /// Developer ID profiles; null, said as a warning, when one is missing or
-  /// does not grant what the provider needs (the app is then distributed
-  /// without it).
-  Future<SecretsMacAutofill?> _teamAutofill(
+  /// The app's extensions for the team-signed distribution (the AutoFill
+  /// provider, the Safari Web Extension), each built for [team] (its groups
+  /// resolved, unsigned) with its Developer ID profile; an extension whose
+  /// profile is missing or does not grant what it needs is left out, said as
+  /// a warning; null when none is left or the app's own profile is missing.
+  Future<SecretsMacExtensions?> _teamExtensions(
     CiRun run,
     String stage,
     String team,
   ) async {
-    void leaveOut(String why) => run.console.writeln(
-      '[$stage] warning: the AutoFill provider is left out: $why',
-    );
+    void warn(String what) => run.console.writeln('[$stage] warning: $what');
     final env = Platform.environment;
     String named(String variable, String fallback) =>
         env[variable]?.trim().isNotEmpty == true
         ? env[variable]!.trim()
         : fallback;
-    final appProfile = await secretsFindMacProfile(
-      named(secretsMacAppProfileVariable, secretsDefaultMacAppProfile),
-      team,
+    final appProfileName = named(
+      secretsMacAppProfileVariable,
+      secretsDefaultMacAppProfile,
     );
-    final profile = await secretsFindMacProfile(
-      named(
-        secretsMacAutofillProfileVariable,
-        secretsDefaultMacAutofillProfile,
-      ),
-      team,
-    );
-    if (appProfile == null || profile == null) {
-      leaveOut(
-        'no installed, valid Developer ID profile '
-        '"${appProfile == null ? named(secretsMacAppProfileVariable, secretsDefaultMacAppProfile) : named(secretsMacAutofillProfileVariable, secretsDefaultMacAutofillProfile)}" '
-        'of team $team',
+    final appProfile = await secretsFindMacProfile(appProfileName, team);
+    if (appProfile == null) {
+      warn(
+        'the app\'s extensions are left out: no installed, valid Developer ID '
+        'profile "$appProfileName" of team $team',
       );
       return null;
     }
-    await _extensionTargetBuild(
-      run,
-      stage,
-      target: 'TomSecretsAutofill',
-      label: 'autofill',
-      log: 'macos_dist.autofill.log',
-      out: 'autofill-team',
-      settings: ['TSM_TEAM_ID=$team'],
-    );
-    if (!run.outcomes.last.ok) {
-      leaveOut('its build failed');
-      return null;
-    }
-    final appex = p.join(
-      p.join(workspace.repoRoot, 'tom_secrets_app'),
-      'build',
-      'autofill-team',
-      'Release',
-      secretsMacAutofillAppex,
-    );
-    final info = await secretsReadPlist(
-      p.join(appex, 'Contents', 'Info.plist'),
-    );
-    final appGroup = '${info['TSMAutofillAppGroup'] ?? ''}';
-    final keychainGroup = '${info['TSMAutofillKeychainGroup'] ?? ''}';
-    final problem =
-        secretsMacProfileProblem(
-          profile,
-          appGroup: appGroup,
-          keychainGroup: keychainGroup,
-          autofill: true,
-        ) ??
-        secretsMacProfileProblem(
-          appProfile,
-          appGroup: appGroup,
-          keychainGroup: keychainGroup,
+    final app = p.join(workspace.repoRoot, 'tom_secrets_app');
+    final built = <SecretsMacExtension>[];
+    String? appGroup;
+    String? keychainGroup;
+    for (final kind in SecretsMacExtensionKind.values) {
+      final profileName = named(kind.profileVariable, kind.defaultProfile);
+      final profile = await secretsFindMacProfile(profileName, team);
+      if (profile == null) {
+        warn(
+          '${kind.label} is left out: no installed, valid Developer ID '
+          'profile "$profileName" of team $team',
         );
-    if (problem != null) {
-      leaveOut(problem);
-      return null;
-    }
-    if (!appProfile.grants(secretsAutofillEntitlement)) {
-      run.console.writeln(
-        '[$stage] warning: ${appProfile.name} does not grant the AutoFill '
-        'credential provider: the app cannot write QuickType identities',
+        continue;
+      }
+      if (kind == SecretsMacExtensionKind.safari) {
+        // The target copies the browser extension's Safari build in.
+        final extension = p.join(
+          workspace.repoRoot,
+          'tom_secrets_browser',
+          'extension',
+        );
+        await run.step(stage, 'safari build', 'macos_dist.safari_npm.log', [
+          _npm(['ci'], extension),
+          _npm(['run', 'build'], extension),
+        ], produces: p.join(extension, 'dist', 'safari', 'manifest.json'));
+        if (!run.outcomes.last.ok) {
+          warn('${kind.label} is left out: the extension\'s build failed');
+          continue;
+        }
+      }
+      await _extensionTargetBuild(
+        run,
+        stage,
+        target: kind.target,
+        label: kind.name,
+        log: 'macos_dist.${kind.name}.log',
+        out: '${kind.name}-team',
+        settings: ['TSM_TEAM_ID=$team'],
+      );
+      if (!run.outcomes.last.ok) {
+        warn('${kind.label} is left out: its build failed');
+        continue;
+      }
+      final appex = p.join(
+        app,
+        'build',
+        '${kind.name}-team',
+        'Release',
+        kind.appex,
+      );
+      final info = await secretsReadPlist(
+        p.join(appex, 'Contents', 'Info.plist'),
+      );
+      final autofill = kind == SecretsMacExtensionKind.autofill;
+      final group =
+          '${info[autofill ? 'TSMAutofillAppGroup' : 'TSMAppGroup'] ?? ''}';
+      final keychain = autofill
+          ? '${info['TSMAutofillKeychainGroup'] ?? ''}'
+          : null;
+      final problem =
+          (appGroup != null && group != appGroup
+              ? '${kind.label} names the App Group $group, not $appGroup'
+              : null) ??
+          secretsMacProfileProblem(
+            profile,
+            appGroup: group,
+            keychainGroup: keychain,
+            autofill: autofill,
+          ) ??
+          secretsMacProfileProblem(
+            appProfile,
+            appGroup: group,
+            keychainGroup: keychain,
+          );
+      if (problem != null) {
+        warn('${kind.label} is left out: $problem');
+        continue;
+      }
+      appGroup = group;
+      if (autofill) {
+        keychainGroup = keychain;
+        if (!appProfile.grants(secretsAutofillEntitlement)) {
+          warn(
+            '${appProfile.name} does not grant the AutoFill credential '
+            'provider: the app cannot write QuickType identities',
+          );
+        }
+      }
+      built.add(
+        SecretsMacExtension(kind: kind, appex: appex, profile: profile),
       );
     }
-    return SecretsMacAutofill(
-      appex: appex,
-      profile: profile,
+    if (built.isEmpty) return null;
+    return SecretsMacExtensions(
+      extensions: built,
       appProfile: appProfile,
-      appGroup: appGroup,
+      appGroup: appGroup!,
       keychainGroup: keychainGroup,
     );
   }
@@ -1530,7 +1568,7 @@ extension on SecretsCiStages {
       run.fail(stage, 'signing', 'macos_dist.log', found.problem!);
       return;
     }
-    final autofill = await _teamAutofill(run, stage, found.signing!.teamId);
+    final extensions = await _teamExtensions(run, stage, found.signing!.teamId);
     final inputs = SecretsMacDistInputs(
       version: version,
       platform: platform,
@@ -1543,7 +1581,7 @@ extension on SecretsCiStages {
         'Release.entitlements',
       ),
       signing: found.signing!,
-      autofill: autofill,
+      extensions: extensions,
     );
     final inputsFile = File(p.join(releaseRoot, 'macos_dist_inputs.json'))
       ..writeAsStringSync(jsonEncode(inputs.toJson()));

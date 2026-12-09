@@ -8,7 +8,9 @@
 /// start the app finds them and offers to remove them:
 ///
 /// - macOS: the user's Background Task Management records
-///   (`sfltool dumpbtm`, the user's own block) of the product's bundle ids
+///   (`sfltool dumpbtm`, the user's own block; macOS asks for an
+///   administrator's password, so only when the user asks in Settings) of
+///   the product's bundle ids
 ///   at another path. A build removes only its own `SMAppService`
 ///   registration: a build that knows `--remove-login-item`
 ///   ([tomSecretsRemoveLoginItemArgument], from
@@ -84,6 +86,11 @@ final class TomSecretsOtherLoginItems implements TomSecretsStaleLoginItems {
     final at = _own.indexOf('.app/');
     return at < 0 ? _own : _own.substring(0, at + 4);
   }
+
+  /// macOS: `sfltool dumpbtm` needs an administrator's authorization, so
+  /// the records are read only when the user asks.
+  @override
+  bool get asksForPassword => _os == 'macos';
 
   @override
   Future<List<TomSecretsStaleLoginItem>> find() async {

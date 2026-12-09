@@ -67,6 +67,7 @@ import '../state/refresher.dart';
 import '../state/service_choice.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
+import '../state/stale_login_items.dart';
 import '../state/windows_passkeys.dart';
 import '../widgets/demo_banner.dart';
 import '../widgets/style.dart';
@@ -962,6 +963,31 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                     if (mounted) setState(() => _loginItem = now);
                   },
           ),
+        if (context.watch<TomSecretsStaleLoginItemsModel?>() case final other?
+            when other.asksForPassword) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('tsm-settings-other-builds'),
+              icon: const Icon(Icons.login_rounded),
+              label: const Text(
+                'Look for other builds that start at login\u2026',
+              ),
+              onPressed: other.busy ? null : () => unawaited(other.check()),
+            ),
+          ),
+          Text(
+            other.noneFound
+                ? 'No other build of Tom Secrets Manager starts at login.'
+                : 'macOS asks for an administrator\'s password to read the '
+                      'login items.',
+            key: other.noneFound
+                ? const Key('tsm-settings-other-builds-none')
+                : null,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+        ],
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(

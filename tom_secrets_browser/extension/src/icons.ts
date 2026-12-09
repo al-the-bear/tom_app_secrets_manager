@@ -18,6 +18,19 @@ export type IconKind = 'login' | 'newPassword';
 /** The icon's size, in CSS pixels. */
 export const iconSize = 18;
 
+/** The gap between the icon and the field's right edge, in CSS pixels. */
+const edgeInset = 6;
+
+/** Safari draws its own AutoFill key icon (about 24 px) at the right end of
+ *  user-name and password fields: there the shield sits left of it. */
+const safariInset = edgeInset + 26;
+
+/** The shield's inset from the field's right edge in the extension build
+ *  of [family] (`chromium`, `firefox`, `safari`; undefined: a test). */
+export function iconInsetFor(family: string | undefined): number {
+  return family === 'safari' ? safariInset : edgeInset;
+}
+
 /** Fields too small for an icon are left without one. */
 const minFieldWidth = 60;
 const minFieldHeight = 16;
@@ -71,6 +84,8 @@ export class FieldIcons {
     private readonly doc: Document,
     private readonly onClick: (field: HTMLInputElement, kind: IconKind) => void,
     private readonly guard?: IconGuard,
+    /** The icon's distance from the field's right edge. */
+    private readonly rightInset: number = edgeInset,
   ) {
     const view = doc.defaultView;
     const later = () => this.schedulePlace();
@@ -193,7 +208,9 @@ export class FieldIcons {
         continue;
       }
       const top = Math.round(rect.top + (view?.scrollY ?? 0) + (rect.height - iconSize) / 2);
-      const left = Math.round(rect.right + (view?.scrollX ?? 0) - iconSize - 6);
+      const left = Math.round(
+        rect.right + (view?.scrollX ?? 0) - iconSize - this.rightInset,
+      );
       if (icon.at?.top !== top || icon.at?.left !== left) {
         icon.at = { left, top };
         icon.placedAt = this.guard?.probe.now() ?? 0;

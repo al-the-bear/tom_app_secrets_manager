@@ -16,7 +16,7 @@ import { JSDOM } from 'jsdom';
 import { ContentScript } from '../src/content';
 import { newPasswordFields, submittedLogin } from '../src/detect';
 import { suggestPassword } from '../src/generator';
-import { FieldIcons } from '../src/icons';
+import { FieldIcons, iconInsetFor } from '../src/icons';
 import { manifest } from '../src/manifest';
 import { renderBar, renderBarOutcome, renderSuggestion } from '../src/view';
 import { iconPng, iconSizes } from '../tool/icon';
@@ -114,6 +114,22 @@ test('icons sit over the fields\' right edges, follow a moved field, hide '
   const again = new FieldIcons(d, (field, kind) => clicked.push(`${field.id}:${kind}`));
   again.update([{ field: p, kind: 'newPassword' }]);
   assert.equal(again.fields[0], p);
+});
+
+test('in Safari the shield sits left of Safari\'s own AutoFill key icon at '
+  + 'the field\'s right end; other browsers keep it at the edge', () => {
+  const w = windowOf('<input id="u">');
+  const d = w.document;
+  const u = d.getElementById('u') as HTMLInputElement;
+  boxed(u);
+  assert.equal(iconInsetFor('chromium'), 6);
+  assert.equal(iconInsetFor('firefox'), 6);
+  assert.equal(iconInsetFor(undefined), 6);
+  const safari = new FieldIcons(d, () => {}, undefined, iconInsetFor('safari'));
+  safari.update([{ field: u, kind: 'login' }]);
+  const host = d.querySelector('tom-secrets-icon') as HTMLElement;
+  // The field's right edge is at 260: 18 px of icon and 32 px of inset.
+  assert.equal(host.style.left, '210px');
 });
 
 test('the content script: icons in the login fields; a submit captured '

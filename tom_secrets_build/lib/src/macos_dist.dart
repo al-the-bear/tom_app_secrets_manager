@@ -24,7 +24,7 @@ import 'ios_store.dart'
         secretsAscIssuerIdVariable,
         secretsAscKeyIdVariable,
         secretsAscKeyPathVariable;
-import 'macos_autofill.dart';
+import 'macos_extensions.dart';
 import 'release.dart';
 
 /// The environment variable naming the Apple Developer team the signing
@@ -340,7 +340,7 @@ class SecretsMacDistInputs {
     required this.work,
     required this.appEntitlements,
     required this.signing,
-    this.autofill,
+    this.extensions,
   });
 
   /// From JSON.
@@ -354,10 +354,10 @@ class SecretsMacDistInputs {
         signing: SecretsMacSigning.fromJson(
           (json['signing']! as Map).cast<String, Object?>(),
         ),
-        autofill: json['autofill'] == null
+        extensions: json['extensions'] == null
             ? null
-            : SecretsMacAutofill.fromJson(
-                (json['autofill']! as Map).cast<String, Object?>(),
+            : SecretsMacExtensions.fromJson(
+                (json['extensions']! as Map).cast<String, Object?>(),
               ),
       );
 
@@ -379,9 +379,10 @@ class SecretsMacDistInputs {
   /// The identities and the notarisation profile.
   final SecretsMacSigning signing;
 
-  /// The AutoFill provider embedded in the app, with its profiles; null:
-  /// the app is distributed without it.
-  final SecretsMacAutofill? autofill;
+  /// The extensions embedded in the app (the AutoFill provider, the Safari
+  /// Web Extension), with their profiles; null: the app is distributed
+  /// without any.
+  final SecretsMacExtensions? extensions;
 
   /// The assembled app `:release` left in its stage folder.
   String get stageApp =>
@@ -414,7 +415,7 @@ class SecretsMacDistInputs {
     'work': work,
     'appEntitlements': appEntitlements,
     'signing': signing.toJson(),
-    'autofill': ?autofill?.toJson(),
+    'extensions': ?extensions?.toJson(),
   };
 }
 
@@ -486,10 +487,10 @@ Future<void> _sign(
   final tools = p.join(inputs.work, 'tools.entitlements');
   File(tools).writeAsStringSync(secretsMacToolsEntitlements);
   var appEntitlements = inputs.appEntitlements;
-  String? appexEntitlements;
-  final autofill = inputs.autofill;
-  if (autofill != null) {
-    final embedded = await _embedAutofill(inputs, autofill, say);
+  var appexEntitlements = const <String, String>{};
+  final extensions = inputs.extensions;
+  if (extensions != null) {
+    final embedded = await _embedExtensions(inputs, extensions, say);
     appEntitlements = embedded.app;
     appexEntitlements = embedded.appex;
   }
@@ -503,8 +504,8 @@ Future<void> _sign(
         entitlements: switch (code.kind) {
           SecretsMacCodeKind.tool => tools,
           SecretsMacCodeKind.nested
-              when p.basename(code.path) == secretsMacAutofillAppex =>
-            appexEntitlements,
+              when appexEntitlements.containsKey(p.basename(code.path)) =>
+            appexEntitlements[p.basename(code.path)],
           SecretsMacCodeKind.nested => null,
           SecretsMacCodeKind.app => appEntitlements,
         },
@@ -534,62 +535,56 @@ Future<void> _sign(
   );
 }
 
-/// Puts the AutoFill provider into the app: the appex into `PlugIns`, the
-/// two profiles embedded, the app's group keys set in its `Info.plist`;
-/// answers the entitlements files of the app and the provider.
-Future<({String app, String appex})> _embedAutofill(
+/// Puts the extensions into the app: each appex into `PlugIns` with its
+/// profile embedded, the app's profile embedded, the app's group keys set in
+/// its `Info.plist`; answers the entitlements files of the app and of each
+/// extension (by its bundle name).
+Future<({String app, Map<String, String> appex})> _embedExtensions(
   SecretsMacDistInputs inputs,
-  SecretsMacAutofill autofill,
+  SecretsMacExtensions set,
   void Function(String) say,
 ) async {
   final contents = p.join(inputs.app, 'Contents');
-  final appex = p.join(contents, 'PlugIns', secretsMacAutofillAppex);
-  Directory(p.dirname(appex)).createSync(recursive: true);
-  if (Directory(appex).existsSync()) {
-    Directory(appex).deleteSync(recursive: true);
+  final plugins = p.join(contents, 'PlugIns');
+  Directory(plugins).createSync(recursive: true);
+  final entitlements = <String, String>{};
+  for (final extension in set.extensions) {
+    final appex = p.join(plugins, extension.kind.appex);
+    if (Directory(appex).existsSync()) {
+      Directory(appex).deleteSync(recursive: true);
+    }
+    await _run('ditto', [extension.appex, appex], say);
+    File(
+      extension.profile.path,
+    ).copySync(p.join(appex, 'Contents', 'embedded.provisionprofile'));
+    final file = p.join(inputs.work, '${extension.kind.target}.entitlements');
+    File(file).writeAsStringSync(
+      secretsEntitlementsPlist(secretsMacExtensionEntitlements(extension, set)),
+    );
+    entitlements[extension.kind.appex] = file;
+    say('embedded ${extension.kind.appex} (${extension.profile.name})');
   }
-  await _run('ditto', [autofill.appex, appex], say);
   File(
-    autofill.appProfile.path,
+    set.appProfile.path,
   ).copySync(p.join(contents, 'embedded.provisionprofile'));
-  File(
-    autofill.profile.path,
-  ).copySync(p.join(appex, 'Contents', 'embedded.provisionprofile'));
   final plist = p.join(contents, 'Info.plist');
-  for (final (key, value) in [
-    ('TSMAppGroup', autofill.appGroup),
-    ('TSMAutofillAppGroup', autofill.appGroup),
-    ('TSMAutofillKeychainGroup', autofill.keychainGroup),
-  ]) {
+  for (final MapEntry(:key, :value) in set.appInfoPlist.entries) {
     await _run('plutil', ['-replace', key, '-string', value, plist], say);
   }
-  final app = p.join(inputs.work, 'app-autofill.entitlements');
+  final app = p.join(inputs.work, 'app-extensions.entitlements');
   File(app).writeAsStringSync(
     secretsEntitlementsPlist(
-      secretsAppEntitlementsWithAutofill(
+      secretsAppEntitlementsWithExtensions(
         await secretsReadPlist(inputs.appEntitlements),
-        autofill.appProfile,
-        appGroup: autofill.appGroup,
-        keychainGroup: autofill.keychainGroup,
-      ),
-    ),
-  );
-  final provider = p.join(inputs.work, 'autofill.entitlements');
-  File(provider).writeAsStringSync(
-    secretsEntitlementsPlist(
-      secretsAutofillEntitlements(
-        autofill.profile,
-        appGroup: autofill.appGroup,
-        keychainGroup: autofill.keychainGroup,
+        set,
       ),
     ),
   );
   say(
-    'embedded $secretsMacAutofillAppex (${autofill.profile.name}; the app '
-    'with ${autofill.appProfile.name}), App Group ${autofill.appGroup}, '
-    'keychain group ${autofill.keychainGroup}',
+    'the app with ${set.appProfile.name}, App Group ${set.appGroup}'
+    '${set.keychainGroup == null ? '' : ', keychain group ${set.keychainGroup}'}',
   );
-  return (app: app, appex: provider);
+  return (app: app, appex: entitlements);
 }
 
 Future<void> _checkApp(

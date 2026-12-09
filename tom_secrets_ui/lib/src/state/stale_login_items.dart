@@ -4,7 +4,8 @@
 /// The login items of the product's other builds, offered for removal at
 /// the start (part-app, "Tray and menu bar"): an old development build that
 /// is still a login item starts next to the installed app, or instead of
-/// it. The shell shows them in a banner; "Remove them" removes what the app
+/// it. Where reading them asks for a password (macOS), they are read only
+/// when the user asks ([check], Settings \u203a This app). The shell shows them in a banner; "Remove them" removes what the app
 /// can and names the rest for the OS's settings; "Keep them" is remembered
 /// for those builds.
 library;
@@ -36,6 +37,13 @@ class TomSecretsStaleLoginItemsModel extends ChangeNotifier {
   List<TomSecretsStaleLoginItem> _items = const [];
   List<TomSecretsStaleLoginItem> _forSettings = const [];
   bool _busy = false;
+  bool _noneFound = false;
+
+  /// Whether reading the items asks for a password: then only on request.
+  bool get asksForPassword => port.asksForPassword;
+
+  /// Whether the last check asked for found none.
+  bool get noneFound => _noneFound;
 
   /// The items offered for removal.
   List<TomSecretsStaleLoginItem> get items => _items;
@@ -57,8 +65,29 @@ class TomSecretsStaleLoginItemsModel extends ChangeNotifier {
     }
   }
 
-  /// Looks for the other builds' login items (those not kept).
+  /// At the start: looks for the other builds' login items, unless reading
+  /// them asks for a password ([check] then, on request).
   Future<void> start() async {
+    if (port.asksForPassword) return;
+    await _look();
+  }
+
+  /// On the user's request: looks for them (the OS may ask for a
+  /// password); [noneFound] says when there is none.
+  Future<void> check() async {
+    _busy = true;
+    notifyListeners();
+    try {
+      await _look();
+      _noneFound = _items.isEmpty;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// The other builds' login items (those not kept).
+  Future<void> _look() async {
     final kept = _kept;
     final found = await port.find();
     _items = [

@@ -452,27 +452,30 @@ the tools `:release` assembled in `release/<version>/stage-macos-arm64/`. It
 needs the team's identities in the login keychain and a notarisation
 profile or the App Store Connect API key (Configuration, below). Its steps:
 
-1. `autofill`: the AutoFill provider `TomSecretsAutofill.appex` built for
-   the team (`xcodebuild … TSM_TEAM_ID=<team> CODE_SIGNING_ALLOWED=NO`,
-   into `tom_secrets_app/build/autofill-team`), when both Developer ID
-   provisioning profiles are installed and valid: "TSM macOS App DevID"
-   and "TSM macOS AutoFill DevID" (`TSM_MACOS_APP_PROFILE`,
-   `TSM_MACOS_AUTOFILL_PROFILE`), granting the App Group and the keychain
-   group the provider's `Info.plist` names, the provider's also the
-   AutoFill credential provider. Without them the app is distributed
-   without the provider and the stage says why (a warning).
+1. `autofill`, `safari build`, `safari`: the app's extensions built for the
+   team (`xcodebuild … TSM_TEAM_ID=<team> CODE_SIGNING_ALLOWED=NO`, into
+   `tom_secrets_app/build/<kind>-team`): the AutoFill provider
+   `TomSecretsAutofill.appex` and the Safari Web Extension
+   `TomSecretsSafari.appex` (after the browser extension's npm build, whose
+   `dist/safari` it carries). Each needs its Developer ID provisioning
+   profile beside the app's: "TSM macOS App DevID", "TSM macOS AutoFill
+   DevID", "TSM macOS Safari DevID" (`TSM_MACOS_APP_PROFILE`,
+   `TSM_MACOS_AUTOFILL_PROFILE`, `TSM_MACOS_SAFARI_PROFILE`), granting the
+   App Group the extension's `Info.plist` names (the provider also its
+   keychain group and the AutoFill credential provider). An extension
+   without them is left out and the stage says why (a warning).
 2. `sign`: copies of the app and the tools signed with the **Developer ID
    Application** identity, under the hardened runtime with a secure
    timestamp, inside-out: `tsm/lib` and `tsm/bin` first, then app
    extensions and frameworks, the bundle last with the app's
-   `Runner/Release.entitlements`. With the provider: the appex goes into
+   `Runner/Release.entitlements`. With extensions: each appex goes into
    `Contents/PlugIns` with its profile as `embedded.provisionprofile`, the
-   app gets its own, its `TSMAppGroup`, `TSMAutofillAppGroup` and
-   `TSMAutofillKeychainGroup` are set to the team's groups, and both are
-   signed with entitlements made from the profiles
-   (`lib/src/macos_autofill.dart`: the application identifier, the team,
-   the App Group, the keychain group, the AutoFill credential provider;
-   the provider sandboxed). The Dart executables (`tsm`, the service,
+   app gets its own, its `TSMAppGroup` (with the provider also
+   `TSMAutofillAppGroup` and `TSMAutofillKeychainGroup`) is set to the
+   team's group, and each is signed with entitlements made from its
+   profile (`lib/src/macos_extensions.dart`: the application identifier,
+   the team, the App Group; the provider also the keychain group and the
+   AutoFill credential provider; the extensions sandboxed). The Dart executables (`tsm`, the service,
    the browser host) get `com.apple.security.cs.allow-unsigned-executable-memory`,
    without which the hardened runtime kills them (exit 137). Then `codesign
    --verify --strict --deep`.
@@ -786,10 +789,10 @@ same committed source.
   fingerprint (`tool/apt_publish.sh`).
 - `TSM_MANAGER_REPO`, `TSM_CLIENTS_REPO`: the two other repositories for
   `tool/deb_in_container.sh` (default: found as the CI finds them).
-- `TSM_MACOS_APP_PROFILE`, `TSM_MACOS_AUTOFILL_PROFILE`: the names of the
-  Developer ID provisioning profiles `:macos-dist` embeds with the
-  AutoFill provider (default "TSM macOS App DevID", "TSM macOS AutoFill
-  DevID"), installed in `~/Library/Developer/Xcode/UserData/Provisioning
+- `TSM_MACOS_APP_PROFILE`, `TSM_MACOS_AUTOFILL_PROFILE`,
+  `TSM_MACOS_SAFARI_PROFILE`: the names of the Developer ID provisioning
+  profiles `:macos-dist` embeds with the app's extensions (default "TSM
+  macOS App DevID", "TSM macOS AutoFill DevID", "TSM macOS Safari DevID"), installed in `~/Library/Developer/Xcode/UserData/Provisioning
   Profiles` (a double-clicked Developer ID profile goes into System
   Settings instead: copy the downloaded file there, named by its UUID).
 - `TSM_TEAM_ID`: the Apple team whose Developer ID identities

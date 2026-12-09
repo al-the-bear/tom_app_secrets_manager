@@ -145,11 +145,20 @@ carries the browser extension's Safari build (`tom_secrets_browser/extension`,
 - Its core, `macos/TomSecretsSafariKit` (a Swift package: the framing, one
   host process per session, the bridge, where the host and the runtime
   directory are), is tested with `swift test` against a fake host.
-- The extension target is in `Runner.xcodeproj` but not embedded in the
-  app: the App Group needs the team's provisioning profile (DP-176), as
-  for the AutoFill provider. `TSM_APP_GROUP` in
+- The App Group needs the team's provisioning profile (DP-176), so the
+  extension is embedded in the team-signed distribution only, as the
+  AutoFill provider is: `ci.sh :macos-dist` builds it for the team after
+  the extension's npm build and signs it with the Developer ID profile
+  "TSM macOS Safari DevID" (sandboxed, the App Group
+  `group.de.kyaw.tomSecretsApp`). `TSM_APP_GROUP` in
   `Runner/Configs/Autofill.xcconfig` follows from `TSM_TEAM_ID` (the group
-  registered for that team).
+  registered for that team), which the plain builds leave empty.
+- Checked live in Safari on macOS 15: the handler starts the host from
+  `Contents/Resources/tsm/bin` inside the sandbox, and the host reaches
+  the client socket in the App Group container. Only a service running on
+  its own offers that socket (the app's own service opens no endpoint),
+  and the service admits the extension by its bundle id
+  (`tomSecretsSafariExtensionId`, `de.kyaw.tomSecretsApp.safari`).
 - Compile it unsigned:
   `xcodebuild -project macos/Runner.xcodeproj -target TomSecretsSafari
   CODE_SIGNING_ALLOWED=NO build` (`ci.sh :analyze` does, after the
@@ -180,9 +189,8 @@ Everything else is set in the app: its Settings screen (see the
 - The macOS AutoFill provider is in the team-signed distribution only
   (`ci.sh :macos-dist`); any other build has none (Settings › Password
   AutoFill says so).
-- The Safari Web Extension is in the team-signed build only; until then
-  Safari users fill logins through the AutoFill provider of that build, or
-  use a Chromium browser or Firefox with the extension.
+- The Safari Web Extension is in the team-signed distribution only, and
+  reaches only a service running on its own.
 
 ## Further documentation
 

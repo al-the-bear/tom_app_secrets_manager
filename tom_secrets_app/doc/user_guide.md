@@ -2596,6 +2596,9 @@ breaches" (the [breach check](#the-breach-check), on by default), "Start
 the app at login, in the tray"
 (macOS: a login item; Windows: the `Run` key of your user; Linux: an
 autostart entry in `~/.config/autostart`),
+on a Mac "Look for other builds that start at login…" (macOS asks for an
+administrator's password to read the login items; see
+[Other builds](#other-builds-of-tom-secrets-manager-start-at-login)),
 and "Stop the service" (programs then get no secrets until it is started and
 unlocked again).
 
@@ -2680,8 +2683,12 @@ asks you to approve the browser ("The browser extension asks for logins",
 see [Approvals](#approvals)). Installing it per browser, every step and
 what the list can say are in the
 [browser extension's user guide](../../tom_secrets_browser/doc/user_guide.md).
-Passkeys in Safari go through Password AutoFill (below); the ad-hoc signed
-app has no Safari extension.
+Safari's extension comes with the release's DMG and the Homebrew cask (a
+build from the sources has none): switch it on in Safari › Settings ›
+Extensions. Like every browser it reaches the service only when that runs
+on its own (Settings › This machine › "Run the service on its own"), not
+the app's own service. Passkeys in Safari go through Password AutoFill
+(below).
 
 ### Password AutoFill and passkeys on macOS
 
@@ -2829,9 +2836,13 @@ The same build started again just brings its window to the front.
 
 ### "Other builds of Tom Secrets Manager start at login"
 
-Every build of the app registers itself to start at login. At the start the
-app looks for the login items of other builds (on a Mac, also those of
-before the app's rename) and names them in a banner:
+Every build of the app registers itself to start at login. On Windows and
+Linux the app looks for the login items of other builds at the start. On a
+Mac, reading the login items asks for an administrator's password, so the
+app looks only when you click **"Look for other builds that start at
+login…"** under Settings › This app (it also finds those of before the
+app's rename, and says when there is none). Either way it names them in a
+banner:
 
 - **"Remove them"** removes them. On a Mac an app can remove only its own
   login item: a build from 0.1.36 on is started briefly to remove its own;

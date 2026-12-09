@@ -174,6 +174,12 @@ final class TomSecretsStaleLoginItem {
 /// The login items of the product's other builds: found at the start and
 /// offered for removal (part-app, "Tray and menu bar").
 abstract interface class TomSecretsStaleLoginItems {
+  /// Whether reading the login items asks the user for a password (macOS:
+  /// the Background Task Management records need an administrator's): then
+  /// they are read only when the user asks (Settings \u203a This app), never
+  /// at the start.
+  bool get asksForPassword;
+
   /// The other builds' login items.
   Future<List<TomSecretsStaleLoginItem>> find();
 

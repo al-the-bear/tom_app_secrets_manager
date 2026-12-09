@@ -32,10 +32,22 @@ import {
   submittedLogin,
 } from './detect';
 import { fillLogin, hiddenField, setFieldValue } from './fill';
-import { FieldIcons } from './icons';
+import { FieldIcons, iconInsetFor } from './icons';
 import type { ToContent } from './messages';
 import { browserProbe, clickProblem, type Placed, type Probe } from './visibility';
 import type { PasskeyBridgeAnswer, PasskeyBridgeRequest } from './webauthn';
+
+/** The extension build's browser family, set by tool/build.mjs (esbuild's
+ *  define); undefined in the tests. */
+declare const TSM_FAMILY: string | undefined;
+
+/** The event a content script fires at its document when it starts. A
+ *  content script of an older build of the extension, left in a page that
+ *  was open while the extension was updated (its extension gone, its shield
+ *  doing nothing), then takes its icons and its watching away. A page can
+ *  fire it too, but only a content script whose extension is gone listens
+ *  to it. */
+export const contentStartedEvent = 'tom-secrets-content-started';
 
 /** The list's size in the page: as tall as its content says it is
  *  (`tsm.sizeList`), within these limits; the first height holds until the
@@ -105,7 +117,38 @@ export class ContentScript {
   ) {}
 
   /** Starts watching [doc] and answering the background. */
+  /** Whether this content script gave way to a newer one. */
+  retired = false;
+
+  /** Whether this content script's extension is gone (updated, turned off
+   *  or removed): its runtime has no id any more, or cannot be read. */
+  private orphaned(): boolean {
+    try {
+      return !this.api.runtime.id;
+    } catch {
+      return true;
+    }
+  }
+
+  /** Takes this content script's icons, list, bar and watching away. */
+  private retire(): void {
+    this.retired = true;
+    this.observer?.disconnect();
+    this.icons?.clear();
+    this.host?.remove();
+    this.barHost?.remove();
+  }
+
   install(): void {
+    // An older build's content script in this page gives way; then this one
+    // listens for a newer one in turn.
+    const View = this.doc.defaultView;
+    this.doc.dispatchEvent(
+      new (View?.CustomEvent ?? CustomEvent)(contentStartedEvent),
+    );
+    this.doc.addEventListener(contentStartedEvent, () => {
+      if (!this.retired && this.orphaned()) this.retire();
+    });
     const probe = this.probe;
     this.icons = new FieldIcons(
       this.doc,
@@ -117,6 +160,7 @@ export class ContentScript {
             own: () => new Set([this.host, this.barHost].filter((h): h is HTMLElement => !!h)),
           }
         : undefined,
+      iconInsetFor(typeof TSM_FAMILY === 'undefined' ? undefined : TSM_FAMILY),
     );
     const moved = () => {
       this.uiMovedAt = this.now();
@@ -124,7 +168,6 @@ export class ContentScript {
     this.doc.defaultView?.addEventListener('scroll', moved, { capture: true, passive: true });
     this.doc.defaultView?.addEventListener('resize', moved, { passive: true });
     this.refresh();
-    const View = this.doc.defaultView;
     if (View?.MutationObserver) {
       this.observer = new View.MutationObserver(() => this.schedule());
       this.observer.observe(this.doc.documentElement, { childList: true, subtree: true });
@@ -245,7 +288,7 @@ export class ContentScript {
   }
 
   private schedule(): void {
-    if (this.scheduled) return;
+    if (this.scheduled || this.retired) return;
     this.scheduled = true;
     (this.doc.defaultView ?? globalThis).setTimeout(() => {
       this.scheduled = false;
@@ -256,6 +299,7 @@ export class ContentScript {
   /** The login fields as they are now; the icons follow them. */
   refresh(): LoginFields {
     this.fields = loginFields(this.doc);
+    if (this.retired) return this.fields;
     this.newFields = newPasswordFields(this.doc);
     this.icons?.update([
       ...[this.fields.userName, this.fields.password]

@@ -1,23 +1,25 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-/// The macOS AutoFill provider in the team-signed distribution
-/// (part-os-integration, DP-50, DP-176; `ci.sh :macos-dist`).
+/// The app's extensions in the team-signed macOS distribution
+/// (`ci.sh :macos-dist`; DP-176): the AutoFill provider
+/// `TomSecretsAutofill.appex` (part-os-integration, DP-50) and the Safari Web
+/// Extension `TomSecretsSafari.appex` (part-browser, Safari).
 ///
-/// The provider `TomSecretsAutofill.appex` needs entitlements only the
-/// team's provisioning profiles grant (the AutoFill credential provider, the
-/// App Group, the keychain access group), so it is embedded in the
-/// distribution alone: `:macos-dist` builds it for the team
-/// (`TSM_TEAM_ID=<team>`, unsigned), puts it into the app's `PlugIns`,
-/// embeds the two Developer ID profiles (the app's and the provider's), sets
-/// the app's group keys in its `Info.plist` and signs both with the
-/// entitlements the profiles allow. Every other build (`:release`, a Mac
-/// without the team) has no provider and runs as before.
+/// Both need entitlements only the team's provisioning profiles grant (the
+/// App Group; the provider also the AutoFill credential provider and the
+/// keychain access group), so they are embedded in the distribution alone:
+/// `:macos-dist` builds each for the team (`TSM_TEAM_ID=<team>`, unsigned),
+/// puts it into the app's `PlugIns`, embeds the Developer ID profiles (the
+/// app's and each extension's), sets the app's group keys in its
+/// `Info.plist` and signs everything with the entitlements the profiles
+/// allow. An extension whose profile is missing is left out; every other
+/// build (`:release`, a Mac without the team) has none and runs as before.
 ///
-/// The profiles are found by name among the installed ones:
-/// [secretsMacAppProfileVariable] (default [secretsDefaultMacAppProfile])
-/// and [secretsMacAutofillProfileVariable] (default
-/// [secretsDefaultMacAutofillProfile]).
+/// The profiles are found by name among the installed ones: the app's by
+/// [secretsMacAppProfileVariable] (default [secretsDefaultMacAppProfile]),
+/// each extension's by its [SecretsMacExtensionKind.profileVariable]
+/// (default [SecretsMacExtensionKind.defaultProfile]).
 library;
 
 import 'dart:convert';
@@ -29,22 +31,53 @@ import 'package:path/path.dart' as p;
 /// profile (its name in the Apple Developer account).
 const String secretsMacAppProfileVariable = 'TSM_MACOS_APP_PROFILE';
 
-/// The environment variable naming the AutoFill provider's profile.
-const String secretsMacAutofillProfileVariable = 'TSM_MACOS_AUTOFILL_PROFILE';
-
 /// The app's profile when [secretsMacAppProfileVariable] is not set.
 const String secretsDefaultMacAppProfile = 'TSM macOS App DevID';
-
-/// The provider's profile when [secretsMacAutofillProfileVariable] is not
-/// set.
-const String secretsDefaultMacAutofillProfile = 'TSM macOS AutoFill DevID';
-
-/// The provider's bundle in the app (`Contents/PlugIns/…`).
-const String secretsMacAutofillAppex = 'TomSecretsAutofill.appex';
 
 /// The entitlement that makes an app an AutoFill credential provider.
 const String secretsAutofillEntitlement =
     'com.apple.developer.authentication-services.autofill-credential-provider';
+
+/// The app's extensions the team-signed distribution embeds.
+enum SecretsMacExtensionKind {
+  /// The AutoFill provider.
+  autofill(
+    target: 'TomSecretsAutofill',
+    profileVariable: 'TSM_MACOS_AUTOFILL_PROFILE',
+    defaultProfile: 'TSM macOS AutoFill DevID',
+    label: 'the AutoFill provider',
+  ),
+
+  /// The Safari Web Extension.
+  safari(
+    target: 'TomSecretsSafari',
+    profileVariable: 'TSM_MACOS_SAFARI_PROFILE',
+    defaultProfile: 'TSM macOS Safari DevID',
+    label: 'the Safari Web Extension',
+  );
+
+  const SecretsMacExtensionKind({
+    required this.target,
+    required this.profileVariable,
+    required this.defaultProfile,
+    required this.label,
+  });
+
+  /// Its Xcode target in `Runner.xcodeproj`.
+  final String target;
+
+  /// The environment variable naming its Developer ID profile.
+  final String profileVariable;
+
+  /// Its profile when [profileVariable] is not set.
+  final String defaultProfile;
+
+  /// How the messages name it.
+  final String label;
+
+  /// Its bundle in the app (`Contents/PlugIns/…`).
+  String get appex => '$target.appex';
+}
 
 /// An installed provisioning profile, as far as the signing needs it.
 final class SecretsMacProfile {
@@ -216,69 +249,119 @@ Future<SecretsMacProfile?> secretsFindMacProfile(
   return best;
 }
 
-/// What the distribution embeds for the AutoFill provider.
-final class SecretsMacAutofill {
-  /// The provider [appex] built for the team, its [profile], the app's
-  /// [appProfile], and the groups both use.
-  const SecretsMacAutofill({
+/// One extension built for the team, with its profile.
+final class SecretsMacExtension {
+  /// The extension of [kind] at [appex] (built for the team, unsigned),
+  /// signed with [profile].
+  const SecretsMacExtension({
+    required this.kind,
     required this.appex,
     required this.profile,
-    required this.appProfile,
-    required this.appGroup,
-    required this.keychainGroup,
   });
 
   /// From JSON.
-  factory SecretsMacAutofill.fromJson(Map<String, Object?> json) =>
-      SecretsMacAutofill(
+  factory SecretsMacExtension.fromJson(Map<String, Object?> json) =>
+      SecretsMacExtension(
+        kind: SecretsMacExtensionKind.values.byName(json['kind']! as String),
         appex: json['appex']! as String,
         profile: SecretsMacProfile.fromJson(
           (json['profile']! as Map).cast<String, Object?>(),
         ),
+      );
+
+  /// Which extension.
+  final SecretsMacExtensionKind kind;
+
+  /// The built bundle.
+  final String appex;
+
+  /// Its Developer ID profile.
+  final SecretsMacProfile profile;
+
+  /// As JSON.
+  Map<String, Object?> toJson() => {
+    'kind': kind.name,
+    'appex': appex,
+    'profile': profile.toJson(),
+  };
+}
+
+/// What the distribution embeds: the [extensions], the app's [appProfile],
+/// the App Group they share and, with the AutoFill provider, its keychain
+/// group.
+final class SecretsMacExtensions {
+  /// The extensions to embed.
+  const SecretsMacExtensions({
+    required this.extensions,
+    required this.appProfile,
+    required this.appGroup,
+    this.keychainGroup,
+  });
+
+  /// From JSON.
+  factory SecretsMacExtensions.fromJson(Map<String, Object?> json) =>
+      SecretsMacExtensions(
+        extensions: [
+          for (final e in json['extensions']! as List)
+            SecretsMacExtension.fromJson((e as Map).cast<String, Object?>()),
+        ],
         appProfile: SecretsMacProfile.fromJson(
           (json['appProfile']! as Map).cast<String, Object?>(),
         ),
         appGroup: json['appGroup']! as String,
-        keychainGroup: json['keychainGroup']! as String,
+        keychainGroup: json['keychainGroup'] as String?,
       );
 
-  /// `TomSecretsAutofill.appex`, built for the team and unsigned.
-  final String appex;
-
-  /// The provider's profile.
-  final SecretsMacProfile profile;
+  /// The extensions, each built and with its profile.
+  final List<SecretsMacExtension> extensions;
 
   /// The app's profile.
   final SecretsMacProfile appProfile;
 
-  /// The App Group the snapshot lives in (`TSMAutofillAppGroup`).
+  /// The App Group the app and its extensions share (`TSMAppGroup`).
   final String appGroup;
 
-  /// The keychain access group of the snapshot's key.
-  final String keychainGroup;
+  /// The keychain access group of the AutoFill snapshot's key; null without
+  /// the AutoFill provider.
+  final String? keychainGroup;
+
+  /// Whether the AutoFill provider is among [extensions].
+  bool get hasAutofill =>
+      extensions.any((e) => e.kind == SecretsMacExtensionKind.autofill);
+
+  /// The keys of the app's `Info.plist` the extensions need: the App Group,
+  /// and with the AutoFill provider its group keys.
+  Map<String, String> get appInfoPlist => {
+    'TSMAppGroup': appGroup,
+    if (hasAutofill) ...{
+      'TSMAutofillAppGroup': appGroup,
+      'TSMAutofillKeychainGroup': keychainGroup!,
+    },
+  };
 
   /// As JSON.
   Map<String, Object?> toJson() => {
-    'appex': appex,
-    'profile': profile.toJson(),
+    'extensions': [for (final e in extensions) e.toJson()],
     'appProfile': appProfile.toJson(),
     'appGroup': appGroup,
-    'keychainGroup': keychainGroup,
+    'keychainGroup': ?keychainGroup,
   };
 }
 
-/// Why [profile] cannot sign the code it is for with [appGroup] and
-/// [keychainGroup] (and the AutoFill entitlement when [autofill]), or null.
+/// Why [profile] cannot sign the code it is for with [appGroup] (and
+/// [keychainGroup] when given, and the AutoFill entitlement when
+/// [autofill]), or null.
 String? secretsMacProfileProblem(
   SecretsMacProfile profile, {
   required String appGroup,
-  required String keychainGroup,
+  String? keychainGroup,
   bool autofill = false,
 }) {
   if (!secretsMacProfileAllows(profile.appGroups, appGroup)) {
     return '${profile.name} does not grant the App Group $appGroup';
   }
-  if (!secretsMacProfileAllows(profile.keychainGroups, keychainGroup)) {
+  if (keychainGroup != null &&
+      !secretsMacProfileAllows(profile.keychainGroups, keychainGroup)) {
     return '${profile.name} does not grant the keychain group $keychainGroup';
   }
   if (autofill && !profile.grants(secretsAutofillEntitlement)) {
@@ -287,39 +370,38 @@ String? secretsMacProfileProblem(
   return null;
 }
 
-/// The provider's entitlements: sandboxed, the AutoFill credential provider,
-/// the App Group and the keychain group, its application identifier and
-/// team from [profile].
-Map<String, Object?> secretsAutofillEntitlements(
-  SecretsMacProfile profile, {
-  required String appGroup,
-  required String keychainGroup,
-}) => {
+/// [extension]'s entitlements: sandboxed, the App Group, its application
+/// identifier and team from its profile; the AutoFill provider also the
+/// AutoFill credential provider and the keychain group of [set].
+Map<String, Object?> secretsMacExtensionEntitlements(
+  SecretsMacExtension extension,
+  SecretsMacExtensions set,
+) => {
   'com.apple.security.app-sandbox': true,
-  secretsAutofillEntitlement: true,
-  'com.apple.security.application-groups': [appGroup],
-  'keychain-access-groups': [keychainGroup],
-  'com.apple.application-identifier': profile.applicationIdentifier,
-  'com.apple.developer.team-identifier': profile.teamId,
+  'com.apple.security.application-groups': [set.appGroup],
+  'com.apple.application-identifier': extension.profile.applicationIdentifier,
+  'com.apple.developer.team-identifier': extension.profile.teamId,
+  if (extension.kind == SecretsMacExtensionKind.autofill) ...{
+    secretsAutofillEntitlement: true,
+    'keychain-access-groups': [set.keychainGroup!],
+  },
 };
 
-/// The app's entitlements with the provider: [base] (`Release.entitlements`)
-/// with the App Group and the keychain group it shares with the provider,
-/// its application identifier and team from [profile], and the AutoFill
-/// credential provider when [profile] grants it (the app writes the
-/// QuickType identities).
-Map<String, Object?> secretsAppEntitlementsWithAutofill(
+/// The app's entitlements with its extensions: [base]
+/// (`Release.entitlements`) with the App Group, its application identifier
+/// and team from the app's profile; with the AutoFill provider also its
+/// keychain group and the AutoFill credential provider when the app's
+/// profile grants it (the app writes the QuickType identities).
+Map<String, Object?> secretsAppEntitlementsWithExtensions(
   Map<String, Object?> base,
-  SecretsMacProfile profile, {
-  required String appGroup,
-  required String keychainGroup,
-}) => {
+  SecretsMacExtensions set,
+) => {
   ...base,
-  'com.apple.security.application-groups': [appGroup],
-  'keychain-access-groups': [keychainGroup],
-  'com.apple.application-identifier': profile.applicationIdentifier,
-  'com.apple.developer.team-identifier': profile.teamId,
-  if (profile.grants(secretsAutofillEntitlement))
+  'com.apple.security.application-groups': [set.appGroup],
+  'com.apple.application-identifier': set.appProfile.applicationIdentifier,
+  'com.apple.developer.team-identifier': set.appProfile.teamId,
+  if (set.hasAutofill) 'keychain-access-groups': [set.keychainGroup!],
+  if (set.hasAutofill && set.appProfile.grants(secretsAutofillEntitlement))
     secretsAutofillEntitlement: true,
 };
 

@@ -24,14 +24,21 @@ const _newer = TomSecretsStaleLoginItem(
 );
 
 final class _LoginItems implements TomSecretsStaleLoginItems {
-  _LoginItems(this.items);
+  _LoginItems(this.items, {this.asksForPassword = false});
 
   List<TomSecretsStaleLoginItem> items;
+  int finds = 0;
+
+  @override
+  final bool asksForPassword;
   final List<TomSecretsStaleLoginItem> removed = [];
   int opened = 0;
 
   @override
-  Future<List<TomSecretsStaleLoginItem>> find() async => [...items];
+  Future<List<TomSecretsStaleLoginItem>> find() async {
+    finds++;
+    return [...items];
+  }
 
   @override
   Future<bool> remove(TomSecretsStaleLoginItem item) async {
@@ -60,7 +67,9 @@ void main() {
       await model.start();
       expect(model.items, [_old, _newer]);
       await model.removeAll();
-      expect(port.removed, [_newer], reason: 'the older build is not removable');
+      expect(port.removed, [
+        _newer,
+      ], reason: 'the older build is not removable');
       expect(model.items, isEmpty);
       expect(model.forSettings, [_old]);
       expect(await model.openSettings(), isTrue);
@@ -151,6 +160,44 @@ void main() {
       expect(settings, findsNothing);
     });
 
+    testWidgets('where the OS asks for a password to read the login items '
+        '(macOS), nothing is read at the start; Settings \u203a This app looks '
+        'on request and says when there is none', (tester) async {
+      final items = _LoginItems([_old], asksForPassword: true);
+      await pumpApp(tester, items);
+      expect(items.finds, 0);
+      expect(find.byKey(const Key('tsm-stale-login-items')), findsNothing);
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      final look = find.byKey(const Key('tsm-settings-other-builds'));
+      await tester.scrollUntilVisible(
+        look,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(look);
+      await tester.pumpAndSettle();
+      await tester.tap(look);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+      expect(items.finds, 1);
+      expect(find.byKey(const Key('tsm-stale-login-items')), findsOneWidget);
+      items.items = [];
+      await tester.tap(find.byKey(const Key('tsm-stale-login-items-keep')));
+      await tester.pump();
+      await tester.tap(look);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const Key('tsm-settings-other-builds-none')),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('no other builds: no banner', (tester) async {
       await pumpApp(tester, _LoginItems([]));
       expect(find.byKey(const Key('tsm-stale-login-items')), findsNothing);
@@ -183,9 +230,7 @@ void main() {
       );
       expect(
         tester
-            .widget<SelectableText>(
-              find.byKey(const Key('tsm-other-instance')),
-            )
+            .widget<SelectableText>(find.byKey(const Key('tsm-other-instance')))
             .data,
         'Another copy of Tom Secrets Manager is running: '
         '/Users/demo/old-checkout/build/tom_secrets_app.app, 0.1.0. '

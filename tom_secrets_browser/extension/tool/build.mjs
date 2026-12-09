@@ -104,6 +104,9 @@ for (const family of ['chromium', 'firefox', 'safari']) {
       outfile: join(out, `${name}.js`),
       legalComments: 'none',
       logLevel: 'warning',
+      // The family the scripts are built for (icons.ts: where the shield
+      // sits beside the browser's own icon).
+      define: { TSM_FAMILY: JSON.stringify(family) },
     });
   }
   cpSync(join(root, 'static'), out, { recursive: true });
