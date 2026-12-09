@@ -573,8 +573,9 @@ class _GroupRow extends StatelessWidget {
                   context,
                   title: 'Empty the recycle bin?',
                   text:
-                      'The ${contents.entries} entries and ${contents.groups} '
-                      'groups in the recycle bin of $store are deleted for '
+                      'The ${_count(contents.entries, 'entry', 'entries')} '
+                      'and ${_count(contents.groups, 'group', 'groups')} in '
+                      'the recycle bin of $store are deleted for '
                       'good. They cannot be restored.',
                   action: 'Empty it',
                 );
@@ -650,12 +651,13 @@ class _GroupRow extends StatelessWidget {
                       text: empty
                           ? 'The group is empty.'
                           : 'The group is not empty: it holds '
-                                '${contents.entries} entries'
-                                '${contents.groups == 0 ? '' : ' in it and in ${contents.groups} groups below it'}. '
+                                '${_count(contents.entries, 'entry', 'entries')}'
+                                '${contents.groups == 0 ? '' : ' in it and in ${_count(contents.groups, 'group', 'groups')} below it'}. '
                                 '${binned ? 'They are deleted for good with it: they cannot be restored.' : 'They are deleted with it: the entries go to the recycle bin, where they can be restored.'}',
                       action: empty
                           ? 'Delete the group'
-                          : 'Delete the group and its ${contents.entries} entries',
+                          : 'Delete the group and its '
+                                '${_count(contents.entries, 'entry', 'entries')}',
                     );
                     if (!sure || !context.mounted) return;
                     await tomSecretsGuarded(
@@ -850,7 +852,7 @@ class _EntryList extends StatelessWidget {
           child: marked.isEmpty
               ? Row(
                   children: [
-                    Text('${entries.length} entries'),
+                    Text(_count(entries.length, 'entry', 'entries')),
                     const Spacer(),
                     PopupMenuButton<TomSecretsEntryType>(
                       key: const Key('tsm-new-entry'),
@@ -1094,3 +1096,6 @@ class _EntryRow extends StatelessWidget {
     );
   }
 }
+
+/// [n] with its noun: "1 entry", "3 entries".
+String _count(int n, String one, String many) => '$n ${n == 1 ? one : many}';

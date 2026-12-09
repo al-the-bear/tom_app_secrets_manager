@@ -753,6 +753,72 @@ void main() {
     }, skip: _skip);
   }
 
+  // The Microsoft Store's screenshots (store publishing): 1920 × 1080
+  // physical pixels (1600 × 900 at a pixel ratio of 1.2), written into
+  // TSM_STORE_SCREENSHOTS (default build/store_screenshots of this
+  // package), folder windows/.
+  group('the Microsoft Store', () {
+    final out =
+        Platform.environment['TSM_STORE_SCREENSHOTS'] ??
+        'build/store_screenshots';
+    const ratio = 1.2;
+
+    Future<FakeService> windows(
+      WidgetTester tester, [
+      Brightness theme = Brightness.light,
+    ]) async {
+      final s = FakeService(await tester.runAsync(_browserStores) ?? []);
+      await pumpApp(tester, hostOf(s), theme);
+      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.devicePixelRatio = ratio;
+      await tester.pump();
+      await unlock(tester);
+      await tester.tap(find.text('List'));
+      await tester.pumpAndSettle();
+      final ref = session(
+        tester,
+      ).index.firstWhere((v) => v.title == 'Mail').ref;
+      await tester.tap(find.byKey(Key('tsm-entry-$ref')));
+      await tester.pumpAndSettle();
+      return s;
+    }
+
+    Future<void> store(WidgetTester tester, String name) async {
+      await wait(tester, 3);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.runAsync(
+        () => tomSecretsWriteScreenshotPng(
+          tester.renderObject(find.byKey(const Key('tsm-screenshot'))),
+          '$out/windows/$name.png',
+          ratio,
+        ),
+      );
+    }
+
+    for (final theme in Brightness.values) {
+      _shot('a login in the vault browser (${theme.name})', (tester) async {
+        await windows(tester, theme);
+        await store(tester, '01-vaults-${theme.name}');
+      });
+    }
+
+    _shot('the generator', (tester) async {
+      await windows(tester);
+      await tester.tap(find.byKey(const Key('tsm-generate')));
+      await tester.pumpAndSettle();
+      await store(tester, '02-generator');
+    });
+
+    _shot('the approval prompt', (tester) async {
+      final service = await windows(tester);
+      service.ask(_prompt('a-1'));
+      await wait(tester);
+      expect(find.byKey(const Key('tsm-approval-prompt')), findsOneWidget);
+      await store(tester, '03-approval');
+    });
+  });
+
   group('1 gates', () {
     _shot('no service running', (tester) async {
       final service = FakeService(await tester.runAsync(demoStores) ?? []);

@@ -199,7 +199,7 @@ Future<Uint8List> _withConflict(
 Future<void> _seed(
   DemoVaults demo, {
   bool conflict = false,
-  int primaryArgon2Memory = 1 << 20,
+  int primaryArgon2Memory = 19 << 20,
   TomSecretsMemberKey? phone,
   TomSecretsMemberKey? bob,
 }) async {
@@ -565,7 +565,7 @@ void main() {
     WidgetTester tester, {
     bool setUp = true,
     bool conflict = false,
-    int primaryArgon2Memory = 1 << 20,
+    int primaryArgon2Memory = 19 << 20,
     bool shared = false,
     bool breach = false,
     String platform = 'android',
@@ -1198,5 +1198,110 @@ void main() {
       expect(find.byKey(const Key('tsm-autofill-message')), findsOneWidget);
       await snap(tester, 'passkey', 'refused');
     });
+  });
+
+  // The stores' screenshots (store publishing): each store's sizes in
+  // physical pixels at the device's pixel ratio, written into
+  // TSM_STORE_SCREENSHOTS (default build/store_screenshots of this
+  // package): App Store iPhone 6.9" and iPad 13", Google Play phone (9:16)
+  // and 10" tablet.
+  group('the stores', () {
+    final out =
+        Platform.environment['TSM_STORE_SCREENSHOTS'] ??
+        'build/store_screenshots';
+    for (final (device, physical, ratio) in [
+      ('iphone-6.9', const Size(1320, 2868), 3.0),
+      ('ipad-13', const Size(2064, 2752), 2.0),
+      ('android-phone', const Size(1080, 1920), 3.0),
+      ('android-tablet', const Size(1600, 2560), 2.0),
+    ]) {
+      final phone = physical.width / ratio < 600;
+
+      Future<void> store(WidgetTester tester, String name) async {
+        await wait(tester, 3);
+        await tester.pumpAndSettle();
+        clearSnackBars(tester);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await tester.runAsync(
+          () => tomSecretsWriteScreenshotPng(
+            tester.renderObject(find.byKey(const Key('tsm-screenshot'))),
+            '$out/$device/$name.png',
+            ratio,
+          ),
+        );
+      }
+
+      void storeSize(WidgetTester tester, [Brightness? theme]) {
+        tester.view.physicalSize = physical;
+        tester.view.devicePixelRatio = ratio;
+        addTearDown(tester.view.reset);
+        tester.platformDispatcher.platformBrightnessTestValue =
+            theme ?? Brightness.light;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      }
+
+      for (final theme in Brightness.values) {
+        _shot('$device: the vaults (${theme.name})', (tester) async {
+          storeSize(tester, theme);
+          await app(
+            tester,
+            platform: device.startsWith('i') ? 'ios' : 'android',
+          );
+          await unlock(tester);
+          if (physical.width / ratio >= 900) {
+            // A large tablet's three panes: a vault, its entries, a login.
+            await tester.tap(find.byKey(const Key('tsm-vault-team')));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Mail').first);
+            await tester.pumpAndSettle();
+          } else if (!phone) {
+            // A smaller tablet's two panes: the entries and a login.
+            await tester.tap(find.byKey(const Key('tsm-mobile-entry-Mail')));
+            await tester.pumpAndSettle();
+          }
+          await store(tester, '01-vaults-${theme.name}');
+        });
+      }
+      if (!phone) continue;
+      _shot('$device: a login with its one-time code', (tester) async {
+        storeSize(tester);
+        await app(tester, platform: device.startsWith('i') ? 'ios' : 'android');
+        await unlock(tester);
+        await tester.tap(find.byKey(const Key('tsm-mobile-vault-team')));
+        await tester.pumpAndSettle();
+        await store(tester, '02-entries');
+        await tester.tap(find.byKey(const Key('tsm-mobile-entry-Mail')));
+        await tester.pumpAndSettle();
+        await store(tester, '03-login');
+        await scrollToTop(
+          tester,
+          find.text('One-time code (TOTP)'),
+          scrollable: editorScrollable(),
+        );
+        await store(tester, '04-one-time-code');
+      });
+      _shot('$device: the generator and the health report', (tester) async {
+        storeSize(tester);
+        await app(
+          tester,
+          breach: true,
+          platform: device.startsWith('i') ? 'ios' : 'android',
+        );
+        await unlock(tester);
+        await wait(tester, 6);
+        clearSnackBars(tester);
+        await tab(tester, 'Generator');
+        await tester.tap(find.byKey(const Key('tsm-mobile-generate')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('tsm-use-generated')));
+        await tester.pumpAndSettle();
+        await store(tester, '05-generator');
+        await tab(tester, 'Settings');
+        await tester.tap(find.byKey(const Key('tsm-mobile-health')));
+        await tester.pumpAndSettle();
+        await store(tester, '06-health');
+      });
+    }
   });
 }

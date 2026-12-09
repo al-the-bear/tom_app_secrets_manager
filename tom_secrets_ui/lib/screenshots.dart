@@ -18,7 +18,9 @@
 library;
 
 import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 /// The test tag of the screenshot tests.
@@ -51,6 +53,26 @@ String tomSecretsScreenshotName(
   String state,
   Brightness theme,
 ) => '$screen-$state-${theme == Brightness.dark ? 'dark' : 'light'}.png';
+
+/// Writes [boundary] as a PNG at [path] in physical pixels: [pixelRatio]
+/// times its logical size (a store's screenshot sizes; flutter_test's
+/// golden files are written at a pixel ratio of 1). Call it inside
+/// `tester.runAsync`, where the image can be read.
+Future<void> tomSecretsWriteScreenshotPng(
+  RenderRepaintBoundary boundary,
+  String path,
+  double pixelRatio,
+) async {
+  final image = await boundary.toImage(pixelRatio: pixelRatio);
+  try {
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    File(path)
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync(png!.buffer.asUint8List());
+  } finally {
+    image.dispose();
+  }
+}
 
 /// The monospace fonts looked for on the machine, in order.
 const List<String> tomSecretsMonospaceCandidates = [

@@ -564,11 +564,23 @@ settled; then the key and its `ITSEncryptionExportComplianceCode` go in.
 Every app's icon comes from `design/tsm-icon.svg` (the Tom bear of
 enterprise-flutter.dev with TSM written bottom to top on the right; opaque,
 as iOS requires). `python3 tom_secrets_build/tool/app_icons.py` (macOS,
-Pillow) renders it: the iOS/iPadOS icon set and the Android launcher icons
-of `tom_secrets_mobile`, the macOS icon set (on macOS's grid, rounded) and
-the Windows icon of `tom_secrets_app`, and `design/tsm-icon-1024.png` and
-`-512.png` for the store listings. Run it after changing the SVG and commit
-what it wrote.
+Pillow) renders it: the iOS/iPadOS icon set, the iOS launch image and the
+Android launcher icons of `tom_secrets_mobile`; the macOS icon set (on
+macOS's grid, rounded), the Windows icon, the MSIX logos and the Linux icon
+theme of `tom_secrets_app`; `design/tsm-icon-1024.png` and `-512.png` for
+the store listings and `design/play-feature-graphic.png` (Google Play's
+1024 x 500, set in Roboto from the Flutter SDK). Run it after changing the
+SVG and commit what it wrote.
+
+## The store screenshots
+
+The screenshot tests make the stores' screenshots from demo data, in each
+store's size in physical pixels, into `build/store_screenshots/` of their
+package (or `TSM_STORE_SCREENSHOTS`): `tom_secrets_mobile`'s group "the
+stores" (iPhone 6.9", iPad 13", Android phone and 10" tablet) and
+`tom_secrets_ui`'s "the Microsoft Store" (Windows, 1920 x 1080). Run them
+with `flutter test --tags screenshots --update-goldens --plain-name <group>`
+on a Mac; the quest's store folder keeps the set the consoles were given.
 
 ## The system install's check
 

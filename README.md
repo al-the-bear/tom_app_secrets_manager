@@ -165,6 +165,9 @@ start with the [overview](https://github.com/al-the-bear/tom_secrets_manager/blo
 - checking, building and releasing: the
   [build tool](tom_secrets_build/doc/user_guide.md).
 
+Help and questions: the [support page](SUPPORT.md); what the apps send
+where: the [privacy policy](PRIVACY.md).
+
 The checks and the diagram export of the documentation are in
 `tom_secrets_build` (`ci.sh :docs`, `tool/render_diagrams.mjs`).
 

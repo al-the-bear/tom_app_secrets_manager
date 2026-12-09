@@ -18,7 +18,8 @@ no tracking.
 - They are kept on your device and, if you choose, in a private GitHub
   repository of your own. GitHub only ever receives the encrypted files; the
   key to open them never leaves your devices.
-- The app keeps its settings and an encrypted offline copy on your device.
+- The app keeps its settings on your device, and an encrypted offline copy
+  of your vaults only if you turn that setting on (off by default).
 
 ## Which services the app contacts
 
@@ -29,6 +30,7 @@ Only the following, and only for the features you use:
 | GitHub (`github.com`, `api.github.com`) | when you sign in to GitHub and sync a vault kept there | your GitHub sign-in and the encrypted vault files, to your own repository |
 | Have I Been Pwned (`api.pwnedpasswords.com`) | when you run the password health report | the first 5 characters of a password's SHA-1 hash (k-anonymity); never the password or the full hash |
 | A relay server | only if you set one up to reach your other devices | encrypted messages between your own devices; the relay cannot read them |
+| GitHub, the public demo repository `al-the-bear/tom_tsm_demo_vault` | only when you choose "Try the demo vault" | the demo vault the app writes for you there and your changes to it, under a published password: **anything stored in the demo vault is public**; the device name you give is recorded in it |
 | Amazon Web Services STS (`sts.amazonaws.com`) | only if you use the AWS credential helper | the AWS credentials you stored for that purpose, to obtain temporary credentials |
 
 All connections use TLS.
@@ -56,6 +58,6 @@ Changes to this policy are published at this address, with the date below.
 
 ## Contact
 
-Questions about this policy: tsm@kyaw.de
+Questions about this policy: <tsm@kyaw.de>
 
-*Last updated: 2026-12-08*
+Last updated: 2026-12-09.

@@ -80,7 +80,7 @@ void main() {
     expect(db, findsOneWidget);
     await menu(tester, db, 'Delete…');
     expect(find.textContaining('The group is not empty'), findsOneWidget);
-    expect(find.textContaining('1 entries'), findsWidgets);
+    expect(find.textContaining('1 entry'), findsWidgets);
     await tester.tap(find.byKey(const Key('tsm-confirm')));
     await wait(tester, 6);
     expect(db, findsNothing);
