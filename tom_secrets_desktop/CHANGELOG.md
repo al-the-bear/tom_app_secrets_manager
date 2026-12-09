@@ -2,6 +2,12 @@
 
 ## 0.1.0
 
+- `tomSecretsSetDemoAside`: "Leave the demo vault" on a desktop: the data
+  directory with a demo primary moved to `<data directory>.demo-<date>`
+  (a real setup is refused), the app's own files back in a fresh one, the
+  service's keychain items of it removed (macOS: its items of the data
+  directory; elsewhere the device settings key, the demo repository's
+  token, the service identity's item); `tomSecretsBootstrapOf`.
 - The one-instance channel names the build (`TomSecretsAppBuild`: the
   executable's path, version and process id) after the proof (`who`,
   `build`): `claim` answers `TomSecretsInstanceClaimed`,

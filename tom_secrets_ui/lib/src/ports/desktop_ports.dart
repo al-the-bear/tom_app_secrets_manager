@@ -368,6 +368,7 @@ final class TomSecretsHost {
     this.pairingAddresses,
     this.demoToken,
     this.createDemo,
+    this.leaveDemo,
     this.pairingAllowsLoopback = false,
     this.pairingDiscovery,
     this.clipboard = const TomFlutterClipboardPort(),
@@ -513,6 +514,12 @@ final class TomSecretsHost {
   /// for a device, answering its locator; null: on GitHub
   /// (`tomSecretsCreateDemoVault`).
   final Future<String> Function(String token, String device)? createDemo;
+
+  /// Moves this machine's demo setup aside once its service stopped
+  /// ("Leave the demo vault"): the next start finds no bootstrap and the
+  /// First run opens. Answers where the setup went; null where the device
+  /// leaves the demo otherwise (the phone: "Set this device up again").
+  final Future<String> Function()? leaveDemo;
 
   /// Whether a pairing window may listen on loopback: tests only.
   final bool pairingAllowsLoopback;

@@ -2,6 +2,10 @@
 
 ## 0.1.36
 
+- "Leave the demo vault" (the demo banner, Settings › This machine): the
+  service stops, the demo setup moves aside (`<data folder>.demo-<date>`,
+  nothing deleted, the app's preferences kept), the service's keychain
+  items of it go, and the First run opens again.
 - A launch of another build (another path or version: an old development
   build still a login item) no longer hands over to the running one: it
   says "Another copy of Tom Secrets Manager is running: <path>, <version>.

@@ -144,6 +144,12 @@ the app's, listed in [`tom_secrets_app`](../tom_secrets_app/README.md).
   or version) gets `TomSecretsInstanceOther` naming the running one and may
   end it (`quitOther`: asked over the channel, or a build before the `who`
   step ended through the process on its port, `tomSecretsPidListeningOn`).
+- **Leaving the demo vault**: `tomSecretsSetDemoAside` moves a data
+  directory whose primary is a demo vault to `<data directory>.demo-<date>`
+  (a real setup is refused, nothing is deleted), takes the app's own files
+  back into a fresh one and removes the service's keychain items of that
+  setup; the app's "Leave the demo vault" calls it once the service
+  stopped.
 - **Other builds' login items**: `TomSecretsOtherLoginItems` finds them
   (macOS: the user's Background Task Management records, `sfltool dumpbtm`,
   of the product's bundle ids `tomSecretsAppBundleIds` at another path;

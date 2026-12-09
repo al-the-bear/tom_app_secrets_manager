@@ -575,10 +575,12 @@ class _MainShellState extends State<TomSecretsMainShell> {
                     ),
                     const Divider(height: 1),
                     if (tomSecretsShowsDemoVault(session))
-                      const TomSecretsDemoBanner(
-                        hint:
-                            'To use your own vault instead, see "Leaving the '
-                            'demo vault" in the user guide.',
+                      TomSecretsDemoBanner(
+                        hint: tomSecretsMayLeaveDemo(context)
+                            ? 'To use your own vault instead: "Leave the demo '
+                                  'vault".'
+                            : 'To use your own vault instead, see "Leaving '
+                                  'the demo vault" in the user guide.',
                       ),
                     if (reminders.shown.isNotEmpty &&
                         _destination != TomSecretsDestination.keys)

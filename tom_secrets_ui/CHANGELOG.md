@@ -2,6 +2,12 @@
 
 ## 0.1.0
 
+- "Leave the demo vault" (`tomSecretsLeaveDemo`, `tomSecretsMayLeaveDemo`,
+  the host's `leaveDemo`): in the demo banner and in Settings › This
+  machine where the primary is a demo vault and the service this
+  machine's; confirmed, the service stops, the host moves the setup aside
+  and the connection attaches again: the First run. The banner's hint names
+  the button.
 - `TomSecretsStaleLoginItems` (the host's port) with
   `TomSecretsStaleLoginItemsModel` and `TomSecretsStaleLoginItemsBanner`:
   the other builds' login items in a banner ("Remove them", "Keep them",

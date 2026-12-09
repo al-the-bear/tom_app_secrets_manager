@@ -324,6 +324,9 @@ final class FakeService implements TomSecretsAdminChannel {
   /// How many times `reload` was asked for.
   int reloads = 0;
 
+  /// How often the service was asked to stop (`shutdown`).
+  int shutdowns = 0;
+
   /// While set, `reload` is refused with it (GitHub unreachable).
   TomSecretsAdminException? failReloads;
 
@@ -1347,6 +1350,10 @@ final class FakeService implements TomSecretsAdminChannel {
           'newHead': 'b' * 40,
           'kept': 0,
         };
+      case 'shutdown':
+        shutdowns++;
+        locked = true;
+        return {'op': 'ok'};
       case 'reload':
         _unlocked();
         reloads++;

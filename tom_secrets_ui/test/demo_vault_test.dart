@@ -230,12 +230,15 @@ void main() {
     late TomSecretsServiceConnection connection;
 
     late List<(String, String)> created;
+    // Where the next demo vault of the user's own is written (the app
+    // picks a random place each time).
+    var ownLocator = _own;
 
     Future<String> create(String token, String device) async {
       created.add((token, device));
       return tomSecretsCreateDemoVault(
         token: token,
-        locator: _own,
+        locator: ownLocator,
         device: device,
         httpClient: server.client,
         baseUrl: FakeGitHubServer.baseUrl,
@@ -244,6 +247,7 @@ void main() {
 
     Future<void> prepare({bool seeded = true}) async {
       created = [];
+      ownLocator = _own;
       dir = _scratch();
       keychain = TomInMemorySecretStore();
       server = FakeGitHubServer();
@@ -383,9 +387,108 @@ void main() {
       expect(titles, contains('Read me'));
       expect(titles, isNot(contains('Before reset')));
     });
+
+    testWidgets('"Leave the demo vault": in the banner and in Settings › This '
+        'machine; confirmed, the service stops, the setup is moved aside and '
+        'the First run opens again, where a vault can be set up', (
+      tester,
+    ) async {
+      await tester.runAsync(prepare);
+      tester.view.physicalSize = const Size(1400, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final asides = <String>[];
+      await tester.pumpWidget(
+        TomSecretsApp(
+          host: TomSecretsHost(
+            service: host,
+            preferences: TomSecretsMemoryPreferences(),
+            demoToken: () async => 'demo-vault-token',
+            createDemo: create,
+            // What the desktop does: the data folder moved aside.
+            leaveDemo: () async {
+              final data = File(firstRun.bootstrapPath).parent.path;
+              final aside = '$data.demo-20261209';
+              Directory(data).renameSync(aside);
+              host.running = false;
+              asides.add(aside);
+              return aside;
+            },
+          ),
+        ),
+      );
+      Future<void> settle(Finder until) async {
+        for (var i = 0; i < 300 && until.evaluate().isEmpty; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)),
+          );
+          await tester.pump();
+        }
+      }
+
+      await settle(find.byKey(const Key('tsm-fr-demo')));
+      await tester.tap(find.byKey(const Key('tsm-fr-demo')));
+      await settle(find.byKey(const Key('tsm-fr-finish')));
+      await tester.tap(find.byKey(const Key('tsm-fr-finish')));
+      await settle(find.byKey(const Key('tsm-demo-leave')));
+      expect(find.byKey(const Key('tsm-demo-leave')), findsOneWidget);
+      expect(
+        find.textContaining('To use your own vault instead: "Leave the demo '
+            'vault".'),
+        findsOneWidget,
+      );
+
+      // Settings › This machine offers it too.
+      await tester.tap(find.text('Settings'));
+      await settle(find.byKey(const Key('tsm-settings-demo-leave')));
+      expect(find.byKey(const Key('tsm-settings-demo-leave')), findsOneWidget);
+
+      // Cancelled: nothing happens.
+      await tester.tap(find.byKey(const Key('tsm-demo-leave')));
+      await tester.pumpAndSettle();
+      expect(find.text('Leave the demo vault?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(asides, isEmpty);
+      expect(host.service.shutdowns, 0);
+
+      // Confirmed: stopped, moved aside, the First run again.
+      await tester.tap(find.byKey(const Key('tsm-settings-demo-leave')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-demo-leave-confirm')));
+      await settle(find.byKey(const Key('tsm-fr-demo')));
+      expect(host.service.shutdowns, 1);
+      expect(host.stoppedReports, 1);
+      expect(asides, hasLength(1));
+      expect(File(firstRun.bootstrapPath).existsSync(), isFalse);
+      expect(find.byKey(const Key('tsm-fr-demo')), findsOneWidget);
+      expect(find.byKey(const Key('tsm-rail')), findsNothing);
+      expect(
+        find.textContaining('The demo setup was moved to ${asides.single}'),
+        findsOneWidget,
+      );
+
+      // The First run sets a vault up again (a new demo here: any vault).
+      ownLocator = 'github:$_slug/demos/demo-0a1b2c3e.kdbx';
+      await tester.tap(find.byKey(const Key('tsm-fr-demo')));
+      await settle(find.byKey(const Key('tsm-fr-finish')));
+      final error = find.descendant(
+        of: find.byKey(const Key('tsm-fr-error')),
+        matching: find.byType(Text),
+      );
+      expect(
+        error,
+        findsNothing,
+        reason: error.evaluate().isEmpty
+            ? ''
+            : tester.widget<Text>(error.first).data,
+      );
+      expect(File(firstRun.bootstrapPath).existsSync(), isTrue);
+    });
   });
 
-  testWidgets('no banner for a vault that is not the demo', (tester) async {
+  testWidgets('no banner and nothing to leave for a vault that is not the '
+      'demo', (tester) async {
     tester.view.physicalSize = const Size(1600, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -395,6 +498,7 @@ void main() {
         host: TomSecretsHost(
           service: FakeHost(service),
           preferences: TomSecretsMemoryPreferences(),
+          leaveDemo: () async => fail('not a demo vault'),
         ),
       ),
     );
@@ -418,5 +522,15 @@ void main() {
     }
     expect(find.byKey(const Key('tsm-rail')), findsOneWidget);
     expect(find.byKey(const Key('tsm-demo-banner')), findsNothing);
+    await tester.tap(find.text('Settings'));
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+    }
+    expect(find.text('This machine'), findsWidgets);
+    expect(find.byKey(const Key('tsm-settings-demo-leave')), findsNothing);
+    expect(find.byKey(const Key('tsm-demo-leave')), findsNothing);
   });
 }

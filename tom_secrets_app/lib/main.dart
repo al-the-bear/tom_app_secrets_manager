@@ -236,6 +236,12 @@ Future<void> main(List<String> args) async {
             browserHostExecutable: serviceHost.browserHostExecutable,
           ),
     entryRequests: entryRequests,
+    // "Leave the demo vault": this machine's demo setup moved aside, the
+    // First run next (the service is stopped first by the app).
+    leaveDemo: () async => tomSecretsSetDemoAside(
+      dataDirectory: data,
+      keychain: Platform.isMacOS ? null : await serviceHost.keychainStore(),
+    ),
     // The alerts on unusual use (protocol.md 7.8): the state beside the
     // pin file, shared with tsm alerts.
     alertState: TomSecretsAlertState(

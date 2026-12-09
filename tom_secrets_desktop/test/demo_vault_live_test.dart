@@ -5,7 +5,9 @@
 // publishing, D8): the token read from the public vault, a demo vault of
 // the user's own written into al-the-bear/tom_tsm_demo_vault, the machine
 // set up with it by the First run, the service started in this process,
-// unlocked with the public password, the vault served from GitHub. Runs
+// unlocked with the public password, the vault served from GitHub; then
+// left ("Leave the demo vault"): the setup moved aside and a vault of the
+// user's own set up by a new First run. Runs
 // only with TSM_LIVE_DEMO_VAULT=1 (it writes to the public repository);
 // the vault it writes is deleted again.
 @TestOn('vm')
@@ -22,6 +24,8 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_service/tom_secrets_service.dart'
     show TomSecretsBootstrap, TomSecretsService, TomSecretsServiceConfig;
 import 'package:tom_core_storage/settings.dart' show TomInMemorySecretStore;
+import 'package:tom_secrets_desktop/tom_secrets_desktop.dart'
+    show tomSecretsBootstrapOf, tomSecretsSetDemoAside;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 void main() {
@@ -94,6 +98,32 @@ void main() {
       final store = (status['stores'] as List).cast<Map>().single;
       expect(store['state'], 'current');
       expect(store['source'], 'github');
+
+      // "Leave the demo vault": the service stopped, the setup moved aside,
+      // and the First run sets a vault of the user's own up there.
+      await admin.close();
+      await service.stop();
+      final data = '${dir.path}/data';
+      final aside = await tomSecretsSetDemoAside(dataDirectory: data);
+      expect(File('$aside/bootstrap.yaml').existsSync(), isTrue);
+      expect(File(firstRun.bootstrapPath).existsSync(), isFalse);
+      final own2 = TomSecretsFirstRun(
+        dataDirectory: data,
+        keychain: TomSecretsStagedSecretStore(available: () async => true),
+      );
+      final result = await own2.run(
+        TomSecretsFirstRunSetup(
+          primary: TomSecretsVaultLocator.parse(
+            'file:${dir.path}/own/primary.kdbx',
+          ),
+          create: true,
+          masterPassword: 'live-own-demo-pw',
+          deviceKey: TomSecretsDeviceKeyMode.keyfile,
+          host: 'live-test',
+        ),
+      );
+      expect(result.created, isTrue);
+      expect(tomSecretsBootstrapOf(data).primary, startsWith('file:'));
     },
     skip: live
         ? false

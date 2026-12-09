@@ -317,15 +317,22 @@ asks first).
 
 ### Leaving the demo vault
 
-The demo is this machine's primary vault. To set up your own vault instead:
+The demo is this machine's primary vault. To set up your own vault instead,
+choose **"Leave the demo vault"**: in the demo banner at the top of the
+window, or in Settings › This machine. After you confirm:
 
-1. Quit the app (its tray menu: "Quit the app").
-2. Rename the app's data folder, for example to `TomSecretsManager.demo`:
-   - macOS: `~/Library/Application Support/TomSecretsManager`;
-   - Windows: `%LOCALAPPDATA%\TomSecretsManager`;
-   - Linux: `~/.local/share/tom-secrets-manager`.
-3. Start the app: the First run wizard opens again. Once your own vault is
-   set up, delete the renamed folder.
+1. the service stops (a service running on its own too: the question says
+   so);
+2. this machine's demo setup is moved aside, into a folder next to the
+   app's data folder named after the date (for example
+   `TomSecretsManager.demo-20261209`); nothing is deleted, and the app keeps
+   its own preferences;
+3. the service's keychain items of that setup are removed;
+4. the First run wizard opens: set up your own vault.
+
+The demo vault stays on GitHub. Once your own vault is set up, you may
+delete the folder the demo setup was moved to; the message after leaving
+names it.
 
 ### Step 1: the vault
 

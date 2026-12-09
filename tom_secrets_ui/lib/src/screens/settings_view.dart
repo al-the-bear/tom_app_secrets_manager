@@ -68,6 +68,7 @@ import '../state/service_choice.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
 import '../state/windows_passkeys.dart';
+import '../widgets/demo_banner.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart'
     show tomSecretsDescribeAdminError, tomSecretsRememberWarning;
@@ -544,6 +545,22 @@ class _SettingsState extends State<TomSecretsSettingsView> {
       icon: Icons.dns_rounded,
       children: [
         _whose('Kept in this machine\'s device settings, by its service.'),
+        if (tomSecretsMayLeaveDemo(context))
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.public_off_rounded),
+            title: const Text('This machine uses the demo vault'),
+            subtitle: const Text(
+              'Back to the First run, to set up your own vault: the demo '
+              'setup is moved aside, nothing is deleted.',
+            ),
+            trailing: OutlinedButton(
+              key: const Key('tsm-settings-demo-leave'),
+              onPressed: () => tomSecretsLeaveDemo(context),
+              child: const Text('Leave the demo vault'),
+            ),
+          ),
         SwitchListTile(
           key: const Key('tsm-settings-serve-all'),
           dense: true,
