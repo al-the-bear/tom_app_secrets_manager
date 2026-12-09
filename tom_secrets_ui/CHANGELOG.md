@@ -2,6 +2,13 @@
 
 ## 0.1.0
 
+- `TomSecretsStaleLoginItems` (the host's port) with
+  `TomSecretsStaleLoginItemsModel` and `TomSecretsStaleLoginItemsBanner`:
+  the other builds' login items in a banner ("Remove them", "Keep them",
+  then "Open Login Items" for what the app cannot remove); kept ones in
+  `loginItems.keptOthers`. `TomSecretsOtherInstanceScreen`: a launch that
+  found another build running names it, "Quit it and start this one" or
+  "Keep it running".
 - An edit shows at once: `TomSecretsSession.save` lists the change in the
   held copy before the save goes out, a new entry opens at once, and
   `saving` names the stores whose save is on its way (a GitHub commit takes

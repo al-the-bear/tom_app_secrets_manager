@@ -38,6 +38,7 @@ import 'clients_view.dart';
 import 'conflicts_view.dart';
 import 'import_view.dart';
 import 'keys_view.dart';
+import 'other_builds.dart';
 import 'pairing_view.dart';
 import 'health_view.dart';
 import 'proposals_view.dart';
@@ -591,6 +592,7 @@ class _MainShellState extends State<TomSecretsMainShell> {
                           if (mounted) setState(() {});
                         },
                       ),
+                    const TomSecretsStaleLoginItemsBanner(),
                     Expanded(
                       child: switch (_destination) {
                         TomSecretsDestination.vaults => TomSecretsVaultBrowser(

@@ -2778,6 +2778,33 @@ token) reads as unreachable, with the relay's reason.
 
 ## Troubleshooting
 
+### "Another copy of Tom Secrets Manager is running"
+
+Only one copy of the app runs at a time. When you start one while another
+build runs (another path or another version: an old development build that
+is still a login item, an older install), the app does not hand over to it.
+It names the running one ("Another copy of Tom Secrets Manager is running:
+*its path*, *its version*. Quit it?"):
+
+- **"Quit it and start this one"** ends the other copy and starts this one.
+  When the other copy does not end, quit it from its icon in the menu bar or
+  tray, then start this one again.
+- **"Keep it running"** leaves it; this copy ends.
+
+The same build started again just brings its window to the front.
+
+### "Other builds of Tom Secrets Manager start at login"
+
+Every build of the app registers itself to start at login. At the start the
+app looks for the login items of other builds (on a Mac, also those of
+before the app's rename) and names them in a banner:
+
+- **"Remove them"** removes them. On a Mac an app can remove only its own
+  login item: a build from 0.1.36 on is started briefly to remove its own;
+  an older build is listed afterwards with "Open Login Items", which opens
+  System Settings › General › Login Items, where you switch it off.
+- **"Keep them"** keeps them; they are not offered again.
+
 ### A vault says "offline"
 
 GitHub is not reachable, or the GitHub token expired. The vault is served

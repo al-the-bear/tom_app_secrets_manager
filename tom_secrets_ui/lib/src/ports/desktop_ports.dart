@@ -11,6 +11,7 @@ library;
 import 'dart:io' show InternetAddress;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter/widgets.dart' show BuildContext, Widget;
 import 'package:tom_basics/utilities.dart'
     show TomClipboardPort, TomProtectedClipboard;
@@ -135,6 +136,53 @@ abstract interface class TomSecretsLoginItem {
 
   /// Turns starting at login on or off.
   Future<void> setEnabled(bool enabled);
+}
+
+/// A login item of another build of the product (an old development
+/// build, one from before a rename), found at the start.
+@immutable
+final class TomSecretsStaleLoginItem {
+  /// The item of the build at [path] (the app bundle on macOS, the
+  /// executable elsewhere), of [version] when known; [removable] when this
+  /// app can remove it (else the OS's settings switch it off).
+  const TomSecretsStaleLoginItem({
+    required this.path,
+    this.version,
+    this.removable = true,
+  });
+
+  /// Where the other build is.
+  final String path;
+
+  /// Its version, when known.
+  final String? version;
+
+  /// Whether [TomSecretsStaleLoginItems.remove] can remove it.
+  final bool removable;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TomSecretsStaleLoginItem &&
+      other.path == path &&
+      other.version == version &&
+      other.removable == removable;
+
+  @override
+  int get hashCode => Object.hash(path, version, removable);
+}
+
+/// The login items of the product's other builds: found at the start and
+/// offered for removal (part-app, "Tray and menu bar").
+abstract interface class TomSecretsStaleLoginItems {
+  /// The other builds' login items.
+  Future<List<TomSecretsStaleLoginItem>> find();
+
+  /// Removes [item]; whether it is gone.
+  Future<bool> remove(TomSecretsStaleLoginItem item);
+
+  /// Opens where the OS lists the login items (macOS: System Settings ›
+  /// General › Login Items); false where there is none to open.
+  Future<bool> openSettings();
 }
 
 /// A signal of the desktop session the app senses for the service (part-
@@ -310,6 +358,7 @@ final class TomSecretsHost {
     this.window,
     this.notifier,
     this.loginItem,
+    this.staleLoginItems,
     this.captureGuard = const TomSecretsNoCaptureGuard(),
     required this.preferences,
     this.keyFiles,
@@ -428,6 +477,9 @@ final class TomSecretsHost {
 
   /// Start at login.
   final TomSecretsLoginItem? loginItem;
+
+  /// The login items of the product's other builds, offered for removal.
+  final TomSecretsStaleLoginItems? staleLoginItems;
 
   /// Screen-capture exclusion.
   final TomSecretsCaptureGuard captureGuard;

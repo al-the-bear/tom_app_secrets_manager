@@ -138,8 +138,20 @@ the app's, listed in [`tom_secrets_app`](../tom_secrets_app/README.md).
   PDFium, which its build downloads).
 - **Web pages**: `tomSecretsDesktopOpenUrl` over `url_launcher`: GitHub's token
   pages in the system browser (`https` only).
-- **One instance**: `TomSecretsSingleInstance`: a second launch brings the
-  window to the front (`app.port` in the data directory).
+- **One instance**: `TomSecretsSingleInstance`: a second launch of the same
+  build brings the window to the front (`app.port` in the data directory);
+  a launch of another build (`TomSecretsAppBuild`: another executable path
+  or version) gets `TomSecretsInstanceOther` naming the running one and may
+  end it (`quitOther`: asked over the channel, or a build before the `who`
+  step ended through the process on its port, `tomSecretsPidListeningOn`).
+- **Other builds' login items**: `TomSecretsOtherLoginItems` finds them
+  (macOS: the user's Background Task Management records, `sfltool dumpbtm`,
+  of the product's bundle ids `tomSecretsAppBundleIds` at another path;
+  Windows: the `Run` value naming another executable; Linux: the autostart
+  entry naming another executable) and removes them; on macOS a build from
+  `tomSecretsRemoveLoginItemSince` on is started with
+  `--remove-login-item`, an older one is switched off in System Settings
+  (`openSettings`).
 - **Auto-type's keyboard** (DP-41): `tomSecretsDesktopKeyboard()`, FFI into
   the OS, no plugin: `TomSecretsMacKeyboard` (`CGEventPost` with Unicode
   text, the Accessibility API for the permission, its prompt and the active
@@ -229,7 +241,10 @@ flutter test
 ```
 
 The service host's tests run the real service in-process on demo vaults; the
-others check one instance, the preferences file, the capture guard per
+others check one instance (`single_instance_test.dart`: the same build,
+another build, a build before the `who` step in a process of its own,
+quitting, strangers), the other builds' login items
+(`other_login_items_test.dart`), the preferences file, the capture guard per
 platform and the tray assets.
 
 `tool/demo_installation.dart <folder> [<app executable>]` writes a demo

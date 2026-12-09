@@ -24,6 +24,8 @@ import 'package:tom_secrets_client/admin.dart'
 import 'package:tom_secrets_desktop/tom_secrets_desktop.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
+import 'src/app_version.dart';
+
 /// The app's name, in the window title, the tray and notifications.
 const String appName = 'Tom Secrets Manager';
 
@@ -32,6 +34,16 @@ Future<void> main(List<String> args) async {
   // directory>`): no window, its result written there.
   if (await tomSecretsRunServiceCheck(args)) exit(0);
   WidgetsFlutterBinding.ensureInitialized();
+  // `--remove-login-item`: another build asks this one to remove its own
+  // login item (a build removes only its own registration), then it ends.
+  if (args.contains(tomSecretsRemoveLoginItemArgument)) {
+    try {
+      await TomSecretsDesktopLoginItem(appName: appName).setEnabled(false);
+    } on Object {
+      // Not registered: nothing to remove.
+    }
+    exit(0);
+  }
   final hidden = args.contains(tomSecretsHiddenArgument);
   // Shift (Alt on Windows) held at the start, or `--choose-service`: the
   // choice of the service, whatever is remembered.
@@ -58,15 +70,49 @@ Future<void> main(List<String> args) async {
   if (entry != null) entryRequests.request(entry);
 
   TomSecretsWindowHost? shown;
-  final instance = await TomSecretsSingleInstance.claim(
+  // One instance per build: a launch of the same build hands over to the
+  // running one; another build (another path or version, an old
+  // development build still a login item) is named and may be quit.
+  final build = TomSecretsAppBuild.current(tomSecretsAppVersion);
+  Future<TomSecretsInstanceClaim> claim() => TomSecretsSingleInstance.claim(
     File('$data${Platform.pathSeparator}app.port'),
+    build: build,
     entry: entry,
     onActivate: (asked) {
       unawaited(shown?.show());
       if (asked != null) entryRequests.request(asked);
     },
+    // Another build asked this one to end (its user chose "Quit it").
+    onQuit: () => exit(0),
   );
-  if (instance == null) exit(0);
+  var claimed = await claim();
+  if (claimed is TomSecretsInstanceHandedOver) exit(0);
+  TomSecretsPluginWindow? asked;
+  if (claimed case final TomSecretsInstanceOther other) {
+    asked = await TomSecretsPluginWindow.create(
+      title: appName,
+      hideOnClose: false,
+    );
+    final start = Completer<bool>();
+    runApp(
+      MaterialApp(
+        title: appName,
+        debugShowCheckedModeBanner: false,
+        theme: tomSecretsTheme(Brightness.light),
+        darkTheme: tomSecretsTheme(Brightness.dark),
+        home: TomSecretsOtherInstanceScreen(
+          path: other.build?.path,
+          version: other.build?.version,
+          onQuit: () => TomSecretsSingleInstance.quitOther(other),
+          onStart: () => start.complete(true),
+          onCancel: () => start.complete(false),
+        ),
+      ),
+    );
+    if (!await start.future) exit(0);
+    claimed = await claim();
+  }
+  if (claimed is! TomSecretsInstanceClaimed) exit(0);
 
   TomSecretsTray? tray;
   try {
@@ -76,11 +122,17 @@ Future<void> main(List<String> args) async {
     // window stays reachable by minimising instead of hiding.
     tray = null;
   }
-  final window = await TomSecretsPluginWindow.create(
-    title: appName,
-    hidden: hidden && tray != null,
-    hideOnClose: tray != null,
-  );
+  // The window of the question above, when it was asked, goes on.
+  final TomSecretsPluginWindow window;
+  if (asked != null) {
+    window = asked..hideOnClose = tray != null;
+  } else {
+    window = await TomSecretsPluginWindow.create(
+      title: appName,
+      hidden: hidden && tray != null,
+      hideOnClose: tray != null,
+    );
+  }
   shown = window;
   TomSecretsNotifier? notifier;
   try {
@@ -92,7 +144,13 @@ Future<void> main(List<String> args) async {
   // login item nor keeps one it registered before (DP-30 is the installed
   // app's default).
   TomSecretsLoginItem? loginItem = TomSecretsDesktopLoginItem(appName: appName);
+  // The login items of the product's other builds, offered for removal at
+  // the start (not on a development run: the installed app is "other" there).
+  TomSecretsStaleLoginItems? staleLoginItems = TomSecretsOtherLoginItems(
+    appName: appName,
+  );
   if (Platform.environment['TSM_LOGIN_ITEM'] == 'off') {
+    staleLoginItems = null;
     try {
       await loginItem.setEnabled(false);
     } on Object {
@@ -130,6 +188,7 @@ Future<void> main(List<String> args) async {
     window: window,
     notifier: notifier,
     loginItem: loginItem,
+    staleLoginItems: staleLoginItems,
     captureGuard: TomSecretsPlatformCaptureGuard(),
     // The OS unlock (Touch ID, Windows Hello; none on Linux) and the screen
     // lock and sleep it senses for the service (part-os-unlock).

@@ -31,6 +31,7 @@ import 'state/refresher.dart';
 import 'state/service_choice.dart';
 import 'state/service_connection.dart';
 import 'state/session_state.dart';
+import 'state/stale_login_items.dart';
 import 'state/usage_alerts.dart';
 import 'state/windows_passkeys.dart';
 import 'widgets/style.dart';
@@ -79,6 +80,14 @@ class _TomSecretsAppState extends State<TomSecretsApp>
     systemVaultsReadOnly: widget.host.systemVaultsReadOnly,
     mailboxRelayFor: widget.host.mailboxRelayFor,
   );
+  // The other builds' login items, where the host finds them.
+  late final TomSecretsStaleLoginItemsModel? _staleLoginItems =
+      widget.host.staleLoginItems == null
+      ? null
+      : TomSecretsStaleLoginItemsModel(
+          port: widget.host.staleLoginItems!,
+          preferences: widget.host.preferences,
+        );
   late final TomSecretsRefresher _refresher = TomSecretsRefresher(
     connection: _connection,
     preferences: widget.host.preferences,
@@ -150,6 +159,7 @@ class _TomSecretsAppState extends State<TomSecretsApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_staleLoginItems?.start().catchError((Object _) {}));
     _bridge.start();
     _health.start();
     _watch.start();
@@ -176,6 +186,7 @@ class _TomSecretsAppState extends State<TomSecretsApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _refresher.dispose();
+    _staleLoginItems?.dispose();
     _bridge.dispose();
     _health.dispose();
     _watch.dispose();
@@ -201,6 +212,9 @@ class _TomSecretsAppState extends State<TomSecretsApp>
       ChangeNotifierProvider<TomSecretsServiceChoice?>.value(value: _choice),
       ChangeNotifierProvider.value(value: _session),
       ChangeNotifierProvider.value(value: _refresher),
+      ChangeNotifierProvider<TomSecretsStaleLoginItemsModel?>.value(
+        value: _staleLoginItems,
+      ),
       ChangeNotifierProvider.value(value: _osUnlock),
       ChangeNotifierProvider.value(value: _health),
       ChangeNotifierProvider.value(value: _quickAccess),

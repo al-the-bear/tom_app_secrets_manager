@@ -14,7 +14,11 @@ unlocked vaults and answers the programs on the machine; the app starts it,
 unlocks and locks it, edits the vaults through it, and answers the approvals
 it asks for.
 
-- One instance per user; a second launch brings the window to the front.
+- One instance per user; a second launch of the same build brings the
+  window to the front; a launch of another build (another path or version)
+  names the running one and offers to quit it and start this one.
+- At the start, the login items of the product's other builds are offered
+  for removal.
 - Started at login with `--hidden` it starts in the tray; closing the window
   keeps it there, and it quits only from the tray menu (DP-30). Quitting
   leaves the service running (BP-14). Settings › "Run the service on its
@@ -146,12 +150,13 @@ carries the browser extension's Safari build (`tom_secrets_browser/extension`,
 | Setting | Effect |
 | --- | --- |
 | `--hidden` | start in the tray without showing the window (the login item passes it) |
+| `--remove-login-item` | remove this build's own login item and end (another build asks it, to remove a stale login item) |
 | `TSM_DATA_DIR` | the data directory (default `~/Library/Application Support/TomSecretsManager`, `%LOCALAPPDATA%\TomSecretsManager`, `~/.local/share/tom-secrets-manager`) |
 | `TSM_RUNTIME_DIR` | where the running service is found |
 | `TSM_SERVICE` | the service executable to start, instead of the one installed on its own or beside the app |
 | `TSM_CONFIG_DIR` | the folder of the pin file `services` (the service identities the app and `tsm` trust; default `~/.config/tsm`, `%APPDATA%\tsm`) |
 | `TSM_INSTALL_DIR` | the folder of the service installed on its own (Settings › "Run the service on its own", `tsm install`) |
-| `TSM_LOGIN_ITEM=off` | a development run does not register its build as a login item, and removes such a registration made before |
+| `TSM_LOGIN_ITEM=off` | a development run does not register its build as a login item, removes such a registration made before, and offers no other build's login item for removal |
 
 Everything else is set in the app: its Settings screen (see the
 [user guide](doc/user_guide.md#settings)).

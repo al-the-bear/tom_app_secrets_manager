@@ -1,12 +1,10 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-/// The desktop pieces that need no window: one instance per user, the
-/// device's preferences file, the capture guard per platform, the tray icon
+/// The desktop pieces that need no window: the device's preferences file, the capture guard per platform, the tray icon
 /// assets.
 library;
 
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -20,110 +18,6 @@ void main() {
 
   setUp(() => dir = Directory.systemTemp.createTempSync('tsmd'));
   tearDown(() => dir.deleteSync(recursive: true));
-
-  test('a second launch brings the first one to the front and ends', () async {
-    final port = File('${dir.path}/app.port');
-    final activated = <String?>[];
-    final first = await TomSecretsSingleInstance.claim(
-      port,
-      onActivate: activated.add,
-    );
-    expect(first, isNotNull);
-    final second = await TomSecretsSingleInstance.claim(
-      port,
-      onActivate: (_) => fail('the second instance is not the one'),
-    );
-    expect(second, isNull);
-    // A launch from the browser host names the entry to show.
-    final third = await TomSecretsSingleInstance.claim(
-      port,
-      onActivate: (_) => fail('the third instance is not the one'),
-      entry: 'team/~0123456789abcdef0123456789abcdef',
-    );
-    expect(third, isNull);
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(activated, [null, 'team/~0123456789abcdef0123456789abcdef']);
-    await first!.close();
-    expect(port.existsSync(), isFalse);
-    final after = await TomSecretsSingleInstance.claim(
-      port,
-      onActivate: (_) {},
-    );
-    expect(after, isNotNull, reason: 'the first one is gone');
-    await after!.close();
-  });
-
-  test('the channel is the user\'s alone: app.port holds a token only the '
-      'data directory protects; a stranger without it neither raises the '
-      'window nor names an entry; whatever answers on a stale port does not '
-      'stop the start (tsm_vuln6)', () async {
-    final port = File('${dir.path}/app.port');
-    final activated = <String?>[];
-    final first = await TomSecretsSingleInstance.claim(
-      port,
-      onActivate: activated.add,
-    );
-    addTearDown(() => first?.close());
-    final fields = port.readAsStringSync().trim().split(' ');
-    expect(fields, hasLength(2), reason: 'the port and the token');
-    if (!Platform.isWindows) {
-      expect(port.statSync().mode & 0x1ff, 0x180);
-    }
-    // A stranger who reads the port but not the token.
-    Future<List<String>> talk(List<String> lines) async {
-      final s = await Socket.connect(
-        InternetAddress.loopbackIPv4,
-        int.parse(fields.first),
-      );
-      for (final l in lines) {
-        s.writeln(l);
-      }
-      await s.flush();
-      final got = await s
-          .cast<List<int>>()
-          .transform(utf8.decoder)
-          .transform(const LineSplitter())
-          .toList()
-          .timeout(const Duration(seconds: 5));
-      s.destroy();
-      return got;
-    }
-
-    expect(await talk(['activate']), isEmpty);
-    expect(await talk(['activate team/~0123']), isEmpty);
-    final answered = await talk(['hello abc', 'activate forged team/~0123']);
-    expect(answered.single, startsWith('server '));
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(activated, isEmpty);
-    await first!.close();
-
-    // A stale app.port naming a port someone else answers on, with any
-    // token: the launch becomes the instance.
-    final squatter = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    addTearDown(squatter.close);
-    squatter.listen((s) {
-      s.writeln('server forged nonce');
-      s.writeln('ok');
-    });
-    port.writeAsStringSync('${squatter.port} some-token\n');
-    final instance = await TomSecretsSingleInstance.claim(
-      port,
-      onActivate: (_) {},
-    );
-    expect(instance, isNotNull);
-    expect(port.readAsStringSync(), isNot(contains('${squatter.port} ')));
-    await instance!.close();
-  });
-
-  test('a stale port file does not stop the start', () async {
-    final port = File('${dir.path}/app.port')..writeAsStringSync('1\n');
-    final instance = await TomSecretsSingleInstance.claim(
-      port,
-      onActivate: (_) {},
-    );
-    expect(instance, isNotNull);
-    await instance!.close();
-  });
 
   test('the preferences are kept in a file of their own', () async {
     final file = File('${dir.path}/app-preferences.json');

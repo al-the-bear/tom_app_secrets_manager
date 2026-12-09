@@ -2,6 +2,18 @@
 
 ## 0.1.0
 
+- The one-instance channel names the build (`TomSecretsAppBuild`: the
+  executable's path, version and process id) after the proof (`who`,
+  `build`): `claim` answers `TomSecretsInstanceClaimed`,
+  `TomSecretsInstanceHandedOver` (the same build) or
+  `TomSecretsInstanceOther` (another build, or one before `who`); a
+  build's `quit` ends it (`quitOther`; a build before `who` through the
+  process on its port, `tomSecretsPidListeningOn`). A launch of a build
+  before `who` is still taken.
+- `TomSecretsOtherLoginItems`: the login items of the product's other
+  builds, found (macOS `sfltool dumpbtm`, Windows `Run`, Linux autostart)
+  and removed (macOS: `--remove-login-item` from 0.1.36 on, else System
+  Settings).
 - The one-instance channel (tsm_vuln6): `app.port` holds the port and a
   token made at each start (mode 0600 in the user's data directory); a
   launch and the running app prove the token to each other with

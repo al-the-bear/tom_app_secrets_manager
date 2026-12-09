@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.36
+
+- A launch of another build (another path or version: an old development
+  build still a login item) no longer hands over to the running one: it
+  says "Another copy of Tom Secrets Manager is running: <path>, <version>.
+  Quit it?" with "Quit it and start this one" and "Keep it running". The
+  same build started again still brings the window to the front.
+- At the start, the login items of the product's other builds (on macOS
+  also those of the bundle id before the rename) are offered for removal;
+  `--remove-login-item` removes this build's own login item and ends.
+- `tomSecretsAppVersion` (`lib/src/app_version.dart`, the pubspec's version,
+  checked by `test/app_version_test.dart`).
+
 ## 0.1.35
 
 - Refresh: a button in the top bar and Cmd+R (Ctrl+R on Windows and
