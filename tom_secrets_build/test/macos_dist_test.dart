@@ -76,7 +76,8 @@ void main() {
     ).createSync('tsm');
     final order = [
       for (final c in secretsMacSigningOrder(app))
-        (p.relative(c.path, from: app), c.kind),
+        // The bundle's paths, with / on every platform.
+        (p.split(p.relative(c.path, from: app)).join('/'), c.kind),
     ];
     expect(order, [
       ('Contents/Resources/tsm/lib/libtom_pqc.dylib', SecretsMacCodeKind.tool),

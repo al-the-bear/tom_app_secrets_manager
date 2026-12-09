@@ -3,6 +3,8 @@
 /// and apksigner lookup, the file names.
 library;
 
+import 'dart:io';
+
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:tom_secrets_build/tom_secrets_build.dart';
@@ -40,10 +42,12 @@ void main() {
   test('the SDK from local.properties; the newest apksigner', () {
     final root = secretsScratchDir('android_sdk');
     final sdk = p.join(root.path, 'sdk');
+    // The build-tools' script: apksigner.bat on Windows.
+    final apksigner = Platform.isWindows ? 'apksigner.bat' : 'apksigner';
     secretsWriteFile(root, 'mobile/android/local.properties', 'sdk.dir=$sdk\n');
-    secretsWriteFile(root, 'sdk/build-tools/35.0.0/apksigner', '');
-    secretsWriteFile(root, 'sdk/build-tools/36.1.0/apksigner', '');
-    secretsWriteFile(root, 'sdk/build-tools/36.0.0/apksigner', '');
+    secretsWriteFile(root, 'sdk/build-tools/35.0.0/$apksigner', '');
+    secretsWriteFile(root, 'sdk/build-tools/36.1.0/$apksigner', '');
+    secretsWriteFile(root, 'sdk/build-tools/36.0.0/$apksigner', '');
     expect(secretsAndroidSdk(p.join(root.path, 'mobile'), const {}), sdk);
     expect(
       secretsAndroidSdk(p.join(root.path, 'none'), const {'ANDROID_HOME': 'h'}),
@@ -51,7 +55,7 @@ void main() {
     );
     expect(
       secretsApksigner(sdk),
-      p.join(sdk, 'build-tools', '36.1.0', 'apksigner'),
+      p.join(sdk, 'build-tools', '36.1.0', apksigner),
     );
     expect(
       secretsMobileAabName('0.1.0'),

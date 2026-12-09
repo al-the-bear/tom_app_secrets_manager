@@ -364,8 +364,9 @@ void main() {
           tomSecretsCheckInstalledService(
             data,
             stop: stop,
-            runtimeDirectory: '${dir.path}${sep}run',
-            configDirectory: '${dir.path}${sep}config',
+            // The same strings the host pinned the service under.
+            runtimeDirectory: env['TSM_RUNTIME_DIR'],
+            configDirectory: env['TSM_CONFIG_DIR'],
             installDirectory: install,
             environment: env,
           );
