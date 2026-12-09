@@ -452,23 +452,39 @@ the tools `:release` assembled in `release/<version>/stage-macos-arm64/`. It
 needs the team's identities in the login keychain and a notarisation
 profile or the App Store Connect API key (Configuration, below). Its steps:
 
-1. `sign`: copies of the app and the tools signed with the **Developer ID
+1. `autofill`: the AutoFill provider `TomSecretsAutofill.appex` built for
+   the team (`xcodebuild … TSM_TEAM_ID=<team> CODE_SIGNING_ALLOWED=NO`,
+   into `tom_secrets_app/build/autofill-team`), when both Developer ID
+   provisioning profiles are installed and valid: "TSM macOS App DevID"
+   and "TSM macOS AutoFill DevID" (`TSM_MACOS_APP_PROFILE`,
+   `TSM_MACOS_AUTOFILL_PROFILE`), granting the App Group and the keychain
+   group the provider's `Info.plist` names, the provider's also the
+   AutoFill credential provider. Without them the app is distributed
+   without the provider and the stage says why (a warning).
+2. `sign`: copies of the app and the tools signed with the **Developer ID
    Application** identity, under the hardened runtime with a secure
    timestamp, inside-out: `tsm/lib` and `tsm/bin` first, then app
    extensions and frameworks, the bundle last with the app's
-   `Runner/Release.entitlements`. The Dart executables (`tsm`, the service,
+   `Runner/Release.entitlements`. With the provider: the appex goes into
+   `Contents/PlugIns` with its profile as `embedded.provisionprofile`, the
+   app gets its own, its `TSMAppGroup`, `TSMAutofillAppGroup` and
+   `TSMAutofillKeychainGroup` are set to the team's groups, and both are
+   signed with entitlements made from the profiles
+   (`lib/src/macos_autofill.dart`: the application identifier, the team,
+   the App Group, the keychain group, the AutoFill credential provider;
+   the provider sandboxed). The Dart executables (`tsm`, the service,
    the browser host) get `com.apple.security.cs.allow-unsigned-executable-memory`,
    without which the hardened runtime kills them (exit 137). Then `codesign
    --verify --strict --deep`.
-2. `check`: the signed app's self-check of its own service
+3. `check`: the signed app's self-check of its own service
    (`--check-service` over a demo installation: started from its tools
    folder, in-app, unlocked, stopped), and the signed tools' smoke run.
-3. `notarize app`: the app as a zip to `notarytool submit --wait`, then
+4. `notarize app`: the app as a zip to `notarytool submit --wait`, then
    stapled.
-4. `dmg`: the stapled app with a link to `/Applications` in a DMG
+5. `dmg`: the stapled app with a link to `/Applications` in a DMG
    (`hdiutil`, UDZO), signed, notarised and stapled:
    `tom_secrets_manager-<version>-macos-arm64.dmg`.
-5. `pkg`: the signed tools as `tom_secrets_tsm-<version>-macos-arm64.pkg`
+6. `pkg`: the signed tools as `tom_secrets_tsm-<version>-macos-arm64.pkg`
    (`pkgbuild`, receipt `de.kyaw.tomSecretsApp.tools`), signed with the
    **Developer ID Installer** identity (`productsign`), notarised and
    stapled. It installs `bin/`, `lib/` and the licences into
@@ -476,7 +492,7 @@ profile or the App Store Connect API key (Configuration, below). Its steps:
    `/etc/paths.d/tom-secrets-manager`, which puts that `bin` on the `PATH`
    of new login shells. It has no scripts: nothing runs as root, and
    `tsm install` (the service on its own) stays the user's step.
-6. `assess`: `spctl --assess` of the app (`execute`), the DMG (`open`) and
+7. `assess`: `spctl --assess` of the app (`execute`), the DMG (`open`) and
    the package (`install`), each "Notarized Developer ID";
    `stapler validate` of all three; `pkgutil --check-signature`. The app
    and tools zips of `release/<version>/` are made again from the signed
@@ -770,6 +786,12 @@ same committed source.
   fingerprint (`tool/apt_publish.sh`).
 - `TSM_MANAGER_REPO`, `TSM_CLIENTS_REPO`: the two other repositories for
   `tool/deb_in_container.sh` (default: found as the CI finds them).
+- `TSM_MACOS_APP_PROFILE`, `TSM_MACOS_AUTOFILL_PROFILE`: the names of the
+  Developer ID provisioning profiles `:macos-dist` embeds with the
+  AutoFill provider (default "TSM macOS App DevID", "TSM macOS AutoFill
+  DevID"), installed in `~/Library/Developer/Xcode/UserData/Provisioning
+  Profiles` (a double-clicked Developer ID profile goes into System
+  Settings instead: copy the downloaded file there, named by its UUID).
 - `TSM_TEAM_ID`: the Apple team whose Developer ID identities
   `:release` (Application only), `:macos-dist` and `:signing` use (default
   `76GL2352WM`);

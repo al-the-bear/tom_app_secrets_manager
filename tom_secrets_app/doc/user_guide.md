@@ -2703,8 +2703,9 @@ Secrets Manager" off deletes the copy and its key from this Mac.
 "QuickType suggestions" (on by default) lets the keyboard suggest the
 login of the site: macOS is told the site and the user name, never a
 password. The provider cannot save a new login: add it in the app or let
-the browser extension propose it. AutoFill needs the team-signed build of
-the app; a build without it says so here.
+the browser extension propose it. AutoFill needs the team-signed app: the
+release's DMG and the Homebrew cask carry the provider; a build made from
+the sources has none and says so here.
 
 ![Settings: Password AutoFill](images/settings-autofill-light.png)
 

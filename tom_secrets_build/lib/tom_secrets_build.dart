@@ -17,6 +17,7 @@ export 'src/deb.dart';
 export 'src/ios_store.dart';
 export 'src/keychain_leftovers.dart';
 export 'src/licence_boundary.dart';
+export 'src/macos_autofill.dart';
 export 'src/macos_dist.dart';
 export 'src/msix.dart';
 export 'src/release.dart';

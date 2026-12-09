@@ -99,12 +99,22 @@ Passkeys (macOS 14, `ProvidesPasskeys`):
   passkeys' keys and a pending file). Dart opens the pending file the kit
   seals, `pending_swift_vector.json`, written with
   `TSM_UPDATE_VECTORS=1 swift test`.
-- The extension target is in `Runner.xcodeproj` but not embedded in the
-  app: its entitlements (the AutoFill credential provider, the App Group,
-  the keychain access group) need the Apple Developer team's provisioning
-  profile (DP-176). `Runner/Configs/Autofill.xcconfig` names the team
-  (`TSM_TEAM_ID`, empty) and derives the groups from it; without it the
-  app says AutoFill is not configured.
+- The extension's entitlements (the AutoFill credential provider, the App
+  Group, the keychain access group) need the Apple Developer team's
+  provisioning profiles (DP-176), so the provider is embedded in the
+  team-signed distribution only (`tom_secrets_build`'s `ci.sh
+  :macos-dist`): it builds the target for the team (`TSM_TEAM_ID=<team>`
+  on the `xcodebuild` command line, so the groups resolve), puts
+  `TomSecretsAutofill.appex` into `Contents/PlugIns`, embeds the Developer
+  ID profiles "TSM macOS AutoFill DevID" (the provider) and "TSM macOS
+  App DevID" (the app; both grant the AutoFill credential provider), sets
+  the app's `TSMAppGroup`, `TSMAutofillAppGroup` and
+  `TSMAutofillKeychainGroup`, and signs both with the entitlements the
+  profiles allow. Developer ID, outside the Mac App Store, carries the
+  AutoFill entitlement. `Runner/Configs/Autofill.xcconfig` keeps
+  `TSM_TEAM_ID` empty, so every other build (`flutter build macos`,
+  `ci.sh :release`) has no provider and no App Group, and the app says
+  AutoFill is not configured.
 - Compile it unsigned:
   `xcodebuild -project macos/Runner.xcodeproj -target TomSecretsAutofill
   CODE_SIGNING_ALLOWED=NO build` (`ci.sh :analyze` does).
@@ -164,10 +174,12 @@ Everything else is set in the app: its Settings screen (see the
 ## Limits
 
 - Linux cannot keep the window out of screen capture.
-- The macOS app is ad-hoc signed, not notarised: the first start needs
-  Control-click › Open.
-- The macOS AutoFill provider is in the team-signed build only; the
-  ad-hoc signed build has none (Settings › Password AutoFill says so).
+- A macOS app built here (`flutter build macos`) is ad-hoc signed and not
+  notarised: its first start needs Control-click › Open. The release's
+  DMG and Homebrew cask are signed with the Developer ID and notarised.
+- The macOS AutoFill provider is in the team-signed distribution only
+  (`ci.sh :macos-dist`); any other build has none (Settings › Password
+  AutoFill says so).
 - The Safari Web Extension is in the team-signed build only; until then
   Safari users fill logins through the AutoFill provider of that build, or
   use a Chromium browser or Firefox with the extension.

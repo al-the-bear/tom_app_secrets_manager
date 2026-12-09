@@ -14,6 +14,7 @@ import 'ci_workspace.dart';
 import 'deb.dart';
 import 'ios_store.dart';
 import 'licence_boundary.dart';
+import 'macos_autofill.dart';
 import 'macos_dist.dart';
 import 'msix.dart';
 import 'release.dart';
@@ -148,7 +149,10 @@ const Map<String, String> secretsCiStageDescriptions = {
       ':all; macOS only, after :release): the app signed with the team\'s '
       'Developer ID Application identity (hardened runtime, '
       'Release.entitlements, every nested binary of tsm/bin signed '
-      'inside-out), its self-check of its own service, notarised and '
+      'inside-out; with the team\'s Developer ID profiles TSM macOS App '
+      'DevID and TSM macOS AutoFill DevID (TSM_MACOS_APP_PROFILE, '
+      'TSM_MACOS_AUTOFILL_PROFILE) the AutoFill provider built for the '
+      'team and embedded, else left out with a warning), its self-check of its own service, notarised and '
       'stapled, in a DMG signed, notarised and stapled; tsm, the service '
       'and the browser host as a .pkg signed with the Developer ID '
       'Installer identity (into /usr/local/tom-secrets-manager, no '
@@ -769,6 +773,7 @@ extension on SecretsCiStages {
     required String label,
     required String log,
     required String out,
+    List<String> settings = const [],
   }) async {
     final app = CiPackage(
       name: workspace.relative(p.join(workspace.repoRoot, 'tom_secrets_app')),
@@ -791,6 +796,7 @@ extension on SecretsCiStages {
           'Release',
           'CODE_SIGNING_ALLOWED=NO',
           'SYMROOT=$symroot',
+          ...settings,
           'build',
         ], workingDirectory: _appMacos),
       ],
@@ -1397,6 +1403,99 @@ extension on SecretsCiStages {
     ]);
   }
 
+  /// The AutoFill provider for the team-signed distribution: built for
+  /// [team] (its groups resolved, unsigned), with the app's and its own
+  /// Developer ID profiles; null, said as a warning, when one is missing or
+  /// does not grant what the provider needs (the app is then distributed
+  /// without it).
+  Future<SecretsMacAutofill?> _teamAutofill(
+    CiRun run,
+    String stage,
+    String team,
+  ) async {
+    void leaveOut(String why) => run.console.writeln(
+      '[$stage] warning: the AutoFill provider is left out: $why',
+    );
+    final env = Platform.environment;
+    String named(String variable, String fallback) =>
+        env[variable]?.trim().isNotEmpty == true
+        ? env[variable]!.trim()
+        : fallback;
+    final appProfile = await secretsFindMacProfile(
+      named(secretsMacAppProfileVariable, secretsDefaultMacAppProfile),
+      team,
+    );
+    final profile = await secretsFindMacProfile(
+      named(
+        secretsMacAutofillProfileVariable,
+        secretsDefaultMacAutofillProfile,
+      ),
+      team,
+    );
+    if (appProfile == null || profile == null) {
+      leaveOut(
+        'no installed, valid Developer ID profile '
+        '"${appProfile == null ? named(secretsMacAppProfileVariable, secretsDefaultMacAppProfile) : named(secretsMacAutofillProfileVariable, secretsDefaultMacAutofillProfile)}" '
+        'of team $team',
+      );
+      return null;
+    }
+    await _extensionTargetBuild(
+      run,
+      stage,
+      target: 'TomSecretsAutofill',
+      label: 'autofill',
+      log: 'macos_dist.autofill.log',
+      out: 'autofill-team',
+      settings: ['TSM_TEAM_ID=$team'],
+    );
+    if (!run.outcomes.last.ok) {
+      leaveOut('its build failed');
+      return null;
+    }
+    final appex = p.join(
+      p.join(workspace.repoRoot, 'tom_secrets_app'),
+      'build',
+      'autofill-team',
+      'Release',
+      secretsMacAutofillAppex,
+    );
+    final info = await secretsReadPlist(
+      p.join(appex, 'Contents', 'Info.plist'),
+    );
+    final appGroup = '${info['TSMAutofillAppGroup'] ?? ''}';
+    final keychainGroup = '${info['TSMAutofillKeychainGroup'] ?? ''}';
+    final problem =
+        secretsMacProfileProblem(
+          profile,
+          appGroup: appGroup,
+          keychainGroup: keychainGroup,
+          autofill: true,
+        ) ??
+        secretsMacProfileProblem(
+          appProfile,
+          appGroup: appGroup,
+          keychainGroup: keychainGroup,
+        );
+    if (problem != null) {
+      leaveOut(problem);
+      return null;
+    }
+    if (!appProfile.grants(secretsAutofillEntitlement)) {
+      run.console.writeln(
+        '[$stage] warning: ${appProfile.name} does not grant the AutoFill '
+        'credential provider: the app cannot write QuickType identities',
+      );
+    }
+    return SecretsMacAutofill(
+      appex: appex,
+      profile: profile,
+      appProfile: appProfile,
+      appGroup: appGroup,
+      keychainGroup: keychainGroup,
+    );
+  }
+
   /// The macOS distribution of the release `:release` built: one step per
   /// phase of `bin/macos_dist.dart`, stopping at the first red.
   Future<void> _macosDist(CiRun run) async {
@@ -1431,6 +1530,7 @@ extension on SecretsCiStages {
       run.fail(stage, 'signing', 'macos_dist.log', found.problem!);
       return;
     }
+    final autofill = await _teamAutofill(run, stage, found.signing!.teamId);
     final inputs = SecretsMacDistInputs(
       version: version,
       platform: platform,
@@ -1443,6 +1543,7 @@ extension on SecretsCiStages {
         'Release.entitlements',
       ),
       signing: found.signing!,
+      autofill: autofill,
     );
     final inputsFile = File(p.join(releaseRoot, 'macos_dist_inputs.json'))
       ..writeAsStringSync(jsonEncode(inputs.toJson()));
