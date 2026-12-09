@@ -18,7 +18,7 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 const _installedApp = '/Applications/Tom Secrets Manager.app';
 const _oldBuild =
-    '/Users/demo/al_the_bear_old/tom_secrets_app/build/macos/Build/Products/'
+    '/Users/demo/old-checkout/tom_secrets_app/build/macos/Build/Products/'
     'Release/tom_secrets_app.app';
 const _newerBuild = '/Users/demo/Builds/Tom Secrets Manager.app';
 

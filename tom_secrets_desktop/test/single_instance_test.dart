@@ -77,7 +77,7 @@ void main() {
     );
     final instance = (first as TomSecretsInstanceClaimed).instance;
     const oldDevelopment = TomSecretsAppBuild(
-      path: '/Users/demo/al_the_bear_old/build/macos/Build/Products/Release/'
+      path: '/Users/demo/old-checkout/build/macos/Build/Products/Release/'
           'tom_secrets_app.app/Contents/MacOS/tom_secrets_app',
       version: '0.1.36',
       pid: 2,

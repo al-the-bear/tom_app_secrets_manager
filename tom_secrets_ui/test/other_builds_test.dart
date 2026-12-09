@@ -14,7 +14,7 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 import 'support/fake_service.dart';
 
 const _old = TomSecretsStaleLoginItem(
-  path: '/Users/demo/al_the_bear_old/build/tom_secrets_app.app',
+  path: '/Users/demo/old-checkout/build/tom_secrets_app.app',
   version: '0.1.0',
   removable: false,
 );
@@ -171,7 +171,7 @@ void main() {
       await pump(
         tester,
         TomSecretsOtherInstanceScreen(
-          path: '/Users/demo/al_the_bear_old/build/tom_secrets_app.app',
+          path: '/Users/demo/old-checkout/build/tom_secrets_app.app',
           version: '0.1.0',
           onQuit: () async {
             quits++;
@@ -188,7 +188,7 @@ void main() {
             )
             .data,
         'Another copy of Tom Secrets Manager is running: '
-        '/Users/demo/al_the_bear_old/build/tom_secrets_app.app, 0.1.0. '
+        '/Users/demo/old-checkout/build/tom_secrets_app.app, 0.1.0. '
         'Quit it?',
       );
       ends = false;
