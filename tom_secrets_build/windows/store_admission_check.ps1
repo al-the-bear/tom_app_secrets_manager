@@ -134,14 +134,12 @@ try {
   Check 'unsigned (the Store signs it)' (-not (Test-Path (Join-Path $layout 'AppxSignature.p7x')))
 
   # ── a throwaway certificate with the Store's publisher ──────────────────
+  # In the machine's store: its key is the machine's, which an elevated
+  # session reaches even over key-based SSH (no DPAPI user key there).
   $cert = New-SelfSignedCertificate -Type Custom -Subject $publisher `
     -FriendlyName 'Tom Secrets Manager store admission check (throwaway)' `
-    -KeyUsage DigitalSignature -CertStoreLocation 'Cert:\CurrentUser\My' `
+    -KeyUsage DigitalSignature -CertStoreLocation 'Cert:\LocalMachine\My' `
     -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-  $pfxPassword = [Guid]::NewGuid().ToString('N')
-  $pfx = Join-Path $Work 'check.pfx'
-  Export-PfxCertificate -Cert $cert -FilePath $pfx `
-    -Password (ConvertTo-SecureString $pfxPassword -AsPlainText -Force) | Out-Null
   $cer = Join-Path $Work 'check.cer'
   Export-Certificate -Cert $cert -FilePath $cer | Out-Null
   $trusted = Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople'
@@ -160,7 +158,7 @@ try {
     $msix = Join-Path $Work "$name.msix"
     & $makeappx pack /o /d $dir /p $msix | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "makeappx pack $name failed ($LASTEXITCODE)" }
-    & $signtool sign /fd SHA256 /f $pfx /p $pfxPassword $msix | Out-Null
+    & $signtool sign /fd SHA256 /sm /s My /sha1 $cert.Thumbprint $msix | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "signtool $name failed ($LASTEXITCODE)" }
     $msix
   }
@@ -191,10 +189,32 @@ try {
   $env:TSM_CONFIG_DIR = Join-Path $data 'config'
   $env:TSM_INSTALL_DIR = $installDir
 
+  # A command line run inside the package, as Windows runs the package's
+  # programs (they are not started by their path from outside it), with
+  # the check's environment: its output and exit code.
+  function Invoke-InPackage([string]$line) {
+    $tag = [Guid]::NewGuid().ToString('N')
+    $o = Join-Path $Work "$tag.out"
+    $code = Join-Path $Work "$tag.code"
+    $set = (('TSM_DATA_DIR', 'TSM_RUNTIME_DIR', 'TSM_CONFIG_DIR', 'TSM_INSTALL_DIR') |
+      ForEach-Object { "set `"$_=$((Get-Item "Env:$_").Value)`"" }) -join ' & '
+    $pkg = Get-AppxPackage -Name $identityName
+    Invoke-CommandInDesktopPackage -PackageFamilyName $pkg.PackageFamilyName `
+      -AppId 'TomSecretsManager' -Command "$env:SystemRoot\System32\cmd.exe" `
+      -Args "/d /s /c `"$set & $line > `"$o`" 2>&1 & call echo %^ERRORLEVEL% > `"$code`"`""
+    for ($i = 0; $i -lt 240 -and -not (Test-Path $code); $i++) { Start-Sleep -Milliseconds 500 }
+    Start-Sleep -Milliseconds 300
+    [pscustomobject]@{
+      code = if (Test-Path $code) { [int]((Get-Content -Raw $code).Trim()) } else { -1 }
+      text = (Get-Content -Raw $o -ErrorAction SilentlyContinue | Out-String).Trim()
+    }
+  }
+
   # ── 2. tsm install from the package ─────────────────────────────────────
   "== tsm install from $tsm"
-  $out = & $tsm install --app $app --no-login 2>&1
-  Check 'tsm install --no-login from the package''s tsm\bin' ($LASTEXITCODE -eq 0) ($out -join ' ')
+  $ti = Invoke-InPackage "`"$tsm`" install --app `"$app`" --no-login"
+  Check 'tsm install --no-login from the package''s tsm\bin' ($ti.code -eq 0) "$($ti.code) $($ti.text)"
+  if ($ti.text) { $ti.text }
   $record = Get-Content -Raw (Join-Path $installDir 'install.json') | ConvertFrom-Json
   Check 'install.json names the app in its package' ($record.apps -contains $app) ($record.apps -join ', ')
   Check 'install.json names the package''s tsm' ($record.apps -contains $tsm) ($record.apps -join ', ')
@@ -213,8 +233,12 @@ try {
     Write-Output $text | Out-Host
     $text | ConvertFrom-Json
   }
-  # The plugin's check, run as Windows starts it: by its path.
+  # The plugin's check: the package's plugin inside its package, as
+  # Windows starts it; a copy elsewhere by its path.
   function Invoke-PluginCheck([string]$exe) {
+    if ($exe -like "$env:ProgramFiles\WindowsApps\*") {
+      return Invoke-InPackage "`"$exe`" --check-service"
+    }
     $o = Join-Path $Work 'plugin.out'
     $e = Join-Path $Work 'plugin.err'
     $p = Start-Process -FilePath $exe -ArgumentList '--check-service' -Wait -PassThru `
@@ -245,7 +269,7 @@ try {
     $pr.code -eq 0 -and $pr.text -like 'admitted:*') $pr.text
   $stray = Join-Path $Work 'stray\tsm-passkey-plugin.exe'
   New-Item -ItemType Directory -Force (Split-Path $stray) | Out-Null
-  Copy-Item $plugin $stray
+  Copy-Item (Join-Path $layout 'tsm\bin\tsm-passkey-plugin.exe') $stray
   $sr = Invoke-PluginCheck $stray
   Check 'a copy of the plugin outside the package is refused' (
     $sr.code -ne 0 -and $sr.text -like '*refused*') $sr.text
@@ -284,13 +308,20 @@ try {
   $p = Get-AppxPackage -Name $identityName
   if ($p) { Remove-AppxPackage -Package $p.PackageFullName }
   if ($trusted) { Remove-Item -Force "Cert:\LocalMachine\TrustedPeople\$($trusted.Thumbprint)" -ErrorAction SilentlyContinue }
-  if ($cert) { Remove-Item -Force "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue }
+  if ($cert) {
+    # The certificate and its private key (Windows PowerShell's provider
+    # keeps the key when it removes a certificate).
+    $key = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
+    if ($key -is [Security.Cryptography.RSACng]) { $key.Key.Delete() }
+    Remove-Item -Force "Cert:\LocalMachine\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+  }
   # Credential Manager entries the check added (the scratch service's).
   $added = @(Get-Credentials | Where-Object { $credentialsBefore -notcontains $_ })
   foreach ($target in $added) { cmdkey /delete:$target | Out-Null }
   Check 'nothing of the check is left: package, certificate, credentials' (
     -not (Get-AppxPackage -Name $identityName) -and
     -not (Test-Path "Cert:\LocalMachine\TrustedPeople\$($trusted.Thumbprint)") -and
+    -not (Test-Path "Cert:\LocalMachine\My\$($cert.Thumbprint)") -and
     @(Get-Credentials | Where-Object { $credentialsBefore -notcontains $_ }).Count -eq 0) "credentials added: $($added -join ', ')"
   Check 'start at login untouched' ((Get-RunValues) -eq $runBefore)
   for ($i = 0; $i -lt 20 -and (Test-Path $Work); $i++) {
