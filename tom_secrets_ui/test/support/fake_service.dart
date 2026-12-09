@@ -142,7 +142,15 @@ KdbxEntry addEntry(
 
 /// The fake service.
 final class FakeService implements TomSecretsAdminChannel {
-  FakeService(this.stores, {this.locked = true, this.unserved = const []});
+  FakeService(
+    this.stores, {
+    this.locked = true,
+    this.unserved = const [],
+    this.masterPassword = demoPassword,
+  });
+
+  /// The primary's master password the unlock takes.
+  final String masterPassword;
 
   final List<FakeStore> stores;
 
@@ -458,7 +466,7 @@ final class FakeService implements TomSecretsAdminChannel {
           if (!locked && keepsUnwritten) 'keepsUnwritten': true,
         };
       case 'unlock':
-        if (args['password'] != demoPassword) {
+        if (args['password'] != masterPassword) {
           throw TomSecretsAdminException(
             'denied',
             'wrong password',
@@ -1932,7 +1940,7 @@ final class FakeService implements TomSecretsAdminChannel {
         return {'op': 'quickToken', 'token': Uint8List.fromList(quickToken!)};
       case 'device.profile':
         _unlocked();
-        if (utf8.decode(sealed['password']!) != demoPassword) {
+        if (utf8.decode(sealed['password']!) != masterPassword) {
           throw denied('bad_password');
         }
         profiles['${fields['device']}'] = '${fields['profile']}';
@@ -1958,7 +1966,7 @@ final class FakeService implements TomSecretsAdminChannel {
         return {'op': 'ok'};
       case 'device.compromised':
         _unlocked();
-        if (utf8.decode(sealed['password']!) != demoPassword) {
+        if (utf8.decode(sealed['password']!) != masterPassword) {
           throw denied('bad_password');
         }
         final device = fields['device']! as String;
@@ -1995,7 +2003,7 @@ final class FakeService implements TomSecretsAdminChannel {
         };
       case 'device.change':
         _unlocked();
-        if (utf8.decode(sealed['password']!) != demoPassword) {
+        if (utf8.decode(sealed['password']!) != masterPassword) {
           throw denied('bad_password');
         }
         final device = fields['device']! as String;

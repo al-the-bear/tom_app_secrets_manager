@@ -188,6 +188,11 @@ class _ShellState extends State<TomSecretsMobileShell> {
           .length;
       final inbox = context.watch<TomSecretsSession>().inbox;
       final banners = <Widget>[
+        // The public demo vault (store publishing, D8).
+        if (tomSecretsShowsDemoVault(context.watch<TomSecretsSession>()))
+          const TomSecretsDemoBanner(
+            hint: 'To use your own vault: Settings › Set this device up again.',
+          ),
         // Shares in the user's inbox folders (part-sharing).
         if (inbox.isNotEmpty)
           MaterialBanner(

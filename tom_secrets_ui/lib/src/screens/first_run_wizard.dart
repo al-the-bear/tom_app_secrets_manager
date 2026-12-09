@@ -289,6 +289,8 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
   Widget _primaryStep() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      _demoCard(),
+      const SizedBox(height: 16),
       SegmentedButton<bool>(
         segments: const [
           ButtonSegment(
@@ -313,6 +315,40 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
       if (m.byPairing) _pairingPanel() else _vaultPanel(),
     ],
   );
+
+  /// "Try the demo vault" (store publishing, D8): the public demo vault
+  /// set up in one click, its repository and master password filled in.
+  Widget _demoCard() {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Icon(Icons.science_outlined, color: theme.colorScheme.primary),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'Just looking? One click gives you a demo vault of your own on '
+                'GitHub: demo entries to browse, edit and add to. Anything '
+                'stored there is public.',
+              ),
+            ),
+            const SizedBox(width: 12),
+            FilledButton.tonalIcon(
+              key: const Key('tsm-fr-demo'),
+              onPressed: m.busy || m.receiving
+                  ? null
+                  : () => unawaited(m.tryDemo()),
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Try the demo vault'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _pairingPanel() {
     final theme = Theme.of(context);

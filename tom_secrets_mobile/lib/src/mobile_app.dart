@@ -51,6 +51,7 @@ class TomSecretsMobileApp extends StatefulWidget {
     this.scanner,
     this.discovery,
     this.ownAddresses,
+    this.demoToken,
     this.documents,
     this.kdfMemoryLimit = TomSecretsMobileEngine.defaultKdfMemoryLimit,
     this.autofill,
@@ -99,6 +100,10 @@ class TomSecretsMobileApp extends StatefulWidget {
 
   /// This device's addresses; default its network interfaces'.
   final Future<List<InternetAddress>> Function()? ownAddresses;
+
+  /// The public demo vault's GitHub token; default read from the vault
+  /// itself on GitHub ([tomSecretsDemoVaultToken]).
+  final Future<String> Function()? demoToken;
 
   /// The phone's documents (`file:` vaults, attachments), or null.
   final TomSecretsDocuments? documents;
@@ -339,6 +344,7 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
           scanner: widget.scanner,
           discovery: widget.discovery,
           ownAddresses: widget.ownAddresses ?? tomSecretsPairingAddresses,
+          demoToken: widget.demoToken ?? tomSecretsDemoVaultToken,
           onSetUp: ({unlockWith}) {
             setState(_open);
             if (unlockWith != null) _unlockNew(unlockWith);

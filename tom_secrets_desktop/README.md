@@ -237,6 +237,35 @@ installation (a primary and a team vault under demo passwords, demo entries,
 a bootstrap naming the app) for trying the app by hand; its header says how
 to start the service and the app on it.
 
+## The public demo vault
+
+`tool/demo_vault.dart <clone>` writes `primary.kdbx` of the public demo
+repository into a clone of `al-the-bear/tom_tsm_demo_vault`: the vault "Try
+the demo vault" (both apps) reads the repository's token from before it
+writes the user's own demo vault into `demos/`. It holds demo data only (logins, a one-time code,
+an SSH key, notes, an API token, attachments) under the public master
+password `tom-secrets-demo`, and the repository's GitHub token, read from
+`TSM_DEMO_VAULT_TOKEN`, in the hidden group `.tom-secrets/demo`, where the
+apps read it. The token is a fine-grained token for that repository alone
+(contents read and write), kept outside every repository (on mbp
+`~/.tom/demo-vault/token`). The vault's version is the current Unix time,
+so a reset is never taken for a rollback.
+
+To create or reset the demo:
+
+```sh
+TSM_DEMO_VAULT_TOKEN="$(cat ~/.tom/demo-vault/token)" \
+  dart run tool/demo_vault.dart <clone of tom_tsm_demo_vault>
+```
+
+Then commit `primary.kdbx` there as an ordinary commit and push. Old demo
+vaults in `demos/` can be deleted at any time; a device whose demo vault is
+gone is set up again.
+
+`test/demo_vault_live_test.dart` runs "Try the demo vault" against the real
+GitHub and the real service (and deletes the vault it wrote); it runs only
+with `TSM_LIVE_DEMO_VAULT=1`.
+
 ## Further documentation
 
 - [`tom_secrets_ui`](../tom_secrets_ui/README.md): the ports and the screens

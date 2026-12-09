@@ -295,6 +295,38 @@ At the top of the first step you choose:
   from a desktop that is already set up (see
   [Setting up by pairing](#setting-up-by-pairing)).
 
+Above them, **"Try the demo vault"** opens the public demo vault instead
+(below).
+
+### Trying the demo vault
+
+"Try the demo vault" sets this machine up with a demo vault of your own in
+one click, nothing to type. It is written into the public repository
+`al-the-bear/tom_tsm_demo_vault` (folder `demos`) with demo entries: logins,
+a one-time code, an SSH key, notes and attachments. The button fills in its
+place and its master password, `tom-secrets-demo`, sets the machine up with
+the defaults of step 3 and opens the vault.
+
+While it is open, a red banner says **"Demo vault: anything you store here
+is public."** The master password is public, and the repository's GitHub
+token is in its shared demo vault, so anyone can read and change your demo
+vault. Browse, add, edit and delete entries as in your own vault: every
+change is saved to the demo repository. Never store a real secret there.
+**"Reset the demo vault"** in the banner puts the demo entries back (it
+asks first).
+
+### Leaving the demo vault
+
+The demo is this machine's primary vault. To set up your own vault instead:
+
+1. Quit the app (its tray menu: "Quit the app").
+2. Rename the app's data folder, for example to `TomSecretsManager.demo`:
+   - macOS: `~/Library/Application Support/TomSecretsManager`;
+   - Windows: `%LOCALAPPDATA%\TomSecretsManager`;
+   - Linux: `~/.local/share/tom-secrets-manager`.
+3. Start the app: the First run wizard opens again. Once your own vault is
+   set up, delete the renamed folder.
+
 ### Step 1: the vault
 
 ![First run: the vault](images/first-run-vault-light.png)

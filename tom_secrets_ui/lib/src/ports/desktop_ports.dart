@@ -317,6 +317,8 @@ final class TomSecretsHost {
     this.printer,
     this.openUrl,
     this.pairingAddresses,
+    this.demoToken,
+    this.createDemo,
     this.pairingAllowsLoopback = false,
     this.pairingDiscovery,
     this.clipboard = const TomFlutterClipboardPort(),
@@ -450,6 +452,15 @@ final class TomSecretsHost {
   /// The addresses a pairing window listens on; null: this machine's LAN and
   /// VPN addresses (`tomSecretsPairingAddresses`).
   final Future<List<InternetAddress>> Function()? pairingAddresses;
+
+  /// The public demo vault's GitHub token ("Try the demo vault"); null: read
+  /// from the vault itself on GitHub (`tomSecretsDemoVaultToken`).
+  final Future<String> Function()? demoToken;
+
+  /// Writes a demo vault of the user's own with the demo repository's token
+  /// for a device, answering its locator; null: on GitHub
+  /// (`tomSecretsCreateDemoVault`).
+  final Future<String> Function(String token, String device)? createDemo;
 
   /// Whether a pairing window may listen on loopback: tests only.
   final bool pairingAllowsLoopback;

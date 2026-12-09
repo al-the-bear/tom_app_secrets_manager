@@ -11,7 +11,8 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
@@ -29,6 +30,7 @@ import '../state/refresher.dart';
 import '../state/reminders.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
+import '../widgets/demo_banner.dart';
 import '../widgets/style.dart';
 import 'approval_prompt.dart';
 import 'device_change_prompt.dart';
@@ -571,6 +573,12 @@ class _MainShellState extends State<TomSecretsMainShell> {
                       ),
                     ),
                     const Divider(height: 1),
+                    if (tomSecretsShowsDemoVault(session))
+                      const TomSecretsDemoBanner(
+                        hint:
+                            'To use your own vault instead, see "Leaving the '
+                            'demo vault" in the user guide.',
+                      ),
                     if (reminders.shown.isNotEmpty &&
                         _destination != TomSecretsDestination.keys)
                       TomSecretsReminderBanner(

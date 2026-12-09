@@ -22,6 +22,7 @@ import 'new_vault.dart';
 import 'overlays.dart';
 import 'proposals.dart';
 import 'rotation.dart';
+import 'demo_vault.dart';
 import 'service_connection.dart';
 import 'shares.dart';
 
@@ -2443,6 +2444,21 @@ class TomSecretsSession extends ChangeNotifier {
       file.deletePermanently(e);
     }
     _marked.clear();
+    await save(store);
+  }
+
+  /// "Reset the demo vault" (store publishing, D8): the demo vault [store]
+  /// gets its demo entries back ([tomSecretsResetDemoVault]) and is saved.
+  /// Refused ([StateError]) for a vault that is not one of the demo
+  /// repository's.
+  Future<void> resetDemoVault(String store) async {
+    final vault = _vaultOf(store);
+    if (vault == null || !tomSecretsIsDemoVault(vault.location)) {
+      throw StateError('$store is not a demo vault');
+    }
+    await tomSecretsResetDemoVault(vault.file);
+    _marked.clear();
+    _selectedEntry = null;
     await save(store);
   }
 

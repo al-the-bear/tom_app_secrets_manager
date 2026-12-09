@@ -24,6 +24,7 @@ import 'package:tom_secrets_client/admin.dart'
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../ports/pairing_discovery.dart';
+import 'demo_vault.dart';
 import 'emergency_sheet.dart';
 
 import 'service_connection.dart';
@@ -70,7 +71,11 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
     Future<List<InternetAddress>> Function()? ownAddresses,
     TomSecretsRelay Function(TomSecretsRelayId id, String? token, String host)?
     relayFor,
-  }) : _ownAddresses = ownAddresses ?? tomSecretsPairingAddresses,
+    Future<String> Function()? demoToken,
+    Future<String> Function(String token, String device)? createDemo,
+  }) : _createDemo = createDemo,
+       _ownAddresses = ownAddresses ?? tomSecretsPairingAddresses,
+       _demoToken = demoToken ?? tomSecretsDemoVaultToken,
        _relayFor =
            relayFor ??
            ((id, token, host) =>
@@ -92,6 +97,15 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
   final TomSecretsPairingDiscovery? discovery;
 
   final Future<List<InternetAddress>> Function() _ownAddresses;
+
+  /// The public demo vault's GitHub token, read from the vault itself
+  /// ([tomSecretsDemoVaultToken]).
+  final Future<String> Function() _demoToken;
+
+  /// Writes a demo vault of the user's own with the demo repository's
+  /// token for [device], answering its locator; default
+  /// [tomSecretsCreateDemoVault] on [firstRun]'s GitHub.
+  final Future<String> Function(String token, String device)? _createDemo;
 
   /// The relay a pairing goes through (part-relay): a relay server, or
   /// GitHub reached with this machine's own token.
@@ -614,6 +628,83 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
       }
       rethrow;
     }
+  }
+
+  /// Whether the machine is being set up with the public demo vault.
+  bool get demo => tomSecretsIsDemoVault(locator?.text);
+
+  /// "Try the demo vault" (store publishing, D8), in one go: the demo
+  /// repository's token read from its public vault, a demo vault of the
+  /// user's own written there, its repository and master password filled
+  /// in, the repository checked, then the machine set up with it as the
+  /// primary with the defaults of step 3, the service started and unlocked
+  /// ([setUp]). A failure is shown as the error, the fields as they were.
+  Future<void> tryDemo() async {
+    if (_busy || _receiving) return;
+    _update(() => _busy = true);
+    final String token;
+    final TomSecretsGitHubLocator own;
+    try {
+      token = await _demoToken();
+      final created =
+          await (_createDemo ??
+              (t, device) => tomSecretsCreateDemoVault(
+                token: t,
+                device: device,
+                baseUrl: firstRun.githubBaseUrl,
+              ))(token, host);
+      own = TomSecretsVaultLocator.parse(created) as TomSecretsGitHubLocator;
+    } on TomSecretsDemoVaultException catch (e) {
+      _busy = false;
+      fail(e.message);
+      return;
+    }
+    final was = (
+      create: _create,
+      onGitHub: _onGitHub,
+      owner: owner,
+      repository: repository,
+      path: repositoryPath,
+      password: password,
+      token: _token,
+    );
+    _byPairing = false;
+    _receipt = null;
+    _create = false;
+    _onGitHub = true;
+    owner = tomSecretsDemoVaultOwner;
+    repository = tomSecretsDemoVaultRepository;
+    repositoryPath = own.path;
+    password = tomSecretsDemoVaultPassword;
+    repeat = '';
+    openKeyFile = null;
+    openRepositoryKey = '';
+    _newKeyFile = null;
+    _newRepositoryKey = null;
+    _token = token;
+    _checked = null;
+    tokenExpires = null;
+    try {
+      await checkGitHub();
+    } on Object catch (e) {
+      _busy = false;
+      _create = was.create;
+      _onGitHub = was.onGitHub;
+      owner = was.owner;
+      repository = was.repository;
+      repositoryPath = was.path;
+      password = was.password;
+      _token = was.token;
+      _checked = null;
+      fail(
+        'The demo repository did not take its token: '
+        '${e is TomSecretsFirstRunException ? e.message : e}. It is being '
+        'reset; try again later.',
+      );
+      return;
+    }
+    _busy = false;
+    await setUp();
   }
 
   /// Shows [message] as the wizard's error.

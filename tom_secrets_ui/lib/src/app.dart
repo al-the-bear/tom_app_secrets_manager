@@ -282,6 +282,8 @@ class _FirstRunGateState extends State<_FirstRunGate> {
             connection: connection,
             discovery: host.pairingDiscovery,
             ownAddresses: host.pairingAddresses,
+            demoToken: host.demoToken,
+            createDemo: host.createDemo,
           ),
         );
       },

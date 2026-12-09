@@ -109,6 +109,17 @@ and the other routes.
 
 ![Pair with a desktop](images/setup-pair-light.png)
 
+**To try the demo vault** without a desktop or an account: tap **"Try the
+demo vault"** at the bottom of the first screen. The phone gets a demo vault of
+its own in the public repository `al-the-bear/tom_tsm_demo_vault` (folder
+`demos`), with demo entries (logins, a one-time code, an SSH key, notes,
+attachments), and unlocks it with its master password, `tom-secrets-demo`,
+filled in by the button. While it is open, a red banner says **"Demo vault:
+anything you store here is public."** Anyone can read and change it: never
+store a real secret there. **"Reset the demo vault"** in the banner puts the
+demo entries back. To use your own vault instead: Settings › **"Set this
+device up again"**.
+
 **To pair by scanning the desktop's QR code:**
 
 1. On the desktop app, open **Pairing** and choose **"Pair a device"**. It

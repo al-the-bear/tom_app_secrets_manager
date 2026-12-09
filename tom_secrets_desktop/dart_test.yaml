@@ -1,0 +1,4 @@
+tags:
+  # Tests against the real GitHub; each also needs its environment variable
+  # (TSM_LIVE_DEMO_VAULT=1), else it is skipped.
+  live:

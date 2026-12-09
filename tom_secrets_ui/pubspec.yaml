@@ -44,17 +44,19 @@ dependencies:
   # Reading a TOTP's QR code from an image file, the clipboard or the
   # screen on desktop: a pure Dart port of ZXing (BSD-3).
   zxing2: ^0.2.4
+  # The public demo vault read without a token (raw.githubusercontent.com);
+  # MockClient fakes it and the breach check's range API in the tests.
+  http: ^1.2.0
+  # A user's own demo vault written to the demo repository with its token;
+  # its fake GitHub server also tests the First run's repository check.
+  tom_github_api: ^1.4.0
 
 dev_dependencies:
-  # MockClient: the breach check's range API faked in the tests.
-  http: ^1.2.0
   flutter_test:
     sdk: flutter
   # The demo vaults' light Argon2id (a test opens a vault in milliseconds);
   # a dev dependency is not linked (DP-29 holds for the shipped closure).
   tom_kdbx_store: ^0.2.4
-  # The fake GitHub the First run's repository check is tested against.
-  tom_github_api: ^1.4.0
   flutter_lints: ^6.0.0
 
 flutter:

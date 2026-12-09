@@ -145,6 +145,7 @@ void main() {
     documents: documents,
     discovery: lan,
     ownAddresses: () async => [InternetAddress('10.8.0.6')],
+    demoToken: () async => 'demo-vault-token',
     breachCheck: breach,
   );
 
@@ -412,6 +413,82 @@ void main() {
     expect(setupError(tester), isNull);
     expect(preferences.read(TomSecretsMobileKeys.primary), plain);
     expect(find.byKey(const Key('tsm-unlock-passphrase')), findsOneWidget);
+  });
+
+  testWidgets('"Try the demo vault": one tap writes a demo vault of the '
+      'user\'s own into the demo repository, sets the phone up with it, '
+      'unlocks it with the public password and shows the demo banner', (
+    tester,
+  ) async {
+    // Tall enough that the card under the form is built (a lazy list).
+    size(tester, const Size(400, 1600));
+    const slug = '$tomSecretsDemoVaultOwner/$tomSecretsDemoVaultRepository';
+    server.commitFiles(slug, {'README.md': '# The demo vault'});
+    await tester.pumpWidget(app());
+    await wait(tester, 1);
+    await tester.ensureVisible(find.byKey(const Key('tsm-mobile-setup-demo')));
+    await tester.tap(find.byKey(const Key('tsm-mobile-setup-demo')));
+    for (
+      var i = 0;
+      i < 60 && find.byKey(const Key('tsm-mobile-tabs')).evaluate().isEmpty;
+      i++
+    ) {
+      await wait(tester, 1);
+    }
+    expect(setupError(tester), isNull);
+    final own = preferences.read(TomSecretsMobileKeys.primary)!;
+    expect(own, startsWith('github:$slug/demos/demo-'));
+    expect(
+      server.bytesAt(slug, own.substring('github:$slug/'.length)),
+      isNotNull,
+      reason: 'written to the demo repository',
+    );
+    expect(
+      await tester.runAsync(
+        () => keychain.read(
+          tomSecretsGitHubTokenHandle(
+            tomSecretsDemoVaultOwner,
+            tomSecretsDemoVaultRepository,
+          ),
+        ),
+      ),
+      'demo-vault-token',
+    );
+    expect(find.byKey(const Key('tsm-mobile-tabs')), findsOneWidget);
+    expect(find.byKey(const Key('tsm-demo-banner')), findsOneWidget);
+    expect(find.textContaining(tomSecretsDemoVaultWarning), findsOneWidget);
+  });
+
+  testWidgets('"Try the demo vault" when the demo cannot be fetched: it '
+      'says why and sets nothing up', (tester) async {
+    // Tall enough that the error below the form is built (a lazy list).
+    size(tester, const Size(400, 1600));
+    var setUp = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TomSecretsMobileSetupScreen(
+          setup: TomSecretsMobileSetup(
+            preferences: preferences,
+            keychain: keychain,
+            httpClient: net,
+            githubBaseUrl: FakeGitHubServer.baseUrl,
+          ),
+          demoToken: () async => throw const TomSecretsDemoVaultException(
+            'GitHub cannot be reached to fetch the demo vault.',
+          ),
+          onSetUp: ({unlockWith}) => setUp = true,
+        ),
+      ),
+    );
+    await tester.ensureVisible(find.byKey(const Key('tsm-mobile-setup-demo')));
+    await tester.tap(find.byKey(const Key('tsm-mobile-setup-demo')));
+    await wait(tester, 2);
+    expect(
+      setupError(tester),
+      'GitHub cannot be reached to fetch the demo vault.',
+    );
+    expect(setUp, isFalse);
+    expect(preferences.read(TomSecretsMobileKeys.primary), isNull);
   });
 
   testWidgets('by hand at a place that cannot be used: it says why, and '

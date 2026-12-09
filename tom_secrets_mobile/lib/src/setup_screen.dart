@@ -19,8 +19,12 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
         TomSecretsCodeScanner,
+        TomSecretsDemoVaultException,
         TomSecretsPairingDiscovery,
         TomSecretsPairingInvitation,
+        tomSecretsCreateDemoVault,
+        tomSecretsDemoVaultPassword,
+        tomSecretsDemoVaultToken,
         tomSecretsFindPairingWindow,
         tomSecretsMinimumPasswordLength;
 
@@ -127,6 +131,7 @@ class TomSecretsMobileSetupScreen extends StatefulWidget {
     this.scanner,
     this.discovery,
     this.ownAddresses = tomSecretsPairingAddresses,
+    this.demoToken = tomSecretsDemoVaultToken,
   });
 
   /// Where the setup is kept.
@@ -146,6 +151,9 @@ class TomSecretsMobileSetupScreen extends StatefulWidget {
 
   /// This device's addresses (the one nearest the desktop's is taken).
   final Future<List<InternetAddress>> Function() ownAddresses;
+
+  /// The public demo vault's GitHub token, read from the vault itself.
+  final Future<String> Function() demoToken;
 
   @override
   State<TomSecretsMobileSetupScreen> createState() => _SetupState();
@@ -363,6 +371,39 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                 'another file, or remove that one from the repository.',
           );
       }
+    } on Object catch (e) {
+      setState(() => _error = _problemOf(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// "Try the demo vault" (store publishing, D8): the demo repository's
+  /// token read from its public vault, a demo vault of the user's own
+  /// written there, the phone set up with it as by hand, then unlocked with
+  /// the public password.
+  Future<void> _tryDemo() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _offerCreate = false;
+    });
+    try {
+      final token = await widget.demoToken();
+      final own = await tomSecretsCreateDemoVault(
+        token: token,
+        device: _deviceName,
+        httpClient: widget.setup.httpClient,
+        baseUrl: widget.setup.githubBaseUrl,
+      );
+      await widget.setup.setUpByHand(
+        locator: own,
+        token: token,
+        device: _deviceName,
+      );
+      widget.onSetUp(unlockWith: tomSecretsDemoVaultPassword);
+    } on TomSecretsDemoVaultException catch (e) {
+      setState(() => _error = e.message);
     } on Object catch (e) {
       setState(() => _error = _problemOf(e));
     } finally {
@@ -623,6 +664,30 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
+            const SizedBox(height: 24),
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Just looking? One tap gives you a demo vault of your '
+                      'own on GitHub: demo entries to browse, edit and add '
+                      'to. Anything stored there is public.',
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton.tonalIcon(
+                      key: const Key('tsm-mobile-setup-demo'),
+                      onPressed: _busy ? null : _tryDemo,
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: const Text('Try the demo vault'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),
