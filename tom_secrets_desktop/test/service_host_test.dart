@@ -90,6 +90,8 @@ void main() {
       'TSM_SERVICE': '${dir.path}/no-such-service',
       // The app's pin file (never the user's).
       'TSM_CONFIG_DIR': '${dir.path}/config',
+      // No service installed on its own, whatever this machine has.
+      'TSM_INSTALL_DIR': '${dir.path}/no-install',
     };
     keychain = TomInMemorySecretStore();
     host = TomSecretsDesktopServiceHost(environment: env, keychain: keychain);
