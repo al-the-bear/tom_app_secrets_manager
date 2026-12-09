@@ -251,9 +251,10 @@ class SecretsMacSigning {
   };
 }
 
-/// The signing setup from [environment] and the identities in the keychain
-/// (`security find-identity -v`), or why there is none.
-Future<({SecretsMacSigning? signing, String? problem})> secretsMacSigningOf(
+/// The team and the Developer ID identities [environment] chooses among the
+/// valid identities of the keychain (`security find-identity -v`): each
+/// named by its variable, else the team's own; null where there is none.
+Future<({String team, String? app, String? installer})> secretsMacIdentitiesOf(
   Map<String, String> environment,
 ) async {
   final team = environment[secretsTeamIdVariable]?.trim().isNotEmpty == true
@@ -269,14 +270,22 @@ Future<({SecretsMacSigning? signing, String? problem})> secretsMacSigningOf(
     return secretsFindIdentity(text, kind, team);
   }
 
-  final app = pick(
-    secretsMacSigningIdentityVariable,
-    'Developer ID Application',
+  return (
+    team: team,
+    app: pick(secretsMacSigningIdentityVariable, 'Developer ID Application'),
+    installer: pick(
+      secretsMacInstallerIdentityVariable,
+      'Developer ID Installer',
+    ),
   );
-  final installer = pick(
-    secretsMacInstallerIdentityVariable,
-    'Developer ID Installer',
-  );
+}
+
+/// The signing setup from [environment] and the identities in the keychain
+/// (`security find-identity -v`), or why there is none.
+Future<({SecretsMacSigning? signing, String? problem})> secretsMacSigningOf(
+  Map<String, String> environment,
+) async {
+  final (:team, :app, :installer) = await secretsMacIdentitiesOf(environment);
   final missing = [
     if (app == null) 'Developer ID Application',
     if (installer == null) 'Developer ID Installer',

@@ -20,4 +20,5 @@ export 'src/licence_boundary.dart';
 export 'src/macos_dist.dart';
 export 'src/msix.dart';
 export 'src/release.dart';
+export 'src/signing.dart';
 export 'src/standalone.dart';

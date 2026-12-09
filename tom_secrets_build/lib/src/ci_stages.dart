@@ -39,6 +39,7 @@ const List<String> secretsCiStages = [
   'system',
   'credential',
   'conformance-root',
+  'signing',
 ];
 
 /// The stages `:all` leaves out: the releases, the macOS distribution and
@@ -55,6 +56,7 @@ const Set<String> secretsCiStagesNotInAll = {
   'system',
   'credential',
   'conformance-root',
+  'signing',
 };
 
 /// The image the system install is checked in: Debian with the Dart SDK.
@@ -123,11 +125,24 @@ const Map<String, String> secretsCiStageDescriptions = {
       'tom_secrets_manager/doc/configuration.md',
   'release':
       'the release for this platform (not part of :all): the service bundle, '
-      'tsm, the browser host, the app built with them in its tsm folder, the app and tools-only '
-      'archives, on Windows the signed MSIX with its public signing '
-      'certificate, and the browser extension\'s store packages with SHA256SUMS in '
+      'tsm, the browser host, the app built with them in its tsm folder (on '
+      'macOS signed with the team\'s Developer ID Application identity, '
+      'without it ad hoc with a warning), the app and tools-only '
+      'archives, on Windows the signed and timestamped MSIX with its public '
+      'signing certificate, and the browser extension\'s store packages with SHA256SUMS in '
       'tom_secrets_build/release/<version>/, and '
       'a smoke run of the assembled tsm and service on a demo installation',
+  'signing':
+      'the signing check (not part of :all; signs nothing): on macOS the '
+      'team\'s Developer ID Application and Developer ID Installer '
+      'identities in the keychain (TSM_TEAM_ID, TSM_MACOS_SIGNING_IDENTITY, '
+      'TSM_MACOS_INSTALLER_IDENTITY), each with its team and expiry (a '
+      'warning within 60 days), and the notarisation credentials '
+      '(notarytool history answers; TSM_NOTARY_PROFILE or the API key); on '
+      'Windows the certificate TSM_WINDOWS_SIGNING names: it opens with its '
+      'password, holds its private key, is for code signing, is the '
+      'publisher, its expiry, whether this machine trusts it, and that its '
+      'timestamp server answers; red when one is missing or not valid',
   'macos-dist':
       'the macOS distribution of the release :release built (not part of '
       ':all; macOS only, after :release): the app signed with the team\'s '
@@ -724,6 +739,8 @@ class SecretsCiStages {
         await _sealedCredential(run);
       case 'conformance-root':
         await _conformanceRoot(run);
+      case 'signing':
+        await _signing(run);
       default:
         throw ArgumentError.value(stage, 'stage', 'not a stage');
     }
@@ -1099,6 +1116,22 @@ extension on SecretsCiStages {
       }
     }
 
+    // macOS: the team's Developer ID Application identity when this machine
+    // holds it; else ad hoc, said as a warning (a contributor without the
+    // team still builds).
+    String? macSigningIdentity;
+    if (Platform.isMacOS) {
+      final ids = await secretsMacIdentitiesOf(Platform.environment);
+      macSigningIdentity = ids.app;
+      run.console.writeln(
+        ids.app == null
+            ? '[$stage] warning: no Developer ID Application identity of '
+                  'team ${ids.team} in the keychain: the app and its tools '
+                  'are signed ad hoc (ci.sh :signing says what is missing)'
+            : '[$stage] signing with ${ids.app}',
+      );
+    }
+
     final app = package(appPackage, flutter: true);
     final built = secretsBuiltApp(appPackage, platform);
     await run.step(
@@ -1126,6 +1159,7 @@ extension on SecretsCiStages {
           ? p.join(appPackage, 'windows', 'packaging')
           : null,
       windowsSigning: windowsSigning,
+      macSigningIdentity: macSigningIdentity,
       licenceFiles: [
         p.join(workspace.repoRoot, 'LICENSE'),
         p.join(workspace.repoRoot, 'THIRD_PARTY.md'),
@@ -1342,6 +1376,24 @@ extension on SecretsCiStages {
     if (!run.outcomes.last.ok) return;
     await run.step(stage, 'upload', 'ios_store.upload.log', [
       altool(upload: true),
+    ]);
+  }
+
+  /// The signing check: the identities this platform's release signs with,
+  /// found and valid (`bin/signing_check.dart`).
+  Future<void> _signing(CiRun run) async {
+    const stage = 'signing';
+    final platform = Platform.isMacOS
+        ? 'macos'
+        : Platform.isWindows
+        ? 'windows'
+        : null;
+    if (platform == null) {
+      run.skip(stage, stage, 'signing.log', 'macOS and Windows only');
+      return;
+    }
+    await run.step(stage, platform, 'signing.$platform.log', [
+      run.tool(_buildPackage, ['run', 'bin/signing_check.dart', platform]),
     ]);
   }
 

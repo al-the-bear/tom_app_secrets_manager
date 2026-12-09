@@ -137,6 +137,8 @@ Log and step names are paths relative to the folder that holds all three.
 - `:mobile`: not part of `:all`: the mobile app's Android release, below.
 - `:ios-store`: not part of `:all`, macOS only: the mobile app's iOS/iPadOS
   store build uploaded for TestFlight, below.
+- `:signing`: not part of `:all`, macOS and Windows: the signing check,
+  below. It signs nothing.
 - `:relay`: not part of `:all`: the relay server's container image, below.
 - `:system`: not part of `:all`: the Linux system install and the install
   for one user checked in a container, below.
@@ -275,7 +277,8 @@ browser both render with at `npm ci`.
    browser host and the service in its `tsm` folder (the layout of
    `tom_secrets_client`'s `distribution.dart`:
    `Tom Secrets Manager.app/Contents/Resources/tsm` on macOS, `<folder>/tsm` elsewhere; on macOS the bundle is signed again,
-   ad-hoc), `LICENSE` and `THIRD_PARTY.md` with it, and the tools alone for a
+   inner code first, with the team's Developer ID Application identity,
+   or ad hoc with a warning on a Mac without it), `LICENSE` and `THIRD_PARTY.md` with it, and the tools alone for a
    server; archived as `tom_secrets_manager-<version>-<platform>.zip`
    (`.tar.gz` on Linux) and `tom_secrets_tsm-<version>-<platform>…`, with
    `SHA256SUMS`, in `release/<version>/` (ignored by git), the extension's
@@ -302,10 +305,14 @@ an MSIX package:
   `tom_secrets_manager-<version>-windows-x64.msix` (`makeappx`). The
   manifest names the plugin as the package's COM server, which Windows
   needs to register a passkey plugin.
-- the package is signed (`signtool`) with the certificate
-  `TSM_WINDOWS_SIGNING` names, and listed in `SHA256SUMS`. Without a
-  complete properties file the step `msix signing` is red; the package is
-  never unsigned.
+- the package is signed (`signtool`, SHA-256) with the certificate
+  `TSM_WINDOWS_SIGNING` names, timestamped by its RFC 3161 server (the
+  properties' `timestampServer`, default `http://timestamp.digicert.com`,
+  `none` for none), and listed in `SHA256SUMS`. Without a complete
+  properties file the step `msix signing` is red; the package is never
+  unsigned. Windows signs only in a desktop session: a key-authenticated
+  SSH session has no DPAPI credentials, and `signtool` cannot use the
+  key there (0x80090010).
 - the public certificate of that `.pfx` is written beside the package as
   `tom_secrets_manager-<version>-signing.cer` and listed in `SHA256SUMS`:
   what a machine trusts before it installs the package. It holds no
@@ -413,6 +420,30 @@ sudo apt update && sudo apt install tom-secrets-manager
 
 `testing` in place of `stable` takes the test releases; `apt install
 tom-secrets-service` alone installs `tsm` and the service for a server.
+
+## The signing check
+
+`./ci.sh :signing` (`.\ci.ps1 :signing` on Windows) reports the signing
+identities this machine holds, one line each (`ok`, `WARN`, `RED`), and
+signs nothing (`bin/signing_check.dart`, `lib/src/signing.dart`). It is
+red when an identity this platform's release signs with is missing or not
+valid.
+
+- macOS: the team's **Developer ID Application** and **Developer ID
+  Installer** identities in the keychain (`TSM_TEAM_ID`,
+  `TSM_MACOS_SIGNING_IDENTITY`, `TSM_MACOS_INSTALLER_IDENTITY`), each of
+  the team and with its expiry (a warning within 60 days), and the
+  notarisation credentials: `notarytool history` answers with the profile
+  (`TSM_NOTARY_PROFILE`, default `tsm-notary`) or the API key.
+- Windows: the certificate `TSM_WINDOWS_SIGNING` names opens with its
+  password, holds its private key, is for code signing (EKU
+  1.3.6.1.5.5.7.3.3) and is the `publisher`; its expiry; whether this
+  machine trusts it (Trusted People, a warning when not); whether this
+  session can use its key as `signtool` does (a warning over SSH); and
+  that its timestamp server answers. The `.pfx` is opened in memory only
+  (`EphemeralKeySet`), its path and password handed over in the
+  environment.
+- Linux: skipped.
 
 ## The macOS distribution
 
@@ -729,7 +760,8 @@ same committed source.
 - `FLUTTER_ROOT`: the Flutter SDK to use, instead of `flutter` on `PATH`.
 - `TSM_ANDROID_SIGNING`: the Android signing properties file of `:mobile`.
 - `TSM_WINDOWS_SIGNING`: the Windows signing properties file of `:release`
-  on Windows (the MSIX package).
+  on Windows (the MSIX package) and `:signing`: `certificateFile`,
+  `certificatePassword`, `publisher`, optionally `timestampServer`.
 - `TSM_ASC_KEY_ID`, `TSM_ASC_ISSUER_ID`, `TSM_ASC_KEY_PATH`: the App Store
   Connect API key of `:ios-store` (its id, its issuer id, its
   `AuthKey_<key id>.p8` file outside the repositories).
@@ -739,7 +771,8 @@ same committed source.
 - `TSM_MANAGER_REPO`, `TSM_CLIENTS_REPO`: the two other repositories for
   `tool/deb_in_container.sh` (default: found as the CI finds them).
 - `TSM_TEAM_ID`: the Apple team whose Developer ID identities
-  `:macos-dist` signs with (default `76GL2352WM`);
+  `:release` (Application only), `:macos-dist` and `:signing` use (default
+  `76GL2352WM`);
   `TSM_MACOS_SIGNING_IDENTITY` and `TSM_MACOS_INSTALLER_IDENTITY` name an
   identity in full instead; `TSM_NOTARY_PROFILE` is the `notarytool`
   keychain profile (default `tsm-notary`, made with `xcrun notarytool
@@ -758,8 +791,13 @@ same committed source.
 
 - `:release` builds for the platform it runs on only: each platform's
   archives are made on a machine of that platform.
-- `:release`'s macOS app is signed ad-hoc; `:macos-dist` signs it with
-  the Developer ID and notarises it.
+- `:release` signs the macOS app with the team's Developer ID Application
+  identity without the hardened runtime and notarises nothing;
+  `:macos-dist` signs it for distribution and notarises it. A Mac without
+  the identity signs ad hoc, with a warning.
+- Windows releases are signed with a self-signed certificate each machine
+  trusts by hand; a certificate Windows trusts by itself (SmartScreen) is
+  the user's later step.
 - A runner of the conformance suite without its toolchain is red, not
   skipped.
 

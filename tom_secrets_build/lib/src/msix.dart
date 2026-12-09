@@ -19,8 +19,15 @@ import 'package:path/path.dart' as p;
 
 /// The environment variable naming the Windows signing properties file
 /// (`certificateFile`, a PKCS#12 `.pfx`; `certificatePassword`;
-/// `publisher`, the certificate's subject, e.g. `CN=Tom Secrets Manager`).
+/// `publisher`, the certificate's subject, e.g. `CN=Tom Secrets Manager`;
+/// optionally `timestampServer`, an RFC 3161 server, default
+/// [secretsDefaultTimestampServer], `none` for no timestamp).
 const String secretsWindowsSigningVariable = 'TSM_WINDOWS_SIGNING';
+
+/// The RFC 3161 timestamp server a Windows signature is countersigned by
+/// when the properties name none: the signature then stays valid after the
+/// certificate expires.
+const String secretsDefaultTimestampServer = 'http://timestamp.digicert.com';
 
 /// The passkey plugin's COM class id (the plugin's `pluginClassId`).
 const String secretsPasskeyPluginClassId =
@@ -139,6 +146,7 @@ final class SecretsWindowsSigning {
     required this.certificateFile,
     required this.certificatePassword,
     required this.publisher,
+    this.timestampServer = secretsDefaultTimestampServer,
   });
 
   /// The PKCS#12 file.
@@ -150,12 +158,30 @@ final class SecretsWindowsSigning {
   /// Its subject, the package's publisher.
   final String publisher;
 
+  /// The RFC 3161 server the signature is timestamped by; null: none.
+  final String? timestampServer;
+
   /// This signing with the certificate at [file].
   SecretsWindowsSigning at(String file) => SecretsWindowsSigning(
     certificateFile: file,
     certificatePassword: certificatePassword,
     publisher: publisher,
+    timestampServer: timestampServer,
   );
+
+  /// `signtool sign`'s arguments for [file]: SHA-256, the certificate, and
+  /// the timestamp when there is a server.
+  List<String> signtoolArguments(String file) => [
+    'sign',
+    '/fd',
+    'SHA256',
+    '/f',
+    certificateFile,
+    '/p',
+    certificatePassword,
+    if (timestampServer case final server?) ...['/tr', server, '/td', 'SHA256'],
+    file,
+  ];
 }
 
 /// Why the properties file [path] (the variable's value) cannot sign a
@@ -193,10 +219,16 @@ String? secretsWindowsSigningProblem(String? path) {
 /// ([secretsWindowsSigningProblem] null).
 SecretsWindowsSigning secretsWindowsSigningOf(String path) {
   final values = _properties(path);
+  final timestamp = values['timestampServer'];
   return SecretsWindowsSigning(
     certificateFile: values['certificateFile']!,
     certificatePassword: values['certificatePassword']!,
     publisher: values['publisher']!,
+    timestampServer: timestamp == null || timestamp.isEmpty
+        ? secretsDefaultTimestampServer
+        : timestamp == 'none'
+        ? null
+        : timestamp,
   );
 }
 
@@ -291,16 +323,7 @@ Future<String> secretsPackMsix({
   final package = p.join(outDir, secretsMsixName(version, platform));
   await _run(makeappx, ['pack', '/o', '/d', layout.path, '/p', package]);
   if (signing == null) return package;
-  await _run(signtool!, [
-    'sign',
-    '/fd',
-    'SHA256',
-    '/f',
-    signing.certificateFile,
-    '/p',
-    signing.certificatePassword,
-    package,
-  ]);
+  await _run(signtool!, signing.signtoolArguments(package));
   return package;
 }
 
@@ -329,6 +352,29 @@ Future<String> secretsMsixUpload(String msix, String upload) async {
   return upload;
 }
 
+/// The environment for a Windows PowerShell 5.1 child (`powershell`): [extra]
+/// with `PSModulePath` set to Windows PowerShell's own module folders. A
+/// child of PowerShell 7 (an SSH session's shell) inherits PowerShell 7's
+/// path, loads its incompatible `Microsoft.PowerShell.Security` and has no
+/// `Cert:` drive.
+Map<String, String> secretsWindowsPowerShellEnvironment([
+  Map<String, String> extra = const {},
+  Map<String, String>? environment,
+]) {
+  final env = environment ?? Platform.environment;
+  final root = env['SystemRoot'] ?? r'C:\Windows';
+  final programFiles = env['ProgramFiles'] ?? r'C:\Program Files';
+  final profile = env['USERPROFILE'];
+  return {
+    ...extra,
+    'PSModulePath': [
+      if (profile != null) '$profile\\Documents\\WindowsPowerShell\\Modules',
+      '$programFiles\\WindowsPowerShell\\Modules',
+      '$root\\system32\\WindowsPowerShell\\v1.0\\Modules',
+    ].join(';'),
+  };
+}
+
 /// Writes the public certificate of [signing]'s `.pfx` (DER, no private
 /// key) to [outPath]; answers [outPath]. The `.pfx` is read by Windows
 /// PowerShell (`X509Certificate2`), its path and password handed over in the
@@ -354,11 +400,11 @@ Future<String> secretsExportSigningCertificate(
           '-Command',
           secretsExportCertificateScript,
         ],
-        {
+        secretsWindowsPowerShellEnvironment({
           'TSM_SIGNING_PFX': signing.certificateFile,
           'TSM_SIGNING_PASSWORD': signing.certificatePassword,
           'TSM_SIGNING_CER': outPath,
-        },
+        }),
       );
   if (result.exitCode != 0 || !File(outPath).existsSync()) {
     throw ProcessException(

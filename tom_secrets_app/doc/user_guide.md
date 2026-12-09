@@ -175,6 +175,32 @@ The command line `tsm` comes inside the app (on macOS in
 `Tom Secrets Manager.app/Contents/Resources/tsm/bin`, elsewhere in the app
 folder's `tsm/bin`). Link it onto your `PATH` to use it from a shell.
 
+### How a release is signed
+
+- **macOS**: the app, `tsm`, the service and the browser host are signed
+  with the project's Developer ID Application identity (Apple team
+  76GL2352WM) under the hardened runtime, notarised by Apple and stapled;
+  the DMG too. The tools' `.pkg` is signed with the team's Developer ID
+  Installer identity and notarised. `spctl --assess` accepts all three.
+  The signature stays the same from one version to the next, so the
+  keychain items the app, `tsm` and the service keep trust the update
+  without asking again.
+- **Windows**: the MSIX package is signed with the project's own
+  certificate (`CN=Tom Secrets Manager`), which each machine trusts once
+  (above), and timestamped, so its signature stays valid after the
+  certificate expires. The Microsoft Store signs its package itself. The
+  plain archive is not signed (hence SmartScreen's question).
+- **Linux**: the APT repository signs its index with the project's key
+  (`tom-secrets-manager.gpg`, above); `apt` checks every package against
+  it. The archives are checked against `SHA256SUMS`.
+- **Android**: the APK and the Play bundle are signed with the project's
+  release key; **iOS** builds come through TestFlight, signed by Apple's
+  distribution.
+
+The build tool's maintainer's guide (`tom_secrets_build/doc/user_guide.md`,
+Signing) says how a maintainer signs a release, and `ci.sh :signing` checks
+a build machine's identities.
+
 ## Which service the app uses
 
 ![The start-up question: which secrets service](images/servicechoice-ask-light.png)

@@ -190,7 +190,8 @@ void main() {
       expect(written, out);
       expect(arguments.join(' '), isNot(contains('demo-pfx-password')));
       expect(arguments.join(' '), isNot(contains('demo.pfx')));
-      expect(environment, {
+      expect(environment['PSModulePath'], contains('WindowsPowerShell'));
+      expect(Map.of(environment)..remove('PSModulePath'), {
         'TSM_SIGNING_PFX': r'C:\demo\demo.pfx',
         'TSM_SIGNING_PASSWORD': 'demo-pfx-password',
         'TSM_SIGNING_CER': out,
@@ -236,8 +237,18 @@ void main() {
               r'Remove-Item "Cert:\CurrentUser\My\$($c.Thumbprint)"; '
               r'Write-Output $c.Thumbprint',
         ],
-        environment: {'TSM_DEMO_PFX': pfx},
+        environment: secretsWindowsPowerShellEnvironment({'TSM_DEMO_PFX': pfx}),
       );
+      if (made.exitCode != 0 && '${made.stderr}'.contains('0x80090010')) {
+        // A key-authenticated SSH session has no DPAPI credentials: Windows
+        // refuses to make a key in the user's store (and signtool to use
+        // one). The test runs in a desktop session.
+        markTestSkipped(
+          'this session cannot write the user\'s key store (SSH): run it in '
+          'a desktop session',
+        );
+        return;
+      }
       expect(made.exitCode, 0, reason: '${made.stderr}');
       final thumbprint = '${made.stdout}'.trim();
       final out = await secretsExportSigningCertificate(
@@ -259,13 +270,31 @@ void main() {
               r'Write-Output "$($c.Thumbprint) $($c.HasPrivateKey) '
               r'$($c.Subject)"',
         ],
-        environment: {'TSM_DEMO_CER': out},
+        environment: secretsWindowsPowerShellEnvironment({'TSM_DEMO_CER': out}),
       );
       expect(
         '${read.stdout}'.trim(),
         '$thumbprint False CN=Tom Secrets Manager Demo',
       );
     }, skip: Platform.isWindows ? null : 'needs Windows PowerShell');
+  });
+
+  test('a Windows PowerShell child gets Windows PowerShell\'s module path, '
+      'not the PowerShell 7 one it would inherit', () {
+    final env = secretsWindowsPowerShellEnvironment(
+      {'X': '1'},
+      {
+        'SystemRoot': r'C:\WINDOWS',
+        'ProgramFiles': r'C:\Program Files',
+        'PSModulePath': r'c:\program files\powershell\7\Modules',
+      },
+    );
+    expect(env['X'], '1');
+    expect(env['PSModulePath'], isNot(contains('powershell\\7')));
+    expect(
+      env['PSModulePath'],
+      endsWith(r'C:\WINDOWS\system32\WindowsPowerShell\v1.0\Modules'),
+    );
   });
 
   test('the Store\'s identity: its name, publisher and display name in the '

@@ -250,8 +250,14 @@ certificate.
    .\ci.ps1 :release
    ```
 
+   Run it in a desktop session on the machine (Remote Desktop counts):
+   over a key-authenticated SSH login Windows has no DPAPI credentials and
+   `signtool` cannot use the key (`.\ci.ps1 :signing` warns about it).
    Without a complete file the step `msix signing` is red; the package is
-   never left unsigned. The release holds the public certificate beside
+   never left unsigned. The signature is timestamped
+   (`http://timestamp.digicert.com`, or the properties' `timestampServer`;
+   `timestampServer=none` for none), so it stays valid after the
+   certificate expires. The release holds the public certificate beside
    the package, as `tom_secrets_manager-<version>-signing.cer`, listed in
    `SHA256SUMS`.
 3. Each machine that installs the package trusts the certificate once, as
@@ -261,12 +267,15 @@ certificate.
    .\windows\install_signing_certificate.ps1 -Certificate <the .cer>
    ```
 
-**macOS**: `:release` signs the app bundle ad-hoc (`codesign -s -`).
-`:macos-dist` then signs it with the team's **Developer ID Application**
-identity under the hardened runtime, notarises and staples it, and packs
-it into a notarised DMG; `tsm`, the service and the browser host go into a
-`.pkg` signed with the **Developer ID Installer** identity, notarised and
-stapled. It needs, once per Mac:
+**macOS**: `:release` signs the app bundle and its tools with the team's
+**Developer ID Application** identity, so their signature stays the same
+from one build to the next (on a Mac without it, ad hoc, `codesign -s -`,
+with a warning). `:macos-dist` then signs it with the team's
+**Developer ID Application** identity under the hardened runtime,
+notarises and staples it, and packs it into a notarised DMG; `tsm`, the
+service and the browser host go into a `.pkg` signed with the
+**Developer ID Installer** identity, notarised and stapled. It needs, once
+per Mac:
 
 1. both certificates of the team in the login keychain;
 2. a notarisation profile:
@@ -288,6 +297,16 @@ extension need the team's provisioning profiles too: the team is named in
 `tom_secrets_app/macos/Runner/Configs/Autofill.xcconfig` (`TSM_TEAM_ID`),
 and `:analyze` compiles both targets unsigned; the signed release does not
 carry them yet.
+
+**Checking a machine** before a release: `./ci.sh :signing` (or
+`.\ci.ps1 :signing`) lists the identities it holds and whether each is
+valid, without signing anything:
+
+```text
+ok   Developer ID Application: valid until 2028-01-07 (… (76GL2352WM))
+ok   Developer ID Installer: valid until 2028-01-07 (… (76GL2352WM))
+ok   notarisation: the notarisation profile tsm-notary answers
+```
 
 **iOS/iPadOS** (`:ios-store`): the store build is signed with the team's
 "Apple Distribution" identity and the App Store profile "TSM iOS AppStore"

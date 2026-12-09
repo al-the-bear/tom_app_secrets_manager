@@ -69,6 +69,7 @@ class SecretsReleaseInputs {
     this.serviceHost,
     this.msixPackaging,
     this.windowsSigning,
+    this.macSigningIdentity,
     required this.licenceFiles,
     this.notices = const {},
     required this.outDir,
@@ -87,6 +88,7 @@ class SecretsReleaseInputs {
         serviceHost: json['serviceHost'] as String?,
         msixPackaging: json['msixPackaging'] as String?,
         windowsSigning: json['windowsSigning'] as String?,
+        macSigningIdentity: json['macSigningIdentity'] as String?,
         licenceFiles: (json['licenceFiles']! as List).cast<String>(),
         notices: ((json['notices'] as Map?) ?? const {}).cast<String, String>(),
         outDir: json['outDir']! as String,
@@ -132,6 +134,11 @@ class SecretsReleaseInputs {
   /// ([secretsWindowsSigningVariable]).
   final String? windowsSigning;
 
+  /// macOS: the Developer ID Application identity the app and its tools
+  /// are signed with (`:macos-dist` signs them again for distribution);
+  /// null: ad hoc (`-`), for a machine without the team's identity.
+  final String? macSigningIdentity;
+
   /// Files every archive carries (`LICENSE`, `THIRD_PARTY.md`).
   final List<String> licenceFiles;
 
@@ -154,6 +161,7 @@ class SecretsReleaseInputs {
     'serviceHost': ?serviceHost,
     'msixPackaging': ?msixPackaging,
     'windowsSigning': ?windowsSigning,
+    'macSigningIdentity': ?macSigningIdentity,
     'licenceFiles': licenceFiles,
     'notices': notices,
     'outDir': outDir,
@@ -194,7 +202,8 @@ class SecretsRelease {
 }
 
 /// Assembles the release of [inputs]: the app with `tsm` and the service in
-/// its tools folder (on macOS ad-hoc signed again, inner code first), the
+/// its tools folder (on macOS signed again, inner code first, with the
+/// team's identity or ad hoc), the
 /// tools alone, both archived, and `SHA256SUMS` over the archives. Writes
 /// into `outDir`, replacing a release of the same version and platform.
 Future<SecretsRelease> secretsAssembleRelease(
@@ -263,19 +272,27 @@ Future<SecretsRelease> secretsAssembleRelease(
 
   if (mac) {
     // Adding files to the bundle broke its seal: sign the inner code, then
-    // the bundle (ad-hoc, `-`), as the Flutter build did.
+    // the bundle, with the team's Developer ID Application identity (a
+    // signature that stays the same across builds), else ad hoc (`-`), as
+    // the Flutter build did.
+    final identity = inputs.macSigningIdentity ?? '-';
     for (final tools in [appTools, toolsDist]) {
       for (final f in [
         ...Directory(p.join(tools, 'bin')).listSync(),
         if (Directory(p.join(tools, 'lib')).existsSync())
           ...Directory(p.join(tools, 'lib')).listSync(),
       ]) {
-        if (f is File) await _run('codesign', ['--force', '-s', '-', f.path]);
+        if (f is File) {
+          await _run('codesign', ['--force', '-s', identity, f.path]);
+        }
       }
     }
-    await _run('codesign', ['--force', '-s', '-', appDist]);
+    await _run('codesign', ['--force', '-s', identity, appDist]);
     await _run('codesign', ['--verify', '--strict', appDist]);
-    say('signed (ad-hoc) and verified $secretsMacAppName');
+    say(
+      'signed (${inputs.macSigningIdentity ?? 'ad hoc'}) and verified '
+      '$secretsMacAppName',
+    );
   }
 
   final appArchive = p.join(
