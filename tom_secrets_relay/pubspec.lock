@@ -1085,10 +1085,10 @@ packages:
     dependency: "direct dev"
     description:
       name: tom_reflection_generator
-      sha256: af7b64a65ff32bc0b96eafedaa6865d6212471408664319d43827ed4b563684a
+      sha256: "8281da64d9c883303e88cfe689a90afd0c4c329d1874af196c63c5f629273d22"
       url: "https://pub.dev"
     source: hosted
-    version: "1.10.0"
+    version: "1.10.1"
   tom_secrets_age:
     dependency: "direct main"
     description:
