@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- On tom_core_server 1.13.0 and tom_core_kernel 1.15.1, whose shared types
+  are in tom_core_kernel_base; the reflection metadata regenerated against
+  them (`bin/tom_secrets_relay.reflection.dart`). No change in behaviour.
+
 ## 0.4.0
 
 The relay hardened against strangers on the internet (tsm_vuln5):

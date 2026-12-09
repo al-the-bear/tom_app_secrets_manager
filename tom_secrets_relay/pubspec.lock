@@ -957,10 +957,10 @@ packages:
     dependency: transitive
     description:
       name: tom_basics
-      sha256: "0a0a8cc6909e23d3a8922b563ce74d67a30c8ad696c5296e928b0a641959b5dc"
+      sha256: "4b88293273173c3f245f69e83ff335f1256da85248c07daa8ff1f46c526fd499"
       url: "https://pub.dev"
     source: hosted
-    version: "3.3.1"
+    version: "3.5.0"
   tom_basics_console:
     dependency: transitive
     description:
@@ -977,14 +977,30 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.57.0"
+  tom_core_cloud_credentials:
+    dependency: transitive
+    description:
+      name: tom_core_cloud_credentials
+      sha256: eda5536a7473044988e3cd666eed1fc25932c8b26439e7adcc5978817730b9da
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.0"
   tom_core_kernel:
     dependency: "direct main"
     description:
       name: tom_core_kernel
-      sha256: "53d3837d0e319e37f4c234e64cd9b53a1d4b44c9105066bb3ec5b9db56d0828e"
+      sha256: "880c67a1f5a00d416d2d1be46f409e24dc53b39983b54d7ffdc1f035883ffa80"
       url: "https://pub.dev"
     source: hosted
-    version: "1.9.0"
+    version: "1.15.1"
+  tom_core_kernel_base:
+    dependency: transitive
+    description:
+      name: tom_core_kernel_base
+      sha256: "5f5d825ed486c6a0b38c51d44ac759d42cbb1fbd45d087535ffe705d53e5f811"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.1.0"
   tom_core_message_bus:
     dependency: transitive
     description:
@@ -993,14 +1009,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.1.1"
+  tom_core_secrets:
+    dependency: transitive
+    description:
+      name: tom_core_secrets
+      sha256: fec2d4e839983ebd5b18843cb61c13ff11d54eec82e1a30912054ff8c9c3754c
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.0"
   tom_core_server:
     dependency: "direct main"
     description:
       name: tom_core_server
-      sha256: "821893108cfcde6e1efb436eaf47612277131b391eef1dfa213f6390dd777aed"
+      sha256: "466297cd42c23373735e0b64db6e9640402b4123089856109c24d2cbc8c2a042"
       url: "https://pub.dev"
     source: hosted
-    version: "1.7.0"
+    version: "1.13.0"
   tom_core_storage:
     dependency: "direct dev"
     description:
@@ -1021,10 +1045,10 @@ packages:
     dependency: transitive
     description:
       name: tom_crypto
-      sha256: "46e35500acab7a4eed7e19a9fdf31da88ba8ed544315607f0d35c796969a5d75"
+      sha256: c9f2a6682bc28cfd38d5aea95e7e6d8ee8fc5a666777263e417d39b3f08c2cef
       url: "https://pub.dev"
     source: hosted
-    version: "1.5.0"
+    version: "1.6.1"
   tom_dcli:
     dependency: transitive
     description:
