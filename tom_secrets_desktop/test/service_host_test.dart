@@ -353,6 +353,51 @@ void main() {
       await channel.close();
     });
 
+    test('the self-check of the installed service (--check-installed-'
+        'service): none installed is said; one that runs is attached with '
+        'the key the check keeps in its data directory, again on a second '
+        'run, and --stop ends it', () async {
+      final data = '${dir.path}${sep}data';
+      Future<Map<String, Object?>> check(String install, {bool stop = false}) =>
+          tomSecretsCheckInstalledService(
+            data,
+            stop: stop,
+            runtimeDirectory: '${dir.path}${sep}run',
+            configDirectory: '${dir.path}${sep}config',
+            installDirectory: install,
+            environment: env,
+          );
+      final none = await check('${dir.path}${sep}none');
+      expect(none['installed'], isFalse);
+      expect(none['attached'], isFalse);
+
+      final key = tomSecretsRandomBytes();
+      final service = await launch(key);
+      final keys = TomSecretsCheckKeychain(
+        File('$data${sep}check-keychain.json'),
+      );
+      await keys.write(
+        tomSecretsAdminKeyHandle(service.startedAt),
+        base64.encode(key),
+      );
+      final first = await check(installDir);
+      expect(first['installed'], isTrue);
+      expect(first['attached'], isTrue, reason: '$first');
+      expect(first['executable'], startsWith(installDir));
+      expect(first['inApp'], isFalse);
+      expect(first['locked'], isTrue);
+      expect(first['pid'], pid, reason: 'the service runs in this process');
+
+      final second = await check(installDir, stop: true);
+      expect(second['attached'], isTrue, reason: '$second');
+      expect(second['stopped'], isTrue);
+      expect(
+        await keys.read(tomSecretsAdminKeyHandle(service.startedAt)),
+        isNotNull,
+        reason: 'the key stays in the check\'s own file, never the keychain',
+      );
+    });
+
     test('the installer runs the distribution\'s tsm with the app named; a '
         'failure is told; the app is added to the record', () async {
       final appDir = '${dir.path}${sep}app';

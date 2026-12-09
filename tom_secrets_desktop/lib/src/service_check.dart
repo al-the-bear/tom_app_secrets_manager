@@ -1,17 +1,25 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-/// The app's self-check of its own service (`--check-service <data
-/// directory>`): the service the app brings started as the app starts it,
-/// from the app's own process (on Windows inside its MSIX package, whose
-/// job and file system it then runs in), over a data directory the check
-/// names, never the user's. It writes what it found as JSON beside the
-/// data directory's bootstrap and ends; no window is shown.
+/// The app's self-checks, run without a window over a data directory the
+/// check names, never the user's; each writes what it found as JSON into
+/// that directory and ends:
+///
+/// - `--check-service <data directory>`: the service the app brings,
+///   started as the app starts it, from the app's own process (on Windows
+///   inside its MSIX package, whose job and file system it then runs in);
+/// - `--check-installed-service <data directory> [--stop]`: the service
+///   installed on its own (`tsm install`, its folder `<data
+///   directory>/install`), started or attached to as the app does, which
+///   checks that it admits this app as its admin (protocol.md 6.1); its
+///   admin key kept in the data directory, so a later run (an updated app)
+///   attaches to the same service; `--stop` ends it.
 library;
 
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:tom_core_storage/settings.dart' show TomSecretStore;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'service_host.dart';
@@ -85,11 +93,149 @@ Future<Map<String, Object?>> tomSecretsCheckInAppService(
   return result..['stopped'] = stopped;
 }
 
-/// Runs the self-check for `--check-service <data directory>` in [args]
-/// and writes its result there; answers whether [args] asked for it. A
+/// The argument of the installed service's self-check, followed by the
+/// data directory.
+const String tomSecretsCheckInstalledServiceArgument =
+    '--check-installed-service';
+
+/// The file the installed service's self-check writes into the data
+/// directory.
+const String tomSecretsCheckInstalledServiceResult =
+    'check-installed-service.json';
+
+/// Starts the service installed on its own under [dataDirectory] (its
+/// `bootstrap.yaml`, the install folder `install` below it), or attaches to
+/// it when it runs, with this app's admin key kept in the data directory's
+/// `check-keychain.json` (never the user's keychain), and answers whether
+/// it admits this app: `attached` true, its status; else what the attach
+/// came to. [stop] ends the service afterwards.
+///
+/// The runtime, configuration and install folders are `run`, `config` and
+/// `install` below [dataDirectory] unless named.
+Future<Map<String, Object?>> tomSecretsCheckInstalledService(
+  String dataDirectory, {
+  bool stop = false,
+  String? runtimeDirectory,
+  String? configDirectory,
+  String? installDirectory,
+  Map<String, String>? environment,
+}) async {
+  final sep = Platform.pathSeparator;
+  final env = {
+    ...(environment ?? Platform.environment),
+    'TSM_DATA_DIR': dataDirectory,
+    'TSM_RUNTIME_DIR': runtimeDirectory ?? '$dataDirectory${sep}run',
+    'TSM_CONFIG_DIR': configDirectory ?? '$dataDirectory${sep}config',
+    'TSM_INSTALL_DIR': installDirectory ?? '$dataDirectory${sep}install',
+  }..remove('TSM_SERVICE');
+  final machine = TomSecretsDesktopServiceHost(
+    environment: env,
+    keychain: TomSecretsCheckKeychain(
+      File('$dataDirectory${sep}check-keychain.json'),
+    ),
+  );
+  final install = machine.userInstall;
+  final result = <String, Object?>{
+    'app': Platform.resolvedExecutable,
+    'installed': install != null,
+    'executable': machine.serviceExecutable,
+    'admits': install?.apps ?? const <String>[],
+  };
+  if (install == null) return result..['attached'] = false;
+  // As the app does: the running service first, else started.
+  var attached = await machine.attach();
+  if (attached is TomSecretsNoService) attached = await machine.start();
+  result['attached'] = attached is TomSecretsAttached;
+  if (attached is! TomSecretsAttached) {
+    return result..['answer'] = _describe(attached);
+  }
+  final channel = attached.channel;
+  try {
+    final status = await channel.request('status');
+    result
+      ..['inApp'] = status['inApp'] == true
+      ..['locked'] = status['locked']
+      ..['identity'] = (status['identity'] as Map?)?['words']
+      ..['pid'] = (await machine.runtime.readInfo())?['pid'];
+    if (stop) {
+      await channel.request('shutdown');
+      var stopped = false;
+      for (var i = 0; i < 100; i++) {
+        if (await machine.runtime.readInfo() == null) {
+          stopped = true;
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      result['stopped'] = stopped;
+    }
+  } finally {
+    await channel.close();
+  }
+  return result;
+}
+
+String _describe(TomSecretsAttach attach) => switch (attach) {
+  TomSecretsServiceStartFailed(:final message) => message,
+  TomSecretsCannotStart(:final message) => message,
+  TomSecretsServiceUntrusted(:final reason, :final message) =>
+    'untrusted ($reason): $message',
+  _ => attach.runtimeType.toString(),
+};
+
+/// The admin keys of a self-check: a JSON file in the check's data
+/// directory, so a check never writes the user's keychain and a second run
+/// of the check (an updated app) finds the key the first one kept.
+final class TomSecretsCheckKeychain implements TomSecretStore {
+  /// The keys in [file].
+  TomSecretsCheckKeychain(this.file);
+
+  /// The JSON object of handles and secrets.
+  final File file;
+
+  Map<String, String> _load() {
+    if (!file.existsSync()) return {};
+    final json = jsonDecode(file.readAsStringSync());
+    return {for (final e in (json as Map).entries) '${e.key}': '${e.value}'};
+  }
+
+  void _save(Map<String, String> keys) =>
+      file.writeAsStringSync(jsonEncode(keys));
+
+  @override
+  Future<String?> read(String handle) async => _load()[handle];
+
+  @override
+  Future<void> write(String handle, String secret) async =>
+      _save(_load()..[handle] = secret);
+
+  @override
+  Future<void> delete(String handle) async => _save(_load()..remove(handle));
+}
+
+/// Runs the self-check `--check-service <data directory>` or
+/// `--check-installed-service <data directory> [--stop]` in [args] and
+/// writes its result there; answers whether [args] asked for one. A
 /// password for the unlock is read from `check-password` in the data
 /// directory when the check put one there (a demo vault's).
 Future<bool> tomSecretsRunServiceCheck(List<String> args) async {
+  final installedAt = args.indexOf(tomSecretsCheckInstalledServiceArgument);
+  if (installedAt >= 0 && installedAt + 1 < args.length) {
+    final data = args[installedAt + 1];
+    Map<String, Object?> result;
+    try {
+      result = await tomSecretsCheckInstalledService(
+        data,
+        stop: args.contains('--stop'),
+      );
+    } on Object catch (e) {
+      result = {'error': '$e'};
+    }
+    File(
+      '$data${Platform.pathSeparator}$tomSecretsCheckInstalledServiceResult',
+    ).writeAsStringSync(const JsonEncoder.withIndent('  ').convert(result));
+    return true;
+  }
   final at = args.indexOf(tomSecretsCheckServiceArgument);
   if (at < 0 || at + 1 >= args.length) return false;
   final data = args[at + 1];

@@ -139,6 +139,18 @@ GetAssertionOutput getAssertion(PasskeyService &service, const GetAssertionInput
 /// without waiting).
 bool unlocked(PasskeyService &service);
 
+/// What `--check-service` found: whether the service admits the plugin as
+/// the passkey caller (protocol.md 5.8), and one line saying so.
+struct AdmissionCheck {
+  bool admitted;
+  std::string line;
+};
+
+/// Asks the service a `passkeys` request without waiting: the service
+/// answers it (unlocked or locked) only when it admits this executable as
+/// the passkey plugin; any other answer is a refusal or no service.
+AdmissionCheck checkAdmission(PasskeyService &service);
+
 /// A passkey's names for Windows' list (never a key).
 struct CredentialDetails {
   Bytes credentialId;

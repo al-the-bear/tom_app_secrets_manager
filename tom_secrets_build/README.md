@@ -557,6 +557,24 @@ same identity name, architecture and publisher id under `WindowsApps`). The
 self-signed package and the Store's are different packages and never admit
 each other's files.
 
+`windows\store_admission_check.ps1` checks that before certification, run
+by hand in an elevated Windows PowerShell after `:store`. The Store signs
+the package itself, so the check signs a copy with a throwaway certificate
+whose subject is the Store's publisher (trusted in Trusted People for the
+check only); the copy installs with the Store's exact package family name.
+Over a scratch data directory with a demo bootstrap it checks the manifest
+(identity, publisher, `runFullTrust`, the COM server), runs `tsm install
+--no-login` from the package's `tsm\bin` (`install.json` names the app and
+that `tsm`), runs the app's self-check of the installed service inside its
+package (`--check-installed-service`: the app is admitted as its admin; the
+service runs from the install folder, in no job), the passkey plugin's
+`--check-service` (admitted from the package, a copy elsewhere refused),
+then installs a copy one version higher over it (a Store update): the
+service kept running and admits the updated app and plugin. It stops that
+service and removes the package, the certificate, the scratch folder and
+any Credential Manager entry it added; it refuses to run where the Store's
+package is installed.
+
 ## The mobile release
 
 `./ci.sh :mobile` builds the mobile app's Android release on any platform

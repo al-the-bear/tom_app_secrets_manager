@@ -10,6 +10,8 @@
 //   --state             print enabled, disabled or not-registered
 //   --sync-credentials  replace the passkey names Windows lists with the
 //                       lines on standard input (never a key)
+//   --check-service     ask the service a passkeys request without waiting:
+//                       whether it admits this executable as the plugin
 //
 // Each command prints one line and exits 0, or prints the failure on
 // standard error and exits 1.
@@ -187,6 +189,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   if (command == L"-PluginActivated") {
     return serve([] { return std::unique_ptr<PasskeyService>(new ClientService()); });
   }
+  if (command == L"--check-service") {
+    try {
+      ClientService service;
+      const AdmissionCheck result = checkAdmission(service);
+      if (!result.admitted) return fail(result.line);
+      out(result.line);
+      return 0;
+    } catch (const PluginError &e) {
+      return fail(std::string("no service: ") + e.what());
+    }
+  }
   try {
     const WebAuthnApi &api = WebAuthnApi::load();
     if (command == L"--register") return registerPlugin(api);
@@ -196,5 +209,5 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   } catch (const PluginError &e) {
     return fail(e.what());
   }
-  return fail("usage: tsm-passkey-plugin --register | --unregister | --state | --sync-credentials");
+  return fail("usage: tsm-passkey-plugin --register | --unregister | --state | --sync-credentials | --check-service");
 }

@@ -94,6 +94,25 @@ void testUnlocked() {
   CHECK(!unlocked(s));
 }
 
+void testCheckAdmission() {
+  FakeService s;
+  auto r = checkAdmission(s);
+  CHECK(r.admitted);
+  CHECK(s.calls.back() == "passkeys example.com");
+  CHECK(s.lastUrl == "https://example.com/");
+  CHECK(!s.lastWait);
+  s.locked = true;
+  r = checkAdmission(s);
+  CHECK(r.admitted && r.line == "admitted: the service is locked");
+  s.locked = false;
+  s.refuseAll = Failure::notAllowed;
+  r = checkAdmission(s);
+  CHECK(!r.admitted && r.line.rfind("refused: ", 0) == 0);
+  s.refuseAll = Failure::notRunning;
+  r = checkAdmission(s);
+  CHECK(!r.admitted && r.line.rfind("no service: ", 0) == 0);
+}
+
 void testCredentialLines() {
   const std::string text = "AQIDBA\td2ViYXV0aG4uaW8\td2ViYXV0aG4uaW8\tdXNlci0x\tZGVtbw\tRMOpbW8\r\n"
                            "\n"
@@ -140,6 +159,7 @@ int main() {
   testMakeCredential();
   testGetAssertion();
   testUnlocked();
+  testCheckAdmission();
   testCredentialLines();
   testAuthenticatorInfo();
   std::printf("%d checks, %d failed\n", checks, failures);

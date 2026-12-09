@@ -148,6 +148,25 @@ bool unlocked(PasskeyService &service) {
   }
 }
 
+AdmissionCheck checkAdmission(PasskeyService &service) {
+  // A real site's name: the service checks the relying party after it
+  // admitted the caller, and refuses a name a page could not use.
+  const std::string rpId = "example.com";
+  try {
+    const auto found = service.passkeys(pageUrlOf(rpId), rpId, {}, false);
+    return {true, "admitted: unlocked, " + std::to_string(found.size()) + " passkey(s) of " + rpId};
+  } catch (const PluginError &e) {
+    switch (e.failure) {
+    case Failure::locked:
+      return {true, "admitted: the service is locked"};
+    case Failure::notRunning:
+      return {false, std::string("no service: ") + e.what()};
+    default:
+      return {false, std::string("refused: ") + e.what()};
+    }
+  }
+}
+
 std::vector<CredentialDetails> parseCredentialLines(const std::string &text) {
   std::vector<CredentialDetails> out;
   std::size_t start = 0;

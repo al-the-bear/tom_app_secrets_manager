@@ -58,6 +58,7 @@ Windows starts the plugin itself. The app runs it with one command:
 | `--unregister` | Removes it, and the passkey names Windows keeps. |
 | `--state` | Prints `enabled`, `disabled` (added, not turned on) or `not-registered`. |
 | `--sync-credentials` | Replaces the passkeys Windows lists with the lines on standard input. |
+| `--check-service` | Asks the service a `passkeys` request without waiting and prints whether it admits this executable as the plugin (`admitted: …`); a refusal or no service exits 1. `store_admission_check.ps1` runs it from the installed package. |
 
 Each command prints one line and exits 0, or prints the failure on
 standard error and exits 1.

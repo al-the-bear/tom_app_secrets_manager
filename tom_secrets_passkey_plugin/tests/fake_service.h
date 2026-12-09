@@ -20,6 +20,8 @@ struct FakeService : PasskeyService {
   std::vector<Candidate> held{{"Personal/~0f1e", "webauthn.io", "demo-user", "AQIDBA"}};
   bool locked = false;
   bool refuseCreate = false;
+  // Every passkeys request refused so (Failure::other: none refused).
+  Failure refuseAll = Failure::other;
 
   // What it was asked.
   std::vector<std::string> calls;
@@ -36,6 +38,7 @@ struct FakeService : PasskeyService {
     lastAllow = allow;
     lastWait = wait;
     if (locked) throw PluginError(Failure::locked, "the service is locked");
+    if (refuseAll != Failure::other) throw PluginError(refuseAll, "refused by the fake");
     std::vector<Candidate> out;
     if (rpId != "webauthn.io") return out;
     for (const auto &c : held) {
