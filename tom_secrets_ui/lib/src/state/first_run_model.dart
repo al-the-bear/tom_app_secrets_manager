@@ -806,6 +806,15 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
       _error = e.message;
       notifyListeners();
       return;
+    } on Object catch (e) {
+      // Why: the wizard starts the setup without awaiting it; an error it
+      // does not know (a keychain, a file, the network) would otherwise
+      // leave the spinner up for good, with nothing set up and nothing said.
+      _busy = false;
+      _step = TomSecretsFirstRunStep.machine;
+      _error = 'The setup failed: $e';
+      notifyListeners();
+      return;
     }
     await connection.startService();
     if (connection.phase != TomSecretsConnectionPhase.attached) {
@@ -839,6 +848,10 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
       _error =
           'The machine is set up and the service runs, but it did not '
           'unlock: ${e.message}. Unlock it from the next screen.';
+    } on Object catch (e) {
+      _error =
+          'The machine is set up and the service runs, but it did not '
+          'unlock: $e. Unlock it from the next screen.';
     }
     _busy = false;
     _step = TomSecretsFirstRunStep.done;

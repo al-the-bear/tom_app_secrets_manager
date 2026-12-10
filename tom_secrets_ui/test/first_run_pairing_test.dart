@@ -16,7 +16,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tom_core_storage/settings.dart' show TomInMemorySecretStore;
+import 'package:tom_core_storage/settings.dart'
+    show TomInMemorySecretStore, TomSecretStore;
 import 'package:tom_kdbx_store/tom_kdbx_store.dart'
     show KdbxArgon2, KdbxArgon2Type;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
@@ -29,6 +30,20 @@ const _argon2 = KdbxArgon2(
   memory: 19 << 20,
   iterations: 2,
 );
+
+/// A keychain whose every write fails with an error the First run does not
+/// map.
+final class _FailingStore implements TomSecretStore {
+  @override
+  Future<String?> read(String handle) async => null;
+
+  @override
+  Future<void> write(String handle, String secret) async =>
+      throw StateError('keychain write refused');
+
+  @override
+  Future<void> delete(String handle) async {}
+}
 
 Directory _scratch() {
   final root = Directory('.dart_tool/first_run_pairing_test')
@@ -186,6 +201,45 @@ void main() {
     await expectSetUp('newdesk');
     expect(host.starts, 1);
     expect(connection.locked, isFalse);
+  });
+
+  test('the model: an unexpected error in the setup is told and ends the '
+      'wait; nothing is set up', () async {
+    await prepare();
+    await connection.connect();
+    // A keychain that fails on its first write: an error the setup does not
+    // know (no TomSecretsFirstRunException).
+    final failing = TomSecretsFirstRun(
+      dataDirectory: firstRun.dataDirectory,
+      keychain: _FailingStore(),
+      argon2: _argon2,
+    );
+    final m = TomSecretsFirstRunModel(
+      firstRun: failing,
+      connection: connection,
+    );
+    m
+      ..byPairing = true
+      ..host = 'newdesk';
+    final (w, code) = await window();
+    m
+      ..pairAddress = '127.0.0.1:${w.port}'
+      ..pairCode = code.text;
+    await m.receive();
+    expect(m.error, isNull);
+    m.password = demoPassword;
+    m.next();
+    expect(m.step, TomSecretsFirstRunStep.machine);
+    await m.setUp();
+    expect(m.busy, isFalse, reason: 'the spinner ends');
+    expect(m.step, TomSecretsFirstRunStep.machine);
+    expect(m.error, contains('The setup failed'));
+    expect(m.error, contains('keychain write refused'));
+    expect(
+      File('${firstRun.dataDirectory}/bootstrap.yaml').existsSync(),
+      isFalse,
+    );
+    expect(host.starts, 0);
   });
 
   test('the model: with this machine\'s approval link, the giver is told it '
