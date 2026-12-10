@@ -260,8 +260,8 @@ class _MainShellState extends State<TomSecretsMainShell> {
     super.dispose();
   }
 
-  /// A new prompt is shown as a dialog on top at once (part-app, Approval
-  /// prompt); with the window closed the host bridge's notification opens
+  /// A new prompt is shown as a dialog on top at once, the window brought to
+  /// the front (part-app, Approval prompt); with the window closed the host bridge's notification opens
   /// the window, where the dialog waits. One dialog at a time, the others
   /// after it; a prompt dismissed with Later stays under Clients.
   void _onConnection() {
@@ -280,6 +280,14 @@ class _MainShellState extends State<TomSecretsMainShell> {
     if (id == null) return;
     _prompted.add(id);
     _promptOpen = true;
+    // The prompt is on top of the app, and an open window in front of the
+    // other apps: a request waits for it (part-app, Approval prompt). A
+    // window closed to the tray stays closed: the host bridge's
+    // notification opens it (DP-31).
+    final window = context.read<TomSecretsHost>().window;
+    if (window != null) {
+      unawaited(window.isVisible().then((open) => open ? window.show() : null));
+    }
     unawaited(
       (next != null
               ? tomSecretsShowApprovalPrompt(context, id)

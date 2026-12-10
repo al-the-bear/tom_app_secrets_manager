@@ -244,12 +244,19 @@ void main() {
       expect(find.byKey(const Key('tsm-approval-prompt')), findsNothing);
     });
 
-    testWidgets('a prompt whose answer ends it at once closes only its own '
-        'dialog: the main window stays (tsm_bug1)', (tester) async {
+    testWidgets('a prompt brings the window to the front; one whose answer '
+        'ends it at once closes only its own dialog: the main window stays '
+        '(tsm_bug1)', (tester) async {
       await unlocked(tester);
       service.closeOnApprove = true;
+      final shown = window.shows;
       service.ask(_prompt('a-1'));
       await wait(tester);
+      expect(
+        window.shows,
+        shown + 1,
+        reason: 'a prompt brings the window to the front',
+      );
       // Fully open, so closing it animates as on screen.
       await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.byKey(const Key('tsm-approval-decision-always')));

@@ -6,6 +6,10 @@
   `approval_closed` reached the dialog while it was still closing after
   the answer, it was popped a second time and took the main window with
   it, which stayed black until the app was restarted.
+- A prompt brings the open window in front of the app you are in (on macOS
+  the app is activated over it; the Dock icon bounces if macOS keeps the
+  other app in front). A window closed to the tray stays closed; its
+  notification opens it.
 - The overlay editor has a row for every paired device of the primary, so
   an overlay for another host (`@host:bigbeast`) can be created there.
 - The First run says why the setup failed (a keychain write refused, a

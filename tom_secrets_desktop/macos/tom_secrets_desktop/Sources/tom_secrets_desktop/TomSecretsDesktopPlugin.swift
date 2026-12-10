@@ -9,7 +9,8 @@ import ServiceManagement
 ///
 /// - `tom_secrets_desktop/capture` (DP-33): keeps the app's window out of
 ///   screenshots and screen sharing by setting `NSWindow.sharingType` to
-///   `.none` (and back to `.readOnly`);
+///   `.none` (and back to `.readOnly`); `bringToFront` activates the app
+///   over the one in front for an approval prompt;
 /// - `tom_secrets_desktop/clipboard`: the protected copy of
 ///   `tom_reusable_ui`'s `TomDesktopClipboardPort` (`placeConcealed`,
 ///   `clearIfUnchanged`);
@@ -66,6 +67,21 @@ public class TomSecretsDesktopPlugin: NSObject, FlutterPlugin {
         return
       }
       window.sharingType = excluded ? .none : .readOnly
+      result(true)
+    case "bringToFront":
+      // An approval prompt waits for the user: the app comes in front of
+      // the app the user is in, the window ordered front and made key; the
+      // Dock icon bounces once if macOS keeps the other app active.
+      guard let window = registrar?.view?.window ?? NSApp.mainWindow ?? NSApp.windows.first
+      else {
+        result(false)
+        return
+      }
+      if window.isMiniaturized { window.deminiaturize(nil) }
+      NSApp.activate(ignoringOtherApps: true)
+      window.makeKeyAndOrderFront(nil)
+      window.orderFrontRegardless()
+      if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
       result(true)
     default:
       result(FlutterMethodNotImplemented)

@@ -10,10 +10,13 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show Size;
 
+import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
+
+import 'platform_channels.dart' show tomSecretsCaptureChannel;
 
 /// The tray icon over `tray_manager`: the macOS menu bar (a template image),
 /// the Windows notification area (an ICO), the Linux tray
@@ -132,6 +135,18 @@ final class TomSecretsPluginWindow
   Future<void> show() async {
     await windowManager.show();
     await windowManager.focus();
+    // window_manager activates the app only when no other app is in front
+    // (`activate(ignoringOtherApps: false)`); an approval prompt has to
+    // reach the user over the app in front, so on macOS the plugin's own
+    // code activates it.
+    if (Platform.isMacOS) {
+      try {
+        await tomSecretsCaptureChannel.invokeMethod<bool>('bringToFront');
+      } on MissingPluginException {
+        // A runner without this package's macOS code: window_manager's
+        // activation is all there is.
+      }
+    }
   }
 
   @override
