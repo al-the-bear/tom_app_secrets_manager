@@ -235,6 +235,10 @@ final class FakeService implements TomSecretsAdminChannel {
   /// The answers given (`approve`).
   final List<Map<String, Object?>> approvals = [];
 
+  /// Whether an `approve` is followed by `approval_closed`, as the service
+  /// sends it once the answer ended the request.
+  bool closeOnApprove = false;
+
   /// The allow list, every host.
   final List<Map<String, Object?>> grants = [
     {
@@ -601,6 +605,16 @@ final class FakeService implements TomSecretsAdminChannel {
           throw TomSecretsAdminException('not_found', 'no prompt $id');
         }
         approvals.add(args);
+        if (closeOnApprove) {
+          // After the answer, as the service's event follows its reply.
+          Timer(const Duration(milliseconds: 30), () {
+            emit({
+              'op': 'approval_closed',
+              'approvalId': id,
+              'outcome': 'approved',
+            });
+          });
+        }
         return {'op': 'ok'};
       case 'github.app':
         return {'op': 'githubApp', ...githubApp};

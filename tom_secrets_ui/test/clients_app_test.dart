@@ -244,6 +244,28 @@ void main() {
       expect(find.byKey(const Key('tsm-approval-prompt')), findsNothing);
     });
 
+    testWidgets('a prompt whose answer ends it at once closes only its own '
+        'dialog: the main window stays (tsm_bug1)', (tester) async {
+      await unlocked(tester);
+      service.closeOnApprove = true;
+      service.ask(_prompt('a-1'));
+      await wait(tester);
+      // Fully open, so closing it animates as on screen.
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const Key('tsm-approval-decision-always')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-approval-answer')));
+      await wait(tester);
+      // The service's approval_closed arrives while the dialog closes.
+      await tester.pump(const Duration(milliseconds: 40));
+      await tester.pump(const Duration(milliseconds: 400));
+      await wait(tester);
+      expect(find.byKey(const Key('tsm-approval-prompt')), findsNothing);
+      expect(service.approvals.single['decision'], 'always');
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const Key('tsm-rail')), findsOneWidget);
+    });
+
     testWidgets('development secrets: the prompt names the relaxed checks, '
         'preselects the folder and no pin; a strict prompt neither', (
       tester,

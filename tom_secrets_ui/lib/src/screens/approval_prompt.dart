@@ -93,6 +93,23 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
     super.dispose();
   }
 
+  /// Closes this dialog once: after an answer, or when the prompt ended
+  /// elsewhere. A dialog still shown while it closes may see its prompt end
+  /// (the service's `approval_closed` follows the answer); a second pop
+  /// then would take the route below it, the main window, and leave the
+  /// window black (tsm_bug1). Only this dialog's own route is ever popped.
+  void _close() {
+    if (_closing || !mounted) return;
+    _closing = true;
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return;
+    if (route.isCurrent) {
+      Navigator.of(context).pop();
+    } else {
+      Navigator.of(context).removeRoute(route);
+    }
+  }
+
   Future<void> _answer(TomSecretsServiceConnection c) async {
     setState(() {
       _sending = true;
@@ -120,7 +137,7 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
         pick: picking && _decision != 'never' ? _picked : null,
         unit: lasting && _unit && _decision != 'never' && prompt?.unit != null,
       );
-      if (mounted) Navigator.of(context).pop();
+      _close();
     } on TomSecretsAdminException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -139,10 +156,7 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
     if (prompt == null) {
       // Answered on another device, timed out or abandoned.
       if (!_closing) {
-        _closing = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) Navigator.of(context).pop();
-        });
+        WidgetsBinding.instance.addPostFrameCallback((_) => _close());
       }
       return const SizedBox.shrink();
     }

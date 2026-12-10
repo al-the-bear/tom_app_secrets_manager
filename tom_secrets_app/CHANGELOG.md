@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.37
+
+- An approval prompt closes only itself: when the service's
+  `approval_closed` reached the dialog while it was still closing after
+  the answer, it was popped a second time and took the main window with
+  it, which stayed black until the app was restarted.
+- The overlay editor has a row for every paired device of the primary, so
+  an overlay for another host (`@host:bigbeast`) can be created there.
+- The First run says why the setup failed (a keychain write refused, a
+  service that did not start) instead of spinning on.
+
 ## 0.1.36
 
 - "Leave the demo vault" (the demo banner, Settings › This machine): the
