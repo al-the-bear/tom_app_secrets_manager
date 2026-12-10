@@ -1101,18 +1101,18 @@ packages:
     dependency: "direct main"
     description:
       name: tom_reflection
-      sha256: e62855bfd80dcac1e6b6236231fb50b513aafd3385ba0e503aa8342103075818
+      sha256: f589b4852ac7c9485f788178a3d34949b9fc57fa8bfa3354d39756d5a385037b
       url: "https://pub.dev"
     source: hosted
-    version: "1.0.2"
+    version: "1.2.0"
   tom_reflection_generator:
     dependency: "direct dev"
     description:
       name: tom_reflection_generator
-      sha256: "8281da64d9c883303e88cfe689a90afd0c4c329d1874af196c63c5f629273d22"
+      sha256: "4348b38dbd6cdf7d1b6ad2d6566111d77a47242d0c04ba3aba1d874e05c81009"
       url: "https://pub.dev"
     source: hosted
-    version: "1.10.1"
+    version: "1.14.2"
   tom_secrets_age:
     dependency: "direct main"
     description:
