@@ -81,6 +81,18 @@ void main() {
       expect(model.valuesOf('env'), ['dev', 'prod', 'staging']);
     });
 
+    test('the paired devices of the primary are hosts too, so an overlay '
+        'can be made for a device that has no grant or overlay yet', () {
+      final model = session.resolution;
+      TomSecretsDeviceRecords(model.stores.first.file).put(
+        TomSecretsDeviceRecord(
+          device: 'bigbeast',
+          paired: DateTime.utc(2026, 12),
+        ),
+      );
+      expect(model.valuesOf('host'), ['bigbeast', 'bomber', 'ci']);
+    });
+
     test('a key reference when the entry has a key, else a path reference', () {
       final model = session.resolution;
       expect(model.referenceOf(indexed('Stripe')), 'stripe.key');

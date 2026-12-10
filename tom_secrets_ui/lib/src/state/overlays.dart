@@ -197,8 +197,8 @@ final class TomSecretsResolutionModel {
   }
 
   /// The values a dimension has rows for in the matrix: hosts from the
-  /// grants and the devices of the primary (`@host:<host>` groups) and from
-  /// every binding; platforms from the platform list; environments from the
+  /// grants and the paired devices of the primary, the `@host:<host>`
+  /// groups and every binding; platforms from the platform list; environments from the
   /// configured files; every dimension's configured default; and every value
   /// some entry or file is bound to.
   List<String> valuesOf(String dimension) {
@@ -208,6 +208,12 @@ final class TomSecretsResolutionModel {
     if (config.dimension(dimension)?.defaultValue case final d?) values.add(d);
     if (dimension == 'host' && stores.isNotEmpty) {
       values.addAll(TomSecretsGrantsGroup(stores.first.file).hosts);
+      // The paired devices: a device whose grants are elsewhere (a server's
+      // key file) or that has none yet still gets a row to give it a value.
+      values.addAll([
+        for (final r in TomSecretsDeviceRecords(stores.first.file).list())
+          r.device,
+      ]);
     }
     for (final s in stores) {
       if (s.metadata.binding[dimension] case final v?) values.add(v);
