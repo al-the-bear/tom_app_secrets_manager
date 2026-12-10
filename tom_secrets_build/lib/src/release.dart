@@ -502,7 +502,9 @@ String secretsPubspecVersion(String pubspecPath) {
 /// stopped.
 ///
 /// A service the user installed on its own (`tsm install`) is kept out
-/// (`TSM_INSTALL_DIR` names an empty folder of the installation).
+/// (`TSM_INSTALL_DIR` names an empty folder of the installation), and so is
+/// a system install (`tsm install --system`): `TSM_SERVICE` names the
+/// release's own service beside `tsm`.
 ///
 /// On macOS `tsm` and the service keep their keychain items in a scratch
 /// keychain of the installation (`TSM_KEYCHAIN`), deleted afterwards: the
@@ -526,6 +528,12 @@ Future<bool> secretsSmokeRelease({
     // this release's: its record would make tsm and the service expect the
     // installed programs, and the release's tsm be refused.
     'TSM_INSTALL_DIR': p.join(installation, 'no-install'),
+    // Nor is a system install's (`tsm install --system`): tsm would start
+    // that one, which serves the user's own folders, not the demo's.
+    'TSM_SERVICE': p.join(
+      toolsBin,
+      Platform.isWindows ? 'tom_secrets_service.exe' : 'tom_secrets_service',
+    ),
   };
   final keychain = Platform.isMacOS
       ? await secretsScratchKeychain(p.join(installation, 'smoke'))
