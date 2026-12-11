@@ -127,9 +127,10 @@ the proxy's requests arrive from inside the container instead.
 
 ## Development
 
-- `./reflection_generation.sh` regenerates
+- `buildkit :reflectiongenerator` regenerates
   `bin/tom_secrets_relay.reflection.dart` after a reflected type changes
-  (`--check` verifies it).
+  (configured in the `tom_reflection_generator:` section of `buildkit.yaml`);
+  `buildkit :reflectiongenerator --check` verifies it and writes nothing.
 - The tests (`testkit :test`) start the relay in the test's process:
   pairing, links, the mailbox with the proof, both modes, the filters and
   the blocks; with two real secrets services, the approval link through
