@@ -316,6 +316,57 @@ void main() {
     expect(find.textContaining('@host'), findsNothing);
   });
 
+  testWidgets('unlock: GitHub refuses the primary\'s token: a new token is '
+      'entered on the unlock screen, checked, and the unlock goes on '
+      '(tsm_do16a)', (tester) async {
+    service.refusedPrimaryToken = 'al-the-bear/demo-vaults';
+    service.refusedTokens['demo-bad-token'] = 'token_refused';
+    await pumpApp(tester);
+    await unlock(tester);
+    expect(find.byKey(const Key('tsm-rail')), findsNothing);
+    expect(find.byKey(const Key('tsm-unlock-new-token')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('tsm-unlock-new-token')));
+    await tester.pump();
+    expect(find.textContaining('al-the-bear/demo-vaults'), findsWidgets);
+    await tester.enterText(
+      find.byKey(const Key('tsm-unlock-token-field')),
+      'demo-bad-token',
+    );
+    await tester.tap(find.byKey(const Key('tsm-unlock-token-save')));
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+    }
+    expect(
+      find.text(
+        'GitHub refused the token: it may be mistyped, expired or '
+        'revoked.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.enterText(
+      find.byKey(const Key('tsm-unlock-token-field')),
+      'demo-new-token',
+    );
+    await tester.tap(find.byKey(const Key('tsm-unlock-token-save')));
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+    }
+    expect(service.tokenRequests.last, {
+      'repository': 'al-the-bear/demo-vaults',
+      'token': 'demo-new-token',
+    });
+    // The unlock went on with the password still typed.
+    expect(find.byKey(const Key('tsm-rail')), findsOneWidget);
+  });
+
   testWidgets('the tree view, the list view and the search', (tester) async {
     await pumpApp(tester);
     await unlock(tester);

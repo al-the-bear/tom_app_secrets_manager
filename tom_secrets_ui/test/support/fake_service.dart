@@ -235,6 +235,11 @@ final class FakeService implements TomSecretsAdminChannel {
   /// The answers given (`approve`).
   final List<Map<String, Object?>> approvals = [];
 
+  /// The primary's repository when GitHub refuses this device's token for
+  /// it: an unlock answers `token_expired` (reason `no_copy`) until a
+  /// `token.set` for that repository, which is taken while locked.
+  String? refusedPrimaryToken;
+
   /// Whether an `approve` is followed by `approval_closed`, as the service
   /// sends it once the answer ended the request.
   bool closeOnApprove = false;
@@ -478,6 +483,14 @@ final class FakeService implements TomSecretsAdminChannel {
             'denied',
             'wrong password',
             details: {'reason': 'bad_password'},
+          );
+        }
+        final repository = refusedPrimaryToken;
+        if (repository != null) {
+          throw TomSecretsAdminException(
+            'token_expired',
+            'GitHub refused this device\'s token for the primary vault',
+            details: {'reason': 'no_copy', 'repository': repository},
           );
         }
         locked = false;
@@ -1163,7 +1176,8 @@ final class FakeService implements TomSecretsAdminChannel {
           'pending': ['legiondary01'],
         };
       case 'token.set':
-        _unlocked();
+        // Locked, only the primary's own repository (protocol.md 6.3).
+        if (locked && args['repository'] != refusedPrimaryToken) _unlocked();
         tokenRequests.add(args);
         final reason = refusedTokens[args['token']];
         if (reason != null) {
@@ -1172,6 +1186,9 @@ final class FakeService implements TomSecretsAdminChannel {
             'refused',
             details: {'reason': reason},
           );
+        }
+        if (args['repository'] == refusedPrimaryToken) {
+          refusedPrimaryToken = null;
         }
         return {
           'op': 'tokenSet',

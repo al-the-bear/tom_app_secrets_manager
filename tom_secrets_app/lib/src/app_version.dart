@@ -7,4 +7,4 @@
 library;
 
 /// The app's version.
-const String tomSecretsAppVersion = '0.1.37';
+const String tomSecretsAppVersion = '0.1.38';

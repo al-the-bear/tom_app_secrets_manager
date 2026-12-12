@@ -339,6 +339,11 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
   final TomKeyStepController _key = TomKeyStepController();
   final TextEditingController _pin = TextEditingController();
   String? _error;
+
+  /// The primary's repository (`owner/name`) whose token GitHub refused at
+  /// the unlock (`token_expired`, reason `no_copy`): a new one can be given
+  /// here, before the unlock (protocol.md 6.3, `token.set` while locked).
+  String? _tokenRepository;
   bool _busy = false;
   bool _remember = false;
 
@@ -405,10 +410,118 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
         c.askPin(TomSecretsPinStep.rearm);
       }
     } on TomSecretsAdminException catch (e) {
-      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+      if (mounted) {
+        setState(() {
+          _error = tomSecretsDescribeAdminError(e);
+          final repository = e.details['repository'];
+          _tokenRepository =
+              e.kind == 'token_expired' &&
+                  e.details['reason'] == 'no_copy' &&
+                  repository is String
+              ? repository
+              : null;
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Asks for a new GitHub token for [_tokenRepository], has the service
+  /// check and keep it (`token.set`), then unlocks again with the master
+  /// password still typed.
+  Future<void> _newToken() async {
+    final repository = _tokenRepository;
+    if (repository == null) return;
+    final c = context.read<TomSecretsServiceConnection>();
+    final field = TextEditingController();
+    String? problem;
+    var sending = false;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) {
+          Future<void> save() async {
+            final token = field.text.trim();
+            if (token.isEmpty || sending) return;
+            setDialog(() {
+              sending = true;
+              problem = null;
+            });
+            try {
+              await c.request('token.set', {
+                'repository': repository,
+                'token': token,
+              });
+              if (context.mounted) Navigator.of(context).pop(true);
+            } on TomSecretsAdminException catch (e) {
+              setDialog(() {
+                sending = false;
+                problem = tomSecretsDescribeAdminError(e);
+              });
+            }
+          }
+
+          return AlertDialog(
+            key: const Key('tsm-unlock-token-dialog'),
+            title: const Text('A new GitHub token'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'GitHub refuses this device\'s token for $repository, '
+                  'where the primary vault is. Paste a token that may read '
+                  'and write that repository; it is checked, kept in this '
+                  'device\'s keychain, and the unlock goes on.',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('tsm-unlock-token-field'),
+                  controller: field,
+                  obscureText: true,
+                  autofocus: true,
+                  enableSuggestions: false,
+                  autocorrect: false,
+                  decoration: const InputDecoration(labelText: 'GitHub token'),
+                  onSubmitted: (_) => unawaited(save()),
+                ),
+                if (problem != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    problem!,
+                    key: const Key('tsm-unlock-token-error'),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: sending
+                    ? null
+                    : () => Navigator.of(context).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                key: const Key('tsm-unlock-token-save'),
+                onPressed: sending ? null : () => unawaited(save()),
+                child: const Text('Check and keep it'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    field.dispose();
+    if (saved != true || !mounted) return;
+    setState(() {
+      _tokenRepository = null;
+      _error = null;
+    });
+    await _unlock();
   }
 
   Future<void> _unlockWithPin() async {
@@ -550,6 +663,14 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
             _error!,
             key: const Key('tsm-unlock-error'),
             style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ],
+        if (_tokenRepository != null) ...[
+          const SizedBox(height: 8),
+          OutlinedButton(
+            key: const Key('tsm-unlock-new-token'),
+            onPressed: _busy ? null : () => unawaited(_newToken()),
+            child: const Text('Enter a new GitHub token…'),
           ),
         ],
         const SizedBox(height: 16),

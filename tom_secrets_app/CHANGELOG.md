@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.38
+
+- When GitHub refuses the device's token for the primary vault at the
+  unlock, the Unlock screen offers "Enter a new GitHub token…": the token
+  is checked by the service and kept in the keychain, and the unlock goes
+  on with the master password still typed (service 0.62.7).
+
 ## 0.1.37
 
 - An approval prompt closes only itself: when the service's
