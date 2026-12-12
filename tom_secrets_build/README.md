@@ -103,7 +103,13 @@ Log and step names are paths relative to the folder that holds all three.
   (`test/keychain_test.dart`, tag `keychain`): no keychain item of the
   service (`tsm.service-identity.*`, `tsm.keys.service.*`) of a data
   directory but the user's own is left in the login keychain (`security
-  dump-keychain`, attributes only); elsewhere skipped.
+  dump-keychain`, attributes only); on Windows and Linux the user's
+  own items (`tom-secrets-manager/*` in the Credential Manager, `service
+  tom-secrets-manager` in libsecret; names and dates only, never a secret)
+  must be as a snapshot before the first stage found them, and the scratch
+  items tests leave (`tom-secrets-manager.<16 hex>/*`) are deleted; skipped
+  where the session reaches no OS keychain (Windows over SSH, Linux without
+  a D-Bus session) or no stage that starts the service ran before it.
 - `:licences`: `pub get` in every package, `npm ci --omit=dev` in every npm
   package that links anything (`npm ci` when it names dev dependencies),
   `cargo fetch --locked` in every Cargo package,
@@ -288,7 +294,9 @@ browser both render with at `npm ci`.
    the service beside it, its status read, the service stopped; on macOS
    with a scratch keychain (`TSM_KEYCHAIN`, deleted afterwards), and the run
    fails if the login keychain's `tsm.keys.tsm` changed or a service item of
-   the installation is left there.
+   the installation is left there; on Windows and Linux the installation's
+   keychain is a name of its own (`tom-secrets-manager.<16 hex>`), and the
+   run fails if the user's own items changed.
 
 On Windows the release also has the service host, the passkey plugin and
 an MSIX package:

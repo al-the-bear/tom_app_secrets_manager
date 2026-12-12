@@ -25,7 +25,10 @@ dependencies:
   crypto: ^3.0.6
   # The keychain check: the service's keychain accounts per data directory
   # and the user's own data directory, as the product derives them.
-  tom_secrets_client: ^0.2.40
+  tom_secrets_client: ^0.2.55
+  # The keychain check on Windows: the Credential Manager's item names and
+  # dates (CredEnumerateW), never a secret.
+  ffi: ^2.1.0
 
 dev_dependencies:
   lints: ^6.0.0

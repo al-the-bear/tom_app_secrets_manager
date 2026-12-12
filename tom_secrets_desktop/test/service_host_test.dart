@@ -51,6 +51,22 @@ double _slowdown() {
 }
 
 void main() {
+  test('the app\'s OS keychain (Windows, Linux) is the user\'s own only for '
+      'the user\'s own data directory (tsm_do16b)', () {
+    final env = Map.of(Platform.environment)..remove('TSM_DATA_DIR');
+    expect(tomSecretsDesktopKeychainService(env), tomSecretsKeychainService);
+    final other = Directory.systemTemp.createTempSync('tsm_app_ks');
+    addTearDown(() => other.deleteSync(recursive: true));
+    expect(
+      tomSecretsDesktopKeychainService({...env, 'TSM_DATA_DIR': other.path}),
+      tomSecretsOsKeychainService(dataDirectory: other.path, environment: env),
+    );
+    expect(
+      tomSecretsDesktopKeychainService({...env, 'TSM_DATA_DIR': other.path}),
+      isNot(tomSecretsKeychainService),
+    );
+  });
+
   late Directory dir;
   late Map<String, String> env;
   late TomInMemorySecretStore keychain;

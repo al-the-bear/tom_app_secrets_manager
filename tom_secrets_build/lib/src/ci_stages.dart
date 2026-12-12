@@ -18,6 +18,7 @@ import 'macos_extensions.dart';
 import 'macos_dist.dart';
 import 'msix.dart';
 import 'release.dart';
+import 'user_keychain.dart';
 
 /// The stages, in the order `:all` runs them. The build stages of the desktop
 /// app join when `tom_secrets_app` exists.
@@ -91,11 +92,14 @@ const Map<String, String> secretsCiStageDescriptions = {
       'integration): the service built as a binary, started and driven by '
       'tsm and the Dart client',
   'keychain':
-      'on macOS, after the suites: no keychain item of the service '
+      'after the suites: on macOS no keychain item of the service '
       '(tsm.service-identity.*, tsm.keys.service.*) of a data directory but '
       'the user\'s own is left in the login keychain (security '
       'dump-keychain, attributes only): a test that starts the service '
-      'removes its items',
+      'removes its items; on Windows and Linux the user\'s own items '
+      '(tom-secrets-manager/*, names and dates only) are as they were '
+      'before the suites, and the scratch items of tests '
+      '(tom-secrets-manager.<16 hex>/*) are deleted',
   'licences':
       'pub get in every package, then the licence-boundary check: no '
       'copyleft licence in any closure, KDBX only through tom_secrets_core; '
@@ -316,8 +320,27 @@ class SecretsCiStages {
 
   final SecretsCiWorkspace workspace;
 
+  /// The user's own OS keychain items (Windows, Linux) before the first
+  /// stage of the run, which `:keychain` compares with (tsm_do16b).
+  SecretsKeychainSnapshot? _userKeychainBefore;
+
+  /// Whether a stage that starts the service (tests, integration, the
+  /// release smoke run) ran before `:keychain`.
+  bool _startedService = false;
+
+  bool _snapshotTaken = false;
+
   /// Runs [stage] as steps of [run].
   Future<void> run(CiRun run, String stage) async {
+    if (!_snapshotTaken) {
+      _snapshotTaken = true;
+      _userKeychainBefore = Platform.isMacOS
+          ? null
+          : secretsUserKeychainItems();
+    }
+    if (const {'test', 'integration', 'release'}.contains(stage)) {
+      _startedService = true;
+    }
     for (final missing in workspace.missingRepositories()) {
       run.fail(
         stage,
@@ -678,12 +701,7 @@ class SecretsCiStages {
         ]);
       case 'keychain':
         if (!Platform.isMacOS) {
-          run.skip(
-            stage,
-            'keychain',
-            'keychain.log',
-            'the login keychain is macOS\'s',
-          );
+          _checkUserKeychain(run, stage);
           break;
         }
         await run.step(stage, 'keychain', 'keychain.log', [
@@ -763,6 +781,61 @@ extension on SecretsCiStages {
   /// The app's macOS folder (the Xcode project, the AutoFill provider).
   String get _appMacos =>
       p.join(workspace.repoRoot, 'tom_secrets_app', 'macos');
+
+  /// `:keychain` on Windows and Linux: the user's own items are as the
+  /// snapshot before the first stage found them, and the scratch items
+  /// tests leave are deleted.
+  void _checkUserKeychain(CiRun run, String stage) {
+    const log = 'keychain.log';
+    final before = _userKeychainBefore;
+    final after = secretsUserKeychainItems();
+    if (before == null || after == null) {
+      run.skip(
+        stage,
+        'keychain',
+        log,
+        'this session reaches no OS keychain (Linux without a D-Bus '
+            'session or secret-tool, Windows over SSH)',
+      );
+      return;
+    }
+    if (!_startedService) {
+      run.skip(
+        stage,
+        'keychain',
+        log,
+        'no stage that starts the service ran before it (test, '
+            'integration, release)',
+      );
+      return;
+    }
+    final scratch = secretsDeleteScratchKeychainItems();
+    final changes = secretsKeychainChanges(before, after);
+    final report = [
+      'the user\'s own items before: ${before.length}, after: '
+          '${after.length}',
+      ...changes,
+      for (final t in scratch) 'scratch item deleted: $t',
+    ].join('\n');
+    if (changes.isNotEmpty) {
+      run.fail(stage, 'keychain', log, report);
+      return;
+    }
+    final logPath = p.join(run.runDir, log);
+    File(logPath).writeAsStringSync('$report\n');
+    final detail = '${after.length} own items unchanged'
+        '${scratch.isEmpty ? '' : ', ${scratch.length} scratch items deleted'}';
+    run.outcomes.add(
+      CiOutcome(
+        stage: stage,
+        subject: 'keychain',
+        ok: true,
+        logPath: logPath,
+        detail: detail,
+      ),
+    );
+    run.console.writeln('[keychain] green $detail');
+  }
 
   /// An app extension target of the macOS app (the AutoFill provider, the
   /// Safari Web Extension) compiled, unsigned (their entitlements need the

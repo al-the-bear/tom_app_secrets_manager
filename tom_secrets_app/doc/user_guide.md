@@ -2869,6 +2869,19 @@ no copy of the primary vault: it cannot be unlocked until GitHub answers
 vault"). Unlock again once the network is back. To start without GitHub,
 turn the offline cache on in [Settings](#settings).
 
+### "This device holds no key that opens the primary vault's file"
+
+The primary vault is outer encrypted, and the repository key this device
+kept in its keychain is gone. The Unlock screen then shows a field
+**Repository key (or recovery key)**: type or paste the repository key from
+the [emergency sheet](#the-emergency-sheet), or, for a vault with per-device
+keys, its recovery key, and unlock. A repository key that opened the vault
+is kept in the keychain again, so the next unlock takes the master password
+alone; a recovery key is never kept (give this device its own key again
+from another device's Pairing screen). "Wrong master password, or the vault
+has a key file this device does not hold" means the same for the key file:
+choose it from the emergency sheet in the key file field.
+
 ### "The vaults are now kept in memory only"
 
 Shown once when this device's offline copies were deleted because the

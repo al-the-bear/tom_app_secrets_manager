@@ -19,6 +19,7 @@ import 'package:tom_secrets_client/admin.dart'
     show tomSecretsServiceKeychainAccount, tomSecretsTsmKeychainAccount;
 
 import 'msix.dart';
+import 'user_keychain.dart';
 
 /// The name the macOS app bundle has in a release (the Flutter build names
 /// it after the package; the executable inside keeps that name).
@@ -559,11 +560,26 @@ Future<bool> secretsSmokeRelease({
   final before = keychain == null
       ? null
       : await _loginItemDate(tomSecretsTsmKeychainAccount);
+  // On Windows and Linux the demo installation's keychain is a name of its
+  // own (tomSecretsOsKeychainService); the user's own items must stay as
+  // they are (tsm_do16b).
+  final userBefore = Platform.isMacOS ? null : secretsUserKeychainItems();
   var ok = false;
   try {
     ok = await _smoke(run, password, say);
   } finally {
     await keychain?.delete();
+  }
+  if (userBefore != null) {
+    final changes = secretsKeychainChanges(
+      userBefore,
+      secretsUserKeychainItems() ?? const {},
+    );
+    secretsDeleteScratchKeychainItems();
+    if (changes.isNotEmpty) {
+      say('the smoke changed the user\'s own keychain items: $changes');
+      return false;
+    }
   }
   if (keychain != null) {
     final after = await _loginItemDate(tomSecretsTsmKeychainAccount);

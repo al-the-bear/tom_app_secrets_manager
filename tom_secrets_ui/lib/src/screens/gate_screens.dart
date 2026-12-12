@@ -338,6 +338,12 @@ class TomSecretsUnlockScreen extends StatefulWidget {
 class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
   final TomKeyStepController _key = TomKeyStepController();
   final TextEditingController _pin = TextEditingController();
+
+  /// The emergency sheet's repository key (or recovery key), asked for once
+  /// the service answered `needs_key` (the device lost it from its
+  /// keychain).
+  final TextEditingController _repositoryKey = TextEditingController();
+  bool _needsRepositoryKey = false;
   String? _error;
 
   /// The primary's repository (`owner/name`) whose token GitHub refused at
@@ -396,12 +402,21 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
       // Asked before the unlock: the gate shows the PIN step at once.
       if (_pinNext) c.askPin(TomSecretsPinStep.choose);
       try {
-        await c.unlock(password, keyFile: material.keyFileBytes);
+        final repositoryKey = _repositoryKey.text.trim();
+        await c.unlock(
+          password,
+          keyFile: material.keyFileBytes,
+          repositoryKey: _needsRepositoryKey && repositoryKey.isNotEmpty
+              ? repositoryKey
+              : null,
+        );
       } on Object {
         c.askPin(null);
         rethrow;
       }
       _key.passphrase.clear();
+      _repositoryKey.clear();
+      _needsRepositoryKey = false;
       // The biometric after a lock (the quick unlock's token) or
       // "remember" (the bundle) goes into the gated store.
       await os.keep(remember: _remember);
@@ -413,6 +428,9 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
       if (mounted) {
         setState(() {
           _error = tomSecretsDescribeAdminError(e);
+          if (e.kind == 'denied' && e.details['reason'] == 'needs_key') {
+            _needsRepositoryKey = true;
+          }
           final repository = e.details['repository'];
           _tokenRepository =
               e.kind == 'token_expired' &&
@@ -554,6 +572,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
   void dispose() {
     _key.dispose();
     _pin.dispose();
+    _repositoryKey.dispose();
     super.dispose();
   }
 
@@ -656,6 +675,22 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
                 ? null
                 : () => setState(() => _usePassword = false),
             child: const Text('Use the PIN'),
+          ),
+        if (_needsRepositoryKey)
+          TextField(
+            key: const Key('tsm-unlock-repository-key'),
+            controller: _repositoryKey,
+            obscureText: true,
+            enableSuggestions: false,
+            autocorrect: false,
+            decoration: const InputDecoration(
+              labelText: 'Repository key (or recovery key)',
+              helperText:
+                  'From the emergency sheet; kept in this device\'s keychain '
+                  'once it opens the vault (a recovery key is not kept).',
+              helperMaxLines: 3,
+            ),
+            onSubmitted: (_) => unawaited(_unlock()),
           ),
         if (_error != null) ...[
           const SizedBox(height: 8),
@@ -912,7 +947,13 @@ String tomSecretsDescribeAdminError(TomSecretsAdminException e) => switch ((
   e.kind,
   e.details['reason'],
 )) {
+  ('denied', 'bad_password') when e.details['keyFileHeld'] == false =>
+    'Wrong master password, or the vault has a key file this device does '
+        'not hold: choose it (from the emergency sheet) and unlock again.',
   ('denied', 'bad_password') => 'Wrong master password or key file.',
+  ('denied', 'needs_key') =>
+    'This device holds no key that opens the primary vault\'s file. Give '
+        'its repository key (or recovery key) from the emergency sheet.',
   ('denied', 'bad_pin') =>
     'Wrong PIN: ${e.details['attemptsLeft'] ?? 'few'} attempts left before '
         'the master password is needed.',

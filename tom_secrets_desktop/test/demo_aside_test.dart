@@ -58,7 +58,9 @@ void main() {
       'store, other items stay; a second time the next folder', () async {
     bootstrap(_demo);
     File('$data/device-settings.kdbx').writeAsStringSync('demo container');
-    File('$data/app-preferences.json').writeAsStringSync('{"view.layout":"list"}');
+    File(
+      '$data/app-preferences.json',
+    ).writeAsStringSync('{"view.layout":"list"}');
     File('$data/app.port').writeAsStringSync('1234 token\n');
     final keychain = TomInMemorySecretStore();
     final kept = tomSecretsGitHubTokenHandle('al-the-bear', 'tom_tsm_vaults');
@@ -79,6 +81,12 @@ void main() {
       macOS: false,
     );
     expect(aside, '$data.demo-20261209');
+    // Each item removed is named by kind in the set-aside folder's app.log
+    // (tsm_do16b).
+    expect(
+      File('$aside/app.log').readAsStringSync(),
+      contains('keychain_delete kind=tsm.device-settings'),
+    );
     expect(File('$aside/bootstrap.yaml').existsSync(), isTrue);
     expect(File('$aside/device-settings.kdbx').existsSync(), isTrue);
     expect(File('$data/bootstrap.yaml').existsSync(), isFalse);
@@ -139,10 +147,7 @@ void main() {
     );
     expect(result.created, isTrue);
     expect(File(vault).existsSync(), isTrue);
-    expect(
-      tomSecretsBootstrapOf(data).primary,
-      startsWith('file:'),
-    );
+    expect(tomSecretsBootstrapOf(data).primary, startsWith('file:'));
   });
 
   test('macOS: the service\'s keychain items of the data directory leave '
@@ -151,8 +156,10 @@ void main() {
     final keychain = '${root.path}/scratch.keychain-db';
     Future<ProcessResult> security(List<String> args) =>
         Process.run('/usr/bin/security', args);
-    expect((await security(['create-keychain', '-p', 'demo', keychain]))
-        .exitCode, 0);
+    expect(
+      (await security(['create-keychain', '-p', 'demo', keychain])).exitCode,
+      0,
+    );
     addTearDown(() => security(['delete-keychain', keychain]));
     final accounts = tomSecretsDataDirectoryKeychainAccounts(data);
     for (final account in accounts) {

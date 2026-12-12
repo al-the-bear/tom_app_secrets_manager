@@ -316,6 +316,54 @@ void main() {
     expect(find.textContaining('@host'), findsNothing);
   });
 
+  testWidgets('unlock: the device lost the primary\'s repository key: '
+      'needs_key asks for it from the emergency sheet, and the unlock with '
+      'it opens the vault browser (tsm_do16b)', (tester) async {
+    service.missingRepositoryKey = 'demo-repository-key';
+    await pumpApp(tester);
+    expect(find.byKey(const Key('tsm-unlock-repository-key')), findsNothing);
+    await unlock(tester);
+    expect(find.byKey(const Key('tsm-rail')), findsNothing);
+    expect(
+      find.textContaining('Give its repository key (or recovery key)'),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(const Key('tsm-unlock-repository-key')),
+      'demo-repository-key',
+    );
+    await unlock(tester);
+    expect(find.byKey(const Key('tsm-rail')), findsOneWidget);
+    expect(
+      service.requests.where((r) => r['op'] == 'unlock').last['outerKey'],
+      'demo-repository-key',
+    );
+  });
+
+  test('a bad password where the device holds no key file says the key '
+      'file may be missing (tsm_do16b)', () {
+    expect(
+      tomSecretsDescribeAdminError(
+        TomSecretsAdminException(
+          'denied',
+          'x',
+          details: {'reason': 'bad_password', 'keyFileHeld': false},
+        ),
+      ),
+      contains('key file this device does not hold'),
+    );
+    expect(
+      tomSecretsDescribeAdminError(
+        TomSecretsAdminException(
+          'denied',
+          'x',
+          details: {'reason': 'bad_password', 'keyFileHeld': true},
+        ),
+      ),
+      'Wrong master password or key file.',
+    );
+  });
+
   testWidgets('unlock: GitHub refuses the primary\'s token: a new token is '
       'entered on the unlock screen, checked, and the unlock goes on '
       '(tsm_do16a)', (tester) async {

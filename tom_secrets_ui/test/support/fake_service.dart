@@ -240,6 +240,11 @@ final class FakeService implements TomSecretsAdminChannel {
   /// `token.set` for that repository, which is taken while locked.
   String? refusedPrimaryToken;
 
+  /// The repository key the primary needs while this device's keychain
+  /// lost it: an unlock without it answers `denied` reason `needs_key`
+  /// (tsm_do16b); one carrying it (`outerKey`) unlocks.
+  String? missingRepositoryKey;
+
   /// Whether an `approve` is followed by `approval_closed`, as the service
   /// sends it once the answer ended the request.
   bool closeOnApprove = false;
@@ -484,6 +489,17 @@ final class FakeService implements TomSecretsAdminChannel {
             'wrong password',
             details: {'reason': 'bad_password'},
           );
+        }
+        final missingKey = missingRepositoryKey;
+        if (missingKey != null) {
+          if (args['outerKey'] != missingKey) {
+            throw TomSecretsAdminException(
+              'denied',
+              'this device holds no key that opens the primary vault\'s file',
+              details: {'reason': 'needs_key', 'key': 'repositoryKey'},
+            );
+          }
+          missingRepositoryKey = null;
         }
         final repository = refusedPrimaryToken;
         if (repository != null) {

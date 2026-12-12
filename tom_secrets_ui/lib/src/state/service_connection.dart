@@ -481,12 +481,19 @@ class TomSecretsServiceConnection extends ChangeNotifier {
     }
   }
 
-  /// Unlocks with the master [password] (and [keyFile]). Throws
-  /// `TomSecretsAdminException` (`denied`, reason `bad_password`).
-  Future<void> unlock(String password, {Uint8List? keyFile}) async {
+  /// Unlocks with the master [password] (and [keyFile]); [repositoryKey]
+  /// is the emergency sheet's repository key (or recovery key) where this
+  /// device lost it. Throws `TomSecretsAdminException` (`denied`, reason
+  /// `bad_password`, or `needs_key` naming the key missing).
+  Future<void> unlock(
+    String password, {
+    Uint8List? keyFile,
+    String? repositoryKey,
+  }) async {
     await request('unlock', {
       'password': password,
       if (keyFile != null) 'keyFile': base64Of(keyFile),
+      'outerKey': ?repositoryKey,
     });
     _locked = false;
     _unlockNeeded = false;

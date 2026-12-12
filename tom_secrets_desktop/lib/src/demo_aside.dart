@@ -113,10 +113,13 @@ Future<String> tomSecretsSetDemoAside({
   if (macOS ?? Platform.isMacOS) {
     tomSecretsDeleteDataDirectoryKeychainItems(
       dataDirectory,
-      keychainPath:
-          macKeychainPath ?? tomSecretsKeychainFileFor(dataDirectory),
+      keychainPath: macKeychainPath ?? tomSecretsKeychainFileFor(dataDirectory),
     );
   } else if (keychain != null) {
+    // Every item removed is named by kind in the set-aside folder's
+    // `app.log`, so a keychain item that disappears can be traced here
+    // (tsm_do16b).
+    final log = File('$dataDirectory${Platform.pathSeparator}app.log');
     final host = bootstrap.host ?? tomSecretsDefaultHost();
     for (final handle in {
       'tsm.device-settings.$host',
@@ -132,6 +135,7 @@ Future<String> tomSecretsSetDemoAside({
     }) {
       try {
         await keychain.delete(handle);
+        _logKeychainDelete(log, handle);
       } on Object {
         // Not there: nothing to remove.
       }
@@ -159,4 +163,17 @@ Future<String> tomSecretsSetDemoAside({
     }
   }
   return aside;
+}
+
+/// Appends `keychain_delete kind=<kind>` for [handle] to [log], as the
+/// service logs its own keychain changes: the kind only, never the handle
+/// (it may name a repository).
+void _logKeychainDelete(File log, String handle) {
+  final parts = handle.split('.');
+  final kind = parts.length <= 2 ? parts.first : '${parts[0]}.${parts[1]}';
+  log.writeAsStringSync(
+    '${DateTime.now().toUtc().toIso8601String()} INFO keychain_delete '
+    'kind=$kind via=demo_aside\n',
+    mode: FileMode.append,
+  );
 }

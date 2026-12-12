@@ -219,7 +219,9 @@ final class TomSecretsDesktopServiceHost
       store = own;
       check = own;
     } else {
-      final os = TomDesktopSecretStore(service: tomSecretsKeychainService);
+      final os = TomDesktopSecretStore(
+        service: tomSecretsDesktopKeychainService(environment),
+      );
       store = os;
       check = os;
     }
@@ -762,3 +764,18 @@ final class TomSecretsDesktopServiceInstaller
 Future<bool> tomSecretsKeychainAvailable(TomSecretStore store) async =>
     store is! TomSecretStoreAvailability ||
     await (store as TomSecretStoreAvailability).isAvailable();
+
+/// The OS keychain's service name the app uses on Windows and Linux: the
+/// product's for the user's own data directory, a name of its own for any
+/// other (`TSM_DATA_DIR` of a test or a scratch installation), so those
+/// never touch the user's items (tsm_do16b, [tomSecretsOsKeychainService]).
+String tomSecretsDesktopKeychainService(Map<String, String> environment) {
+  try {
+    return tomSecretsOsKeychainService(
+      dataDirectory: tomSecretsDataDirectory(environment: environment),
+      environment: environment,
+    );
+  } on StateError {
+    return tomSecretsKeychainService;
+  }
+}

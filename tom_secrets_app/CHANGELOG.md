@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.39
+
+- When this device lost the primary's repository key, the Unlock screen
+  says so and asks for the repository key (or recovery key) from the
+  emergency sheet, which the service keeps for the next unlock; a refused
+  password where the device holds no key file says the key file may be
+  missing (service 0.62.8).
+- On Windows and Linux the app's OS keychain is the user's own only for
+  the user's own data directory (`TSM_DATA_DIR` elsewhere: a name of its
+  own).
+
 ## 0.1.38
 
 - When GitHub refuses the device's token for the primary vault at the

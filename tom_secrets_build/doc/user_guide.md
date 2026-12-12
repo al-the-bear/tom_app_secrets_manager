@@ -111,7 +111,7 @@ flowchart LR
 | `:analyze` | analyzes and builds every package: Dart, npm, Cargo, CMake, Maven, Go, Python, and on macOS the AutoFill provider's target | after every change |
 | `:test` | every package's tests | after every change |
 | `:integration` | the integration suites against the real service | before a release; after a change to the service or `tsm` |
-| `:keychain` | macOS: no keychain item of a test's service left in the login keychain | after the suites (in `:all`) |
+| `:keychain` | macOS: no keychain item of a test's service left in the login keychain; Windows and Linux: your own items (`tom-secrets-manager/*`) unchanged since before the suites, the tests' scratch items deleted | after the suites (in `:all`) |
 | `:licences` | the licence-boundary check | after a dependency changed |
 | `:conformance` | every client against the protocol's case tables | after a change to the protocol or a client |
 | `:standalone` | nothing in the tracked files depends on the maintainers' workspace | before every push |
@@ -188,7 +188,9 @@ A release is made on each platform, from the same commit, with
    macOS both keep their keychain items in a scratch keychain
    (`TSM_KEYCHAIN`), deleted afterwards: the new build never asks for
    your own `tsm` item, and the run fails if it changed that item or left
-   a service item in your login keychain.
+   a service item in your login keychain. On Windows and Linux the demo
+   installation's items have a name of their own, and the run fails if your
+   own items changed.
 
 Everything lands in `tom_secrets_build/release/<version>/` (ignored by
 git); the version is `tom_secrets_app`'s.
