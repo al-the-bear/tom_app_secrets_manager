@@ -81,6 +81,8 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
   // inside that unit (protocol.md 7.3); unticking is allowed.
   bool _unit = true;
   String? _picked;
+  // The vault a new passkey goes into, when no vault holds its site.
+  String? _vault;
   bool _sending = false;
   String? _error;
   bool _closing = false;
@@ -136,6 +138,9 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
             !(prompt?.browser ?? false),
         pick: picking && _decision != 'never' ? _picked : null,
         unit: lasting && _unit && _decision != 'never' && prompt?.unit != null,
+        store: (prompt?.passkeyNeedsVault ?? false) && _decision == 'once'
+            ? _vault
+            : null,
       );
       _close();
     } on TomSecretsAdminException catch (e) {
@@ -353,11 +358,40 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                     line('Page', passkeyCreate.url),
                     line(startedBy, prompt.parentExe),
                     Text(
-                      'It goes into the login of this site and user in your '
-                      'vaults (a new login when there is none), and every '
-                      'device has it from there.',
+                      passkeyCreate.home != null
+                          ? 'It goes into ${passkeyCreate.home}, which holds '
+                                'this site: into the login of this user (a '
+                                'new login when there is none), and every '
+                                'device has it from there.'
+                          : !prompt.passkeyNeedsVault
+                          ? 'It goes into a new login in '
+                                '${passkeyCreate.vaults.firstOrNull ?? 'your '
+                                        'vault'}, and every device has it '
+                                'from there.'
+                          : 'No vault holds a login of this site yet: '
+                                'choose the vault it goes into, as a new '
+                                'login. Every device has it from there.',
                       style: label,
                     ),
+                    if (prompt.passkeyNeedsVault)
+                      RadioGroup<String>(
+                        groupValue: _vault,
+                        onChanged: (choice) => setState(() => _vault = choice),
+                        child: Column(
+                          key: const Key('tsm-approval-passkey-vaults'),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final v in passkeyCreate.vaults)
+                              RadioListTile<String>(
+                                key: Key('tsm-approval-passkey-vault-$v'),
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(v),
+                                value: v,
+                              ),
+                          ],
+                        ),
+                      ),
                   ],
                 )
               else if (browser)
@@ -699,7 +733,13 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
           style: _decision == 'never'
               ? FilledButton.styleFrom(backgroundColor: theme.colorScheme.error)
               : null,
-          onPressed: _sending ? null : () => _answer(c),
+          onPressed:
+              _sending ||
+                  (prompt.passkeyNeedsVault &&
+                      _decision == 'once' &&
+                      _vault == null)
+              ? null
+              : () => _answer(c),
           child: Text(_decision == 'never' ? 'Refuse' : 'Allow'),
         ),
       ],

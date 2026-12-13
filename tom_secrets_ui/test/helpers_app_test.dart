@@ -482,6 +482,69 @@ void main() {
     expect(service.approvals.last['decision'], 'never');
   });
 
+  testWidgets('a new passkey no vault holds the site of: the vaults to '
+      'choose from, none preselected, Save waits for the choice, which goes '
+      'with the answer; with a home the prompt names it', (tester) async {
+    await unlocked(tester);
+    Map<String, Object?> event(String id, {String? home}) => {
+      'approvalId': id,
+      'host': 'demo-host',
+      'identity': {
+        'kind': 'exe',
+        'exe': '/opt/tsm/bin/tsm-browser-host',
+        'args': const <String>[],
+        'cwd': '/',
+        'parent': {'exe': '/usr/bin/firefox'},
+      },
+      'refs': const <String>[],
+      'resolved': const <Object>[],
+      'confirmOnly': true,
+      'url': 'https://new.example.net/signup',
+      'passkeyCreate': {
+        'rpId': 'new.example.net',
+        'userName': 'newcomer',
+        'url': 'https://new.example.net/signup',
+        'vaults': const ['primary', 'team'],
+        'home': ?home,
+      },
+    };
+    service.ask(event('a-6'));
+    await wait(tester);
+    expect(
+      find.byKey(const Key('tsm-approval-passkey-vaults')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('No vault holds a login of'), findsOneWidget);
+    FilledButton save() => tester.widget<FilledButton>(
+      find.byKey(const Key('tsm-approval-answer')),
+    );
+    expect(save().onPressed, isNull, reason: 'no vault chosen yet');
+    // Not now needs no vault.
+    await tester.tap(find.byKey(const Key('tsm-approval-decision-never')));
+    await tester.pump();
+    expect(save().onPressed, isNotNull);
+    await tester.tap(find.byKey(const Key('tsm-approval-decision-once')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-approval-passkey-vault-team')));
+    await tester.pump();
+    expect(save().onPressed, isNotNull);
+    await tester.tap(find.byKey(const Key('tsm-approval-answer')));
+    await wait(tester);
+    expect(service.approvals.single['decision'], 'once');
+    expect(service.approvals.single['store'], 'team');
+
+    service.ask(event('a-7', home: 'team'));
+    await wait(tester);
+    expect(find.byKey(const Key('tsm-approval-passkey-vaults')), findsNothing);
+    expect(
+      find.textContaining('It goes into team, which holds'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tsm-approval-answer')));
+    await wait(tester);
+    expect(service.approvals.last.containsKey('store'), isFalse);
+  });
+
   testWidgets('Settings › Integrations: ssh and git switched on and off, the '
       'blocks written and removed', (tester) async {
     await unlocked(tester);

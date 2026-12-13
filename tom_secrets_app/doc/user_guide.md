@@ -1257,7 +1257,10 @@ The same prompt asks for a site's passkeys ("The browser extension asks
 for passkeys"). **"Save a passkey for *site*?"** asks when a site creates
 a passkey through the extension: it names the site, the user and the page.
 "Save in Tom Secrets Manager" saves it, "Not now" lets the browser offer
-its own.
+its own. It says where the passkey goes: into the vault that holds a login
+of the site; when none does and more than one vault may take it, the
+prompt lists them and "Save in Tom Secrets Manager" waits until you choose
+one (nothing is chosen for you); with one vault, it goes there.
 
 **To answer a program:**
 
@@ -2324,6 +2327,12 @@ the password stays masked. For each:
   the vault of a login of that site is preset).
 - **"Drop"**: forgotten.
 
+The list starts with the **passkeys waiting for their vault**: a passkey
+Password AutoFill made on this Mac for a site no vault holds a login of,
+while more than one vault may take it. It works through AutoFill already;
+**"Choose its vault…"** asks which vault it goes into (a new login there),
+and then every device has it. The badge counts them too.
+
 **To keep a proposed login:** open **Proposals**, then choose "Update the
 password" for a login you have, or "Save as a new login" with its vault.
 
@@ -2727,7 +2736,12 @@ the sources has none and says so here.
 - **Into a vault.** The app puts the new passkey into a vault the next time
   it is unlocked or syncs. It goes into the login of that site and user
   name, else into a new login, in the vault that holds the site's login.
-  From there every device has it.
+  When no vault holds one and more than one personal or shared vault may
+  take it, nothing is chosen for you: the passkey waits on the
+  [Proposals](#proposals) screen for "Choose its vault…" (and works from
+  this Mac meanwhile). With one such vault it goes there. From there every
+  device has it. Settings › Password AutoFill says this rule and how many
+  passkeys wait.
 - **Kinds.** Tom Secrets Manager makes ES256 and Ed25519 passkeys. A site
   that offers neither is told so.
 - **Never for clients.** A passkey is never given to a client, `tsm` or the
@@ -2763,7 +2777,8 @@ Advanced options.", then "Added to Windows and turned on":
   it does not ask again, and later sign-ins show only Windows' dialog.
 - **Creating one.** Choose Tom Secrets Manager in Windows' dialog. The app
   asks "Save a passkey for …?" every time, and keeps the passkey in a
-  vault, from where every device has it.
+  vault, from where every device has it: the vault holding a login of the
+  site, else the one you choose in that prompt.
 - **Locked.** With the vaults locked, Windows says the passkey provider is
   locked: unlock the app and try again.
 

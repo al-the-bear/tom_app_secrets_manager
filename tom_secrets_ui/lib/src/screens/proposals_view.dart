@@ -15,11 +15,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
+import 'package:tom_secrets_core/tom_secrets_core.dart' show TomSecretsPasskey;
 
+import '../state/autofill.dart';
 import '../state/proposals.dart';
 import '../ports/desktop_ports.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
+import '../widgets/passkey_vault_dialog.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 
@@ -36,6 +39,8 @@ class TomSecretsProposalsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final connection = context.watch<TomSecretsServiceConnection>();
     final proposals = connection.proposals.reversed.toList();
+    final autofill = context.watch<TomSecretsAutofill?>();
+    final waiting = autofill?.waitingPasskeys ?? const [];
     final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -49,7 +54,9 @@ class TomSecretsProposalsView extends StatelessWidget {
               Text('Proposals', style: theme.textTheme.titleMedium),
               const SizedBox(width: 8),
               Text(
-                proposals.isEmpty ? 'none' : '${proposals.length}',
+                proposals.isEmpty && waiting.isEmpty
+                    ? 'none'
+                    : '${proposals.length + waiting.length}',
                 style: theme.textTheme.bodySmall,
               ),
             ],
@@ -72,7 +79,7 @@ class TomSecretsProposalsView extends StatelessWidget {
         ),
         const Divider(height: 1),
         Expanded(
-          child: proposals.isEmpty
+          child: proposals.isEmpty && waiting.isEmpty
               ? const Center(
                   key: Key('tsm-proposals-none'),
                   child: Text('No proposals.'),
@@ -81,12 +88,68 @@ class TomSecretsProposalsView extends StatelessWidget {
                   key: const Key('tsm-proposal-list'),
                   padding: const EdgeInsets.all(12),
                   children: [
+                    for (final w in waiting)
+                      _WaitingPasskeyCard(
+                        key: Key('tsm-waiting-passkey-${w.id}'),
+                        autofill: autofill!,
+                        waiting: w,
+                      ),
                     for (final p in proposals)
                       _ProposalCard(key: Key('tsm-proposal-${p.id}'), p),
                   ],
                 ),
         ),
       ],
+    );
+  }
+}
+
+/// **[C]** A passkey the macOS AutoFill provider made for a site no vault
+/// holds, among several vaults (tsm_ux1): it works through AutoFill
+/// already, and goes into a vault once the user chooses it.
+class _WaitingPasskeyCard extends StatelessWidget {
+  const _WaitingPasskeyCard({
+    required this.autofill,
+    required this.waiting,
+    super.key,
+  });
+
+  final TomSecretsAutofill autofill;
+  final ({String id, TomSecretsPasskey passkey, List<String> vaults}) waiting;
+
+  Future<void> _choose(BuildContext context) async {
+    final passkey = waiting.passkey;
+    final vault = await tomSecretsChoosePasskeyVault(
+      context,
+      rpId: passkey.relyingParty,
+      userName: passkey.userName,
+      vaults: waiting.vaults,
+    );
+    if (vault == null) return;
+    await autofill.keepWaitingPasskey(waiting.id, vault);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final passkey = waiting.passkey;
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.key_rounded),
+        title: Text(
+          'A passkey for ${passkey.relyingParty}'
+          '${(passkey.userName ?? '').isEmpty ? '' : ' (${passkey.userName})'}',
+        ),
+        subtitle: Text(
+          autofill.error ??
+              'Made through Password AutoFill. No vault holds a login of '
+                  'this site: choose the vault it goes into.',
+        ),
+        trailing: FilledButton.tonal(
+          key: Key('tsm-waiting-passkey-choose-${waiting.id}'),
+          onPressed: () => unawaited(_choose(context)),
+          child: const Text('Choose its vault…'),
+        ),
+      ),
     );
   }
 }

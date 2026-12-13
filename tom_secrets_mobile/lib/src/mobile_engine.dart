@@ -33,7 +33,11 @@ import 'package:tom_secrets_service/tom_secrets_service.dart';
 import 'mobile_documents.dart';
 import 'mobile_kdf_guard.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
-    show TomSecretsAdminChannel, TomSecretsPreferences;
+    show
+        TomSecretsAdminChannel,
+        TomSecretsPasskeyVaultNeeded,
+        TomSecretsPreferences,
+        tomSecretsPasskeyTarget;
 
 /// The device preference keys of the mobile app.
 abstract final class TomSecretsMobileKeys {
@@ -346,24 +350,40 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
   });
 
   /// **[C]** Keeps a passkey Credential Manager registered (DP-120): in
-  /// the personal or shared vault `tomSecretsPasskeyHome` picks (the one
-  /// holding the site's login), in the site's login entry or a new one
-  /// (`tomSecretsKeepPasskey`), saved as every edit is (`save`: written to
-  /// GitHub at once, else kept in memory as a change not written). Answers
-  /// the vault. Refused while locked and without a personal or shared
-  /// vault.
-  Future<String> keepPasskey(TomSecretsPasskey passkey) async {
+  /// the personal or shared vault holding the site's login, else the one
+  /// [choose] answers from the vaults that may take it, else the only one
+  /// (`tomSecretsPasskeyTarget`, tsm_ux1); in the site's login entry or a
+  /// new one (`tomSecretsKeepPasskey`), saved as every edit is (`save`:
+  /// written to GitHub at once, else kept in memory as a change not
+  /// written). Answers the vault. Refused while locked, without a personal
+  /// or shared vault, and when the user chooses none (`cancelled`); throws
+  /// [TomSecretsPasskeyVaultNeeded] when the user has to choose and there
+  /// is no [choose].
+  Future<String> keepPasskey(
+    TomSecretsPasskey passkey, {
+    Future<String?> Function(List<String> vaults)? choose,
+  }) async {
     _unlocked();
     final served = _vaults.resolver?.stores ?? const <TomSecretsStore>[];
     final candidates = {
       for (final s in served)
         if (!_isSystem(s.name)) s.name: s.file,
     };
-    final store = tomSecretsPasskeyHome(candidates, passkey);
-    if (store == null) {
+    if (candidates.isEmpty) {
       _refuse('denied', 'no personal or shared vault is open', {
         'reason': 'read_only',
       });
+    }
+    String store;
+    try {
+      store = tomSecretsPasskeyTarget(candidates, passkey);
+    } on TomSecretsPasskeyVaultNeeded catch (e) {
+      if (choose == null) rethrow;
+      final chosen = await choose(e.vaults);
+      if (chosen == null) {
+        _refuse('cancelled', 'no vault was chosen for the passkey');
+      }
+      store = tomSecretsPasskeyTarget(candidates, passkey, store: chosen);
     }
     // Edited on a copy of the held file: the served one changes with the
     // save, as for an edit the screens send.

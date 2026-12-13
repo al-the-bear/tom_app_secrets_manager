@@ -24,6 +24,7 @@ import '../ports/desktop_ports.dart';
 import '../state/entry_requests.dart';
 import '../state/approval_watch.dart';
 import '../state/auto_type.dart';
+import '../state/autofill.dart';
 import '../state/health.dart';
 import '../state/integrations.dart';
 import '../state/refresher.dart';
@@ -338,6 +339,8 @@ class _MainShellState extends State<TomSecretsMainShell> {
     final conflicts = {for (final r in session.conflictRows) r.ref}.length;
     // New requests the paired servers published (the approval watch).
     final watched = context.watch<TomSecretsApprovalWatch?>()?.unseen ?? 0;
+    final waitingPasskeys =
+        context.watch<TomSecretsAutofill?>()?.waitingPasskeys.length ?? 0;
     final github = c.stores.values.where(
       (s) => s.source == 'github' || s.source == 'cache',
     );
@@ -400,8 +403,8 @@ class _MainShellState extends State<TomSecretsMainShell> {
                   NavigationRailDestination(
                     icon: Badge.count(
                       key: const Key('tsm-proposals-badge'),
-                      count: c.proposals.length,
-                      isLabelVisible: c.proposals.isNotEmpty,
+                      count: c.proposals.length + waitingPasskeys,
+                      isLabelVisible: c.proposals.length + waitingPasskeys > 0,
                       child: const Icon(Icons.add_task_outlined),
                     ),
                     selectedIcon: const Icon(Icons.add_task_rounded),

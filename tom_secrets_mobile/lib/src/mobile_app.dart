@@ -136,6 +136,10 @@ class TomSecretsMobileApp extends StatefulWidget {
 }
 
 class _MobileAppState extends State<TomSecretsMobileApp> {
+  // The shell's context, where the running app asks which vault a new
+  // passkey of a site no vault holds goes into (tsm_ux1).
+  final GlobalKey _shellKey = GlobalKey();
+
   late final TomSecretsMobileSetup _setup = TomSecretsMobileSetup(
     preferences: widget.preferences,
     keychain: widget.keychain,
@@ -222,7 +226,19 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
             arguments as Map<Object?, Object?>? ?? const {},
           ),
           engine.autofillStores,
-          engine.keepPasskey,
+          (passkey) => engine.keepPasskey(
+            passkey,
+            choose: (vaults) async {
+              final context = _shellKey.currentContext;
+              if (context == null) return null;
+              return tomSecretsChoosePasskeyVault(
+                context,
+                rpId: passkey.relyingParty,
+                userName: passkey.userName,
+                vaults: vaults,
+              );
+            },
+          ),
         );
       }
       if (method == 'proposal') {
@@ -413,6 +429,7 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
                   answerer: TomSecretsPasskeyAnswerer(links: _links),
                 )
               : TomSecretsMobileShell(
+                  key: _shellKey,
                   engine: engine,
                   clipboard: clipboard,
                   onForget: _forget,

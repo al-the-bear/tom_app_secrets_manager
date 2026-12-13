@@ -20,6 +20,7 @@ import 'emergency_sheet.dart';
 import 'import_model.dart';
 import 'new_vault.dart';
 import 'overlays.dart';
+import 'passkey_vault.dart';
 import 'proposals.dart';
 import 'rotation.dart';
 import 'demo_vault.dart';
@@ -2271,22 +2272,24 @@ class TomSecretsSession extends ChangeNotifier {
   ];
 
   /// **[C]** Keeps a passkey an OS provider registered (the macOS AutoFill
-  /// provider, Android's Credential Manager) and saves it: in the vault of
-  /// [proposalVaults] that holds the site's login (or that passkey already),
-  /// else the first of them; in the login entry of its site and user, else
-  /// a new login entry (`tomSecretsKeepPasskey`). Answers the entry. Throws
-  /// [StateError] when no vault may take it.
-  Future<TomSecretsEntryRef> keepPasskey(TomSecretsPasskey passkey) async {
-    final vaults = proposalVaults;
-    if (vaults.isEmpty) {
-      throw StateError('no personal or shared vault is open for writing');
-    }
-    final store = tomSecretsPasskeyHome({
-      for (final v in vaults) v: _vaultOf(v)!.file,
-    }, passkey)!;
-    final entry = tomSecretsKeepPasskey(_vaultOf(store)!.file, passkey);
-    final ref = TomSecretsEntryRef(store, entry.uuid);
-    await save(store);
+  /// provider) and saves it: in the vault of [proposalVaults] that holds the
+  /// site's login (or that passkey already), else in [store], else in the
+  /// only one of them (`tomSecretsPasskeyTarget`); in the login entry of its
+  /// site and user, else a new login entry (`tomSecretsKeepPasskey`).
+  /// Answers the entry. Throws [TomSecretsPasskeyVaultNeeded] when the user
+  /// has to choose the vault, [StateError] when no vault may take it.
+  Future<TomSecretsEntryRef> keepPasskey(
+    TomSecretsPasskey passkey, {
+    String? store,
+  }) async {
+    final target = tomSecretsPasskeyTarget(
+      {for (final v in proposalVaults) v: _vaultOf(v)!.file},
+      passkey,
+      store: store,
+    );
+    final entry = tomSecretsKeepPasskey(_vaultOf(target)!.file, passkey);
+    final ref = TomSecretsEntryRef(target, entry.uuid);
+    await save(target);
     notifyListeners();
     return ref;
   }

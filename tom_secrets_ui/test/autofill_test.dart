@@ -590,6 +590,69 @@ void main() {
       );
     });
 
+    testWidgets('a passkey of a site no vault holds, with two vaults, waits '
+        'in the pending file (nothing chosen for the user); the Proposals '
+        'screen asks for its vault, and it lands in the chosen one', (
+      tester,
+    ) async {
+      final reg = await tester.runAsync(
+        () => tomSecretsCreatePasskey(
+          rpId: 'nowhere.example',
+          userHandle: Uint8List.fromList([5, 5]),
+          userName: 'new-user',
+        ),
+      );
+      port.pending.add((id: 'pending-9', passkey: reg!.passkey));
+      await unlocked(tester);
+      expect(port.cleared, isEmpty, reason: 'it waits for the choice');
+      expect(port.pending, hasLength(1));
+      final session = Provider.of<TomSecretsSession>(
+        tester.element(find.byType(TomSecretsMainShell)),
+        listen: false,
+      );
+      bool keptIn(String store) => session.index.any(
+        (e) =>
+            e.ref.store == store &&
+            TomSecretsPasskey.fromEntry(
+                  session.entryOf(e.ref)!,
+                )?.credentialId ==
+                reg.passkey.credentialId,
+      );
+      expect(keptIn('primary') || keptIn('team'), isFalse);
+
+      await tester.tap(find.text('Proposals'));
+      await wait(tester);
+      expect(
+        find.byKey(const Key('tsm-waiting-passkey-pending-9')),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(const Key('tsm-waiting-passkey-choose-pending-9')),
+      );
+      await wait(tester);
+      expect(find.byKey(const Key('tsm-passkey-vault-dialog')), findsOneWidget);
+      final save = find.byKey(const Key('tsm-passkey-vault-save'));
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await tester.tap(find.byKey(const Key('tsm-passkey-vault-team')));
+      await tester.pump();
+      await tester.tap(save);
+      await wait(tester, 10);
+      expect(port.cleared, ['pending-9']);
+      expect(keptIn('team'), isTrue);
+      expect(keptIn('primary'), isFalse);
+      expect(
+        find.byKey(const Key('tsm-waiting-passkey-pending-9')),
+        findsNothing,
+      );
+      final document = await lastDocument(tester);
+      expect(
+        (document['passkeys']! as List).cast<Map>().map(
+          (p) => p['credentialId'],
+        ),
+        contains(reg.passkey.credentialId),
+      );
+    });
+
     testWidgets('a removed device (its record revoked in the primary) keeps '
         'nothing: the snapshot, its key and the identities are deleted, '
         'nothing written', (tester) async {

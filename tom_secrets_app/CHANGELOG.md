@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.40
+
+- A new passkey whose site no vault holds is never put into the first vault
+  silently: the browser's "Save a passkey for …?" prompt lists the vaults
+  and waits for the choice, a passkey Password AutoFill made waits on the
+  Proposals screen ("Choose its vault…"), with one vault it goes there;
+  Settings › Password AutoFill says the rule (core 0.2.78, service 0.63.0).
+
 ## 0.1.39
 
 - When this device lost the primary's repository key, the Unlock screen

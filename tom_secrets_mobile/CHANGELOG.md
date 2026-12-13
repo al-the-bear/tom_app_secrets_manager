@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- A new passkey of a site no vault holds, with more than one vault, asks
+  "Save the passkey for …" (`TomSecretsMobileEngine.keepPasskey {choose}`);
+  Settings › "New passkeys" says the rule (service 0.63.0, core 0.2.78).
 - Build 3: while the app is open it checks for changes every 30 seconds
   (Settings › "While this app is open, check for changes every"; the
   minutes setting is now "In the background, look for changes every"); the

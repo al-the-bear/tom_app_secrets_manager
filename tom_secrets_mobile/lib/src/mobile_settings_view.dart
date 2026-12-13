@@ -259,6 +259,13 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
                     child: const Text('Turn on'),
                   ),
           ),
+          const ListTile(
+            key: Key('tsm-mobile-passkey-rule'),
+            dense: true,
+            leading: Icon(Icons.key_rounded),
+            title: Text('New passkeys (Android 14 and later)'),
+            subtitle: Text(tomSecretsNewPasskeyRule),
+          ),
         ],
         const Divider(),
         ListTile(

@@ -70,6 +70,7 @@ import '../state/session_state.dart';
 import '../state/stale_login_items.dart';
 import '../state/windows_passkeys.dart';
 import '../widgets/demo_banner.dart';
+import '../widgets/passkey_vault_dialog.dart' show tomSecretsNewPasskeyRule;
 import '../widgets/style.dart';
 import 'gate_screens.dart'
     show tomSecretsDescribeAdminError, tomSecretsRememberWarning;
@@ -1337,6 +1338,20 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             onChanged: autofill.enabled
                 ? (v) => unawaited(autofill.setQuickType(v))
                 : null,
+          ),
+          Text(
+            tomSecretsNewPasskeyRule +
+                switch (autofill.waitingPasskeys.length) {
+                  0 => '',
+                  1 =>
+                    ' One passkey waits for its vault on the Proposals '
+                        'screen.',
+                  final n =>
+                    ' $n passkeys wait for their vault on the '
+                        'Proposals screen.',
+                },
+            key: const Key('tsm-autofill-passkey-rule'),
+            style: theme.textTheme.bodySmall,
           ),
           if (autofill.error case final error?)
             Text(

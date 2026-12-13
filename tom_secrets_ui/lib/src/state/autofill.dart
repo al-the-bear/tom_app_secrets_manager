@@ -55,6 +55,7 @@ import 'package:tom_secrets_client/admin.dart' show tomSecretsRandomBytes;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../ports/desktop_ports.dart';
+import 'passkey_vault.dart';
 import 'session_state.dart';
 
 /// What the host's AutoFill can do now.
@@ -470,6 +471,30 @@ class TomSecretsAutofill extends ChangeNotifier {
   /// The last failure, for the user, or null.
   String? get error => _error;
 
+  /// **[C]** The passkeys the provider made whose site no vault holds,
+  /// with more than one vault to choose (tsm_ux1): they stay in the pending
+  /// file, still usable through AutoFill, until the user chooses the vault
+  /// ([keepWaitingPasskey]).
+  List<({String id, TomSecretsPasskey passkey, List<String> vaults})>
+  get waitingPasskeys => List.unmodifiable(_waiting);
+  List<({String id, TomSecretsPasskey passkey, List<String> vaults})> _waiting =
+      const [];
+
+  /// **[C]** Saves the waiting passkey [id] into [store] and clears it from
+  /// the pending file.
+  Future<void> keepWaitingPasskey(String id, String store) =>
+      _enqueue(() async {
+        final waiting = _waiting.where((w) => w.id == id).firstOrNull;
+        if (waiting == null) return;
+        await session.keepPasskey(waiting.passkey, store: store);
+        await port.clearPendingPasskeys([id]);
+        _waiting = [
+          for (final w in _waiting)
+            if (w.id != id) w,
+        ];
+        await _sync();
+      });
+
   /// Asks the host what it can do (the user may have turned the provider on
   /// in System Settings meanwhile), and writes when it should.
   Future<void> refresh() => _enqueue(_sync);
@@ -531,6 +556,8 @@ class TomSecretsAutofill extends ChangeNotifier {
   /// Removes the snapshot, its key and the identities where this host has
   /// AutoFill at all.
   Future<void> _removeWhileLocked() async {
+    // The pending file keeps them; the next unlock lists them again.
+    _waiting = const [];
     _key = null;
     _keyId = null;
     _written = null;
@@ -564,18 +591,24 @@ class TomSecretsAutofill extends ChangeNotifier {
     // Passkeys the provider registered: into a vault first, so the snapshot
     // carries them from there.
     final pending = await port.pendingPasskeys();
+    final waiting =
+        <({String id, TomSecretsPasskey passkey, List<String> vaults})>[];
     if (pending.isNotEmpty) {
       final saved = <String>[];
       for (final p in pending) {
         try {
           await session.keepPasskey(p.passkey);
           saved.add(p.id);
+        } on TomSecretsPasskeyVaultNeeded catch (e) {
+          // No vault holds its site: it waits for the user's choice.
+          waiting.add((id: p.id, passkey: p.passkey, vaults: e.vaults));
         } on Object catch (e) {
           _error = 'A passkey for ${p.passkey.relyingParty} was not saved: $e';
         }
       }
       if (saved.isNotEmpty) await port.clearPendingPasskeys(saved);
     }
+    _waiting = waiting;
     final now = _now();
     final document = tomSecretsAutofillDocument(
       session.resolution.stores,

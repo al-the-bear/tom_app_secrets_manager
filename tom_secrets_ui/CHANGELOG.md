@@ -2,6 +2,14 @@
 
 ## 0.1.0
 
+- The vault of a new passkey (`tomSecretsPasskeyTarget`,
+  `TomSecretsPasskeyVaultNeeded`, `tomSecretsChoosePasskeyVault`,
+  `tomSecretsNewPasskeyRule`): the vault holding the site, else the user's
+  choice, else the only vault. The approval prompt's "Save a passkey" lists
+  the vaults (`passkeyCreate.vaults` / `home`, `approve {store}`);
+  `TomSecretsSession.keepPasskey {store}`; `TomSecretsAutofill.waitingPasskeys`
+  and `keepWaitingPasskey`, shown on the Proposals screen and counted in its
+  badge; the rule in Settings › Password AutoFill.
 - "Leave the demo vault" (`tomSecretsLeaveDemo`, `tomSecretsMayLeaveDemo`,
   the host's `leaveDemo`): in the demo banner and in Settings › This
   machine where the primary is a demo vault and the service this

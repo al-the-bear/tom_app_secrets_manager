@@ -24,6 +24,7 @@ import 'package:tom_secrets_service/tom_secrets_service.dart'
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
         TomSecretsMemoryPreferences,
+        TomSecretsPasskeyVaultNeeded,
         TomSecretsServiceConnection,
         TomSecretsSession;
 
@@ -284,6 +285,60 @@ void main() {
         (e) => e.getString(KdbxKeyCommon.TITLE)?.getText(),
       ),
       containsAll(['From the phone', 'From mbp']),
+    );
+  });
+
+  test('a new passkey of a site no vault holds: the user chooses its vault '
+      'among the personal ones (never a system vault, never the first one '
+      'silently), it lands there; no choice keeps it nowhere', () async {
+    await engine.request('unlock', {'password': demoPassword});
+    final made = await tomSecretsCreatePasskey(
+      rpId: 'nowhere.example',
+      userHandle: Uint8List.fromList([9, 9]),
+      userName: 'new-user',
+    );
+    await expectLater(
+      engine.keepPasskey(made.passkey),
+      throwsA(isA<TomSecretsPasskeyVaultNeeded>()),
+    );
+    await expectLater(
+      engine.keepPasskey(made.passkey, choose: (_) async => null),
+      throwsA(refused('cancelled')),
+    );
+    List<String>? offered;
+    final store = await engine.keepPasskey(
+      made.passkey,
+      choose: (vaults) async {
+        offered = vaults;
+        return 'team';
+      },
+    );
+    expect(store, 'team');
+    expect(offered, unorderedEquals(['primary', 'team']));
+    Future<bool> keptIn(String location, Credentials credentials) async {
+      final file = await demo.fetch(location, credentials);
+      return file.body.rootGroup.getAllEntries().any(
+        (e) =>
+            TomSecretsPasskey.fromEntry(e)?.credentialId ==
+            made.passkey.credentialId,
+      );
+    }
+
+    expect(await keptIn(demoTeam, teamCredentials()), isTrue);
+    expect(await keptIn(demoPrimary, primaryCredentials()), isFalse);
+
+    // Its site is held now: the next passkey of it goes there unasked.
+    final second = await tomSecretsCreatePasskey(
+      rpId: 'nowhere.example',
+      userHandle: Uint8List.fromList([9, 8]),
+      userName: 'other-user',
+    );
+    expect(
+      await engine.keepPasskey(
+        second.passkey,
+        choose: (_) async => fail('asked although a vault holds the site'),
+      ),
+      'team',
     );
   });
 

@@ -291,6 +291,7 @@ class TomSecretsServiceConnection extends ChangeNotifier {
     bool withParent = false,
     String? pick,
     bool unit = false,
+    String? store,
   }) async {
     final waiting = _approvals[approvalId];
     final token = decision == 'always' && (waiting?.wantClientToken ?? false)
@@ -307,6 +308,7 @@ class TomSecretsServiceConnection extends ChangeNotifier {
       if (withParent) 'withParent': true,
       'pick': ?pick,
       if (unit) 'unit': true,
+      'store': ?store,
     });
     _approvals.remove(approvalId);
     notifyListeners();
@@ -1039,6 +1041,11 @@ final class TomSecretsApprovalPrompt {
           rpId: c['rpId'] as String? ?? '',
           userName: c['userName'] as String? ?? '',
           url: c['url'] as String? ?? '',
+          vaults: [
+            for (final v in (c['vaults'] as List?) ?? const [])
+              if (v is String) v,
+          ],
+          home: c['home'] as String?,
         ),
         _ => null,
       },
@@ -1113,8 +1120,25 @@ final class TomSecretsApprovalPrompt {
 
   /// **[C]** A new passkey for `userName` at `rpId` that the page `url`
   /// creates (protocol.md 5.8): answered once (saved) or never, nothing
-  /// written as a grant; null for any other prompt.
-  final ({String rpId, String userName, String url})? passkeyCreate;
+  /// written as a grant; null for any other prompt. `vaults` are the vaults
+  /// that may take it, `home` the one holding the site, if any; without it,
+  /// among several vaults, the answer names the vault
+  /// ([TomSecretsServiceConnection.approve]'s `store`).
+  final ({
+    String rpId,
+    String userName,
+    String url,
+    List<String> vaults,
+    String? home,
+  })?
+  passkeyCreate;
+
+  /// **[C]** Whether this prompt's answer `once` names the vault: a new
+  /// passkey whose site no vault holds, with more than one vault to choose.
+  bool get passkeyNeedsVault {
+    final create = passkeyCreate;
+    return create != null && create.home == null && create.vaults.length > 1;
+  }
 
   /// The checks relaxed because every secret asked is in a development
   /// vault relaxing them (protocol.md 7.1); empty for any other request.

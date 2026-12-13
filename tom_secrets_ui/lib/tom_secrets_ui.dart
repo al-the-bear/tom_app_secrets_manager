@@ -66,6 +66,8 @@ export 'src/state/integrations.dart';
 export 'src/state/new_vault.dart';
 export 'src/state/os_unlock.dart';
 export 'src/state/overlays.dart';
+export 'src/state/passkey_vault.dart';
+export 'src/widgets/passkey_vault_dialog.dart';
 export 'src/state/pairing_invitation.dart';
 export 'src/state/pairing_model.dart';
 export 'src/state/proposals.dart';

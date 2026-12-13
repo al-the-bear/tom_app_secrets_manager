@@ -531,7 +531,12 @@ passkey made on another device since this phone was last unlocked shows as
 
 **To create a passkey:** when a site creates one, choose "Tom Secrets". The
 passkey goes into the login of that site in your vaults, or into a new
-login. It is saved to GitHub at once, so every device has it.
+login in the vault that holds a login of the site. When no vault does and
+more than one personal or shared vault may take it, Tom Secrets asks "Save
+the passkey for *site*" with the vaults: choose one and Save ("Not now"
+creates no passkey). With one such vault it goes there unasked. It is saved
+to GitHub at once, so every device has it. Settings › "New passkeys"
+says this rule.
 
 Only passkeys of your personal and shared vaults are used, never a system
 vault's. An app may use a site's passkeys only when the site names that

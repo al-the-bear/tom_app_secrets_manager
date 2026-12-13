@@ -9,6 +9,8 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:tom_secrets_ui/tom_secrets_ui.dart'
+    show tomSecretsChoosePasskeyVault;
 
 import 'mobile_autofill.dart';
 import 'mobile_engine.dart';
@@ -107,7 +109,17 @@ class _PasskeyAnswerState extends State<TomSecretsPasskeyAnswer> {
     final answer = await widget.answerer.answer(
       request,
       widget.engine.autofillStores,
-      widget.engine.keepPasskey,
+      (passkey) => widget.engine.keepPasskey(
+        passkey,
+        choose: (vaults) async => mounted
+            ? tomSecretsChoosePasskeyVault(
+                context,
+                rpId: passkey.relyingParty,
+                userName: passkey.userName,
+                vaults: vaults,
+              )
+            : null,
+      ),
     );
     final error = answer['error'];
     if (error is String) {
