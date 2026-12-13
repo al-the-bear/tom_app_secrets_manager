@@ -226,6 +226,63 @@ void main() {
     expect(gated.handles, isEmpty);
   });
 
+  testWidgets('after the app switched to another service (its session item '
+      'belongs to another service start): Touch ID is not offered, the '
+      'Unlock screen says it works again after one unlock with the master '
+      'password, and that unlock keeps it again (tsm_bug2)', (tester) async {
+    service.lockMode = 'b';
+    await gated.write(handle(), '{}', lifetime: TomGatedLifetime.session);
+    await preferences.write(
+      TomSecretsOsUnlockKeys.items,
+      jsonEncode({
+        service.stores.first.name: {'lifetime': 'session', 'start': 42},
+      }),
+    );
+    await start(tester);
+    await wait(tester, 2);
+    expect(find.byKey(const Key('tsm-unlock-os')), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('tsm-unlock-os-note'))).data,
+      'Touch ID works again after one unlock with the master password.',
+    );
+    expect(find.byKey(const Key('tsm-unlock-os-message')), findsNothing);
+    expect(find.textContaining('bundle'), findsNothing);
+    expect(gated.prompts, isEmpty);
+
+    await typePassword(tester);
+    expect(service.locked, isFalse);
+    expect(gated.lifetimeOf(handle()), TomGatedLifetime.session);
+    await lockService(tester);
+    expect(service.locked, isFalse, reason: 'Touch ID opened the next lock');
+  });
+
+  testWidgets('a connection that cannot carry the sealed bundle (it took the '
+      'service over): Touch ID gives way to the master password with a '
+      'sentence, never an error about a bundle; the saved item stays '
+      '(tsm_bug2)', (tester) async {
+    await start(tester);
+    await typePassword(tester, remember: true);
+    expect(gated.lifetimeOf(handle()), TomGatedLifetime.saved);
+
+    service.sealedUnsupported = true;
+    await lockService(tester);
+    expect(service.locked, isTrue);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('tsm-unlock-os-note'))).data,
+      'Touch ID works again after one unlock with the master password.',
+    );
+    expect(find.byKey(const Key('tsm-unlock-os-message')), findsNothing);
+    expect(find.textContaining('bundle'), findsNothing);
+    expect(
+      gated.lifetimeOf(handle()),
+      TomGatedLifetime.saved,
+      reason: 'the saved item is good for the next connection',
+    );
+    await typePassword(tester);
+    expect(service.locked, isFalse);
+    expect(find.textContaining('could not be kept'), findsNothing);
+  });
+
   testWidgets('a vault re-keyed elsewhere: the bundle is refused, forgotten, '
       'and the master password asked', (tester) async {
     await start(tester);

@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
+- `TomSecretsOsUnlock.note` (`worksAgainNote`): after a switch of service
+  or a service started anew, and for a connection that cannot carry sealed
+  fields (`unsupported`), the Unlock screen says the OS unlock works again
+  after one master-password unlock (`tsm-unlock-os-note`); a saved item
+  stays, keeping on such a connection is silent.
 - The settings search: `TomSecretsSettingsSearch` over an index of
   `TomSecretsSettingEntry` (`tomSecretsDesktopSettingsIndex`, sections
   `TomSecretsSettingsSections`), `TomSecretsSetting` around every setting

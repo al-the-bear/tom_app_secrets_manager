@@ -414,7 +414,23 @@ final class TomSecretsDesktopServiceHost
       _attachedStart = start;
       await _keep(start, key);
     }
-    return TomSecretsAttached(TomSecretsAdminClientChannel(client));
+    final claimed = TomSecretsAdminClientChannel(client);
+    // The claiming connection has no bundle key (protocol.md 6.4): the OS
+    // unlock's bundle and the quick unlock's PIN and token cannot cross it.
+    // Attached again with the key just kept, the app uses a connection that
+    // carries them (tsm_bug2); the claiming one is let go.
+    TomSecretsAttach? again;
+    try {
+      again = start is int ? await attach() : null;
+    } on TomSecretsAdminException {
+      // The claim stands: the claiming connection goes on (no bundle key).
+      again = null;
+    }
+    if (again is TomSecretsAttached) {
+      await claimed.close();
+      return again;
+    }
+    return TomSecretsAttached(claimed);
   }
 
   @override

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.45
+
+- Touch ID after switching the service: a service taken over is used over
+  a connection attached with the app's new key, so a saved Touch ID unlock,
+  the PIN and the biometric after a lock work at once; an unlock kept for
+  another service is not offered, and the Unlock screen says Touch ID works
+  again after one unlock with the master password. No error about a bundle.
+
 ## 0.1.44
 
 - Settings can be searched: on Settings the top bar's field reads "Search

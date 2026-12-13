@@ -23,6 +23,12 @@
 ///   longer takes (the vault was re-keyed) and an item the OS no longer
 ///   releases (a new fingerprint) are forgotten, and the next unlock with
 ///   the password keeps a new one.
+/// - **Another service (tsm_bug2):** a session item belongs to the service
+///   start it was written under; after the app switched to another service
+///   (the app's own, one running on its own) or the service started anew it
+///   is dropped, and [note] says that the OS unlock works again after one
+///   unlock with the master password. A connection that cannot carry sealed
+///   fields (protocol.md 6.4) gets the same sentence, never an error.
 library;
 
 import 'dart:convert';
@@ -89,6 +95,7 @@ class TomSecretsOsUnlock extends ChangeNotifier {
 
   TomGatedAvailability _availability = TomGatedAvailability.none;
   String? _message;
+  String? _note;
   bool _busy = false;
 
   /// The handle of [store]'s item in the gated store.
@@ -116,6 +123,15 @@ class TomSecretsOsUnlock extends ChangeNotifier {
 
   /// What the last attempt said, for the user, or null.
   String? get message => _message;
+
+  /// Why the OS unlock is not offered now although it was kept (another
+  /// service, a service started anew), for the user; not an error. Null
+  /// once a new item is kept.
+  String? get note => _note;
+
+  /// The sentence of [note].
+  String get worksAgainNote =>
+      '$label works again after one unlock with the master password.';
 
   /// Whether an OS unlock or a write runs.
   bool get busy => _busy;
@@ -241,6 +257,8 @@ class TomSecretsOsUnlock extends ChangeNotifier {
     await refresh();
     final store = connection.stores.keys.firstOrNull;
     if (!offered || store == null || connection.locked) return;
+    // Unlocked: whatever kept unlock comes next, the note has done its work.
+    _note = null;
     await dropStale();
     final current = items[store];
     final lifetime =
@@ -295,6 +313,7 @@ class TomSecretsOsUnlock extends ChangeNotifier {
           ),
         });
         _message = null;
+        _note = null;
         return;
       }
       final set = await connection.request('vaultKeys', {
@@ -338,13 +357,18 @@ class TomSecretsOsUnlock extends ChangeNotifier {
         ),
       });
       _message = null;
+      _note = null;
     } on TomGatedSecretStoreException catch (e) {
       _message = e.kind == TomGatedSecretErrorKind.cancelled
           ? null
           : '$label could not keep the unlock (${e.kind.name}); the master '
                 'password still unlocks.';
     } on TomSecretsAdminException catch (e) {
-      _message = 'The unlock could not be kept: ${e.message}';
+      // A connection that cannot carry sealed fields keeps nothing now; the
+      // next one does (tsm_bug2).
+      _message = e.kind == 'unsupported'
+          ? null
+          : 'The unlock could not be kept: ${e.message}';
     } finally {
       bundle?.dispose();
       plain?.fillRange(0, plain.length, 0);
@@ -417,6 +441,12 @@ class TomSecretsOsUnlock extends ChangeNotifier {
       return true;
     } on TomSecretsAdminException catch (e) {
       final reason = e.details['reason'];
+      if (e.kind == 'unsupported') {
+        // This connection cannot carry the sealed bundle or token (it took
+        // the service over): the item stays for the next one (tsm_bug2).
+        _note = worksAgainNote;
+        return false;
+      }
       if (e.kind == 'denied' &&
           (reason == 'no_quick_unlock' ||
               reason == 'quick_expired' ||
@@ -488,10 +518,18 @@ class TomSecretsOsUnlock extends ChangeNotifier {
   Future<void> dropStale() async {
     final start = connection.serviceStart;
     if (start == null) return;
+    var dropped = false;
     for (final i in items.values.toList()) {
       if (i.lifetime == TomGatedLifetime.session && i.start != start) {
         await forget(i.store);
+        dropped = true;
       }
+    }
+    // Another service, or this one started anew: said on the Unlock screen
+    // while the service is locked (tsm_bug2).
+    if (dropped && connection.locked) {
+      _note = worksAgainNote;
+      notifyListeners();
     }
   }
 

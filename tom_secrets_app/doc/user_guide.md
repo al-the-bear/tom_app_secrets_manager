@@ -648,7 +648,11 @@ unlock again afterwards, when:
 - a fingerprint or face was added or removed, or Windows Hello was set up
   again;
 - the check is locked after too many attempts, or cannot be used (a remote
-  session, a closed lid).
+  session, a closed lid);
+- the app now uses another service (its own, or one running on its own),
+  or the service started anew: the Unlock screen says "Touch ID works again
+  after one unlock with the master password". A saved unlock goes on
+  working with either service, a taken-over one included.
 
 **On macOS, in the ad-hoc signed app** (not signed by its developer team), Touch
 ID is the weaker, gate-only form: it guards the unlock, but the unlock is

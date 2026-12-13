@@ -669,7 +669,9 @@ void main() {
   );
 
   test(
-    'without the key a claim is needed; the claim keeps the new key',
+    'without the key a claim is needed; the claim keeps the new key, and the '
+    'connection it answers is attached with it, so sealed requests (the OS '
+    'unlock\'s bundle, the quick unlock) go through (tsm_bug2)',
     () async {
       final service = await launch(tomSecretsRandomBytes());
       expect(await host.attach(), isA<TomSecretsClaimNeeded>());
@@ -679,7 +681,18 @@ void main() {
       );
       final claimed = await host.claim(_password);
       expect(claimed, isA<TomSecretsAttached>());
-      await (claimed as TomSecretsAttached).channel.close();
+      final channel = (claimed as TomSecretsAttached).channel;
+      await channel.request('unlock', {'password': _password});
+      final token =
+          (await channel.requestSealed(
+                'quickUnlock.token',
+                open: ['token'],
+              ))['token']!
+              as Uint8List;
+      await channel.request('lock');
+      await channel.requestSealed('unlock', sealed: {'quick': token});
+      expect(service.isLocked, isFalse);
+      await channel.close();
       expect(
         await keychain.read(tomSecretsAdminKeyHandle(service.startedAt)),
         isNotNull,

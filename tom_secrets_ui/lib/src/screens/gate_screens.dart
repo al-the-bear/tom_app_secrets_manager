@@ -604,6 +604,15 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
           ),
           const SizedBox(height: 8),
         ],
+        if (os.note case final note? when os.offered)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              note,
+              key: const Key('tsm-unlock-os-note'),
+              textAlign: TextAlign.center,
+            ),
+          ),
         if (os.message != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -750,6 +759,15 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
           const Text('or with the PIN:', textAlign: TextAlign.center),
           const SizedBox(height: 8),
         ],
+        if (os.note case final note? when os.offered)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              note,
+              key: const Key('tsm-unlock-os-note'),
+              textAlign: TextAlign.center,
+            ),
+          ),
         if (os.message != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),

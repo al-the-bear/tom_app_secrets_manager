@@ -190,6 +190,12 @@ final class FakeService implements TomSecretsAdminChannel {
     String vault,
     TomSecretsUnlockBundle bundle,
   ) async {
+    if (sealedUnsupported) {
+      throw TomSecretsAdminException(
+        'unsupported',
+        'a connection that claimed the service cannot send a key bundle',
+      );
+    }
     requests.add({'op': 'unlock', 'vault': vault, 'bundle': '(sealed)'});
     bundles.add((
       vault: vault,
@@ -1811,6 +1817,10 @@ final class FakeService implements TomSecretsAdminChannel {
   /// The next `settings.set` is refused (once).
   bool refuseNextSettings = false;
 
+  /// This connection carries no sealed field (a connection that claimed the
+  /// service): the bundle, the PIN and the token are `unsupported`.
+  bool sealedUnsupported = false;
+
   /// The `compact` requests.
   final List<Map<String, Object?>> compactions = [];
 
@@ -1969,6 +1979,12 @@ final class FakeService implements TomSecretsAdminChannel {
     Map<String, List<int>> sealed = const {},
     List<String> open = const [],
   }) async {
+    if (sealedUnsupported) {
+      throw TomSecretsAdminException(
+        'unsupported',
+        'a connection that claimed the service cannot send sealed fields',
+      );
+    }
     requests.add({
       'op': op,
       ...fields,

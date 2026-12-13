@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- A claim answers a connection attached with the key it kept (`auth`), so
+  the bundle key exists: the OS unlock's bundle and the quick unlock cross
+  it; the claiming connection is closed (it stays only when the attach
+  fails).
 - The app's own service: closing its channel lets the host start it again
   at once (the next attach does not wait for the old process to exit).
 - `tomSecretsSetDemoAside`: "Leave the demo vault" on a desktop: the data
