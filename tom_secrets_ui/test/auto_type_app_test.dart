@@ -502,8 +502,9 @@ void main() {
       );
     });
 
-    testWidgets('Settings: auto-type\'s state with Grant…, a hotkey changed, '
-        'a wrong one and a taken one said so', (tester) async {
+    testWidgets('Settings: auto-type\'s state with Grant…, a hotkey changed '
+        'by Enter (no Set button) with Undo, a wrong one and a taken one '
+        'said so', (tester) async {
       keyboard.trusted = false;
       await unlocked(tester);
       await tester.tap(find.text('Settings'));
@@ -521,26 +522,44 @@ void main() {
       expect(find.text('Auto-type works on this machine.'), findsOneWidget);
 
       const field = Key('tsm-settings-hotkey-quickAccess.hotkey');
-      await tester.enterText(find.byKey(field), 'Ctrl+Alt+K');
-      await tester.tap(
+      expect(
         find.byKey(const Key('tsm-settings-hotkey-quickAccess.hotkey-set')),
+        findsNothing,
       );
+      final before = hotkeys.registered['quick-access']?.$1.toString();
+      await tester.enterText(find.byKey(field), 'Ctrl+Alt+K');
+      await tester.pump();
+      expect(
+        hotkeys.registered['quick-access']?.$1.toString(),
+        before,
+        reason: 'typing alone changes nothing',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await wait(tester);
       expect(hotkeys.registered['quick-access']!.$1.toString(), 'Ctrl+Alt+K');
-      await tester.enterText(find.byKey(field), 'K');
-      await tester.tap(
-        find.byKey(const Key('tsm-settings-hotkey-quickAccess.hotkey-set')),
-      );
+      expect(find.text('Ctrl+Alt+K is the hotkey; in effect now.'), findsOne);
+      // Undo: the hotkey before it again.
+      await tester.tap(find.byKey(const Key('tsm-settings-hotkey-undo')));
       await wait(tester);
+      expect(hotkeys.registered['quick-access']?.$1.toString(), before);
+      await tester.enterText(find.byKey(field), 'Ctrl+Alt+K');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await wait(tester);
+      await tester.enterText(find.byKey(field), 'K');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await wait(tester);
+      expect(
+        hotkeys.registered['quick-access']!.$1.toString(),
+        'Ctrl+Alt+K',
+        reason: 'a wrong hotkey changes nothing',
+      );
       expect(
         find.byKey(const Key('tsm-settings-hotkey-error')),
         findsOneWidget,
       );
       hotkeys.taken.add(TomSecretsHotkey.parse('Ctrl+Alt+J')!);
       await tester.enterText(find.byKey(field), 'Ctrl+Alt+J');
-      await tester.tap(
-        find.byKey(const Key('tsm-settings-hotkey-quickAccess.hotkey-set')),
-      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await wait(tester);
       expect(find.textContaining('cannot be used'), findsOneWidget);
     });

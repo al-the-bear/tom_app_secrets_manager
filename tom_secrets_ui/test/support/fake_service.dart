@@ -1669,6 +1669,10 @@ final class FakeService implements TomSecretsAdminChannel {
         return {'op': 'ok', 'nextUnlock': <String>[]};
       case 'settings.set':
         _unlocked();
+        if (refuseNextSettings) {
+          refuseNextSettings = false;
+          throw TomSecretsAdminException('denied', 'the settings were refused');
+        }
         final old = device;
         device = (args['device']! as Map).cast<String, Object?>();
         return {
@@ -1803,6 +1807,9 @@ final class FakeService implements TomSecretsAdminChannel {
 
   /// The next save of this store fails as offline (once).
   String? failNextSaveOf;
+
+  /// The next `settings.set` is refused (once).
+  bool refuseNextSettings = false;
 
   /// The `compact` requests.
   final List<Map<String, Object?>> compactions = [];

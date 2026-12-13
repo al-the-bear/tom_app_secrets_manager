@@ -834,33 +834,95 @@ void main() {
   });
 
   group('the Settings screen', () {
-    testWidgets('the device settings: changed and saved, what applies later '
-        'said; command-line approvals; capture and login', (tester) async {
+    /// A device change written: past the coalescing pause, then the write.
+    Future<void> applied(WidgetTester tester) async {
+      await tester.pump(const Duration(seconds: 1));
+      await wait(tester);
+    }
+
+    String message(WidgetTester tester) => tester
+        .widget<Text>(find.byKey(const Key('tsm-settings-message')))
+        .data!;
+
+    testWidgets('the device settings apply as they change, with no Save: a '
+        "stepper's clicks are one write, the message says what changed and "
+        'what applies later; Undo writes the earlier settings back; a '
+        'refused write puts the screen back to what is in effect '
+        '(tsm_ux2); command-line approvals; capture and login', (tester) async {
       await unlocked(tester);
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       await wait(tester);
       expect(
+        tester
+            .widget<Text>(find.byKey(const Key('tsm-settings-apply-note')))
+            .data,
+        tomSecretsSettingsApplyNote,
+      );
+      expect(find.byKey(const Key('tsm-settings-save')), findsNothing);
+      expect(message(tester), 'What this section shows is in effect.');
+      expect(
         tester.widget<Text>(find.byKey(const Key('tsm-settings-refresh'))).data,
         '5',
       );
+      final writes = service.requests
+          .where((r) => r['op'] == 'settings.set')
+          .length;
       await tester.tap(find.byKey(const Key('tsm-settings-refresh-more')));
       await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-settings-refresh-more')));
+      await tester.pump();
+      expect(message(tester), 'Applying…');
+      await applied(tester);
+      expect(
+        service.requests.where((r) => r['op'] == 'settings.set').length,
+        writes + 1,
+        reason: "the stepper's clicks coalesce into one write",
+      );
+      expect(service.device['refreshMinutes'], 7);
+      expect(
+        message(tester),
+        'The pulls of the GitHub vaults changed; in effect now.',
+      );
+      expect(find.byKey(const Key('tsm-settings-undo')), findsOneWidget);
+
       await tester.tap(find.byKey(const Key('tsm-settings-serve-all')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('tsm-settings-serve-team')));
-      await tester.pump();
-      // Below the alert settings (protocol.md 7.8): scrolled to.
-      await tester.ensureVisible(find.byKey(const Key('tsm-settings-save')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('tsm-settings-save')));
-      await wait(tester);
-      expect(service.device['refreshMinutes'], 6);
+      await applied(tester);
       expect(service.device['servedStores'], isEmpty);
       expect(
-        tester.widget<Text>(find.byKey(const Key('tsm-settings-message'))).data,
-        'Saved. The files served applies at the next unlock.',
+        message(tester),
+        'The files served changed. The files served applies at the next '
+        'unlock.',
       );
+      // Undo: the files served as before, written back.
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-settings-undo')));
+      await wait(tester);
+      expect(service.device.containsKey('servedStores'), isFalse);
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              find.byKey(const Key('tsm-settings-serve-all')),
+            )
+            .value,
+        isTrue,
+      );
+      expect(service.device['refreshMinutes'], 7, reason: 'only that change');
+
+      // A refused write: the screen shows what is in effect again.
+      service.refuseNextSettings = true;
+      await tester.tap(find.byKey(const Key('tsm-settings-refresh-more')));
+      await applied(tester);
+      expect(service.device['refreshMinutes'], 7);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('tsm-settings-refresh'))).data,
+        '7',
+      );
+      expect(message(tester), startsWith('Not changed: '));
+      expect(message(tester), endsWith('The screen shows what is in effect.'));
+
       // A server: the primary's own entries not served (tsm_vuln10).
       expect(service.device.containsKey('servePrimary'), isFalse);
       await tester.ensureVisible(
@@ -868,17 +930,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('tsm-settings-serve-primary')));
-      await tester.pump();
-      // Below the alert settings (protocol.md 7.8): scrolled to.
-      await tester.ensureVisible(find.byKey(const Key('tsm-settings-save')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('tsm-settings-save')));
-      await wait(tester);
+      await applied(tester);
       expect(service.device['servePrimary'], isFalse);
-      expect(
-        tester.widget<Text>(find.byKey(const Key('tsm-settings-message'))).data,
-        contains('serving the primary vault'),
-      );
+      expect(message(tester), startsWith('Serving the primary vault changed.'));
 
       await tester.ensureVisible(find.byKey(const Key('tsm-settings-cli')));
       await tester.pumpAndSettle();
@@ -915,22 +969,28 @@ void main() {
       await tester.enterText(field, 'PYTHONPATH, HOME');
       await tester.pump();
       expect(find.text('Only injection variables can be named.'), findsOne);
-      final save = find.byKey(const Key('tsm-settings-save'));
-      await tester.ensureVisible(save);
-      await tester.pumpAndSettle();
-      await tester.tap(save);
+      // Enter applies the field: refused before anything is sent.
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await wait(tester);
       expect(service.device.containsKey('allowedInjectionVariables'), isFalse);
+      expect(message(tester), startsWith('Not changed: only injection'));
       await tester.enterText(field, 'PYTHONPATH, NODE_OPTIONS');
       await tester.pump();
-      await tester.ensureVisible(save);
-      await tester.pumpAndSettle();
-      await tester.tap(save);
+      expect(
+        service.device.containsKey('allowedInjectionVariables'),
+        isFalse,
+        reason: 'typing alone writes nothing',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await wait(tester);
       expect(service.device['allowedInjectionVariables'], [
         'PYTHONPATH',
         'NODE_OPTIONS',
       ]);
+      expect(
+        message(tester),
+        'The injection variables allowed changed; in effect now.',
+      );
     });
 
     testWidgets('run the service on its own: installed, a failed removal '
@@ -975,6 +1035,10 @@ void main() {
       );
       expect(find.text('Update from this app'), findsOneWidget);
       installer.refuse = 'the installed service runs: stop it first';
+      await tester.ensureVisible(
+        find.byKey(const Key('tsm-settings-service-uninstall')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('tsm-settings-service-uninstall')));
       await wait(tester);
       expect(
@@ -999,10 +1063,25 @@ void main() {
       await tester.pumpAndSettle();
       await wait(tester);
       await tester.ensureVisible(find.byKey(const Key('tsm-settings-config')));
+      String state() => tester
+          .widget<Text>(find.byKey(const Key('tsm-settings-config-state')))
+          .data!;
+      expect(state(), 'Saved: this is what every device reads.');
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const Key('tsm-settings-config-save')),
+            )
+            .onPressed,
+        isNull,
+        reason: 'nothing to save',
+      );
       await tester.enterText(
         find.byKey(const Key('tsm-settings-config')),
         'dimensions: [ nope',
       );
+      await tester.pump();
+      expect(state(), 'Not saved: every device still reads the saved version.');
       await tester.tap(find.byKey(const Key('tsm-settings-config-save')));
       await wait(tester);
       expect(service.saves, isEmpty);
@@ -1013,6 +1092,7 @@ void main() {
       await tester.tap(find.byKey(const Key('tsm-settings-config-save')));
       await wait(tester);
       expect(service.saves.single['store'], 'primary');
+      expect(state(), 'Saved: this is what every device reads.');
       final primary = await tester.runAsync(
         () => KdbxFormat().read(
           service.store('primary').stored,

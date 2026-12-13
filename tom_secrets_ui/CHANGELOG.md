@@ -2,6 +2,13 @@
 
 ## 0.1.0
 
+- Settings apply as they change (`tomSecretsSettingsApplyNote`): the
+  device settings written as they change (coalesced for 500 ms, text fields
+  on Enter or leaving them), "Applying…" / "What this section shows is in
+  effect" and the change said with Undo; a refused write shows what is in
+  effect again. Hotkeys and ssh hosts apply on Enter or leaving the field,
+  with Undo for the hotkeys; the shared configuration says whether it is
+  saved.
 - The vault of a new passkey (`tomSecretsPasskeyTarget`,
   `TomSecretsPasskeyVaultNeeded`, `tomSecretsChoosePasskeyVault`,
   `tomSecretsNewPasskeyRule`): the vault holding the site, else the user's

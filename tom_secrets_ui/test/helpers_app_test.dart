@@ -565,7 +565,14 @@ void main() {
       find.byKey(const Key('tsm-integration-ssh-hosts')),
       '*.example.com',
     );
-    await tester.tap(find.byKey(const Key('tsm-integration-ssh-apply')));
+    expect(
+      config.readAsStringSync(),
+      isNot(contains('Host *.example.com')),
+      reason: 'typing alone writes nothing',
+    );
+    // Enter applies the field (no Apply button, tsm_ux2).
+    expect(find.byKey(const Key('tsm-integration-ssh-apply')), findsNothing);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await wait(tester);
     expect(config.readAsStringSync(), contains('Host *.example.com'));
 

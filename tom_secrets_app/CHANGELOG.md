@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.41
+
+- Settings has no Save to press: every setting applies as it is changed
+  (the device settings too; a quick run of + and − clicks written once,
+  text when you press Enter or leave the field), the message says what
+  changed and whether it is in effect, with Undo; a refused change puts the
+  screen back. The hotkeys' Set and the ssh hosts' Apply are gone; only the
+  shared configuration keeps its button, beside "Saved" or "Not saved".
+
 ## 0.1.40
 
 - A new passkey whose site no vault holds is never put into the first vault

@@ -256,14 +256,14 @@ void main() {
     await tester.ensureVisible(
       find.byKey(const Key('tsm-settings-alerts-firstUse')),
     );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tsm-settings-alerts-firstUse')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tsm-settings-alerts-refusals')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('3').last);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('tsm-settings-save')));
-    await tester.tap(find.byKey(const Key('tsm-settings-save')));
+    // Applied as chosen (tsm_ux2): past the coalescing pause, written.
+    await tester.pump(const Duration(seconds: 1));
     await wait(tester);
     final set = service.requests.lastWhere((r) => r['op'] == 'settings.set');
     expect(((set['device']! as Map)['security']! as Map)['alerts'], {

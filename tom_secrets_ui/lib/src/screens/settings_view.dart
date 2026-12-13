@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// The Settings screen (part-app, Screens › Settings, phase A): each setting
-/// says whose it is.
+/// says whose it is, and every one applies as it is changed (tsm_ux2): the
+/// device settings written as they change (a stepper's clicks coalesced,
+/// text when the field is left), each change said with Undo; only the
+/// shared configuration is a document saved with its button.
 ///
 /// - **This machine's service** (the device settings, `settings.get` /
 ///   `settings.set`): the files served and the default environment, the lock
@@ -34,6 +37,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -76,6 +80,15 @@ import 'gate_screens.dart'
     show tomSecretsDescribeAdminError, tomSecretsRememberWarning;
 import 'pin_fields.dart' show tomSecretsPinSurvives, tomSecretsSetPinDialog;
 
+/// How the Settings screen applies changes, as its first line says
+/// (tsm_ux2).
+const String tomSecretsSettingsApplyNote =
+    'Every setting here applies as you change it: switches and choices at '
+    'once, text when you press Enter or leave the field. There is no Save '
+    'to press; the message after a change says whether it is in effect and '
+    'offers Undo. Only the shared configuration at the bottom is a '
+    'document you save with its button.';
+
 /// The Settings screen.
 class TomSecretsSettingsView extends StatefulWidget {
   /// The screen.
@@ -87,7 +100,13 @@ class TomSecretsSettingsView extends StatefulWidget {
 
 class _SettingsState extends State<TomSecretsSettingsView> {
   TomSecretsSettingsReport? _report;
+  // The device settings as the screen shows them, and as last written: a
+  // change is written as it is made (tsm_ux2), the steppers' clicks
+  // coalesced for [_writeDelay].
   Map<String, Object?> _draft = const {};
+  Map<String, Object?> _written = const {};
+  Timer? _writeTimer;
+  bool _writing = false;
   String? _error;
   String? _deviceMessage;
   bool? _loginItem;
@@ -125,6 +144,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
 
   @override
   void dispose() {
+    _writeTimer?.cancel();
     _config.dispose();
     _link.dispose();
     _injection.dispose();
@@ -209,6 +229,16 @@ class _SettingsState extends State<TomSecretsSettingsView> {
         }
       });
 
+  /// Writes the ssh Host patterns typed when ssh uses the agent and they
+  /// differ from the block's.
+  void _commitSshHosts(TomSecretsIntegrationState? ssh) {
+    final hosts = _sshHosts.text.trim();
+    if (!(ssh?.installed ?? false) || hosts.isEmpty || hosts == ssh?.hosts) {
+      return;
+    }
+    unawaited(_switchIntegration(TomSecretsIntegration.ssh, true));
+  }
+
   /// Runs [change] on this user's integrations, says what failed, and reads
   /// their states again.
   Future<void> _changeIntegrations(
@@ -238,6 +268,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
       setState(() {
         _report = report;
         _draft = report.device.toJson();
+        _written = _draft;
         _link.text = report.device.approvalLink ?? '';
         _injection.text = report.device.allowedInjectionVariables.join(', ');
         _error = null;
@@ -247,15 +278,37 @@ class _SettingsState extends State<TomSecretsSettingsView> {
     }
   }
 
-  void _set(String key, Object? value) => setState(() {
-    _draft = {..._draft};
-    if (value == null) {
-      _draft.remove(key);
+  /// Changes the device setting [key] and writes it after [_writeDelay]
+  /// (or at once with [now]), coalescing the changes made meanwhile.
+  void _set(String key, Object? value, {bool now = false}) {
+    setState(() {
+      _draft = {..._draft};
+      if (value == null) {
+        _draft.remove(key);
+      } else {
+        _draft[key] = value;
+      }
+      _deviceMessage = null;
+    });
+    _scheduleWrite(now: now);
+  }
+
+  /// The pause after a change before it is written: a stepper's clicks
+  /// become one write.
+  static const _writeDelay = Duration(milliseconds: 500);
+
+  void _scheduleWrite({bool now = false}) {
+    _writeTimer?.cancel();
+    if (now) {
+      _writeTimer = null;
+      unawaited(_writeDevice());
     } else {
-      _draft[key] = value;
+      _writeTimer = Timer(_writeDelay, () => unawaited(_writeDevice()));
     }
-    _deviceMessage = null;
-  });
+  }
+
+  /// Whether a change waits to be written or is being written.
+  bool get _devicePending => _writeTimer?.isActive == true || _writing;
 
   Map<String, Object?> get _lock =>
       (_draft['serviceLock'] as Map? ?? const {}).cast<String, Object?>();
@@ -377,7 +430,17 @@ class _SettingsState extends State<TomSecretsSettingsView> {
     return names.every(tomSecretsIsInjectionVariable) ? names : null;
   }
 
-  Future<void> _saveDevice() async {
+  /// Writes the device settings as the screen shows them (the text fields
+  /// included), says what changed and whether it is in effect, and offers
+  /// Undo; a refused write puts the screen back to what is in effect.
+  Future<void> _writeDevice({bool undoable = true}) async {
+    _writeTimer = null;
+    if (_writing) {
+      // One write at a time: this one follows the one running.
+      _scheduleWrite();
+      return;
+    }
+    final shown = _draft;
     final link = _link.text.trim();
     final draft = {..._draft};
     if (link.isEmpty) {
@@ -389,7 +452,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
     if (injection == null) {
       setState(
         () => _deviceMessage =
-            'Only injection variables can be allowed: '
+            'Not changed: only injection variables can be allowed: '
             '${(tomSecretsInjectionVariables.toList()..sort()).join(', ')} '
             'and DYLD_*.',
       );
@@ -400,6 +463,13 @@ class _SettingsState extends State<TomSecretsSettingsView> {
     } else {
       draft['allowedInjectionVariables'] = injection;
     }
+    final before = _written;
+    final changed = _changedKeys(before, draft);
+    if (changed.isEmpty) {
+      if (mounted) setState(() {});
+      return;
+    }
+    setState(() => _writing = true);
     try {
       final later = await _api.writeSettings(
         TomSecretsDeviceSettings.fromJson(draft),
@@ -416,26 +486,89 @@ class _SettingsState extends State<TomSecretsSettingsView> {
         await osUnlock.forgetSession();
       }
       if (!mounted) return;
+      final names = _capitalized(changed.map(_settingName).join(', '));
+      final message = later.isEmpty
+          ? '$names changed; in effect now.'
+          : '$names changed. ${_capitalized(later.map(_settingName).join(', '))} '
+                '${later.length == 1 ? 'applies' : 'apply'} at the next '
+                'unlock.';
+      // Changes made while this write ran stay on the screen and follow.
+      final more = !identical(_draft, shown);
       setState(() {
-        _draft = draft;
-        _deviceMessage = later.isEmpty
-            ? 'Saved; in effect now.'
-            : 'Saved. ${later.map(_settingName).join(', ')} '
-                  '${later.length == 1 ? 'applies' : 'apply'} at the next '
-                  'unlock.';
+        _written = draft;
+        if (!more) _draft = draft;
+        _writing = false;
+        _deviceMessage = message;
       });
-    } on TomSecretsAdminException catch (e) {
-      if (mounted) {
-        setState(() => _deviceMessage = tomSecretsDescribeAdminError(e));
+      if (more && _writeTimer == null) _scheduleWrite(now: true);
+      if (undoable) {
+        tomShowNotice(
+          ScaffoldMessenger.maybeOf(context),
+          kind: 'settings',
+          message: message,
+          action: SnackBarAction(
+            key: const Key('tsm-settings-undo'),
+            label: 'Undo',
+            onPressed: () => unawaited(_undoDevice(before)),
+          ),
+        );
       }
+    } on TomSecretsAdminException catch (e) {
+      if (!mounted) return;
+      _writeTimer?.cancel();
+      _writeTimer = null;
+      setState(() {
+        _writing = false;
+        _showDevice(before);
+        _deviceMessage =
+            'Not changed: ${tomSecretsDescribeAdminError(e)} The screen '
+            'shows what is in effect.';
+      });
     }
   }
 
+  /// Writes [settings] back (Undo), the screen showing them first.
+  Future<void> _undoDevice(Map<String, Object?> settings) async {
+    if (!mounted) return;
+    _writeTimer?.cancel();
+    setState(() => _showDevice(settings));
+    await _writeDevice(undoable: false);
+  }
+
+  /// Shows [settings] on the screen: the draft and the text fields.
+  void _showDevice(Map<String, Object?> settings) {
+    _draft = settings;
+    _link.text = settings['approvalLink'] as String? ?? '';
+    _injection.text = ((settings['allowedInjectionVariables'] as List?) ?? [])
+        .join(', ');
+  }
+
+  /// The top-level device settings that differ between [a] and [b].
+  static List<String> _changedKeys(
+    Map<String, Object?> a,
+    Map<String, Object?> b,
+  ) => [
+    for (final k in {...a.keys, ...b.keys})
+      if (jsonEncode(a[k]) != jsonEncode(b[k])) k,
+  ];
+
+  static String _capitalized(String s) =>
+      s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
+
   static String _settingName(String key) => switch (key) {
-    'servedStores' => 'The files served',
+    'servedStores' => 'the files served',
     'servePrimary' => 'serving the primary vault',
     'defaultEnvironment' => 'the default environment',
     'approvalLink' => 'the approval link',
+    'serviceLock' => 'the lock',
+    'approvalTimeoutSeconds' => 'the approval wait',
+    'codeTimeoutSeconds' => 'the approval code\'s validity',
+    'refreshMinutes' => 'the pulls of the GitHub vaults',
+    'offlineCache' => 'the offline cache',
+    'keyExpiryWarningDays' => 'the key reminders',
+    'allowedInjectionVariables' => 'the injection variables allowed',
+    'security' => 'the alerts on unusual use',
+    'browserDevelopmentExtension' => 'trusting the development extension',
     _ => key,
   };
 
@@ -491,6 +624,14 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                  child: Text(
+                    tomSecretsSettingsApplyNote,
+                    key: const Key('tsm-settings-apply-note'),
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
                 _device(context, session),
                 const TomSecretsUnlockSettings(),
                 _app(context, host),
@@ -546,7 +687,11 @@ class _SettingsState extends State<TomSecretsSettingsView> {
       title: 'This machine',
       icon: Icons.dns_rounded,
       children: [
-        _whose('Kept in this machine\'s device settings, by its service.'),
+        _whose(
+          'Kept in this machine\'s device settings, by its service. Each '
+          'change applies as you make it (text when you press Enter or '
+          'leave the field); Undo in the message takes it back.',
+        ),
         if (tomSecretsMayLeaveDemo(context))
           ListTile(
             dense: true,
@@ -729,8 +874,11 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             labelText:
                 'Approval link address (VPN or LAN address:port; '
                 'empty: no link)',
+            helperText: 'Applies when you press Enter or leave the field.',
           ),
           onChanged: (_) => setState(() => _deviceMessage = null),
+          onSubmitted: (_) => _scheduleWrite(now: true),
+          onTapOutside: (_) => _commitText(),
         ),
         TextField(
           key: const Key('tsm-settings-injection'),
@@ -746,34 +894,21 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                 'its requests are refused. A variable named here is let '
                 'through only for the secrets of development vaults on a '
                 'development device (dev-server, dev-workstation); on '
-                'production it is ignored.',
-            helperMaxLines: 4,
+                'production it is ignored. Applies when you press Enter or '
+                'leave the field.',
+            helperMaxLines: 5,
             errorText: _injectionNames == null
                 ? 'Only injection variables can be named.'
                 : null,
           ),
           onChanged: (_) => setState(() => _deviceMessage = null),
+          onSubmitted: (_) => _scheduleWrite(now: true),
+          onTapOutside: (_) => _commitText(),
         ),
         const Divider(),
         ..._alertSettings(),
         const SizedBox(height: 8),
-        Row(
-          children: [
-            FilledButton(
-              key: const Key('tsm-settings-save'),
-              onPressed: () => unawaited(_saveDevice()),
-              child: const Text('Save'),
-            ),
-            const SizedBox(width: 12),
-            if (_deviceMessage != null)
-              Expanded(
-                child: Text(
-                  _deviceMessage!,
-                  key: const Key('tsm-settings-message'),
-                ),
-              ),
-          ],
-        ),
+        _deviceState(),
         const Divider(),
         SwitchListTile(
           key: const Key('tsm-settings-cli'),
@@ -798,6 +933,53 @@ class _SettingsState extends State<TomSecretsSettingsView> {
           const Divider(),
           _ServiceInstallTile(installer: installer),
         ],
+      ],
+    );
+  }
+
+  /// Commits a device text field the user left, when it changed.
+  void _commitText() {
+    final link = _link.text.trim();
+    final injection = _injectionNames;
+    final linkChanged = link != (_written['approvalLink'] as String? ?? '');
+    final injectionChanged =
+        injection != null &&
+        injection.join(',') !=
+            ((_written['allowedInjectionVariables'] as List?) ?? []).join(',');
+    if (linkChanged || injectionChanged) _scheduleWrite(now: true);
+  }
+
+  /// Where the device settings stand: a change waiting or being written,
+  /// else the last change's outcome, else that what is shown is in effect.
+  Widget _deviceState() {
+    final theme = Theme.of(context);
+    final pending = _devicePending;
+    final message =
+        _deviceMessage ??
+        (pending ? null : 'What this section shows is in effect.');
+    return Row(
+      key: const Key('tsm-settings-device-state'),
+      children: [
+        if (pending)
+          const SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        else
+          Icon(
+            Icons.check_circle_outline_rounded,
+            size: 16,
+            color: theme.colorScheme.primary,
+          ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            pending ? 'Applying…' : message!,
+            key: const Key('tsm-settings-message'),
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
       ],
     );
   }
@@ -1080,29 +1262,18 @@ class _SettingsState extends State<TomSecretsSettingsView> {
           'IdentityAgent in ~/.ssh/config: ssh, git, scp and rsync sign '
               'with the vaults\' SSH keys.',
         ),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                key: const Key('tsm-integration-ssh-hosts'),
-                controller: _sshHosts,
-                decoration: const InputDecoration(
-                  labelText: 'For the hosts (ssh Host patterns)',
-                  isDense: true,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            TextButton(
-              key: const Key('tsm-integration-ssh-apply'),
-              onPressed: ssh?.installed ?? false
-                  ? () => unawaited(
-                      _switchIntegration(TomSecretsIntegration.ssh, true),
-                    )
-                  : null,
-              child: const Text('Apply'),
-            ),
-          ],
+        TextField(
+          key: const Key('tsm-integration-ssh-hosts'),
+          controller: _sshHosts,
+          decoration: const InputDecoration(
+            labelText: 'For the hosts (ssh Host patterns)',
+            helperText:
+                'Written into ~/.ssh/config when you press Enter or leave '
+                'the field (while ssh uses the agent).',
+            isDense: true,
+          ),
+          onSubmitted: (_) => _commitSshHosts(ssh),
+          onTapOutside: (_) => _commitSshHosts(ssh),
         ),
         const SizedBox(height: 8),
         row(
@@ -1488,8 +1659,11 @@ class _SettingsState extends State<TomSecretsSettingsView> {
           onChanged: _report == null
               ? null
               : (v) {
-                  _set('browserDevelopmentExtension', v ? true : null);
-                  unawaited(_saveDevice());
+                  _set(
+                    'browserDevelopmentExtension',
+                    v ? true : null,
+                    now: true,
+                  );
                 },
         ),
       if (tomSecretsDevelopmentBuild &&
@@ -1528,13 +1702,20 @@ class _SettingsState extends State<TomSecretsSettingsView> {
     ];
   }
 
+  /// Whether the shared configuration's editor differs from the saved one.
+  bool _configChanged(BuildContext context) =>
+      _config.text.trim() !=
+      (context.watch<TomSecretsSession>().sharedConfigYaml ?? '').trim();
+
   Widget _shared(BuildContext context, ThemeData theme) => TomSecretsSection(
     title: 'Shared by every device',
     icon: Icons.hub_rounded,
     children: [
       _whose(
         'Kept in the primary vault (tsm.config): the dimensions in '
-        'priority order and the files per environment.',
+        'priority order and the files per environment. A document every '
+        'device reads: your edits are written only by "Save in the '
+        'primary vault".',
       ),
       TextField(
         key: const Key('tsm-settings-config'),
@@ -1542,6 +1723,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
         maxLines: 14,
         minLines: 6,
         style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+        onChanged: (_) => setState(() {}),
         decoration: InputDecoration(
           hintText:
               'dimensions:\n  - name: host\n  - name: env\n'
@@ -1552,13 +1734,26 @@ class _SettingsState extends State<TomSecretsSettingsView> {
         ),
       ),
       const SizedBox(height: 8),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: FilledButton.tonal(
-          key: const Key('tsm-settings-config-save'),
-          onPressed: () => unawaited(_saveConfig()),
-          child: const Text('Save in the primary vault'),
-        ),
+      Row(
+        children: [
+          FilledButton.tonal(
+            key: const Key('tsm-settings-config-save'),
+            onPressed: _configChanged(context)
+                ? () => unawaited(_saveConfig())
+                : null,
+            child: const Text('Save in the primary vault'),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              _configChanged(context)
+                  ? 'Not saved: every device still reads the saved version.'
+                  : 'Saved: this is what every device reads.',
+              key: const Key('tsm-settings-config-state'),
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        ],
       ),
     ],
   );
@@ -1592,6 +1787,8 @@ class _AutoTypeSettingsState extends State<_AutoTypeSettings> {
     super.dispose();
   }
 
+  /// Applies the hotkey typed into [key]'s field when it differs from the
+  /// one in effect, with Undo; a text that is no hotkey changes nothing.
   Future<void> _set(TomSecretsQuickAccess quick, String key) async {
     final text = _fields[key]!.text.trim();
     final hotkey = text.isEmpty ? null : TomSecretsHotkey.parse(text);
@@ -1599,12 +1796,33 @@ class _AutoTypeSettingsState extends State<_AutoTypeSettings> {
       setState(
         () => _error =
             '"$text" is no hotkey: write it like Ctrl+Shift+Space (with at '
-            'least one of Ctrl, Alt, Shift, Cmd and one key).',
+            'least one of Ctrl, Alt, Shift, Cmd and one key). The hotkey in '
+            'effect is unchanged.',
       );
       return;
     }
     setState(() => _error = null);
+    final before = quick.hotkey(key);
+    if (before?.toString() == hotkey?.toString()) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
     await quick.setHotkey(key, hotkey);
+    if (!mounted || quick.hotkeyError != null) return;
+    tomShowNotice(
+      messenger,
+      kind: 'settings',
+      message: hotkey == null
+          ? 'The hotkey is off; in effect now.'
+          : '$hotkey is the hotkey; in effect now.',
+      action: SnackBarAction(
+        key: const Key('tsm-settings-hotkey-undo'),
+        label: 'Undo',
+        onPressed: () async {
+          await quick.setHotkey(key, before);
+          _fields[key]?.text = before?.toString() ?? '';
+          if (mounted) setState(() {});
+        },
+      ),
+    );
   }
 
   @override
@@ -1624,12 +1842,8 @@ class _AutoTypeSettingsState extends State<_AutoTypeSettings> {
               controller: _field(quick, key),
               decoration: const InputDecoration(isDense: true, hintText: 'off'),
               onSubmitted: (_) => unawaited(_set(quick, key)),
+              onTapOutside: (_) => unawaited(_set(quick, key)),
             ),
-          ),
-          TextButton(
-            key: Key('tsm-settings-hotkey-$key-set'),
-            onPressed: () => unawaited(_set(quick, key)),
-            child: const Text('Set'),
           ),
         ],
       ),
@@ -1686,7 +1900,8 @@ class _AutoTypeSettingsState extends State<_AutoTypeSettings> {
           ),
           Text(
             'Write a hotkey like Ctrl+Shift+Space (Cmd on macOS); empty '
-            'turns it off.',
+            'turns it off. It applies when you press Enter or leave the '
+            'field.',
             style: theme.textTheme.bodySmall,
           ),
         ],

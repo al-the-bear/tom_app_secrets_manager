@@ -2467,14 +2467,28 @@ any case (`Demo Login - *`); `//…//` is a regular expression found anywhere
   offered.
 
 The hotkeys are changed in Settings › Auto-type and quick access: write
-them like `Ctrl+Alt+K` (`Cmd` on macOS) and press "Set"; empty turns one
-off. A hotkey another program holds is refused, with that said.
+them like `Ctrl+Alt+K` (`Cmd` on macOS) and press Enter or leave the
+field; empty turns one off. A notice says the new hotkey is in effect, with
+Undo. A hotkey another program holds is refused, with that said, and a
+text that is no hotkey changes nothing.
 
 ## Settings
 
 Each setting says whose it is. Every setting, with its default and the file it
 is kept in, is in the
 [configuration reference](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/configuration.md).
+
+**There is no Save to press.** Every setting applies as you change it:
+switches, choices and the + and − buttons at once (a quick run of clicks
+is written once, half a second after the last), text fields when you press
+Enter or leave the field. After a change, the message at the bottom of
+This machine (and a notice) says what changed and whether it is in effect
+now or at the next unlock, with **Undo**; while a change is written it says
+"Applying…", and otherwise "What this section shows is in effect". A change
+the service refuses is not made: the section goes back to what is in
+effect and the message says why. The one exception is the shared
+configuration ([Shared by every device](#shared-by-every-device)), a
+document you save with its button.
 
 ![The Settings screen](images/settings-top-light.png)
 
@@ -2516,11 +2530,11 @@ is kept in, is in the
   the variable (a wrapper that unsets it). Name only what your setup
   needs; any other name is refused.
 
-"Save" applies them; some apply at the next unlock, and the message says
-which. **"Command-line approvals"** lets `tsm allow` and `tsm approve-code`
-on this machine pre-approve clients and make approval tokens without a
-person. It is off by default and switched only here: `tsm` cannot switch
-it on.
+Each applies as you change it; some apply at the next unlock, and the
+message says which. **"Command-line approvals"** lets `tsm allow` and
+`tsm approve-code` on this machine pre-approve clients and make approval
+tokens without a person. It is off by default and switched only here:
+`tsm` cannot switch it on.
 
 ![Settings: the service this app uses and the service on its own](images/settings-service-light.png)
 
@@ -2623,7 +2637,8 @@ auto-type](#quick-access-and-auto-type)).
 **Integrations** set up this user's tools on this machine to take their
 secrets from the vaults: "ssh
 uses the ssh-agent" (`IdentityAgent` in `~/.ssh/config`; "For the hosts"
-takes ssh `Host` patterns, "Apply" writes them) and "git asks Tom Secrets
+takes ssh `Host` patterns, written when you press Enter or leave the
+field) and "git asks Tom Secrets
 Manager for credentials" (`credential.helper tsm` in `~/.gitconfig`, and
 `git-credential-tsm` beside `tsm`), "AWS profiles take their keys from
 Tom Secrets Manager" (a profile and the reference of its key entry, "Add";
@@ -2786,8 +2801,10 @@ Advanced options.", then "Added to Windows and turned on":
 
 **Shared by every device**: the configuration kept in the primary vault
 (`tsm.config`): the dimensions in priority order and the files per
-environment, edited as YAML and saved with "Save in the primary vault". For
-example (demo values):
+environment, edited as YAML and saved with "Save in the primary vault".
+Every device reads it, so an edit is written only by that button: beside it
+"Not saved: every device still reads the saved version" or "Saved: this is
+what every device reads" tells which. For example (demo values):
 
 ```yaml
 dimensions:
