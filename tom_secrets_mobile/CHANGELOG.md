@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- Settings' choice rows stand the spacing scale apart; the layout is
+  checked at a phone's and a tablet's size (no crowded controls, no cut
+  label, no overflow).
 - Settings has a search field (`tomSecretsMobileSettingsIndex`): the
   matching settings stay, the first is a Search key away.
 - A hidden password field in the entry editor takes a paste from the

@@ -83,7 +83,7 @@ void main() {
     tester,
   ) async {
     await unlocked(tester);
-    await tester.tap(find.text('List'));
+    await tester.tap(find.byTooltip('List'));
     await tester.pump();
     expect(details(tester, 'Stripe', 'primary'), contains('stripe.key'));
     expect(details(tester, 'Stripe', 'primary'), contains('1 client'));
@@ -97,7 +97,7 @@ void main() {
   testWidgets('the overlay editor: the matrix, a click creating an overlay, '
       'which value', (tester) async {
     await unlocked(tester);
-    await tester.tap(find.text('List'));
+    await tester.tap(find.byTooltip('List'));
     await tester.pump();
     final session = tester
         .element(find.byKey(const Key('tsm-rail')))
@@ -105,9 +105,30 @@ void main() {
     final stripe = session.index.firstWhere(
       (v) => v.title == 'Stripe' && v.ref.store == 'primary',
     );
+    // The entry list builds lazily: scrolled to the entry.
+    await tester.scrollUntilVisible(
+      find.byKey(Key('tsm-entry-${stripe.ref}')),
+      100,
+      scrollable: find
+          .ancestor(
+            of: find.byKey(Key('tsm-entry-${session.index.first.ref}')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.tap(find.byKey(Key('tsm-entry-${stripe.ref}')));
     await tester.pump();
-    await tester.ensureVisible(find.byKey(const Key('tsm-open-overlays')));
+    // The editor builds lazily too.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('tsm-open-overlays')),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(TomSecretsEntryEditor),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tsm-open-overlays')));
     await tester.pumpAndSettle();

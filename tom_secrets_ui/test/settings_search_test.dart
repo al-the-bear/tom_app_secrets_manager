@@ -102,12 +102,10 @@ void main() {
       tester.widget<Visibility>(setting(id)).visible;
 
   bool highlighted(WidgetTester tester, String id) {
-    final box = tester.widget<DecoratedBox>(
-      find
-          .descendant(of: setting(id), matching: find.byType(DecoratedBox))
-          .first,
+    final tint = tester.widget<Material>(
+      find.descendant(of: setting(id), matching: find.byType(Material)).first,
     );
-    return (box.decoration as BoxDecoration).color != null;
+    return tint.color != Colors.transparent;
   }
 
   bool focusedIn(WidgetTester tester, String id) {

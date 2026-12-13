@@ -246,7 +246,7 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
       title: Row(
         children: [
           Icon(Icons.how_to_reg_rounded, color: theme.colorScheme.primary),
-          const SizedBox(width: 8),
+          const SizedBox(width: TomSecretsSpacing.s),
           Expanded(
             child: Text(
               passkeyCreate != null
@@ -450,8 +450,8 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                 icon: Icons.rule_rounded,
                 children: [
                   Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
+                    spacing: TomSecretsSpacing.s,
+                    runSpacing: TomSecretsSpacing.s,
                     children: [
                       for (final (value, text)
                           in passkeyCreate != null
@@ -599,7 +599,7 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                       style: label,
                     ),
                   if (_decision != 'once' && !confirmOnly && pick == null) ...[
-                    const SizedBox(height: 6),
+                    const SizedBox(height: TomSecretsSpacing.s),
                     Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [

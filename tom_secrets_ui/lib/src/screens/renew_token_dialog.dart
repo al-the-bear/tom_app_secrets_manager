@@ -19,6 +19,7 @@ import '../ports/desktop_ports.dart';
 import '../state/service_connection.dart';
 import '../state/token_renewal.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import '../widgets/style.dart' show TomSecretsSpacing;
 
 /// Shows the renewal of [repository]'s token (`owner/name`); answers the
 /// result, or null when cancelled.
@@ -157,7 +158,7 @@ class _RenewState extends State<TomSecretsRenewTokenDialog> {
         'in: name, description, owner, expiry, and the permissions the vaults '
         'need (Contents: Read and write).',
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: TomSecretsSpacing.s),
       Row(
         children: [
           Expanded(
@@ -172,7 +173,7 @@ class _RenewState extends State<TomSecretsRenewTokenDialog> {
               onChanged: (v) => setState(() => _days = v!),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: TomSecretsSpacing.m),
           OutlinedButton.icon(
             key: const Key('tsm-renew-open'),
             icon: const Icon(Icons.open_in_new),
@@ -181,20 +182,20 @@ class _RenewState extends State<TomSecretsRenewTokenDialog> {
           ),
         ],
       ),
-      const SizedBox(height: 6),
+      const SizedBox(height: TomSecretsSpacing.s),
       Text(
         'GitHub cannot preselect the repository: under Repository access '
         'choose "Only select repositories" and select '
         '${widget.repository.split('/').last}.',
         style: theme.textTheme.bodySmall,
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: TomSecretsSpacing.m),
       const Text(
         '2. Paste the new token. The service checks that it sees the '
         'repository and may write to it, then keeps it where the old one '
         'was.',
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: TomSecretsSpacing.s),
       TextField(
         key: const Key('tsm-renew-token'),
         controller: _token,
@@ -208,7 +209,7 @@ class _RenewState extends State<TomSecretsRenewTokenDialog> {
         ),
       ),
       if (_error != null) ...[
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         Text(
           _error!,
           key: const Key('tsm-renew-error'),
@@ -224,7 +225,7 @@ class _RenewState extends State<TomSecretsRenewTokenDialog> {
     mainAxisSize: MainAxisSize.min,
     children: [
       Text(done.description),
-      const SizedBox(height: 12),
+      const SizedBox(height: TomSecretsSpacing.m),
       const Text(
         '3. Delete the old token on GitHub, so it can no longer be used.',
       ),

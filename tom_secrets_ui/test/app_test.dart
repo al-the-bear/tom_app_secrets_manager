@@ -421,7 +421,7 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-group-primary-Db')));
     await tester.pump();
     expect(find.text('Main'), findsOneWidget);
-    await tester.tap(find.text('List'));
+    await tester.tap(find.byTooltip('List'));
     await tester.pump();
     expect(find.byKey(const Key('tsm-list-filters')), findsOneWidget);
     expect(find.text('Token'), findsOneWidget);
@@ -513,6 +513,17 @@ void main() {
     );
     await tester.pump();
     expect(clipboard.placed, ['demo-db-pw']);
+    // "How clients name it", further down the lazily built editor.
+    await tester.scrollUntilVisible(
+      find.text('primary/Db/Main'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(TomSecretsEntryEditor),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(find.text('primary/Db/Main'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('tsm-generate')));

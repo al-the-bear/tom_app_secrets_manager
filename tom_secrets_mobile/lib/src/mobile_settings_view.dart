@@ -135,19 +135,23 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
     String Function(int) label,
   ) => TomSecretsSetting(
     id: key,
-    child: ListTile(
-      title: Text(title),
-      trailing: DropdownButton<int>(
-        key: Key('tsm-mobile-setting-$key'),
-        value: options.contains(value) ? value : null,
-        hint: Text(label(value)),
-        items: [
-          for (final o in options)
-            DropdownMenuItem(value: o, child: Text(label(o))),
-        ],
-        onChanged: (v) {
-          if (v != null) unawaited(_set(key, v));
-        },
+    // Padded so stacked dropdowns stand the spacing scale apart (tsm_ux6).
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: TomSecretsSpacing.xs),
+      child: ListTile(
+        title: Text(title),
+        trailing: DropdownButton<int>(
+          key: Key('tsm-mobile-setting-$key'),
+          value: options.contains(value) ? value : null,
+          hint: Text(label(value)),
+          items: [
+            for (final o in options)
+              DropdownMenuItem(value: o, child: Text(label(o))),
+          ],
+          onChanged: (v) {
+            if (v != null) unawaited(_set(key, v));
+          },
+        ),
       ),
     ),
   );
@@ -199,7 +203,10 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
           ),
         const Divider(),
         const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(
+            horizontal: TomSecretsSpacing.l,
+            vertical: TomSecretsSpacing.xs,
+          ),
           child: TomSecretsRefreshWhileOpenField(),
         ),
         _choice(

@@ -789,7 +789,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
       if (!readOnly)
         Wrap(
           spacing: 8,
-          runSpacing: 4,
+          runSpacing: TomSecretsSpacing.s,
           children: [
             FilledButton.tonalIcon(
               key: const Key('tsm-ssh-generate'),
@@ -867,10 +867,10 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
               'Placeholders {USERNAME} {PASSWORD} {TITLE} {URL} {TOTP} '
               '{S:field}; keys {TAB} {ENTER} {DELAY 500}; + Shift, ^ Ctrl, '
               '% Alt.',
-          helperMaxLines: 3,
+          helperMaxLines: 10,
         ),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: TomSecretsSpacing.s),
       Text(
         'Windows (title patterns with * and ?, or //regex//)',
         style: Theme.of(context).textTheme.labelLarge,
@@ -890,7 +890,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: TomSecretsSpacing.s),
             Expanded(
               child: TextField(
                 key: Key('tsm-auto-type-window-sequence-$i'),
@@ -919,7 +919,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
         ),
       Wrap(
         spacing: 8,
-        runSpacing: 4,
+        runSpacing: TomSecretsSpacing.s,
         children: [
           TextButton.icon(
             key: const Key('tsm-auto-type-window-add'),
@@ -1098,13 +1098,10 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
       return _section('Derive short-lived credentials', Icons.timer_outlined, [
         const Text(
           'Programs get the password from a GitHub App source in this '
-          'vault instead (git uses it with the user name x-access-token).',
+          'vault instead (git uses it with the user name x-access-token). '
+          'The source is a reference, e.g. team/Cloud/GitHub App.',
         ),
-        _deriveField(
-          TomSecretsDeriveFields.source,
-          'Source (reference, e.g. team/Cloud/GitHub App)',
-          readOnly,
-        ),
+        _deriveField(TomSecretsDeriveFields.source, 'Source', readOnly),
       ]);
     }
     final kind = _deriveKind;
@@ -1192,7 +1189,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
               hasPem ? Icons.check_circle_outline : Icons.error_outline,
               size: 18,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: TomSecretsSpacing.s),
             Expanded(
               child: Text(
                 hasPem
@@ -1233,7 +1230,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
               onPressed: readOnly || _deriveBusy ? null : _testDerive,
               child: const Text('Test'),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: TomSecretsSpacing.m),
             if (_deriveStatus case final status?)
               Expanded(
                 child: Text(status, key: const Key('tsm-derive-status')),
@@ -1250,7 +1247,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
         icon: icon,
         children: [
           for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const SizedBox(height: 8),
+            if (i > 0) const SizedBox(height: TomSecretsSpacing.s),
             children[i],
           ],
         ],
@@ -1316,34 +1313,12 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
               actions: [SizedBox.shrink()],
             ),
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Row(
-              children: [
-                TomSecretsTypeAvatar(_type, size: 40),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    key: const Key('tsm-field-title'),
-                    controller: _title,
-                    readOnly: readOnly != null,
-                    style: Theme.of(context).textTheme.titleMedium,
-                    decoration: const InputDecoration(labelText: 'Title'),
-                  ),
-                ),
-                if (context.read<TomSecretsHost>().sendsShares &&
-                    !view.isProduct) ...[
-                  const SizedBox(width: 4),
-                  IconButton(
-                    key: const Key('tsm-entry-share'),
-                    tooltip: 'Share…',
-                    icon: const Icon(Icons.ios_share_rounded),
-                    onPressed: () => unawaited(
-                      tomSecretsShowShareDialog(context, [widget.ref]),
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 12),
-                DropdownButton<TomSecretsEntryType>(
+            padding: const EdgeInsets.only(bottom: TomSecretsSpacing.m),
+            // On a narrow pane the type goes under the title instead of
+            // squeezing it (tsm_ux6).
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final type = DropdownButton<TomSecretsEntryType>(
                   key: const Key('tsm-entry-type'),
                   value: _type,
                   items: [
@@ -1373,8 +1348,49 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                           _type = t ?? _type;
                           _dirty = true;
                         }),
-                ),
-              ],
+                );
+                final title = Row(
+                  children: [
+                    TomSecretsTypeAvatar(_type, size: 40),
+                    const SizedBox(width: TomSecretsSpacing.m),
+                    Expanded(
+                      child: TextField(
+                        key: const Key('tsm-field-title'),
+                        controller: _title,
+                        readOnly: readOnly != null,
+                        style: Theme.of(context).textTheme.titleMedium,
+                        decoration: const InputDecoration(labelText: 'Title'),
+                      ),
+                    ),
+                    if (context.read<TomSecretsHost>().sendsShares &&
+                        !view.isProduct) ...[
+                      const SizedBox(width: TomSecretsSpacing.xs),
+                      IconButton(
+                        key: const Key('tsm-entry-share'),
+                        tooltip: 'Share…',
+                        icon: const Icon(Icons.ios_share_rounded),
+                        onPressed: () => unawaited(
+                          tomSecretsShowShareDialog(context, [widget.ref]),
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+                if (constraints.maxWidth < 460) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: TomSecretsSpacing.s,
+                    children: [title, type],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: title),
+                    const SizedBox(width: TomSecretsSpacing.m),
+                    type,
+                  ],
+                );
+              },
             ),
           ),
           if (_type == TomSecretsEntryType.sshKey)
@@ -1475,9 +1491,10 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
           _section('One-time code (TOTP)', Icons.timer_rounded, [
             if (totp != null)
               TomSecretsTotpView(totp: totp, clipboard: widget.clipboard),
+            const Text('An otpauth:// URI, a base32 or a hex secret.'),
             TomSecretsProtectedField(
               name: 'otp',
-              label: 'otpauth:// URI, base32 or hex secret',
+              label: 'Secret',
               controller: _otp,
               reveal: _reveal,
               clipboard: widget.clipboard,
@@ -1527,7 +1544,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                       decoration: const InputDecoration(labelText: 'Name'),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: TomSecretsSpacing.s),
                   Expanded(
                     child: f.protected
                         ? TomSecretsProtectedField(
@@ -1589,8 +1606,8 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
           _section('Tags and expiry', Icons.sell_rounded, [
             if (tomSecretsTagsOf(entry).isNotEmpty)
               Wrap(
-                spacing: 4,
-                runSpacing: 4,
+                spacing: TomSecretsSpacing.s,
+                runSpacing: TomSecretsSpacing.s,
                 children: [
                   for (final tag in tomSecretsTagsOf(entry))
                     TomSecretsChip(tag, colour: tomSecretsTagColour(tag)),
@@ -1621,7 +1638,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                         }),
                 ),
                 const Text('Expires'),
-                const SizedBox(width: 12),
+                const SizedBox(width: TomSecretsSpacing.m),
                 if (_expires && _expiry != null)
                   TextButton(
                     key: const Key('tsm-expiry'),
@@ -1810,7 +1827,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                       ? null
                       : _save,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: TomSecretsSpacing.s),
                 if (_dirty)
                   TextButton(
                     onPressed: () => setState(_load),

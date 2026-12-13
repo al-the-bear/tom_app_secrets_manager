@@ -34,6 +34,7 @@ import '../widgets/development_checks.dart';
 import '../widgets/emergency_sheet_offer.dart';
 import '../widgets/generator_dialog.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import '../widgets/style.dart' show TomSecretsSpacing;
 
 /// Shows the New vault dialog, prefilled with [name], [kind] and
 /// [environment]; answers what it created, or null when cancelled.
@@ -363,7 +364,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
             );
           },
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         TextField(
           key: const Key('tsm-newvault-existing-location'),
           controller: _typed,
@@ -379,17 +380,18 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
             _error = null;
           }),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         TextField(
           key: const Key('tsm-newvault-name'),
           controller: _name,
           enabled: !_running,
           decoration: const InputDecoration(
-            labelText: 'Name (the store name: a-z, 0-9, - and _)',
+            labelText: 'Name',
+            helperText: 'The store name: a-z, 0-9, - and _',
           ),
           onChanged: changed,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         if (kept)
           const Text(
             'Its keys were kept when it was removed: nothing to type.',
@@ -462,7 +464,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
             ),
           ),
         if (_error != null) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: TomSecretsSpacing.s),
           Text(
             _error!,
             key: const Key('tsm-newvault-error'),
@@ -519,7 +521,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
                               _error = null;
                             }),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: TomSecretsSpacing.m),
                     _existing ? _existingForm(context) : _form(context),
                   ],
                 ),
@@ -575,11 +577,12 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
           controller: _name,
           enabled: !_running,
           decoration: const InputDecoration(
-            labelText: 'Name (the store name: a-z, 0-9, - and _)',
+            labelText: 'Name',
+            helperText: 'The store name: a-z, 0-9, - and _',
           ),
           onChanged: changed,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         DropdownButtonFormField<TomSecretsVaultKind>(
           key: const Key('tsm-newvault-kind'),
           initialValue: _kind,
@@ -608,7 +611,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
               : (k) => setState(() => _kind = k ?? _kind),
         ),
         if (_kind == TomSecretsVaultKind.development) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: TomSecretsSpacing.s),
           Text(
             'Checks relaxed for its secrets',
             style: theme.textTheme.titleSmall,
@@ -622,7 +625,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
           ),
         ],
         if (_kind == TomSecretsVaultKind.system) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: TomSecretsSpacing.s),
           TextField(
             key: const Key('tsm-newvault-env'),
             controller: _environment,
@@ -637,7 +640,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
             onChanged: changed,
           ),
         ],
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         TextField(
           key: const Key('tsm-newvault-purpose'),
           controller: _purpose,
@@ -646,7 +649,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
             labelText: 'Purpose (optional, shown in the app)',
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: TomSecretsSpacing.l),
         Text('Where it lives', style: theme.textTheme.titleSmall),
         RadioGroup<TomSecretsNewVaultPlace>(
           groupValue: _place,
@@ -713,7 +716,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
             ),
             onChanged: changed,
           ),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         Text(
           location ?? where.problem ?? '',
           key: const Key('tsm-newvault-location'),
@@ -721,7 +724,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
               ? TextStyle(color: theme.colorScheme.error)
               : const TextStyle(fontFamily: 'monospace'),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: TomSecretsSpacing.l),
         Text('Keys', style: theme.textTheme.titleSmall),
         SwitchListTile(
           key: const Key('tsm-newvault-generate'),
@@ -768,7 +771,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
               ),
             ),
           ),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         Text('Key file', style: theme.textTheme.bodyMedium),
         RadioGroup<TomSecretsNewKeyFile>(
           groupValue: _keyFile,
@@ -860,7 +863,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
                 : (v) => setState(() => _cipher = v ?? _cipher),
           ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: TomSecretsSpacing.m),
         Text(
           'The service writes the new file where it lives and lists the vault '
           'with its keys in the primary; every machine that opens the '
@@ -868,7 +871,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
           style: theme.textTheme.bodySmall,
         ),
         if (_error != null) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: TomSecretsSpacing.s),
           Text(
             _error!,
             key: const Key('tsm-newvault-error'),
@@ -895,7 +898,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
             'Its master password was generated and is kept in the primary.',
           ),
         if (keyFile != null || repositoryKey != null) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: TomSecretsSpacing.m),
           Text(
             'Keep a copy of the new key material with your recovery codes; '
             'without it the vault cannot be opened once the primary is gone.',
@@ -936,7 +939,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
               ),
             ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: TomSecretsSpacing.m),
         // BP-37: the sheet lists every vault and its key material.
         Text(
           'Your emergency sheet does not name this vault yet: replace it.',

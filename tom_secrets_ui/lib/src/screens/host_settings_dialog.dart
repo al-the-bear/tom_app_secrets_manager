@@ -25,6 +25,7 @@ import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../state/service_connection.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import '../widgets/style.dart' show TomSecretsSpacing;
 
 /// Shows [host]'s device settings over its approval link and writes what
 /// the user changes; answers whether anything was written.
@@ -232,7 +233,7 @@ class _HostSettingsState extends State<_HostSettingsDialog> {
             '${widget.host}, which records it in its audit log.'
             '${_stores.isEmpty ? '' : ' Its primary lists: ${_stores.join(', ')}.'}',
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: TomSecretsSpacing.s),
           if (_error != null)
             Text(
               _error!,

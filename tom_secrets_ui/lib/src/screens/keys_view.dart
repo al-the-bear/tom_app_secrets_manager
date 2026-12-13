@@ -424,7 +424,7 @@ class _KeysState extends State<TomSecretsKeysView> {
         style: TextStyle(color: k.expired || k.reminding ? colour : null),
       ),
       trailing: Wrap(
-        spacing: 4,
+        spacing: TomSecretsSpacing.s,
         children: [
           if (k.kind == 'vault_keys')
             TextButton(
@@ -491,7 +491,7 @@ class _KeysState extends State<TomSecretsKeysView> {
         child: Row(
           children: [
             const Icon(Icons.sync_problem_outlined),
-            const SizedBox(width: 12),
+            const SizedBox(width: TomSecretsSpacing.m),
             Expanded(
               child: Text(
                 _pending.isEmpty
@@ -549,7 +549,7 @@ class _KeysState extends State<TomSecretsKeysView> {
             trailing: session.guidedRotationOf(store) != null
                 ? null
                 : Wrap(
-                    spacing: 4,
+                    spacing: TomSecretsSpacing.s,
                     children: [
                       if (session.kindOf(store) != TomSecretsVaultKind.shared)
                         TextButton(
@@ -838,7 +838,7 @@ class _KeysState extends State<TomSecretsKeysView> {
                   'The history could not be cut now in '
                   '${done.notCompacted.keys.join(', ')}: compact it later.',
                 ),
-              const SizedBox(height: 8),
+              const SizedBox(height: TomSecretsSpacing.s),
               const Text(
                 'Your emergency sheet names the old keys: replace it.',
               ),
@@ -975,7 +975,7 @@ class _KeysState extends State<TomSecretsKeysView> {
           'A vault\'s keys have their own due date above.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         Row(
           children: [
             FilledButton(
@@ -983,7 +983,7 @@ class _KeysState extends State<TomSecretsKeysView> {
               onPressed: () => unawaited(_saveAges()),
               child: const Text('Save'),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: TomSecretsSpacing.m),
             if (_agesMessage != null)
               Text(_agesMessage!, key: const Key('tsm-ages-message')),
           ],

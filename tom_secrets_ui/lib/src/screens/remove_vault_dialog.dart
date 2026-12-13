@@ -17,6 +17,7 @@ import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../state/session_state.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import '../widgets/style.dart' show TomSecretsSpacing;
 
 /// Asks how to remove [vault] and removes it; answers whether it was.
 Future<bool> tomSecretsRemoveVaultDialog(
@@ -112,7 +113,7 @@ class _RemoveVaultState extends State<_RemoveVaultDialog> {
               '$store leaves the primary vault\'s list: no device serves it '
               'any more.',
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: TomSecretsSpacing.s),
             CheckboxListTile(
               key: const Key('tsm-remove-file'),
               contentPadding: EdgeInsets.zero,
@@ -179,7 +180,7 @@ class _RemoveVaultState extends State<_RemoveVaultDialog> {
                 style: muted,
               ),
             if (_error != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: TomSecretsSpacing.s),
               Text(
                 _error!,
                 key: const Key('tsm-remove-error'),

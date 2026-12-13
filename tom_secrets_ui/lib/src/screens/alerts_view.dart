@@ -112,13 +112,13 @@ class _AlertsViewState extends State<TomSecretsAlertsView> {
                   TomSecretsUsageAlertKind.volume => Icons.stacked_bar_chart,
                   TomSecretsUsageAlertKind.refusals => Icons.block_rounded,
                 }, color: decision == null ? scheme.error : scheme.outline),
-                const SizedBox(width: 8),
+                const SizedBox(width: TomSecretsSpacing.s),
                 TomSecretsChip(
                   a.host,
                   colour: tomSecretsVaultColour(a.host),
                   icon: Icons.computer_rounded,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: TomSecretsSpacing.s),
                 Text(_time(a.time)),
                 const Spacer(),
                 if (decision != null)

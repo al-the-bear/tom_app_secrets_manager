@@ -146,7 +146,7 @@ class _RelaysState extends State<TomSecretsRelaysSection> {
           'the app says so and never switches to another by itself.',
           style: theme.textTheme.bodySmall,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         if (relays.isEmpty)
           Text('No relays yet.', style: theme.textTheme.bodySmall),
         for (final (i, r) in relays.indexed)
@@ -220,7 +220,7 @@ class _RelaysState extends State<TomSecretsRelaysSection> {
               ],
             ),
           ),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         Row(
           children: [
             Expanded(
@@ -229,17 +229,16 @@ class _RelaysState extends State<TomSecretsRelaysSection> {
                 controller: _add,
                 autocorrect: false,
                 decoration: const InputDecoration(
-                  labelText:
-                      'A relay: github:owner/repo, tsm:https://…, '
-                      'wormhole:wss://…',
+                  labelText: 'Relay',
                   helperText:
-                      'The magic-wormhole project\'s public mailbox server: '
+                      'github:owner/repo, tsm:https://… or wormhole:wss://…; '
+                      'the magic-wormhole project\'s public mailbox server: '
                       '$tomSecretsWormholePublicServer',
                 ),
                 onSubmitted: (_) => unawaited(_addRelay()),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: TomSecretsSpacing.s),
             FilledButton.tonal(
               key: const Key('tsm-relay-add'),
               onPressed: () => unawaited(_addRelay()),

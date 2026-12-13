@@ -12,6 +12,8 @@ import 'package:tom_ui_support/tom_ui_support.dart'
     show tomReadableOn, tomTintedChip;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
+import 'setting_anchor.dart';
+
 /// The seed colour of the app's scheme.
 const Color tomSecretsSeed = Color(0xFF2E6B5A);
 
@@ -62,10 +64,15 @@ ThemeData tomSecretsTheme(Brightness brightness) {
       fillColor: scheme.surfaceContainerLowest,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      // Helper and error texts wrap instead of being cut; a hint may take
+      // two lines (tsm_ux6). A label cannot wrap: it stays short.
+      helperMaxLines: 6,
+      errorMaxLines: 4,
+      hintMaxLines: 2,
     ),
     cardTheme: CardThemeData(
       elevation: 0,
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: const EdgeInsets.only(bottom: TomSecretsSpacing.m),
       color: scheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
@@ -230,7 +237,29 @@ class TomSecretsChip extends StatelessWidget {
 /// The colour of a tag: a stable hue per tag text.
 Color tomSecretsTagColour(String tag) => tomSecretsVaultColour('#$tag');
 
-/// A section of a form: a card with an icon and a title.
+/// The spacing scale of every screen (tsm_ux6): gaps are one of these, so
+/// fields and controls stand evenly apart and never touch.
+abstract final class TomSecretsSpacing {
+  /// Inside a control group: an icon and its text.
+  static const double xs = 4;
+
+  /// Between two controls or rows: the smallest gap between controls.
+  static const double s = 8;
+
+  /// Between a section's description and its rows, a card's top inset.
+  static const double m = 12;
+
+  /// A card's side and bottom inset, between groups of rows.
+  static const double l = 16;
+
+  /// Between sections, around a screen's content.
+  static const double xl = 24;
+}
+
+/// A section of a form: a card with an icon, a title, an optional
+/// [description] (whose it is, what it holds) and its rows, each
+/// [TomSecretsSpacing.s] apart on the shared spacing scale. A row a
+/// settings search hides takes no gap.
 class TomSecretsSection extends StatelessWidget {
   /// A section titled [title] with [icon].
   const TomSecretsSection({
@@ -238,6 +267,7 @@ class TomSecretsSection extends StatelessWidget {
     required this.title,
     required this.icon,
     required this.children,
+    this.description,
     this.trailing,
   });
 
@@ -247,7 +277,10 @@ class TomSecretsSection extends StatelessWidget {
   /// The icon beside it.
   final IconData icon;
 
-  /// The content.
+  /// A line under the title, muted, or null.
+  final String? description;
+
+  /// The rows.
   final List<Widget> children;
 
   /// An action at the right of the title.
@@ -256,23 +289,53 @@ class TomSecretsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final search = TomSecretsSettingsScope.of(context);
+    bool hidden(Widget w) =>
+        search != null && w is TomSecretsSetting && !search.shows(w.id);
+    final rows = <Widget>[];
+    var shown = 0;
+    for (final child in children) {
+      final gap = !hidden(child) && shown++ > 0;
+      rows.add(
+        gap
+            ? Padding(
+                padding: const EdgeInsets.only(top: TomSecretsSpacing.s),
+                child: child,
+              )
+            : child,
+      );
+    }
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+        padding: const EdgeInsets.fromLTRB(
+          TomSecretsSpacing.l,
+          TomSecretsSpacing.m,
+          TomSecretsSpacing.l,
+          TomSecretsSpacing.l,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
                 Icon(icon, size: 16, color: theme.colorScheme.primary),
-                const SizedBox(width: 6),
+                const SizedBox(width: TomSecretsSpacing.s),
                 // A long title wraps on a narrow screen (a phone).
                 Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
                 ?trailing,
               ],
             ),
-            const SizedBox(height: 8),
-            ...children,
+            const SizedBox(height: TomSecretsSpacing.s),
+            if (description case final text?) ...[
+              Text(
+                text,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: TomSecretsSpacing.m),
+            ],
+            ...rows,
           ],
         ),
       ),

@@ -426,6 +426,10 @@ void main() {
       await tester.tap(find.text('Settings'));
       await wait(tester);
       expect(find.byKey(const Key('tsm-mobile-autofill')), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const Key('tsm-mobile-autofill-on')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('tsm-mobile-autofill-on')));
       await wait(tester);
       expect(platform.settingsOpened, 1);

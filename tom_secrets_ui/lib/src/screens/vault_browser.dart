@@ -704,7 +704,7 @@ class _ListFilters extends StatelessWidget {
           ],
           onChanged: (v) => session.filterStore = v,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: TomSecretsSpacing.m),
         Text('Type', style: Theme.of(context).textTheme.titleSmall),
         DropdownButton<TomSecretsEntryType?>(
           key: const Key('tsm-filter-type'),
@@ -722,7 +722,7 @@ class _ListFilters extends StatelessWidget {
           ],
           onChanged: (t) => session.filterType = t,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: TomSecretsSpacing.m),
         Text('Tag', style: Theme.of(context).textTheme.titleSmall),
         DropdownButton<String?>(
           key: const Key('tsm-filter-tag'),
@@ -735,7 +735,7 @@ class _ListFilters extends StatelessWidget {
           ],
           onChanged: (t) => session.filterTag = t,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: TomSecretsSpacing.m),
         CheckboxListTile(
           key: const Key('tsm-show-product'),
           dense: true,
@@ -1006,7 +1006,7 @@ class _EntryRow extends StatelessWidget {
                   : (_) => session.toggleMarked(view.ref),
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: TomSecretsSpacing.s),
           TomSecretsTypeAvatar(view.type),
         ],
       ),
@@ -1036,7 +1036,7 @@ class _EntryRow extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
       ),
       trailing: Wrap(
-        spacing: 4,
+        spacing: TomSecretsSpacing.s,
         children: [
           if (view.isProduct)
             Tooltip(

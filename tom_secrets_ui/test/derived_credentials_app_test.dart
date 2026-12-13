@@ -141,7 +141,7 @@ void main() {
     String title,
     String type,
   ) async {
-    await tester.tap(find.text('List'));
+    await tester.tap(find.byTooltip('List'));
     await tester.pump();
     await tester.tap(find.byKey(Key('tsm-entry-${view(session, title).ref}')));
     await tester.pump();
@@ -201,6 +201,16 @@ void main() {
       'it holds or why it failed, Off removes them', (tester) async {
     final session = await unlocked(tester);
     await open(tester, session, 'Aws', 'API token');
+    await tester.scrollUntilVisible(
+      find.text('Derive short-lived credentials'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(TomSecretsEntryEditor),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(find.text('Derive short-lived credentials'), findsOneWidget);
     expect(find.byKey(const Key('tsm-derive-test')), findsNothing);
     await kind(tester, 'AWS: temporary keys from STS');

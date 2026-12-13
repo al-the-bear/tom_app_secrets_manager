@@ -50,9 +50,9 @@ class TomSecretsProposalsView extends StatelessWidget {
           child: Row(
             children: [
               Icon(Icons.add_task_rounded, color: theme.colorScheme.primary),
-              const SizedBox(width: 8),
+              const SizedBox(width: TomSecretsSpacing.s),
               Text('Proposals', style: theme.textTheme.titleMedium),
-              const SizedBox(width: 8),
+              const SizedBox(width: TomSecretsSpacing.s),
               Text(
                 proposals.isEmpty && waiting.isEmpty
                     ? 'none'
@@ -217,7 +217,7 @@ class _ProposalCardState extends State<_ProposalCard> {
             Row(
               children: [
                 const Icon(Icons.language_rounded, size: 20),
-                const SizedBox(width: 8),
+                const SizedBox(width: TomSecretsSpacing.s),
                 Expanded(
                   child: Text(
                     p.site,
@@ -231,7 +231,7 @@ class _ProposalCardState extends State<_ProposalCard> {
                 ),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: TomSecretsSpacing.xs),
             SelectableText('User name: ${p.userName}'),
             SelectableText('Page: ${p.url}', style: theme.textTheme.bodySmall),
             Text(
@@ -248,7 +248,7 @@ class _ProposalCardState extends State<_ProposalCard> {
                   style: theme.textTheme.bodySmall,
                 ),
               ),
-            const SizedBox(height: 8),
+            const SizedBox(height: TomSecretsSpacing.s),
             for (final m in matches.where((m) => !m.samePassword))
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
@@ -259,7 +259,7 @@ class _ProposalCardState extends State<_ProposalCard> {
                       colour: tomSecretsVaultColour(m.store),
                       icon: Icons.inventory_2_outlined,
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: TomSecretsSpacing.s),
                     Expanded(child: Text('${m.title} · ${m.matchedUrl}')),
                     FilledButton.tonalIcon(
                       key: Key('tsm-proposal-update-${m.store}-${m.title}'),
@@ -332,7 +332,10 @@ class _ProposalCardState extends State<_ProposalCard> {
                   return Row(
                     children: [
                       Expanded(child: title),
-                      for (final a in actions) ...[const SizedBox(width: 8), a],
+                      for (final a in actions) ...[
+                        const SizedBox(width: TomSecretsSpacing.s),
+                        a,
+                      ],
                     ],
                   );
                 }
@@ -340,10 +343,10 @@ class _ProposalCardState extends State<_ProposalCard> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     title,
-                    const SizedBox(height: 8),
+                    const SizedBox(height: TomSecretsSpacing.s),
                     Wrap(
                       spacing: 8,
-                      runSpacing: 4,
+                      runSpacing: TomSecretsSpacing.s,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: actions,
                     ),

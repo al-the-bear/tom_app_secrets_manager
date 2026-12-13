@@ -187,6 +187,7 @@ void main() {
         containsAll(['Demo Mail', 'Demo Shop']),
       );
       await tester.ensureVisible(find.byKey(const Key('tsm-import-delete')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('tsm-import-delete')));
       await wait(tester);
       expect(files.deleted, ['/demo/export.csv']);
@@ -309,9 +310,14 @@ void main() {
         findsOneWidget,
       );
 
+      await tester.ensureVisible(
+        find.byKey(const Key('tsm-ages-keyPairAgeMonths-more')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('tsm-ages-keyPairAgeMonths-more')));
       await tester.pump();
       await tester.ensureVisible(find.byKey(const Key('tsm-ages-save')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('tsm-ages-save')));
       await wait(tester);
       expect(service.device['keyPairAgeMonths'], 25);

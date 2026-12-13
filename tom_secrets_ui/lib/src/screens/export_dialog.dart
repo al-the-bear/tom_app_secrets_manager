@@ -24,6 +24,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../ports/desktop_ports.dart';
 import '../state/session_state.dart';
+import '../widgets/style.dart' show TomSecretsSpacing;
 
 /// The export formats.
 enum TomSecretsExportFormat {
@@ -201,9 +202,10 @@ class _ExportDialogState extends State<_ExportDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: TomSecretsSpacing.s,
           children: [
             Wrap(
-              spacing: 6,
+              spacing: TomSecretsSpacing.s,
               children: [
                 for (final f in TomSecretsExportFormat.values)
                   ChoiceChip(
@@ -220,7 +222,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                   ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: TomSecretsSpacing.s),
             if (_format == TomSecretsExportFormat.kdbx) ...[
               const Text(
                 'A copy as a KDBX file of its own, for KeePass and the tools '

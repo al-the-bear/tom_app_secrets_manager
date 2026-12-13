@@ -7,6 +7,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'style.dart' show TomSecretsSpacing;
 
 /// Where a new passkey goes, as Settings says it (tsm_ux1).
 const String tomSecretsNewPasskeyRule =
@@ -60,7 +61,7 @@ class _PasskeyVaultDialogState extends State<_PasskeyVaultDialog> {
               ' goes into a new login. No '
               'vault holds a login of this site yet: choose the vault.',
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: TomSecretsSpacing.s),
             RadioGroup<String>(
               groupValue: _vault,
               onChanged: (v) => setState(() => _vault = v),

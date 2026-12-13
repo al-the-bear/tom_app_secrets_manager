@@ -365,6 +365,9 @@ class _MainShellState extends State<TomSecretsMainShell> {
       context.read<TomSecretsHost>().preferences,
     );
     final conflicts = {for (final r in session.conflictRows) r.ref}.length;
+    // Below this width the top bar's switches show their icons alone (with
+    // tooltips), so the search field keeps its room (tsm_ux6).
+    final wideBar = MediaQuery.sizeOf(context).width >= 1500;
     // New requests the paired servers published (the approval watch).
     final watched = context.watch<TomSecretsApprovalWatch?>()?.unseen ?? 0;
     final waitingPasskeys =
@@ -379,111 +382,125 @@ class _MainShellState extends State<TomSecretsMainShell> {
         child: Scaffold(
           body: Row(
             children: [
-              NavigationRail(
-                key: const Key('tsm-rail'),
-                selectedIndex: _destination.index,
-                labelType: NavigationRailLabelType.all,
-                leading: const Padding(
-                  padding: EdgeInsets.only(top: 8, bottom: 12),
-                  child: Tooltip(
-                    message: 'Tom Secrets Manager',
-                    child: TomSecretsAvatar(
-                      icon: Icons.shield_rounded,
-                      colour: tomSecretsSeed,
-                      size: 38,
+              // Scrolls on a window too short for every destination
+              // (tsm_ux6); fills the height otherwise.
+              LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
+                    child: IntrinsicHeight(
+                      child: NavigationRail(
+                        key: const Key('tsm-rail'),
+                        selectedIndex: _destination.index,
+                        labelType: NavigationRailLabelType.all,
+                        leading: const Padding(
+                          padding: EdgeInsets.only(top: 8, bottom: 12),
+                          child: Tooltip(
+                            message: 'Tom Secrets Manager',
+                            child: TomSecretsAvatar(
+                              icon: Icons.shield_rounded,
+                              colour: tomSecretsSeed,
+                              size: 38,
+                            ),
+                          ),
+                        ),
+                        onDestinationSelected: (i) => setState(
+                          () => _destination = TomSecretsDestination.values[i],
+                        ),
+                        destinations: [
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.inventory_2_outlined),
+                            selectedIcon: Icon(Icons.inventory_2_rounded),
+                            label: Text('Vaults'),
+                          ),
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.view_column_outlined),
+                            selectedIcon: Icon(Icons.view_column_rounded),
+                            label: Text('Environments'),
+                          ),
+                          NavigationRailDestination(
+                            icon: Badge.count(
+                              key: const Key('tsm-conflicts-badge'),
+                              count: conflicts,
+                              isLabelVisible: conflicts > 0,
+                              child: const Icon(Icons.call_split_outlined),
+                            ),
+                            selectedIcon: const Icon(Icons.call_split_rounded),
+                            label: const Text('Conflicts'),
+                          ),
+                          NavigationRailDestination(
+                            icon: Badge.count(
+                              key: const Key('tsm-clients-badge'),
+                              count: c.pendingApprovals + watched,
+                              isLabelVisible: c.pendingApprovals + watched > 0,
+                              child: const Icon(Icons.how_to_reg_outlined),
+                            ),
+                            selectedIcon: const Icon(Icons.how_to_reg_rounded),
+                            label: const Text('Clients'),
+                          ),
+                          NavigationRailDestination(
+                            icon: Badge.count(
+                              key: const Key('tsm-proposals-badge'),
+                              count: c.proposals.length + waitingPasskeys,
+                              isLabelVisible:
+                                  c.proposals.length + waitingPasskeys > 0,
+                              child: const Icon(Icons.add_task_outlined),
+                            ),
+                            selectedIcon: const Icon(Icons.add_task_rounded),
+                            label: const Text('Proposals'),
+                          ),
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.health_and_safety_outlined),
+                            selectedIcon: Icon(Icons.health_and_safety_rounded),
+                            label: Text('Health'),
+                          ),
+                          NavigationRailDestination(
+                            icon: Badge.count(
+                              key: const Key('tsm-keys-rail-badge'),
+                              count: reminders.shown.length,
+                              isLabelVisible: reminders.shown.isNotEmpty,
+                              child: const Icon(Icons.key_outlined),
+                            ),
+                            selectedIcon: const Icon(Icons.key_rounded),
+                            label: const Text('Keys'),
+                          ),
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.devices_other_outlined),
+                            selectedIcon: Icon(Icons.devices_other_rounded),
+                            label: Text('Pairing'),
+                          ),
+                          NavigationRailDestination(
+                            icon: Badge.count(
+                              key: const Key('tsm-sharing-badge'),
+                              count: session.inbox.length,
+                              isLabelVisible: session.inbox.isNotEmpty,
+                              child: const Icon(Icons.group_outlined),
+                            ),
+                            selectedIcon: const Icon(Icons.group_rounded),
+                            label: const Text('Sharing'),
+                          ),
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.download_outlined),
+                            selectedIcon: Icon(Icons.download_rounded),
+                            label: Text('Import'),
+                          ),
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.settings_outlined),
+                            selectedIcon: Icon(Icons.settings_rounded),
+                            label: Text('Settings'),
+                          ),
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.monitor_heart_outlined),
+                            selectedIcon: Icon(Icons.monitor_heart),
+                            label: Text('Status'),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-                onDestinationSelected: (i) => setState(
-                  () => _destination = TomSecretsDestination.values[i],
-                ),
-                destinations: [
-                  const NavigationRailDestination(
-                    icon: Icon(Icons.inventory_2_outlined),
-                    selectedIcon: Icon(Icons.inventory_2_rounded),
-                    label: Text('Vaults'),
-                  ),
-                  const NavigationRailDestination(
-                    icon: Icon(Icons.view_column_outlined),
-                    selectedIcon: Icon(Icons.view_column_rounded),
-                    label: Text('Environments'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Badge.count(
-                      key: const Key('tsm-conflicts-badge'),
-                      count: conflicts,
-                      isLabelVisible: conflicts > 0,
-                      child: const Icon(Icons.call_split_outlined),
-                    ),
-                    selectedIcon: const Icon(Icons.call_split_rounded),
-                    label: const Text('Conflicts'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Badge.count(
-                      key: const Key('tsm-clients-badge'),
-                      count: c.pendingApprovals + watched,
-                      isLabelVisible: c.pendingApprovals + watched > 0,
-                      child: const Icon(Icons.how_to_reg_outlined),
-                    ),
-                    selectedIcon: const Icon(Icons.how_to_reg_rounded),
-                    label: const Text('Clients'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Badge.count(
-                      key: const Key('tsm-proposals-badge'),
-                      count: c.proposals.length + waitingPasskeys,
-                      isLabelVisible: c.proposals.length + waitingPasskeys > 0,
-                      child: const Icon(Icons.add_task_outlined),
-                    ),
-                    selectedIcon: const Icon(Icons.add_task_rounded),
-                    label: const Text('Proposals'),
-                  ),
-                  const NavigationRailDestination(
-                    icon: Icon(Icons.health_and_safety_outlined),
-                    selectedIcon: Icon(Icons.health_and_safety_rounded),
-                    label: Text('Health'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Badge.count(
-                      key: const Key('tsm-keys-rail-badge'),
-                      count: reminders.shown.length,
-                      isLabelVisible: reminders.shown.isNotEmpty,
-                      child: const Icon(Icons.key_outlined),
-                    ),
-                    selectedIcon: const Icon(Icons.key_rounded),
-                    label: const Text('Keys'),
-                  ),
-                  const NavigationRailDestination(
-                    icon: Icon(Icons.devices_other_outlined),
-                    selectedIcon: Icon(Icons.devices_other_rounded),
-                    label: Text('Pairing'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Badge.count(
-                      key: const Key('tsm-sharing-badge'),
-                      count: session.inbox.length,
-                      isLabelVisible: session.inbox.isNotEmpty,
-                      child: const Icon(Icons.group_outlined),
-                    ),
-                    selectedIcon: const Icon(Icons.group_rounded),
-                    label: const Text('Sharing'),
-                  ),
-                  const NavigationRailDestination(
-                    icon: Icon(Icons.download_outlined),
-                    selectedIcon: Icon(Icons.download_rounded),
-                    label: Text('Import'),
-                  ),
-                  const NavigationRailDestination(
-                    icon: Icon(Icons.settings_outlined),
-                    selectedIcon: Icon(Icons.settings_rounded),
-                    label: Text('Settings'),
-                  ),
-                  const NavigationRailDestination(
-                    icon: Icon(Icons.monitor_heart_outlined),
-                    selectedIcon: Icon(Icons.monitor_heart),
-                    label: Text('Status'),
-                  ),
-                ],
               ),
               const VerticalDivider(width: 1),
               Expanded(
@@ -541,33 +558,37 @@ class _MainShellState extends State<TomSecretsMainShell> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: TomSecretsSpacing.m),
                           SegmentedButton<bool>(
                             key: const Key('tsm-view-switch'),
-                            segments: const [
+                            segments: [
                               ButtonSegment(
                                 value: false,
-                                icon: Icon(Icons.account_tree_outlined),
-                                label: Text('Tree'),
+                                icon: const Icon(Icons.account_tree_outlined),
+                                label: wideBar ? const Text('Tree') : null,
+                                tooltip: 'Tree',
                               ),
                               ButtonSegment(
                                 value: true,
-                                icon: Icon(Icons.view_list_outlined),
-                                label: Text('List'),
+                                icon: const Icon(Icons.view_list_outlined),
+                                label: wideBar ? const Text('List') : null,
+                                tooltip: 'List',
                               ),
                             ],
                             selected: {session.listView},
                             onSelectionChanged: (s) =>
                                 session.listView = s.single,
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: TomSecretsSpacing.s),
                           SegmentedButton<bool>(
                             key: const Key('tsm-vaults-switch'),
-                            segments: const [
+                            segments: [
                               ButtonSegment(
                                 value: true,
-                                icon: Icon(Icons.dns_outlined),
-                                label: Text('Vault-aware'),
+                                icon: const Icon(Icons.dns_outlined),
+                                label: wideBar
+                                    ? const Text('Vault-aware')
+                                    : null,
                                 tooltip:
                                     'System vaults show keys, overlays, '
                                     'bindings and readers; personal ones '
@@ -575,8 +596,8 @@ class _MainShellState extends State<TomSecretsMainShell> {
                               ),
                               ButtonSegment(
                                 value: false,
-                                icon: Icon(Icons.table_rows_outlined),
-                                label: Text('Uniform'),
+                                icon: const Icon(Icons.table_rows_outlined),
+                                label: wideBar ? const Text('Uniform') : null,
                                 tooltip: 'One column set for every vault',
                               ),
                             ],
@@ -584,7 +605,7 @@ class _MainShellState extends State<TomSecretsMainShell> {
                             onSelectionChanged: (s) =>
                                 session.vaultAware = s.single,
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: TomSecretsSpacing.m),
                           for (final s in github)
                             Padding(
                               padding: const EdgeInsets.only(right: 8),
@@ -596,7 +617,7 @@ class _MainShellState extends State<TomSecretsMainShell> {
                                 ),
                               ),
                             ),
-                          if (c.pendingApprovals > 0)
+                          if (c.pendingApprovals > 0) ...[
                             Tooltip(
                               message:
                                   '${c.pendingApprovals} approvals waiting',
@@ -606,6 +627,9 @@ class _MainShellState extends State<TomSecretsMainShell> {
                                 child: const Icon(Icons.how_to_reg_outlined),
                               ),
                             ),
+                            // Clear of what follows, the badge included.
+                            const SizedBox(width: TomSecretsSpacing.m),
+                          ],
                           if (c.expiringKeys.isNotEmpty)
                             IconButton(
                               tooltip:
@@ -622,7 +646,7 @@ class _MainShellState extends State<TomSecretsMainShell> {
                             ),
                           if (session.saving.isNotEmpty) ...[
                             const TomSecretsSavingIndicator(),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: TomSecretsSpacing.s),
                           ],
                           const TomSecretsRefreshButton(),
                           IconButton(
@@ -810,7 +834,7 @@ class TomSecretsSavingIndicator extends StatelessWidget {
             height: 14,
             child: CircularProgressIndicator(strokeWidth: 2),
           ),
-          SizedBox(width: 6),
+          SizedBox(width: TomSecretsSpacing.s),
           Text('Saving…'),
         ],
       ),

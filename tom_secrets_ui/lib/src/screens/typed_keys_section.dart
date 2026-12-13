@@ -404,7 +404,7 @@ class _CertificateSectionState extends State<TomSecretsCertificateSection> {
         ],
         Wrap(
           spacing: 8,
-          runSpacing: 4,
+          runSpacing: TomSecretsSpacing.s,
           children: [
             if (!widget.readOnly)
               FilledButton.tonalIcon(
@@ -638,7 +638,7 @@ class _PgpKeySectionState extends State<TomSecretsPgpKeySection> {
         ],
         Wrap(
           spacing: 8,
-          runSpacing: 4,
+          runSpacing: TomSecretsSpacing.s,
           children: [
             if (!widget.readOnly)
               FilledButton.tonalIcon(

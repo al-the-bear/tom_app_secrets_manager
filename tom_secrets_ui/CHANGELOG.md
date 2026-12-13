@@ -2,6 +2,14 @@
 
 ## 0.1.0
 
+- The spacing scale `TomSecretsSpacing` (4, 8, 12, 16, 24) on every
+  screen; `TomSecretsSection` takes a `description` and spaces its rows
+  evenly (a row a settings search hides takes no gap); the theme lets
+  helper and error texts wrap; the rail scrolls on a short window; the top
+  bar's switches go icon-only below 1500 px; the entry editor's header
+  wraps on a narrow pane. `package:tom_secrets_ui/layout_check.dart`
+  (crowded controls, cut labels) and `test/layout_review_test.dart` guard
+  it.
 - `TomSecretsOsUnlock.note` (`worksAgainNote`): after a switch of service
   or a service started anew, and for a connection that cannot carry sealed
   fields (`unsupported`), the Unlock screen says the OS unlock works again

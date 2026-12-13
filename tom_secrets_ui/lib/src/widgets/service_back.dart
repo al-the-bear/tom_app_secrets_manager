@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../state/service_choice.dart';
+import 'style.dart' show TomSecretsSpacing;
 
 /// "Use the app's own service" and "Use another service…" under a start-up
 /// gate.
@@ -51,7 +52,7 @@ class _ServiceBackActionsState extends State<TomSecretsServiceBackActions> {
       key: const Key('tsm-gate-back'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 12),
+        const SizedBox(height: TomSecretsSpacing.m),
         const Divider(),
         if (offerOwn) ...[
           OutlinedButton(

@@ -307,7 +307,7 @@ void main() {
   testWidgets("a vault's menu exports it: CSV and Bitwarden JSON after the "
       'plaintext warning, KDBX under a new password', (tester) async {
     await unlocked(tester);
-    await tester.tap(find.text('Tree'));
+    await tester.tap(find.byTooltip('Tree'));
     await tester.pumpAndSettle();
     Future<void> openExport() async {
       await tester.tap(

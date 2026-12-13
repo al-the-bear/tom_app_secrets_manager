@@ -8,6 +8,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
+import 'style.dart' show TomSecretsSpacing;
 
 /// Shows the generator; answers the password chosen, or null.
 Future<String?> tomSecretsShowGenerator(
@@ -89,7 +90,7 @@ class _TomSecretsGeneratorDialogState extends State<TomSecretsGeneratorDialog> {
             ],
           ),
           Text(_strength, key: const Key('tsm-strength')),
-          const SizedBox(height: 12),
+          const SizedBox(height: TomSecretsSpacing.m),
           Row(
             children: [
               Text('Length ${_policy.length}'),

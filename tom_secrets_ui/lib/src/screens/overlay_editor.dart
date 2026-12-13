@@ -190,7 +190,7 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
           child: Row(
             children: [
               const Icon(Icons.layers_rounded, size: 20),
-              const SizedBox(width: 8),
+              const SizedBox(width: TomSecretsSpacing.s),
               Text('Overlays of ', style: theme.textTheme.titleMedium),
               Flexible(
                 child: Text(
@@ -201,7 +201,7 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: TomSecretsSpacing.s),
               TomSecretsChip(
                 base.store,
                 colour: tomSecretsVaultColour(base.store),
@@ -300,7 +300,7 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
                 for (final row in rows.where((r) => r.dimension == dimension))
                   _row(context, model, base, row, readOnly),
               ],
-              const SizedBox(height: 12),
+              const SizedBox(height: TomSecretsSpacing.m),
               _WhichBox(
                 controller: _which,
                 error: _whichError,
@@ -539,7 +539,7 @@ class _MatrixRowView extends StatelessWidget {
             ),
           ),
           Expanded(child: valueCell),
-          const SizedBox(width: 8),
+          const SizedBox(width: TomSecretsSpacing.s),
           SizedBox(
             width: 230,
             child: Align(alignment: Alignment.centerLeft, child: source),
@@ -653,7 +653,7 @@ class _WhichBox extends StatelessWidget {
                 onSubmitted: (_) => onResolve(),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: TomSecretsSpacing.s),
             FilledButton.tonal(
               key: const Key('tsm-which-resolve'),
               onPressed: onResolve,
@@ -662,22 +662,22 @@ class _WhichBox extends StatelessWidget {
           ],
         ),
         if (answer != null) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: TomSecretsSpacing.m),
           Text(
             answer.reference,
             style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: TomSecretsSpacing.s),
           Text('1. The request', style: theme.textTheme.labelLarge),
           Wrap(
-            spacing: 6,
-            runSpacing: 4,
+            spacing: TomSecretsSpacing.s,
+            runSpacing: TomSecretsSpacing.s,
             children: [
               for (final MapEntry(:key, :value) in answer.request.entries)
                 TomSecretsChip('$key = $value'),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: TomSecretsSpacing.s),
           Text(
             '2. The candidates (${answer.steps.length})',
             style: theme.textTheme.labelLarge,
@@ -695,7 +695,7 @@ class _WhichBox extends StatelessWidget {
                         ? theme.colorScheme.primary
                         : theme.colorScheme.outline,
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: TomSecretsSpacing.s),
                   Expanded(
                     child: Text(
                       '${step.entry.store}/${step.entry.pathText}'
@@ -707,7 +707,7 @@ class _WhichBox extends StatelessWidget {
                 ],
               ),
             ),
-          const SizedBox(height: 6),
+          const SizedBox(height: TomSecretsSpacing.s),
           Text('3. The answer', style: theme.textTheme.labelLarge),
           Text(
             key: const Key('tsm-which-answer'),

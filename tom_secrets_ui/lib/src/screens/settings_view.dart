@@ -728,12 +728,11 @@ class _SettingsState extends State<TomSecretsSettingsView> {
     return TomSecretsSection(
       title: 'This machine',
       icon: Icons.dns_rounded,
-      children: [
-        _whose(
+      description:
           'Kept in this machine\'s device settings, by its service. Each '
           'change applies as you make it (text when you press Enter or '
           'leave the field); Undo in the message takes it back.',
-        ),
+      children: [
         if (tomSecretsMayLeaveDemo(context))
           TomSecretsSetting(
             id: 'demo-leave',
@@ -786,7 +785,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
           TomSecretsSetting(
             id: 'serve-files',
             child: Wrap(
-              spacing: 6,
+              spacing: TomSecretsSpacing.s,
               children: [
                 if (primary != null)
                   FilterChip(
@@ -942,10 +941,10 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             controller: _link,
             decoration: const InputDecoration(
               isDense: true,
-              labelText:
-                  'Approval link address (VPN or LAN address:port; '
-                  'empty: no link)',
-              helperText: 'Applies when you press Enter or leave the field.',
+              labelText: 'Approval link address',
+              helperText:
+                  'A VPN or LAN address:port; empty: no link. Applies when '
+                  'you press Enter or leave the field.',
             ),
             onChanged: (_) => setState(() => _deviceMessage = null),
             onSubmitted: (_) => _scheduleWrite(now: true),
@@ -959,10 +958,9 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             controller: _injection,
             decoration: InputDecoration(
               isDense: true,
-              labelText:
-                  'Programs may be started with (injection variables, '
-                  'comma-separated; empty: none)',
+              labelText: 'Programs may be started with',
               helperText:
+                  'Injection variables, comma-separated; empty: none. '
                   'A program started with LD_PRELOAD, PYTHONPATH, '
                   'NODE_OPTIONS or the like can run other code inside it; '
                   'its requests are refused. A variable named here is let '
@@ -970,7 +968,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                   'development device (dev-server, dev-workstation); on '
                   'production it is ignored. Applies when you press Enter or '
                   'leave the field.',
-              helperMaxLines: 5,
+              helperMaxLines: 10,
               errorText: _injectionNames == null
                   ? 'Only injection variables can be named.'
                   : null,
@@ -982,7 +980,6 @@ class _SettingsState extends State<TomSecretsSettingsView> {
         ),
         const Divider(),
         ..._alertSettings(),
-        const SizedBox(height: 8),
         _deviceState(),
         const Divider(),
         TomSecretsSetting(
@@ -1050,7 +1047,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             size: 16,
             color: theme.colorScheme.primary,
           ),
-        const SizedBox(width: 8),
+        const SizedBox(width: TomSecretsSpacing.s),
         Expanded(
           child: Text(
             pending ? 'Applying…' : message!,
@@ -1175,8 +1172,8 @@ class _SettingsState extends State<TomSecretsSettingsView> {
     return TomSecretsSection(
       title: 'This app',
       icon: Icons.desktop_windows_rounded,
+      description: 'Kept in this machine\'s app preferences.',
       children: [
-        _whose('Kept in this machine\'s app preferences.'),
         TomSecretsSetting(
           id: 'capture',
           child: SwitchListTile(
@@ -1265,7 +1262,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                 : null,
             style: Theme.of(context).textTheme.bodySmall,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: TomSecretsSpacing.m),
         ],
         TomSecretsSetting(
           id: 'stop',
@@ -1354,12 +1351,11 @@ class _SettingsState extends State<TomSecretsSettingsView> {
       key: const Key('tsm-settings-integrations'),
       title: 'Integrations',
       icon: Icons.extension_rounded,
-      children: [
-        _whose(
+      description:
           "This user's tool configuration on this machine; each is a marked "
           'block (# >>> tom secrets >>>) the app writes and removes; nothing '
           'outside it changes.',
-        ),
+      children: [
         row(
           TomSecretsIntegration.ssh,
           'ssh uses the ssh-agent',
@@ -1382,14 +1378,12 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             onTapOutside: (_) => _commitSshHosts(ssh),
           ),
         ),
-        const SizedBox(height: 8),
         row(
           TomSecretsIntegration.git,
           'git asks Tom Secrets Manager for credentials',
           'credential.helper tsm in ~/.gitconfig and git-credential-tsm '
               'beside tsm: git takes the login of its host from the vaults.',
         ),
-        const SizedBox(height: 8),
         row(
           TomSecretsIntegration.aws,
           'AWS profiles take their keys from Tom Secrets Manager',
@@ -1433,12 +1427,13 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                   key: const Key('tsm-integration-aws-name'),
                   controller: _awsProfile,
                   decoration: const InputDecoration(
-                    labelText: 'Profile (default for the default one)',
+                    labelText: 'AWS profile',
+                    helperText: 'default for the default one',
                     isDense: true,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: TomSecretsSpacing.s),
               Expanded(
                 flex: 2,
                 child: TextField(
@@ -1446,11 +1441,12 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                   controller: _awsRef,
                   decoration: const InputDecoration(
                     labelText: 'Reference of its key entry',
+                    helperText: 'e.g. Cloud/AWS',
                     isDense: true,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: TomSecretsSpacing.s),
               TextButton(
                 key: const Key('tsm-integration-aws-add'),
                 onPressed: () => unawaited(
@@ -1461,7 +1457,6 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             ],
           ),
         ),
-        const SizedBox(height: 8),
         row(
           TomSecretsIntegration.docker,
           'Docker asks Tom Secrets Manager for registry logins',
@@ -1503,12 +1498,13 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                   key: const Key('tsm-integration-docker-name'),
                   controller: _dockerRegistry,
                   decoration: const InputDecoration(
-                    labelText: 'A registry (ghcr.io, registry.example:5000)',
+                    labelText: 'Registry',
+                    helperText: 'e.g. ghcr.io or registry.example:5000',
                     isDense: true,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: TomSecretsSpacing.s),
               TextButton(
                 key: const Key('tsm-integration-docker-add'),
                 onPressed: () => unawaited(
@@ -1542,7 +1538,6 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                   ),
           ),
         ),
-        const SizedBox(height: 8),
         Text(
           'kubectl: a kubeconfig user runs the exec plugin itself — '
           'exec: {apiVersion: client.authentication.k8s.io/v1, command: '
@@ -1574,13 +1569,12 @@ class _SettingsState extends State<TomSecretsSettingsView> {
       key: const Key('tsm-settings-autofill'),
       title: 'Password AutoFill',
       icon: Icons.password_rounded,
-      children: [
-        _whose(
+      description:
           "macOS fills logins in apps and Safari through the app's AutoFill "
           'provider. It reads an encrypted copy of the logins of the personal '
           'and shared vaults on this Mac (never a system vault\'s), each use '
           'after Touch ID or your login password.',
-        ),
+      children: [
         if (!state.available)
           Text(
             state.unavailableReason ?? 'This build has no AutoFill provider.',
@@ -1686,13 +1680,12 @@ class _SettingsState extends State<TomSecretsSettingsView> {
       key: const Key('tsm-settings-windows-passkeys'),
       title: 'Windows passkeys',
       icon: Icons.key_rounded,
-      children: [
-        _whose(
+      description:
           'Windows offers the passkeys of the personal and shared vaults '
           '(never a system vault\'s) in its own passkey dialog, in every '
           'browser and app. Windows lists them by name; the service signs '
           'and keeps them, and a new passkey is confirmed here.',
-        ),
+      children: [
         Text(switch (status) {
           null => 'Asking Windows…',
           TomSecretsWindowsPasskeysStatus.notRegistered =>
@@ -1726,7 +1719,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                       : () => unawaited(passkeys.unregister()),
                   child: const Text('Remove from Windows'),
                 ),
-              const SizedBox(width: 8),
+              const SizedBox(width: TomSecretsSpacing.s),
               TextButton(
                 key: const Key('tsm-windows-passkeys-refresh'),
                 onPressed: passkeys.busy
@@ -1764,7 +1757,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
         if (b.present || b.installed || b.sandboxed != null) b,
     ];
     return [
-      const SizedBox(height: 8),
+      const SizedBox(height: TomSecretsSpacing.s),
       Text('Browsers', style: theme.textTheme.titleSmall),
       _whose(
         'The browser extension reaches the vaults through the browser host, '
@@ -1859,13 +1852,12 @@ class _SettingsState extends State<TomSecretsSettingsView> {
   Widget _shared(BuildContext context, ThemeData theme) => TomSecretsSection(
     title: 'Shared by every device',
     icon: Icons.hub_rounded,
-    children: [
-      _whose(
+    description:
         'Kept in the primary vault (tsm.config): the dimensions in '
         'priority order and the files per environment. A document every '
         'device reads: your edits are written only by "Save in the '
         'primary vault".',
-      ),
+    children: [
       TomSecretsSetting(
         id: 'shared-config',
         child: TextField(
@@ -1876,6 +1868,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
           style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
+            hintMaxLines: 14,
             hintText:
                 'dimensions:\n  - name: host\n  - name: env\n'
                 '    default: dev\nstores:\n  prod:\n    - name: prod\n'
@@ -1885,7 +1878,6 @@ class _SettingsState extends State<TomSecretsSettingsView> {
           ),
         ),
       ),
-      const SizedBox(height: 8),
       TomSecretsSetting(
         id: 'shared-config',
         child: Row(
@@ -1897,7 +1889,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                   : null,
               child: const Text('Save in the primary vault'),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: TomSecretsSpacing.m),
             Expanded(
               child: Text(
                 _configChanged(context)
@@ -2020,7 +2012,6 @@ class _AutoTypeSettingsState extends State<_AutoTypeSettings> {
           'quick access finds a login from anywhere.',
           style: theme.textTheme.bodySmall,
         ),
-        const SizedBox(height: 6),
         TomSecretsSetting(
           id: 'auto-type',
           child: Row(
@@ -2032,7 +2023,7 @@ class _AutoTypeSettingsState extends State<_AutoTypeSettings> {
                     ? theme.colorScheme.primary
                     : theme.colorScheme.error,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: TomSecretsSpacing.s),
               Expanded(
                 child: Text(
                   support.available
@@ -2107,7 +2098,7 @@ class _ServiceChoiceTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('The service this app uses', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 4),
+        const SizedBox(height: TomSecretsSpacing.xs),
         Text(
           'This app uses ${_name(choice.current)}. '
           '${remembered == null ? 'It asks at every start.' : 'It uses '
@@ -2120,7 +2111,7 @@ class _ServiceChoiceTile extends StatelessWidget {
           key: const Key('tsm-settings-service-choice-state'),
           style: TextStyle(color: theme.hintColor),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         TomSecretsSetting(
           id: 'service-choice',
           child: Wrap(
@@ -2209,7 +2200,7 @@ class _ServiceInstallTileState extends State<_ServiceInstallTile> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Run the service on its own', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 4),
+        const SizedBox(height: TomSecretsSpacing.xs),
         Text(
           installed
               ? 'Installed for you in ${state.directory}'
@@ -2236,7 +2227,7 @@ class _ServiceInstallTileState extends State<_ServiceInstallTile> {
               style: TextStyle(color: theme.colorScheme.error),
             ),
           ),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         TomSecretsSetting(
           id: 'service-install',
           child: Wrap(
@@ -2364,9 +2355,7 @@ class _UnlockSectionState extends State<TomSecretsUnlockSettings> {
           'settings keep just the switch that the PIN is on.',
           style: muted,
         ),
-        const SizedBox(height: 8),
         Text(pinState, key: const Key('tsm-settings-pin-state')),
-        const SizedBox(height: 8),
         TomSecretsSetting(
           id: 'unlock-pin',
           child: Wrap(

@@ -206,7 +206,7 @@ class _PairingState extends State<TomSecretsPairingView> {
           'carries the pairing to a machine that reaches neither.',
           style: theme.textTheme.bodySmall,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         if (m.stage == TomSecretsPairingStage.idle ||
             m.stage == TomSecretsPairingStage.paired ||
             m.stage == TomSecretsPairingStage.failed)
@@ -336,7 +336,7 @@ class _PairingState extends State<TomSecretsPairingView> {
                   data: invitation.text,
                   size: 180,
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: TomSecretsSpacing.m),
                 Expanded(
                   child: Text(
                     'A phone or tablet scans this code instead: its setup '
@@ -363,7 +363,7 @@ class _PairingState extends State<TomSecretsPairingView> {
           key: const Key('tsm-pair-countdown'),
           style: theme.textTheme.bodySmall,
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: TomSecretsSpacing.xs),
         Text(
           'macOS and Windows Defender Firewall ask once whether this app may '
           'accept connections: allow it, or the other machine cannot reach '
@@ -435,7 +435,7 @@ class _PairingState extends State<TomSecretsPairingView> {
             title: const Text('The shared configuration (dimensions)'),
           ),
         if (m.repositories.isNotEmpty) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: TomSecretsSpacing.s),
           Text(
             'A GitHub token for this device (optional): paste a fine-grained '
             'token made for it. This machine\'s own token is never sent.',
@@ -451,7 +451,7 @@ class _PairingState extends State<TomSecretsPairingView> {
               onChanged: (v) => m.tokens[r] = v,
             ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: TomSecretsSpacing.m),
         Row(
           children: [
             FilledButton(
@@ -459,7 +459,7 @@ class _PairingState extends State<TomSecretsPairingView> {
               onPressed: m.confirm,
               child: Text('Pair ${m.receiver}'),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: TomSecretsSpacing.s),
             TextButton(
               key: const Key('tsm-pair-decline'),
               onPressed: m.decline,
@@ -730,7 +730,7 @@ class _PairingState extends State<TomSecretsPairingView> {
                   'The server holds the keys of these vaults only, in its '
                   'key file; it never opens the primary vault.',
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: TomSecretsSpacing.s),
                 for (final name in current.available)
                   CheckboxListTile(
                     key: Key('tsm-server-vault-$name'),
@@ -800,7 +800,7 @@ class _PairingState extends State<TomSecretsPairingView> {
                   'once it switched: run tsm server switch on it. It held '
                   'the primary\'s keys until then, so rotate them after.',
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: TomSecretsSpacing.s),
                 if (available.isEmpty)
                   const Text('The primary lists no vault to give it.'),
                 for (final name in available)
@@ -1092,7 +1092,7 @@ class _PairingState extends State<TomSecretsPairingView> {
               ),
               if (action == 'slot')
                 if (tomSecretsDeviceKeyIdOf(outerKey) case final id?) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: TomSecretsSpacing.s),
                   Text(
                     'Device key id $id: compare it with the id under Status '
                     '› Device key on ${d.device} (or `tsm status` there) '
@@ -1241,7 +1241,7 @@ class _DeviceKeyDialogState extends State<_DeviceKeyDialog> {
                 'Another of your devices approves it (or, with no other, '
                 'your master password).',
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: TomSecretsSpacing.s),
               TextField(
                 key: const Key('tsm-paired-slot-field'),
                 controller: _field,
@@ -1256,7 +1256,7 @@ class _DeviceKeyDialogState extends State<_DeviceKeyDialog> {
                 onChanged: (_) => setState(() => _problem = null),
               ),
               if (_keyId case final id?) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: TomSecretsSpacing.s),
                 Text(
                   'Device key id $id: compare it with the id under Status › '
                   'Device key on $device. The device that approves the '
@@ -1376,7 +1376,7 @@ class _SecurityProfileDialogState extends State<_SecurityProfileDialog> {
             ),
           ),
           if (_chosen != 'production') ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: TomSecretsSpacing.s),
             const Text(
               'A development profile relaxes checks for development '
               'secrets on that device. Type the master password to '

@@ -166,7 +166,7 @@ class _SharingState extends State<TomSecretsSharingView> {
                 'them read theirs to you. It must be the same, character for '
                 'character, before you trust the key.',
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: TomSecretsSpacing.m),
               SelectableText(
                 member.shortFingerprint,
                 key: const Key('tsm-check-fingerprint'),
@@ -315,7 +315,7 @@ class _SharingState extends State<TomSecretsSharingView> {
                   dimension: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
-                SizedBox(width: 8),
+                SizedBox(width: TomSecretsSpacing.s),
                 Text('Making your member key…'),
               ],
             )
@@ -353,7 +353,7 @@ class _SharingState extends State<TomSecretsSharingView> {
                 dimension: 16,
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
-              SizedBox(width: 8),
+              SizedBox(width: TomSecretsSpacing.s),
               Text('Reading your member key…'),
             ],
           ),
@@ -375,7 +375,7 @@ class _SharingState extends State<TomSecretsSharingView> {
           'vault and reaches your other devices by pairing.',
           style: theme.textTheme.bodySmall,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: TomSecretsSpacing.m),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -384,7 +384,7 @@ class _SharingState extends State<TomSecretsSharingView> {
               data: card,
               size: 300,
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: TomSecretsSpacing.l),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -400,13 +400,14 @@ class _SharingState extends State<TomSecretsSharingView> {
                       'Made ${_day(created)}',
                       style: theme.textTheme.bodySmall,
                     ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: TomSecretsSpacing.m),
                   TextField(
                     key: const Key('tsm-member-name'),
                     controller: _name,
                     readOnly: readOnly != null,
                     decoration: InputDecoration(
-                      labelText: 'Your name, written into the key file',
+                      labelText: 'Your name',
+                      helperText: 'Written into the key file',
                       suffixIcon: readOnly != null
                           ? null
                           : IconButton(
@@ -418,7 +419,7 @@ class _SharingState extends State<TomSecretsSharingView> {
                     ),
                     onSubmitted: readOnly != null ? null : (_) => _saveName(),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: TomSecretsSpacing.m),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -443,7 +444,7 @@ class _SharingState extends State<TomSecretsSharingView> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: TomSecretsSpacing.m),
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
@@ -459,7 +460,7 @@ class _SharingState extends State<TomSecretsSharingView> {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: TomSecretsSpacing.m),
         _rotation(context, session),
       ],
     );
@@ -496,7 +497,7 @@ class _SharingState extends State<TomSecretsSharingView> {
           '${record.pending.isEmpty ? '' : ' Still to write: ${record.pending.join(', ')}.'}',
           style: theme.textTheme.bodySmall,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         Wrap(
           spacing: 8,
           children: [
@@ -646,7 +647,7 @@ class _SharingState extends State<TomSecretsSharingView> {
               ],
             ),
             trailing: Wrap(
-              spacing: 4,
+              spacing: TomSecretsSpacing.s,
               children: [
                 if (m.checked == null && readOnly == null)
                   TextButton(
@@ -812,7 +813,7 @@ class _AddMemberState extends State<_AddMemberDialog> {
                 ),
                 onChanged: (_) => _read(),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: TomSecretsSpacing.s),
               Wrap(
                 spacing: 8,
                 children: [
@@ -832,7 +833,7 @@ class _AddMemberState extends State<_AddMemberDialog> {
                     ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: TomSecretsSpacing.s),
               if (_keys.length > 1)
                 Text(
                   '${_keys.length} keys: each is added under the name its '
@@ -850,7 +851,7 @@ class _AddMemberState extends State<_AddMemberDialog> {
                 onChanged: (_) => setState(() {}),
               ),
               if (single != null) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: TomSecretsSpacing.m),
                 Text('Fingerprint', style: theme.textTheme.labelMedium),
                 SelectableText(
                   singleSigning == null

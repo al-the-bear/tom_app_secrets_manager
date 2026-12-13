@@ -13,6 +13,7 @@ import 'package:provider/provider.dart';
 
 import '../ports/desktop_ports.dart';
 import '../state/stale_login_items.dart';
+import '../widgets/style.dart' show TomSecretsSpacing;
 
 /// [path] and [version] as the screens name a build.
 String tomSecretsBuildName(String path, String? version) =>
@@ -95,19 +96,19 @@ class _OtherInstanceState extends State<TomSecretsOtherInstanceScreen> {
                   'Another copy is running',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: TomSecretsSpacing.m),
                 SelectableText(
                   'Another copy of Tom Secrets Manager is running: '
                   '$running. Quit it?',
                   key: const Key('tsm-other-instance'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: TomSecretsSpacing.s),
                 const Text(
                   'Only one copy runs at a time. This one is not started '
                   'while the other runs.',
                 ),
                 if (_problem case final p?) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: TomSecretsSpacing.m),
                   Text(
                     p,
                     key: const Key('tsm-other-instance-problem'),
@@ -116,7 +117,7 @@ class _OtherInstanceState extends State<TomSecretsOtherInstanceScreen> {
                     ),
                   ),
                 ],
-                const SizedBox(height: 20),
+                const SizedBox(height: TomSecretsSpacing.l),
                 Wrap(
                   spacing: 12,
                   runSpacing: 8,

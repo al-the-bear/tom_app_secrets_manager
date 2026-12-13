@@ -680,12 +680,14 @@ void main() {
 
   /// The rail's destination [label].
   Future<void> go(WidgetTester tester, String label, [int rounds = 3]) async {
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('tsm-rail')),
-        matching: find.text(label),
-      ),
+    final destination = find.descendant(
+      of: find.byKey(const Key('tsm-rail')),
+      matching: find.text(label),
     );
+    // The rail scrolls on a short window.
+    await tester.ensureVisible(destination);
+    await tester.pumpAndSettle();
+    await tester.tap(destination);
     await tester.pumpAndSettle();
     await wait(tester, rounds);
   }
@@ -749,7 +751,7 @@ void main() {
       tester.view.devicePixelRatio = ratio;
       await tester.pump();
       await unlock(tester);
-      await tester.tap(find.text('List'));
+      await tester.tap(find.byTooltip('List'));
       await tester.pumpAndSettle();
       final ref = session(
         tester,
@@ -793,6 +795,65 @@ void main() {
       expect(find.byKey(const Key('tsm-approval-prompt')), findsOneWidget);
       await store(tester, '03-approval');
     });
+  });
+
+  // The layout review (tsm_ux6): Settings page by page and the entry
+  // editor at 1280 x 800 and 1920 x 1080, written into
+  // TSM_LAYOUT_SCREENSHOTS (default build/layout_screenshots of this
+  // package), for a person comparing before and after; never committed.
+  group('the layout review', () {
+    final out =
+        Platform.environment['TSM_LAYOUT_SCREENSHOTS'] ??
+        'build/layout_screenshots';
+
+    Future<void> write(WidgetTester tester, String name) async {
+      await wait(tester, 2);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.runAsync(
+        () => tomSecretsWriteScreenshotPng(
+          tester.renderObject(find.byKey(const Key('tsm-screenshot'))),
+          '$out/$name.png',
+          1,
+        ),
+      );
+    }
+
+    for (final size in const [Size(1280, 800), Size(1920, 1080)]) {
+      final at = '${size.width.toInt()}x${size.height.toInt()}';
+      _shot('Settings and the entry editor at $at', (tester) async {
+        await unlocked(tester, host: macHost);
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        await tester.pumpAndSettle();
+        await go(tester, 'Settings');
+        final list = tester.state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byKey(const Key('tsm-settings')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        var page = 1;
+        await write(tester, 'settings-$at-${page++}');
+        while (list.position.pixels < list.position.maxScrollExtent) {
+          list.position.jumpTo(
+            (list.position.pixels + list.position.viewportDimension * 0.9)
+                .clamp(0, list.position.maxScrollExtent),
+          );
+          await write(tester, 'settings-$at-${page++}');
+        }
+        await go(tester, 'Vaults');
+        await tester.tap(find.byTooltip('List'));
+        await tester.pumpAndSettle();
+        final ref = session(
+          tester,
+        ).index.firstWhere((v) => v.title == 'Main').ref;
+        await tester.tap(find.byKey(Key('tsm-entry-$ref')));
+        await write(tester, 'entry-editor-$at');
+      });
+    }
   });
 
   group('1 gates', () {
@@ -1207,7 +1268,7 @@ void main() {
     }
 
     Future<void> list(WidgetTester tester) async {
-      await tester.tap(find.text('List'));
+      await tester.tap(find.byTooltip('List'));
       await tester.pumpAndSettle();
     }
 
@@ -1356,7 +1417,7 @@ void main() {
 
     _shot('the overlay editor', (tester) async {
       await system(tester);
-      await tester.tap(find.text('List'));
+      await tester.tap(find.byTooltip('List'));
       await tester.pumpAndSettle();
       final stripe = session(tester).index.firstWhere(
         (v) => v.title == 'Stripe' && v.ref.store == 'primary',
@@ -1892,12 +1953,23 @@ void main() {
         host: (s) => hostOf(s, openUrl: (_) async => true),
       );
       await go(tester, 'Keys');
+      // The Keys list builds lazily: scrolled to the sign-in.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('tsm-github-client-id')),
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('tsm-keys')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tap(tester, find.byKey(const Key('tsm-github-client-id')));
       await tester.enterText(
         find.byKey(const Key('tsm-github-client-id')),
         'Iv23demo',
       );
-      await tester.tap(find.byKey(const Key('tsm-github-configure')));
+      await tap(tester, find.byKey(const Key('tsm-github-configure')));
       await wait(tester);
       await tap(tester, find.byKey(const Key('tsm-github-sign-in-button')));
       await wait(tester);

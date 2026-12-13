@@ -169,16 +169,18 @@ class _SignInState extends State<TomSecretsGitHubSignInSection> {
                   key: const Key('tsm-github-client-id'),
                   controller: _clientId,
                   decoration: const InputDecoration(
-                    labelText: 'The App\'s client id (Iv23…)',
+                    labelText: 'Client id',
+                    helperText: 'The App\'s client id, Iv23…',
                     isDense: true,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: TomSecretsSpacing.s),
               TextButton(
                 onPressed: () => unawaited(_open(tomSecretsNewGitHubAppUrl)),
                 child: const Text('Register on GitHub…'),
               ),
+              const SizedBox(width: TomSecretsSpacing.s),
               FilledButton(
                 key: const Key('tsm-github-configure'),
                 onPressed: _busy ? null : () => unawaited(_configure()),

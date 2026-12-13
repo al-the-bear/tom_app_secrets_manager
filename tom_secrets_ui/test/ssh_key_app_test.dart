@@ -133,7 +133,7 @@ void main() {
       'refused', (tester) async {
     final session = await unlocked(tester);
     final box = view(session, 'Box');
-    await tester.tap(find.text('List'));
+    await tester.tap(find.byTooltip('List'));
     await tester.pump();
     await tester.tap(find.byKey(Key('tsm-entry-${box.ref}')));
     await tester.pump();
@@ -206,7 +206,7 @@ void main() {
   ) async {
     final session = await unlocked(tester);
     final key = view(session, 'Old deploy key');
-    await tester.tap(find.text('List'));
+    await tester.tap(find.byTooltip('List'));
     await tester.pump();
     await tester.tap(find.byKey(Key('tsm-entry-${key.ref}')));
     await tester.pump();
@@ -232,7 +232,7 @@ void main() {
 
     // The vault's setting (the vault's menu in the tree): every key of it
     // confirmed.
-    await tester.tap(find.text('Tree'));
+    await tester.tap(find.byTooltip('Tree'));
     await tester.pumpAndSettle();
     final menu = find.descendant(
       of: find.byKey(const Key('tsm-vault-primary')),
@@ -248,7 +248,7 @@ void main() {
       TomSecretsMetadata.read(session.vault('primary')!.file).sshConfirm,
       isTrue,
     );
-    await tester.tap(find.text('List'));
+    await tester.tap(find.byTooltip('List'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key('tsm-entry-${key.ref}')));
     await tester.pump();

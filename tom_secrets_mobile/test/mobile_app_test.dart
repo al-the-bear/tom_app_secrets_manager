@@ -25,6 +25,7 @@ import 'package:tom_core_storage/settings.dart';
 import 'package:tom_github_api/testing.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_mobile/tom_secrets_mobile.dart';
+import 'package:tom_secrets_ui/layout_check.dart';
 import 'package:tom_secrets_ui/settings_index_check.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
@@ -744,6 +745,83 @@ void main() {
     final ids = tomSecretsMobileSettingsIndex.map((e) => e.id).toList();
     expect(ids.toSet(), hasLength(ids.length));
   });
+
+  // The layout check (tsm_ux6): every tab and an open entry at a phone's
+  // and a tablet's size, scrolled through: no controls closer than 8 px,
+  // no cut label, no overflow.
+  for (final layout in const [Size(400, 860), Size(800, 1100)]) {
+    final at = '${layout.width.toInt()} x ${layout.height.toInt()}';
+    testWidgets('the layout at $at: no crowded controls, no cut label, no '
+        'overflow (tsm_ux6)', (tester) async {
+      size(tester, layout);
+      await setUpByPairing(tester);
+      await unlock(tester);
+      final screen = Offset.zero & layout;
+      final found = <String>{};
+      void check(String where) {
+        final root = tester.binding.rootElement!;
+        found.addAll([
+          for (final c in tomSecretsCrowdedControls(root, screen))
+            '$at $where: crowded: $c',
+          for (final t in tomSecretsCutTexts(root, screen))
+            '$at $where: cut: $t',
+        ]);
+      }
+
+      Future<void> scrolled(String where) async {
+        check(where);
+        final scrollables = find.byType(Scrollable).evaluate().toList()
+          ..sort((a, b) {
+            final sa = (a.renderObject! as RenderBox).size;
+            final sb = (b.renderObject! as RenderBox).size;
+            return (sb.width * sb.height).compareTo(sa.width * sa.height);
+          });
+        final main = scrollables.firstOrNull;
+        if (main != null) {
+          final position =
+              ((main as StatefulElement).state as ScrollableState).position;
+          for (
+            var i = 0;
+            i < 30 && position.pixels < position.maxScrollExtent;
+            i++
+          ) {
+            position.jumpTo(
+              (position.pixels + position.viewportDimension * 0.7).clamp(
+                0,
+                position.maxScrollExtent,
+              ),
+            );
+            await tester.pumpAndSettle();
+            check(where);
+          }
+        }
+        final error = tester.takeException();
+        if (error != null) found.add('$at $where: overflow or error: $error');
+      }
+
+      for (final tab in const ['Vaults', 'Search', 'Generator', 'Settings']) {
+        final destination = find.text(tab).last;
+        if (destination.evaluate().isEmpty) continue;
+        await tester.tap(destination);
+        await tester.pumpAndSettle();
+        await wait(tester, 2);
+        await scrolled(tab);
+      }
+      // An open entry.
+      await tester.tap(find.text('Search').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('tsm-mobile-search')), 'Api');
+      await tester.pumpAndSettle();
+      final api = find.byKey(const Key('tsm-mobile-entry-Api'));
+      if (api.evaluate().isNotEmpty) {
+        await tester.tap(api.first);
+        await tester.pumpAndSettle();
+        await wait(tester, 2);
+        await scrolled('entry');
+      }
+      expect(found, isEmpty, reason: found.join('\n'));
+    });
+  }
 
   testWidgets('tablet widths: a rail with the list and the entry side by '
       'side; above 900 the three panes', (tester) async {

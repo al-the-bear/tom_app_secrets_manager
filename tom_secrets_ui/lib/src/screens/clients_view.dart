@@ -262,7 +262,7 @@ class _WatchTabState extends State<_WatchTab> {
                           colour: tomSecretsVaultColour(host),
                           icon: Icons.computer_rounded,
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: TomSecretsSpacing.s),
                         Expanded(
                           child: Text(
                             program,
@@ -391,12 +391,12 @@ class _WatchAnswerDialogState extends State<_WatchAnswerDialog> {
             ),
             if (r.parent != null) Text('Started by ${r.parent}'),
             if (r.unit != null) Text('In the systemd unit ${r.unit}'),
-            const SizedBox(height: 6),
+            const SizedBox(height: TomSecretsSpacing.s),
             Text('Asks for ${r.refs.join(', ')}'),
-            const SizedBox(height: 10),
+            const SizedBox(height: TomSecretsSpacing.m),
             Wrap(
-              spacing: 6,
-              runSpacing: 6,
+              spacing: TomSecretsSpacing.s,
+              runSpacing: TomSecretsSpacing.s,
               children: [
                 for (final (value, text) in const [
                   ('once', 'Once'),
@@ -424,9 +424,9 @@ class _WatchAnswerDialogState extends State<_WatchAnswerDialog> {
                 ),
               ),
             if (_lasting) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: TomSecretsSpacing.s),
               Wrap(
-                spacing: 6,
+                spacing: TomSecretsSpacing.s,
                 children: [
                   for (final (value, text) in const [
                     ('ref', 'This secret'),
@@ -526,6 +526,7 @@ class _GrantFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: TomSecretsSpacing.s,
     children: [
       DropdownButtonFormField<String>(
         key: const Key('tsm-grant-kind'),
@@ -782,7 +783,7 @@ class _PreApproveState extends State<_PreApproveTab> {
               selected: {_decision},
               onSelectionChanged: (s) => setState(() => _decision = s.single),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: TomSecretsSpacing.s),
             Row(
               children: [
                 FilledButton(
@@ -790,7 +791,7 @@ class _PreApproveState extends State<_PreApproveTab> {
                   onPressed: () => unawaited(_add()),
                   child: const Text('Add the grant'),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: TomSecretsSpacing.m),
                 if (_message != null)
                   Expanded(
                     child: Text(_message!, key: const Key('tsm-grant-message')),
@@ -932,9 +933,10 @@ class _ApprovalCodeState extends State<_ApprovalCodeTab> {
                 isDense: true,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: TomSecretsSpacing.s),
             Wrap(
-              spacing: 6,
+              spacing: TomSecretsSpacing.s,
+              runSpacing: TomSecretsSpacing.s,
               children: [
                 for (final (value, text) in const [
                   ('once', 'Once'),
@@ -961,7 +963,7 @@ class _ApprovalCodeState extends State<_ApprovalCodeTab> {
                 pin: _pin,
                 onPin: (v) => setState(() => _pin = v),
               ),
-            const SizedBox(height: 8),
+            const SizedBox(height: TomSecretsSpacing.s),
             FilledButton(
               key: const Key('tsm-code-issue'),
               onPressed: () => unawaited(_issue()),
@@ -1150,7 +1152,7 @@ class _AuditState extends State<_AuditTab> {
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
           child: Wrap(
             spacing: 12,
-            runSpacing: 6,
+            runSpacing: TomSecretsSpacing.s,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               DropdownButton<String?>(

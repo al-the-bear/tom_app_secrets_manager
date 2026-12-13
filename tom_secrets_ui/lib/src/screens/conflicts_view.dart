@@ -47,9 +47,9 @@ class TomSecretsConflictsView extends StatelessWidget {
           child: Row(
             children: [
               Icon(Icons.call_split_rounded, color: theme.colorScheme.error),
-              const SizedBox(width: 8),
+              const SizedBox(width: TomSecretsSpacing.s),
               Text('Conflicts', style: theme.textTheme.titleMedium),
-              const SizedBox(width: 8),
+              const SizedBox(width: TomSecretsSpacing.s),
               Text(
                 byEntry.isEmpty
                     ? 'none'
@@ -101,7 +101,7 @@ class TomSecretsConflictsView extends StatelessWidget {
                         ),
                         subtitle: Text(fields.first.where),
                         trailing: Wrap(
-                          spacing: 4,
+                          spacing: TomSecretsSpacing.s,
                           children: [
                             for (final f in fields)
                               TomSecretsChip(

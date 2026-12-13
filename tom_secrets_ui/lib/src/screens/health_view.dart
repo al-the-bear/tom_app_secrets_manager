@@ -15,6 +15,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../state/health.dart';
 import '../state/session_state.dart';
+import '../widgets/style.dart' show TomSecretsSpacing;
 
 /// The ages a password may count as old after.
 const List<(Duration, String)> tomSecretsOldAfterChoices = [
@@ -61,9 +62,9 @@ class _TomSecretsHealthViewState extends State<TomSecretsHealthView> {
               Icons.health_and_safety_outlined,
               color: theme.colorScheme.primary,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: TomSecretsSpacing.s),
             Text('Health', style: theme.textTheme.titleMedium),
-            const SizedBox(width: 8),
+            const SizedBox(width: TomSecretsSpacing.s),
             Expanded(
               child: Text(
                 '${report.checkedPasswords} '
@@ -74,9 +75,9 @@ class _TomSecretsHealthViewState extends State<TomSecretsHealthView> {
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         _BreachCard(health: health),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -119,7 +120,7 @@ class _TomSecretsHealthViewState extends State<TomSecretsHealthView> {
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         if (session.vaults.isEmpty)
           const _Message('No vault is open.')
         else if (findings.isEmpty)
@@ -206,6 +207,7 @@ class _BreachCard extends StatelessWidget {
                     onPressed: () => unawaited(health.runNow(full: true)),
                     child: const Text('Check now'),
                   ),
+                const SizedBox(width: TomSecretsSpacing.s),
                 Switch(
                   key: const Key('tsm-health-breach-switch'),
                   value: health.breachEnabled,

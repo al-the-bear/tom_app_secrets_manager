@@ -17,6 +17,7 @@ import '../ports/service_host.dart';
 import '../state/service_choice.dart';
 import '../state/service_connection.dart';
 import 'gate_screens.dart';
+import '../widgets/style.dart' show TomSecretsSpacing;
 
 /// The choice of the service.
 class TomSecretsServiceChoiceScreen extends StatefulWidget {
@@ -108,7 +109,7 @@ class _TomSecretsServiceChoiceScreenState
             key: const Key('tsm-service-choice-reason'),
             style: TextStyle(color: theme.colorScheme.error),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: TomSecretsSpacing.m),
         ],
         RadioGroup<TomSecretsServiceKind>(
           groupValue: _kind,
@@ -193,14 +194,14 @@ class _TomSecretsServiceChoiceScreenState
             'Windows) while the app starts.',
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: TomSecretsSpacing.m),
         FilledButton(
           key: const Key('tsm-service-choice-continue'),
           onPressed: () => unawaited(choice.choose(_kind, remember: _remember)),
           child: const Text('Continue'),
         ),
         if (attached) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: TomSecretsSpacing.s),
           OutlinedButton(
             key: const Key('tsm-service-choice-cancel'),
             onPressed: choice.cancel,
@@ -314,14 +315,14 @@ class _TomSecretsRemotePairDialogState
               'Its words are below. Compare them with what tsm status shows '
               'on that machine (identity): they must be the same.',
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: TomSecretsSpacing.s),
             SelectableText(
               paired.words,
               key: const Key('tsm-remote-pair-words'),
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             if (_busy) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: TomSecretsSpacing.m),
               const LinearProgressIndicator(),
             ],
           ],
@@ -351,7 +352,7 @@ class _TomSecretsRemotePairDialogState
             'enter what it prints. The code pairs one device within 5 '
             'minutes.',
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: TomSecretsSpacing.m),
           TextField(
             key: const Key('tsm-remote-pair-address'),
             controller: _address,
@@ -372,7 +373,7 @@ class _TomSecretsRemotePairDialogState
             onSubmitted: (_) => unawaited(_go()),
           ),
           if (_error case final error?) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: TomSecretsSpacing.m),
             Text(
               error,
               key: const Key('tsm-remote-pair-error'),
@@ -380,7 +381,7 @@ class _TomSecretsRemotePairDialogState
             ),
           ],
           if (_busy) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: TomSecretsSpacing.m),
             const LinearProgressIndicator(),
           ],
         ],

@@ -19,6 +19,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import '../state/session_state.dart';
 import '../widgets/emergency_sheet_offer.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import '../widgets/style.dart' show TomSecretsSpacing;
 
 /// Asks whether to move [store] to per-device keys ([perDevice]) or back
 /// to the shared key, and moves it; answers whether it did.
@@ -140,7 +141,7 @@ class _DeviceKeysState extends State<_DeviceKeysDialog> {
                 key: const Key('tsm-device-keys-done'),
               ),
             if (_error != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: TomSecretsSpacing.s),
               Text(
                 _error!,
                 key: const Key('tsm-device-keys-error'),

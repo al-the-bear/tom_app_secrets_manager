@@ -437,6 +437,8 @@ void main() {
       demoPassword,
     );
     await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('tsm-fr-next')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tsm-fr-next')));
     await tester.pump();
     expect(find.byKey(const Key('tsm-fr-setup')), findsOneWidget);

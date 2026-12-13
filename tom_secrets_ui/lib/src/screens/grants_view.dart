@@ -443,7 +443,7 @@ class _GrantsState extends State<TomSecretsGrantsView> {
                 'in one change; each host takes them at once over its '
                 'approval link, else at its next refresh.',
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: TomSecretsSpacing.s),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 320),
                 child: ListView(
@@ -596,9 +596,9 @@ class _GrantsState extends State<TomSecretsGrantsView> {
                   onChanged: (_) => setState(() {}),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: TomSecretsSpacing.m),
               const Text('Group by'),
-              const SizedBox(width: 8),
+              const SizedBox(width: TomSecretsSpacing.s),
               DropdownButton<TomSecretsGrantGrouping>(
                 key: const Key('tsm-grants-group'),
                 value: _grouping,
@@ -619,14 +619,23 @@ class _GrantsState extends State<TomSecretsGrantsView> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Wrap(spacing: 6, runSpacing: 6, children: _chips(grants)),
+          child: Wrap(
+            spacing: TomSecretsSpacing.s,
+            runSpacing: TomSecretsSpacing.s,
+            children: _chips(grants),
+          ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
+          padding: const EdgeInsets.fromLTRB(
+            TomSecretsSpacing.xs,
+            TomSecretsSpacing.s,
+            TomSecretsSpacing.m,
+            TomSecretsSpacing.xs,
+          ),
           child: Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 4,
+            spacing: TomSecretsSpacing.s,
+            runSpacing: TomSecretsSpacing.s,
             children: [
               Checkbox(
                 key: const Key('tsm-grants-select-all'),
@@ -749,7 +758,7 @@ class _GrantsState extends State<TomSecretsGrantsView> {
                 ? theme.colorScheme.error
                 : theme.colorScheme.primary,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: TomSecretsSpacing.s),
           Expanded(
             child: Text(
               g.secretText,
@@ -842,7 +851,7 @@ class _StaleState extends State<TomSecretsStaleGrantsReminder> {
         child: Row(
           children: [
             const Icon(Icons.cleaning_services_outlined, size: 20),
-            const SizedBox(width: 12),
+            const SizedBox(width: TomSecretsSpacing.m),
             Expanded(
               child: Text(
                 '$_stale grant${_stale == 1 ? '' : 's'} unused for 6 months: '

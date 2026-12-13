@@ -328,7 +328,7 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
           'GitHub.',
           style: theme.textTheme.bodySmall,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: TomSecretsSpacing.s),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -578,7 +578,7 @@ class _NewSharedState extends State<_NewSharedVaultDialog> {
               ),
               onChanged: (_) => setState(() {}),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: TomSecretsSpacing.s),
             DropdownButtonFormField<TomSecretsNewVaultPlace>(
               key: const Key('tsm-shared-new-place'),
               initialValue: _place,
@@ -634,7 +634,7 @@ class _NewSharedState extends State<_NewSharedVaultDialog> {
               onChanged: (v) => setState(() => _outer = v ?? false),
               title: const Text('Outer encryption (a repository key)'),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: TomSecretsSpacing.s),
             Text(
               'Members (you are always one):',
               style: Theme.of(context).textTheme.labelLarge,
@@ -802,7 +802,7 @@ class _RotationOfferState extends State<_RotationOffer> {
               'so Health lists them until you change them, at their '
               'service too.',
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: TomSecretsSpacing.s),
             Expanded(
               child: ListView(
                 children: [

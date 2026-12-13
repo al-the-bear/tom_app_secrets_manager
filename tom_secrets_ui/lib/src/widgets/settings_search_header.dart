@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import '../state/settings_search.dart';
 
 import 'setting_anchor.dart';
+import 'style.dart' show TomSecretsSpacing;
 
 /// The desktop app's user guide, searched when no setting matches.
 const String tomSecretsDesktopUserGuide =
@@ -68,7 +69,7 @@ class TomSecretsSettingsSearchHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('No setting matches "${search.query.trim()}".'),
-              const SizedBox(height: 8),
+              const SizedBox(height: TomSecretsSpacing.s),
               if (open != null)
                 OutlinedButton.icon(
                   key: const Key('tsm-settings-search-guide'),
@@ -101,10 +102,10 @@ class TomSecretsSettingsSearchHeader extends StatelessWidget {
                         'first.',
               style: theme.textTheme.bodySmall,
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: TomSecretsSpacing.s),
             Wrap(
-              spacing: 6,
-              runSpacing: 6,
+              spacing: TomSecretsSpacing.s,
+              runSpacing: TomSecretsSpacing.s,
               children: [
                 for (final e in matching)
                   ActionChip(

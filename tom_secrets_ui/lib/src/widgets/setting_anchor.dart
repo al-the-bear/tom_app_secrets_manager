@@ -94,13 +94,13 @@ class _SettingState extends State<TomSecretsSetting> {
       key: Key('tsm-setting-${widget.id}'),
       visible: shown,
       maintainState: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: highlighted
-              ? scheme.primaryContainer.withValues(alpha: 0.45)
-              : null,
-          borderRadius: BorderRadius.circular(8),
-        ),
+      // A Material, not a coloured box: a list row inside it paints its ink
+      // on it.
+      child: Material(
+        color: highlighted
+            ? scheme.primaryContainer.withValues(alpha: 0.45)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
         child: Padding(
           padding: EdgeInsets.all(highlighted ? 4 : 0),
           child: Focus(focusNode: _focus, child: widget.child),

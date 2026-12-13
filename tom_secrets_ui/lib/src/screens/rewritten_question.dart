@@ -13,6 +13,7 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../state/service_connection.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import '../widgets/style.dart' show TomSecretsSpacing;
 
 /// Asks what to do with the rewritten branch of [store] and sends the
 /// answer; the vault is read again when the service reports the change.
@@ -95,13 +96,13 @@ class _RewrittenDialogState extends State<_RewrittenDialog> {
               'not by a compaction. Your last change was not written, and the '
               'vault is not read again until you choose.',
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: TomSecretsSpacing.m),
             Text('Take the file on GitHub', style: theme.textTheme.titleSmall),
             const Text(
               'Follow the rewritten branch as it is. Your change that was '
               'refused is dropped; make it again if it is still needed.',
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: TomSecretsSpacing.s),
             Text('Merge this copy over it', style: theme.textTheme.titleSmall),
             const Text(
               'Merge the copy this machine holds, your change included, '
@@ -231,7 +232,7 @@ class _RolledBackDialogState extends State<_RolledBackDialog> {
               'restore the vault yourself, check who can write its '
               'repository and renew its tokens.',
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: TomSecretsSpacing.m),
             Text(
               'Keep this machine\'s copy',
               style: theme.textTheme.titleSmall,
@@ -240,7 +241,7 @@ class _RolledBackDialogState extends State<_RolledBackDialog> {
               'Write the copy this machine holds back over the older file, '
               'as a new version.',
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: TomSecretsSpacing.s),
             Text('Take the older file', style: theme.textTheme.titleSmall),
             const Text(
               'Follow the older file as it is (you restored it on purpose): '

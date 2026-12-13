@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.46
+
+- The screens breathe: one spacing scale (4, 8, 12, 16, 24) everywhere,
+  form sections with even rows, no controls closer than 8 px, no cut field
+  labels or helper texts (long labels shortened, helpers wrap), the rail
+  scrolls on a short window, the top bar's switches show their icons alone
+  below 1500 px so the search keeps its room, and the entry editor puts the
+  type under the title on a narrow pane. Checked on every screen, dialog
+  and gate at 1280 x 800 and 1920 x 1080 and on the phone and tablet.
+
 ## 0.1.45
 
 - Touch ID after switching the service: a service taken over is used over

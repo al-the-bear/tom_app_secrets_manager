@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../state/session_state.dart';
+import 'style.dart' show TomSecretsSpacing;
 
 /// [bytes] as megabytes with one decimal, as the progress line says them.
 String tomSecretsMegabytes(int bytes) =>
@@ -61,7 +62,7 @@ class TomSecretsSaveProgressBar extends StatelessWidget {
             // Sent: the service's part has no measure of its own.
             value: progress.isSent ? null : progress.sent / progress.total,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: TomSecretsSpacing.xs),
           Text(
             tomSecretsSaveProgressText(progress),
             key: const Key('tsm-save-progress-text'),

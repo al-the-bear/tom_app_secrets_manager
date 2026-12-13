@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
+import '../widgets/style.dart' show TomSecretsSpacing;
 import '../state/service_connection.dart';
 import 'gate_screens.dart'
     show TomSecretsGateCard, tomSecretsDescribeAdminError;
@@ -93,6 +94,7 @@ class _PinFieldsState extends State<TomSecretsPinFields> {
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: TomSecretsSpacing.s,
     children: [
       TextField(
         key: Key(widget.keyPrefix),
@@ -123,7 +125,7 @@ class _PinFieldsState extends State<TomSecretsPinFields> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ),
-      const SizedBox(height: 12),
+      const SizedBox(height: TomSecretsSpacing.m),
       FilledButton(
         key: Key('${widget.keyPrefix}-save'),
         onPressed: widget.busy ? null : _submit,
@@ -187,7 +189,7 @@ class _PinStepState extends State<TomSecretsPinStepScreen> {
               : 'At least 6 characters, letters allowed. $tomSecretsPinSurvives',
           key: const Key('tsm-pin-step-text'),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: TomSecretsSpacing.m),
         TomSecretsPinFields(
           keyPrefix: 'tsm-pin-step',
           confirm: !rearm,
@@ -265,6 +267,7 @@ class _SetPinDialogState extends State<_SetPinDialog> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: TomSecretsSpacing.s,
         children: [
           const Text('At least 6 characters, letters allowed.'),
           TomSecretsPinFields(

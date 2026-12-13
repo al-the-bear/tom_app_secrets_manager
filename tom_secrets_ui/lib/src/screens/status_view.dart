@@ -17,6 +17,7 @@ import '../widgets/device_key_tile.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'rewritten_question.dart';
 import 'vault_browser.dart' show tomSecretsAge;
+import '../widgets/style.dart' show TomSecretsSpacing;
 
 /// The Status screen.
 /// Asks, then gives the service a new identity key.
@@ -136,7 +137,7 @@ class TomSecretsStatusView extends StatelessWidget {
           title: const Text('Admins attached'),
           subtitle: Text('${report['admins'] ?? '—'}'),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: TomSecretsSpacing.m),
         Text('Vaults', style: Theme.of(context).textTheme.titleLarge),
         for (final s in c.stores.values)
           ListTile(
@@ -191,7 +192,7 @@ class TomSecretsStatusView extends StatelessWidget {
               ].join(' · '),
             ),
           ),
-        const SizedBox(height: 12),
+        const SizedBox(height: TomSecretsSpacing.m),
         Text('Approval links', style: Theme.of(context).textTheme.titleLarge),
         if (links.isEmpty)
           const ListTile(
@@ -213,7 +214,7 @@ class TomSecretsStatusView extends StatelessWidget {
             ),
             subtitle: Text(tomSecretsLinkStateText(l)),
           ),
-        const SizedBox(height: 12),
+        const SizedBox(height: TomSecretsSpacing.m),
         Text('Hardening', style: Theme.of(context).textTheme.titleLarge),
         if (hardening == null || hardening.isEmpty)
           const ListTile(title: Text('—')),

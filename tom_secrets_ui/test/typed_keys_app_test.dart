@@ -108,7 +108,7 @@ void main() {
     String title,
     String type,
   ) async {
-    await tester.tap(find.text('List'));
+    await tester.tap(find.byTooltip('List'));
     await tester.pump();
     await tester.tap(find.byKey(Key('tsm-entry-${view(session, title).ref}')));
     await tester.pump();

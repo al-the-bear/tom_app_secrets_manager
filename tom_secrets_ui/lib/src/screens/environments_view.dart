@@ -149,9 +149,9 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
           child: Row(
             children: [
               Icon(Icons.view_column_rounded, color: theme.colorScheme.primary),
-              const SizedBox(width: 8),
+              const SizedBox(width: TomSecretsSpacing.s),
               Text('Environments', style: theme.textTheme.titleMedium),
-              const SizedBox(width: 16),
+              const SizedBox(width: TomSecretsSpacing.l),
               SizedBox(
                 width: 220,
                 child: TextField(
@@ -165,7 +165,7 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
                   onChanged: (_) => setState(() {}),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: TomSecretsSpacing.m),
               const Text('Field '),
               DropdownButton<String>(
                 key: const Key('tsm-env-field'),
@@ -204,8 +204,8 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Wrap(
-              spacing: 6,
-              runSpacing: 4,
+              spacing: TomSecretsSpacing.s,
+              runSpacing: TomSecretsSpacing.s,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
@@ -317,7 +317,7 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
                         ? Icons.edit_document
                         : Icons.inventory_2_outlined,
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: TomSecretsSpacing.xs),
                   Flexible(
                     child: Text(
                       [
