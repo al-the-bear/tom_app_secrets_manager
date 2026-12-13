@@ -180,6 +180,118 @@ void main() {
     expect(find.textContaining('last used'), findsOneWidget);
   });
 
+  testWidgets('"Take over the service": "Use another service…" shows the '
+      'choice with nothing sent to the found service; the app\'s own service '
+      'then attaches without a claim (tsm_ux4)', (tester) async {
+    await preferences.write(TomSecretsServiceChoice.rememberedKey, 'local');
+    hosts.local.claimNeeded = true;
+    await pumpApp(tester);
+    expect(find.text('Take over the service'), findsOneWidget);
+    expect(find.byKey(const Key('tsm-gate-other-service')), findsOneWidget);
+    final before = localService.requests.length;
+
+    await tester.tap(find.byKey(const Key('tsm-gate-other-service')));
+    await wait(tester);
+    expect(find.text('Which secrets service?'), findsOneWidget);
+    expect(hosts.local.claims, isEmpty, reason: 'no claim was sent');
+    expect(
+      localService.requests.length,
+      before,
+      reason: 'nothing was sent to the found service',
+    );
+
+    await tester.tap(find.byKey(const Key('tsm-service-choice-in-app')));
+    await tester.tap(find.byKey(const Key('tsm-service-choice-continue')));
+    await wait(tester);
+    expect(find.text('Take over the service'), findsNothing);
+    expect(find.byKey(const Key('tsm-unlock-passphrase')), findsOneWidget);
+    expect(hosts.inApp.claims, isEmpty);
+    expect(hosts.local.claims, isEmpty);
+  });
+
+  testWidgets('"Take over the service" from a remembered choice: "Use the '
+      'app\'s own service" starts it at once and stops remembering the '
+      'choice (offered, on by default); left unticked the choice stays', (
+    tester,
+  ) async {
+    await preferences.write(TomSecretsServiceChoice.rememberedKey, 'local');
+    hosts.local.claimNeeded = true;
+    await pumpApp(tester);
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+            find.byKey(const Key('tsm-gate-forget-remembered')),
+          )
+          .value,
+      isTrue,
+    );
+    await tester.tap(find.byKey(const Key('tsm-gate-use-own')));
+    await wait(tester);
+    expect(find.byKey(const Key('tsm-unlock-passphrase')), findsOneWidget);
+    expect(hosts.local.claims, isEmpty);
+    expect(preferences.read(TomSecretsServiceChoice.rememberedKey), isNull);
+    // The app's own service in use: only the way to another service.
+    expect(find.byKey(const Key('tsm-gate-use-own')), findsNothing);
+    expect(find.byKey(const Key('tsm-gate-other-service')), findsOneWidget);
+
+    // Again, the remembered choice kept this time.
+    await tester.pumpWidget(const SizedBox());
+    await preferences.write(TomSecretsServiceChoice.rememberedKey, 'local');
+    await pumpApp(tester);
+    await tester.tap(find.byKey(const Key('tsm-gate-forget-remembered')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-gate-use-own')));
+    await wait(tester);
+    expect(find.byKey(const Key('tsm-unlock-passphrase')), findsOneWidget);
+    expect(preferences.read(TomSecretsServiceChoice.rememberedKey), 'local');
+  });
+
+  testWidgets('every start-up gate has the way back: the unlock screen, '
+      '"Is this your secrets service?", "The service\'s identity changed"', (
+    tester,
+  ) async {
+    // The unlock screen of the remembered running service.
+    await preferences.write(TomSecretsServiceChoice.rememberedKey, 'local');
+    await pumpApp(tester);
+    expect(find.byKey(const Key('tsm-unlock-passphrase')), findsOneWidget);
+    expect(find.byKey(const Key('tsm-gate-other-service')), findsOneWidget);
+    expect(find.byKey(const Key('tsm-gate-use-own')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-gate-other-service')));
+    await wait(tester);
+    expect(find.text('Which secrets service?'), findsOneWidget);
+
+    // A service this app has not met, chosen (not remembered): its words.
+    hosts.local.untrusted = TomSecretsAdminException(
+      'service_untrusted',
+      'this app has not met the service',
+      details: const {'reason': 'unpinned', 'words': 'demo-harbor-violet'},
+    );
+    await tester.tap(find.byKey(const Key('tsm-service-choice-used-local')));
+    await tester.tap(find.byKey(const Key('tsm-service-choice-remember')));
+    await tester.tap(find.byKey(const Key('tsm-service-choice-continue')));
+    await wait(tester);
+    expect(find.text('Is this your secrets service?'), findsOneWidget);
+    expect(find.byKey(const Key('tsm-gate-other-service')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-gate-other-service')));
+    await wait(tester);
+    expect(find.text('Which secrets service?'), findsOneWidget);
+    expect(hosts.local.trusted, isEmpty);
+
+    // An identity that changed.
+    hosts.local.untrusted = TomSecretsAdminException(
+      'service_key_changed',
+      'the service presents another identity',
+      details: const {'pinned': 'a-b', 'presented': 'c-d'},
+    );
+    await tester.tap(find.byKey(const Key('tsm-service-choice-used-local')));
+    await tester.tap(find.byKey(const Key('tsm-service-choice-continue')));
+    await wait(tester);
+    expect(find.text('The service\'s identity changed'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-gate-other-service')));
+    await wait(tester);
+    expect(find.text('Which secrets service?'), findsOneWidget);
+  });
+
   testWidgets('a remembered service that fails brings the choice back with '
       'the reason', (tester) async {
     await preferences.write(TomSecretsServiceChoice.rememberedKey, 'local');

@@ -232,6 +232,52 @@ class TomSecretsServiceChoice extends ChangeNotifier {
   /// "Change…"); the connection stays until a choice is made.
   void ask() => _ask(null);
 
+  /// The way back from a start-up gate ("Use another service…", tsm_ux4):
+  /// the connection to the service found is closed, with nothing more sent
+  /// to it (no claim, no unlock), and the choice is shown.
+  Future<void> back() async {
+    _usingRemembered = false;
+    await connection.disconnect();
+    _ask(null);
+  }
+
+  /// The app's own service, when this app offers it.
+  TomSecretsServiceKind? get ownKind =>
+      kinds.contains(TomSecretsServiceKind.inApp)
+      ? TomSecretsServiceKind.inApp
+      : null;
+
+  /// Whether the service in use is the one remembered for every start.
+  bool get usingRemembered => remembered != null && remembered == current;
+
+  /// "Use the app's own service" from a start-up gate (tsm_ux4): the
+  /// service found is let go with nothing more sent to it, and the app's own
+  /// starts; [forgetRemembered] stops remembering the choice that led here,
+  /// else it stays as it was.
+  Future<void> useOwn({required bool forgetRemembered}) async {
+    final own = ownKind;
+    if (own == null) return;
+    if (forgetRemembered) await preferences.write(rememberedKey, null);
+    _usingRemembered = false;
+    _asking = false;
+    _reason = null;
+    notifyListeners();
+    await _use(own);
+  }
+
+  /// [kind] in words: the app's own service, this machine's running
+  /// service, the remote service by its name and address.
+  String nameOf(TomSecretsServiceKind kind) {
+    if (kind == TomSecretsServiceKind.inApp) return 'the app\'s own service';
+    if (kind == TomSecretsServiceKind.local) {
+      return 'this machine\'s running service';
+    }
+    final remote = remoteOf(kind);
+    return remote == null
+        ? 'a remote service'
+        : 'the service on ${remote.service} (${remote.address})';
+  }
+
   /// Keeps the choice from being remembered: the app asks at the next
   /// start.
   Future<void> forgetRemembered() async {

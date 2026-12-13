@@ -241,7 +241,9 @@ To be asked again although a choice is remembered:
   shortcut; or
 - use Settings › This machine › "The service this app uses": "Change…"
   asks now, "Ask at every start" forgets the remembered choice. Opened
-  from there, the question also offers "Keep the service in use".
+  from there, the question also offers "Keep the service in use"; or
+- choose **"Use another service…"** on any screen before the vaults are
+  open (below), without restarting the app.
 
 A remembered service that does not come up (it cannot be started, or its
 identity changed) brings the question back, with the reason in red above
@@ -540,6 +542,18 @@ Other screens you may meet before unlocking:
   service?"](#is-this-your-secrets-service)).
 - **"The service's identity changed"**: see ["The service's identity
   changed"](#the-services-identity-changed).
+
+Each of these screens, and the Unlock screen, has a way back at the
+bottom:
+
+- **"Use another service…"** closes the connection to the service found,
+  sending it nothing more (no password, no take-over), and shows "Which
+  secrets service?" again.
+- **"Use the app's own service"** (where the service found is another
+  one) starts the app's own service at once. When the remembered choice
+  led to this screen, **"Stop starting with … (it was remembered)"** below
+  it is ticked: the app asks again at the next start. Untick it to keep the
+  remembered choice.
 
 ![The service is not running](images/connect-noservice-light.png)
 

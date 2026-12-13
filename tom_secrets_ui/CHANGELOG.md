@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- `TomSecretsServiceBackActions` on the start-up gates (connection, claim,
+  unlock, PIN): `TomSecretsServiceChoice.back` (the connection closed, the
+  choice shown) and `useOwn({forgetRemembered})`; `nameOf`, `ownKind`,
+  `usingRemembered`.
 - `TomSecretsProtectedField`: a masked field allows selection again, so
   paste works (shortcut, context menu, long-press); its context menu holds
   Paste and Select all only (`tomSecretsMaskedMenuItems`) and the copy and

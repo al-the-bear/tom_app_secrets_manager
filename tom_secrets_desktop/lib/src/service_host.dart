@@ -544,7 +544,18 @@ final class TomSecretsInAppServiceHost
           service.identity,
           TomSecretsPinSource.start,
         );
-        final channel = _InAppChannel(service);
+        final channel = _InAppChannel(
+          service,
+          onClose: () {
+            // Closed by the app (Settings' Change…, a start-up gate's way
+            // back): the next attach starts the service anew, without
+            // waiting for this process to have exited.
+            if (identical(_service, service)) {
+              _service = null;
+              _channel = null;
+            }
+          },
+        );
         _service = service;
         _channel = channel;
         unawaited(
@@ -594,12 +605,18 @@ final class TomSecretsInAppServiceHost
 /// The admin channel of the app's own service: closing it stops the
 /// service, whose one channel it is.
 final class _InAppChannel extends TomSecretsAdminClientChannel {
-  _InAppChannel(this.service) : super(service.admin);
+  _InAppChannel(this.service, {required this.onClose}) : super(service.admin);
 
   final TomSecretsInAppService service;
 
+  /// Told when the app closes the channel, before the service stops.
+  final void Function() onClose;
+
   @override
-  Future<void> close() => service.stop();
+  Future<void> close() {
+    onClose();
+    return service.stop();
+  }
 }
 
 /// The desktop's [TomSecretsServiceHosts]: the app's own service, this

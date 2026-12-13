@@ -207,30 +207,6 @@ TomSecretsBreachCheck _quietBreachCheck() => TomSecretsBreachCheck(
   ),
 );
 
-/// A service host that holds no admin key the running service accepts.
-final class _ClaimHost implements TomSecretsServiceHost {
-  _ClaimHost(this.service);
-
-  final FakeService service;
-
-  @override
-  Future<TomSecretsAttach> attach() async => const TomSecretsClaimNeeded();
-
-  @override
-  Future<TomSecretsAttach> start() async => const TomSecretsClaimNeeded();
-
-  @override
-  Future<TomSecretsAttach> claim(String password, {Uint8List? keyFile}) async =>
-      TomSecretsAttached(service);
-
-  @override
-  Future<TomSecretsFirstRun> firstRun() async =>
-      throw StateError('set up already');
-
-  @override
-  Future<void> serviceStopped() async {}
-}
-
 /// Files picked from and saved to a demo disk.
 final class _Files implements TomSecretsFiles {
   final Map<String, Uint8List> disk = {};
@@ -833,16 +809,32 @@ void main() {
       await snap(tester, 'connect', 'noservice');
     });
 
+    // This machine's running service, remembered, held by another admin:
+    // the way back to the app's own service under the card (tsm_ux4).
     _shot('a claim is needed', (tester) async {
       final service = FakeService(await tester.runAsync(demoStores) ?? []);
+      final hosts = _Hosts(
+        FakeHost(service),
+        FakeHost(service)..claimNeeded = true,
+      );
+      final preferences = TomSecretsMemoryPreferences();
+      await tester.runAsync(
+        () => preferences.write(
+          TomSecretsServiceChoice.rememberedKey,
+          TomSecretsServiceKind.local.name,
+        ),
+      );
       await pumpApp(
         tester,
         TomSecretsHost(
-          service: _ClaimHost(service),
-          preferences: TomSecretsMemoryPreferences(),
+          service: hosts.inApp,
+          serviceHosts: hosts,
+          preferences: preferences,
         ),
       );
+      await wait(tester, 3);
       expect(find.byType(TomSecretsClaimScreen), findsOneWidget);
+      expect(find.byKey(const Key('tsm-gate-use-own')), findsOneWidget);
       await snap(tester, 'claim', 'needed');
     });
 

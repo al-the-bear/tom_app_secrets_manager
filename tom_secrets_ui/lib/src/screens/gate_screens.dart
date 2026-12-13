@@ -20,6 +20,7 @@ import 'package:tom_secrets_client/admin.dart'
 import '../ports/desktop_ports.dart';
 import '../state/os_unlock.dart';
 import '../state/service_connection.dart';
+import '../widgets/service_back.dart';
 import '../widgets/style.dart';
 
 /// A centred card with a title, text and actions.
@@ -228,6 +229,7 @@ class TomSecretsConnectionScreen extends StatelessWidget {
             child: const Text('Look again'),
           ),
         ],
+        const TomSecretsServiceBackActions(),
       ],
     );
   }
@@ -318,6 +320,7 @@ class _ClaimScreenState extends State<TomSecretsClaimScreen> {
         onPressed: _busy || _key.material.passphrase == null ? null : _claim,
         child: const Text('Take over'),
       ),
+      const TomSecretsServiceBackActions(),
     ],
   );
 }
@@ -720,6 +723,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
               : const Text('Unlock'),
         ),
         ?context.read<TomSecretsHost>().unlockFooter?.call(context),
+        const TomSecretsServiceBackActions(),
       ],
     );
   }
@@ -812,6 +816,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
           child: const Text('Use the master password'),
         ),
         ?context.read<TomSecretsHost>().unlockFooter?.call(context),
+        const TomSecretsServiceBackActions(),
       ],
     );
   }

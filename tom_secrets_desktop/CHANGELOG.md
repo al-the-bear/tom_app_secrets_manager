@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- The app's own service: closing its channel lets the host start it again
+  at once (the next attach does not wait for the old process to exit).
 - `tomSecretsSetDemoAside`: "Leave the demo vault" on a desktop: the data
   directory with a demo primary moved to `<data directory>.demo-<date>`
   (a real setup is refused), the app's own files back in a fresh one, the

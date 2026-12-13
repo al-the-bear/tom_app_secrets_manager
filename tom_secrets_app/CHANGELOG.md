@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.43
+
+- Every screen before the vaults are open (Take over the service, the
+  Unlock and PIN screens, the service not running or not starting, "Is this
+  your secrets service?", "The service's identity changed") has a way back:
+  "Use another service…" shows the service choice again, sending the
+  service found nothing more; "Use the app's own service" starts it at once
+  and, when the remembered choice led there, stops remembering it (ticked,
+  can be unticked). No restart needed.
+
 ## 0.1.42
 
 - A masked password field takes a paste again (Cmd/Ctrl+V, its context
