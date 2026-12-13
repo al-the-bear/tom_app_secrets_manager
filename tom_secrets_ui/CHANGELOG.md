@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- The overlay editor's title row: the title takes the free width and the
+  close button ends the row in the corner (a `Flexible` beside a `Spacer`
+  had left it mid-row); the field picker is on the reference row.
 - The spacing scale `TomSecretsSpacing` (4, 8, 12, 16, 24) on every
   screen; `TomSecretsSection` takes a `description` and spaces its rows
   evenly (a row a settings search hides takes no gap); the theme lets

@@ -186,41 +186,41 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
       children: [
         Container(
           color: theme.colorScheme.surfaceContainerLow,
-          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+          padding: const EdgeInsets.fromLTRB(
+            TomSecretsSpacing.l,
+            TomSecretsSpacing.xs,
+            TomSecretsSpacing.s,
+            TomSecretsSpacing.xs,
+          ),
+          // The title row holds the title and the close button alone, the
+          // button in the dialog's corner as in the app's other dialogs: the
+          // title takes the row's free width (a Flexible beside a Spacer
+          // would get half of it and leave the button mid-row; tsm_ux7).
           child: Row(
             children: [
-              const Icon(Icons.layers_rounded, size: 20),
-              const SizedBox(width: TomSecretsSpacing.s),
-              Text('Overlays of ', style: theme.textTheme.titleMedium),
-              Flexible(
-                child: Text(
-                  base.entry.label ?? '(untitled)',
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+              Expanded(
+                child: Row(
+                  children: [
+                    const Icon(Icons.layers_rounded, size: 20),
+                    const SizedBox(width: TomSecretsSpacing.s),
+                    Text('Overlays of ', style: theme.textTheme.titleMedium),
+                    Flexible(
+                      child: Text(
+                        base.entry.label ?? '(untitled)',
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: TomSecretsSpacing.s),
+                    TomSecretsChip(
+                      base.store,
+                      colour: tomSecretsVaultColour(base.store),
+                      icon: Icons.inventory_2_outlined,
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: TomSecretsSpacing.s),
-              TomSecretsChip(
-                base.store,
-                colour: tomSecretsVaultColour(base.store),
-                icon: Icons.inventory_2_outlined,
-              ),
-              const Spacer(),
-              const Text('Field '),
-              DropdownButton<String>(
-                key: const Key('tsm-overlay-field'),
-                value: _field,
-                isDense: true,
-                items: [
-                  for (final f in fields)
-                    DropdownMenuItem(value: f, child: Text(f)),
-                ],
-                onChanged: (f) => setState(() {
-                  _field = f ?? _field;
-                  _editing = null;
-                }),
               ),
               IconButton(
                 key: const Key('tsm-overlay-close'),
@@ -251,11 +251,27 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
                 ),
               ),
               const Spacer(),
-              if (readOnly != null)
+              if (readOnly != null) ...[
                 Text(
                   readOnly,
                   style: TextStyle(color: theme.colorScheme.error),
                 ),
+                const SizedBox(width: TomSecretsSpacing.l),
+              ],
+              const Text('Field '),
+              DropdownButton<String>(
+                key: const Key('tsm-overlay-field'),
+                value: _field,
+                isDense: true,
+                items: [
+                  for (final f in fields)
+                    DropdownMenuItem(value: f, child: Text(f)),
+                ],
+                onChanged: (f) => setState(() {
+                  _field = f ?? _field;
+                  _editing = null;
+                }),
+              ),
             ],
           ),
         ),

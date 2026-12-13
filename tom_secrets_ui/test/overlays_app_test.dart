@@ -94,6 +94,71 @@ void main() {
     expect(details(tester, 'Stripe', 'prod'), contains('bound env:prod'));
   });
 
+  /// Opens the overlay editor of primary's Stripe entry.
+  Future<void> openOverlays(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('List'));
+    await tester.pump();
+    final session = tester
+        .element(find.byKey(const Key('tsm-rail')))
+        .read<TomSecretsSession>();
+    final stripe = session.index.firstWhere(
+      (v) => v.title == 'Stripe' && v.ref.store == 'primary',
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(Key('tsm-entry-${stripe.ref}')),
+      100,
+      scrollable: find
+          .ancestor(
+            of: find.byKey(Key('tsm-entry-${session.index.first.ref}')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(find.byKey(Key('tsm-entry-${stripe.ref}')));
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('tsm-open-overlays')),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(TomSecretsEntryEditor),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-open-overlays')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('the overlay editor\'s close button is in the dialog\'s top '
+      'right corner, at the end of the title row, the field picker not '
+      'beside it (tsm_ux7)', (tester) async {
+    await unlocked(tester);
+    await openOverlays(tester);
+    final close = find.byKey(const Key('tsm-overlay-close'));
+    expect(close, findsOneWidget);
+    // The dialog's card: the editor fills it.
+    final dialog = tester.getRect(find.byType(TomSecretsOverlayEditor));
+    final button = tester.getRect(close);
+    expect(dialog.right - button.right, lessThanOrEqualTo(16));
+    expect(button.top - dialog.top, lessThanOrEqualTo(16));
+    // The last thing of its row.
+    final row = tester.widget<Row>(
+      find.ancestor(of: close, matching: find.byType(Row)).first,
+    );
+    expect(
+      (row.children.last as IconButton).key,
+      const Key('tsm-overlay-close'),
+    );
+    // The field picker is on a row below, not beside the button.
+    final field = tester.getRect(find.byKey(const Key('tsm-overlay-field')));
+    expect(field.top, greaterThanOrEqualTo(button.bottom));
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tsm-overlay-matrix')), findsNothing);
+  });
+
   testWidgets('the overlay editor: the matrix, a click creating an overlay, '
       'which value', (tester) async {
     await unlocked(tester);

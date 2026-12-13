@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.47
+
+- The overlay editor's close button is in the dialog's top right corner,
+  as in the app's other dialogs; the field picker moved to the row below
+  the title.
+
 ## 0.1.46
 
 - The screens breathe: one spacing scale (4, 8, 12, 16, 24) everywhere,
