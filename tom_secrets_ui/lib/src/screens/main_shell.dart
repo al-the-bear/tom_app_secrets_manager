@@ -31,6 +31,7 @@ import '../state/refresher.dart';
 import '../state/reminders.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
+import '../state/settings_search.dart';
 import '../widgets/demo_banner.dart';
 import '../widgets/style.dart';
 import 'approval_prompt.dart';
@@ -45,6 +46,7 @@ import 'health_view.dart';
 import 'proposals_view.dart';
 import 'quick_access.dart';
 import 'environments_view.dart';
+import 'settings_index.dart';
 import 'settings_view.dart';
 import 'sharing_view.dart';
 import 'status_view.dart';
@@ -105,7 +107,21 @@ class TomSecretsMainShell extends StatefulWidget {
 class _MainShellState extends State<TomSecretsMainShell> {
   final FocusNode _search = FocusNode(debugLabel: 'search');
   final TextEditingController _query = TextEditingController();
+  // On Settings the top bar searches the settings (tsm_ux5).
+  final TomSecretsSettingsSearch _settingsSearch = TomSecretsSettingsSearch(
+    tomSecretsDesktopSettingsIndex,
+  );
+  final TextEditingController _settingsQuery = TextEditingController();
   TomSecretsDestination _destination = TomSecretsDestination.vaults;
+
+  bool get _onSettings => _destination == TomSecretsDestination.settings;
+
+  /// Clears the settings search (Esc, or leaving Settings).
+  void _clearSettingsSearch() {
+    _settingsQuery.clear();
+    _settingsSearch.clear();
+  }
+
   final Set<String> _prompted = {};
   bool _promptOpen = false;
   TomSecretsServiceConnection? _connection;
@@ -258,6 +274,8 @@ class _MainShellState extends State<TomSecretsMainShell> {
     _quickAccess?.removeListener(_showQuickAccess);
     _search.dispose();
     _query.dispose();
+    _settingsQuery.dispose();
+    _settingsSearch.dispose();
     super.dispose();
   }
 
@@ -313,7 +331,10 @@ class _MainShellState extends State<TomSecretsMainShell> {
       SingleActivator key(LogicalKeyboardKey k) =>
           SingleActivator(k, meta: meta, control: !meta);
       bindings[key(LogicalKeyboardKey.keyF)] = () {
-        setState(() => _destination = TomSecretsDestination.vaults);
+        // On Settings the field searches the settings; elsewhere the vaults.
+        if (!_onSettings) {
+          setState(() => _destination = TomSecretsDestination.vaults);
+        }
         _search.requestFocus();
       };
       bindings[key(LogicalKeyboardKey.keyL)] = _lock;
@@ -332,6 +353,13 @@ class _MainShellState extends State<TomSecretsMainShell> {
     final c = context.watch<TomSecretsServiceConnection>();
     final session = context.watch<TomSecretsSession>();
     if (_query.text != session.query) _query.text = session.query;
+    // Away from Settings the settings search is over: the vault search is
+    // back in the top bar.
+    if (!_onSettings && _settingsSearch.query.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_onSettings) _clearSettingsSearch();
+      });
+    }
     final reminders = TomSecretsReminders(
       c,
       context.read<TomSecretsHost>().preferences,
@@ -470,25 +498,47 @@ class _MainShellState extends State<TomSecretsMainShell> {
                       child: Row(
                         children: [
                           Expanded(
-                            child: TextField(
-                              key: const Key('tsm-search'),
-                              controller: _query,
-                              focusNode: _search,
-                              decoration: const InputDecoration(
-                                prefixIcon: Icon(Icons.search),
-                                hintText: 'Search every vault',
-                                isDense: true,
-                              ),
-                              onChanged: (q) {
-                                session.query = q;
-                                if (_destination !=
-                                    TomSecretsDestination.vaults) {
-                                  setState(
-                                    () => _destination =
-                                        TomSecretsDestination.vaults,
-                                  );
-                                }
+                            child: CallbackShortcuts(
+                              bindings: {
+                                const SingleActivator(
+                                  LogicalKeyboardKey.escape,
+                                ): () {
+                                  if (_onSettings) _clearSettingsSearch();
+                                },
                               },
+                              child: TextField(
+                                key: const Key('tsm-search'),
+                                controller: _onSettings
+                                    ? _settingsQuery
+                                    : _query,
+                                focusNode: _search,
+                                decoration: InputDecoration(
+                                  prefixIcon: const Icon(Icons.search),
+                                  hintText: _onSettings
+                                      ? 'Search settings'
+                                      : 'Search every vault',
+                                  isDense: true,
+                                ),
+                                onSubmitted: (_) {
+                                  if (_onSettings) {
+                                    _settingsSearch.selectFirst();
+                                  }
+                                },
+                                onChanged: (q) {
+                                  if (_onSettings) {
+                                    _settingsSearch.query = q;
+                                    return;
+                                  }
+                                  session.query = q;
+                                  if (_destination !=
+                                      TomSecretsDestination.vaults) {
+                                    setState(
+                                      () => _destination =
+                                          TomSecretsDestination.vaults,
+                                    );
+                                  }
+                                },
+                              ),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -646,7 +696,7 @@ class _MainShellState extends State<TomSecretsMainShell> {
                         TomSecretsDestination.import =>
                           const TomSecretsImportView(),
                         TomSecretsDestination.settings =>
-                          const TomSecretsSettingsView(),
+                          TomSecretsSettingsView(search: _settingsSearch),
                         TomSecretsDestination.status =>
                           const TomSecretsStatusView(),
                       },

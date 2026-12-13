@@ -610,6 +610,11 @@ deleted on their own.
 
 ![Settings](images/settings-top-light.png)
 
+**To find a setting:** type into "Search settings" at the top: only the
+matching settings stay, and the matches are listed above them. "Search"
+on the keyboard goes to the first match; the cross clears the search. When
+nothing matches, "Search the user guide" searches this guide.
+
 - **"Unlock with Face ID or Touch ID"** (Android: "Unlock with your
   fingerprint"): on by default; disabled with "… is not set up on this
   device." when none is enrolled. It keeps the master password's key

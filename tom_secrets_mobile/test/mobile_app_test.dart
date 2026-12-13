@@ -25,6 +25,7 @@ import 'package:tom_core_storage/settings.dart';
 import 'package:tom_github_api/testing.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_mobile/tom_secrets_mobile.dart';
+import 'package:tom_secrets_ui/settings_index_check.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/demo_vaults.dart';
@@ -660,6 +661,90 @@ void main() {
     expect(preferences.read(TomSecretsHealthPreferenceKeys.breachCheck), 'off');
   });
 
+  testWidgets('the Settings search (tsm_ux5): a keyword shows only the '
+      'matching settings, Enter goes to the first and focuses it, clearing '
+      'shows everything; no match offers the user guide', (tester) async {
+    size(tester, const Size(400, 900));
+    await setUpByPairing(tester);
+    await unlock(tester);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    Finder setting(String id) =>
+        find.byKey(Key('tsm-setting-$id'), skipOffstage: false);
+    bool shown(String id) => tester.widget<Visibility>(setting(id)).visible;
+    final field = find.byKey(const Key('tsm-settings-search-field'));
+    expect(
+      tester.widget<TextField>(field).decoration!.hintText,
+      'Search settings',
+    );
+
+    await tester.enterText(field, 'clipboard');
+    await tester.pumpAndSettle();
+    expect(shown(TomSecretsMobileKeys.clipboardSeconds), isTrue);
+    expect(shown('breach-check'), isFalse);
+    expect(shown('biometric'), isFalse);
+
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    final focused = FocusManager.instance.primaryFocus!.context!;
+    final anchor = tester.element(
+      setting(TomSecretsMobileKeys.clipboardSeconds),
+    );
+    var inside = false;
+    focused.visitAncestorElements((e) {
+      if (e == anchor) inside = true;
+      return !inside;
+    });
+    expect(inside, isTrue, reason: 'the setting has the focus');
+
+    await tester.tap(find.byKey(const Key('tsm-settings-search-clear')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    expect(shown('breach-check'), isTrue);
+    expect(shown('biometric'), isTrue);
+
+    await tester.enterText(field, 'zebra');
+    await tester.pumpAndSettle();
+    expect(find.text('No setting matches "zebra".'), findsOneWidget);
+  });
+
+  testWidgets('every setting widget of the phone\'s Settings is inside a '
+      'setting of the index (the index test at run time)', (tester) async {
+    // Tall enough that the lazy list builds every row.
+    size(tester, const Size(400, 4000));
+    await setUpByPairing(tester);
+    await unlock(tester);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    final controls = find.descendant(
+      of: find.byKey(const Key('tsm-mobile-settings')),
+      matching: find.byWidgetPredicate(tomSecretsIsSettingControl),
+    );
+    final loose = <String>[];
+    for (final element in controls.evaluate()) {
+      var anchored = false;
+      element.visitAncestorElements((e) {
+        if (e.widget is TomSecretsSetting) anchored = true;
+        return !anchored;
+      });
+      if (!anchored) loose.add('${element.widget.key ?? element.widget}');
+    }
+    expect(controls.evaluate(), isNotEmpty);
+    expect(loose, isEmpty, reason: 'settings without an index entry: $loose');
+  });
+
+  test('the index test over the source: every setting widget of the '
+      'phone\'s Settings is inside a TomSecretsSetting of the index', () {
+    final source = File('lib/src/mobile_settings_view.dart').readAsStringSync();
+    expect(tomSecretsLooseSettingWidgets(source), isEmpty);
+    expect(
+      tomSecretsUnknownSettingIds(source, tomSecretsMobileSettingsIndex),
+      isEmpty,
+    );
+    final ids = tomSecretsMobileSettingsIndex.map((e) => e.id).toList();
+    expect(ids.toSet(), hasLength(ids.length));
+  });
+
   testWidgets('tablet widths: a rail with the list and the entry side by '
       'side; above 900 the three panes', (tester) async {
     size(tester, const Size(800, 1100));
@@ -776,6 +861,13 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const Key('tsm-mobile-forget')),
       100,
+      // The settings list, not the search field above it.
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('tsm-mobile-settings')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     // Clear of the bottom bar before the tap.
     await tester.ensureVisible(find.byKey(const Key('tsm-mobile-forget')));
@@ -1006,6 +1098,13 @@ void main() {
     );
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
+    // Below the search field: scrolled to.
+    await tester.dragUntilVisible(
+      find.byKey(const Key('tsm-mobile-vault-locator-team')),
+      find.byKey(const Key('tsm-mobile-settings')),
+      const Offset(0, -100),
+    );
+    await tester.pumpAndSettle();
     expect(
       find.descendant(
         of: find.byKey(const Key('tsm-mobile-vault-locator-team')),
@@ -1016,6 +1115,12 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const Key('tsm-mobile-add-file-vault')),
       100,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('tsm-mobile-settings')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     // Clear of the bottom bar before the tap.
     await tester.ensureVisible(

@@ -73,6 +73,10 @@ import '../state/service_connection.dart';
 import '../state/session_state.dart';
 import '../state/stale_login_items.dart';
 import '../state/windows_passkeys.dart';
+import '../state/settings_search.dart';
+import '../widgets/setting_anchor.dart';
+import '../widgets/settings_search_header.dart';
+import 'settings_index.dart';
 import '../widgets/demo_banner.dart';
 import '../widgets/passkey_vault_dialog.dart' show tomSecretsNewPasskeyRule;
 import '../widgets/style.dart';
@@ -91,8 +95,11 @@ const String tomSecretsSettingsApplyNote =
 
 /// The Settings screen.
 class TomSecretsSettingsView extends StatefulWidget {
-  /// The screen.
-  const TomSecretsSettingsView({super.key});
+  /// The screen; [search] (the top bar's on this page) filters it.
+  const TomSecretsSettingsView({super.key, this.search});
+
+  /// The settings search over [tomSecretsDesktopSettingsIndex], or null.
+  final TomSecretsSettingsSearch? search;
 
   @override
   State<TomSecretsSettingsView> createState() => _SettingsState();
@@ -340,41 +347,47 @@ class _SettingsState extends State<TomSecretsSettingsView> {
   /// (protocol.md 7.8): each only stricter than the production rules.
   List<Widget> _alertSettings() {
     Widget choice(String key, String label, int fallback, List<int> values) =>
-        Row(
-          children: [
-            Expanded(child: Text(label)),
-            DropdownButton<int>(
-              key: Key('tsm-settings-alerts-$key'),
-              isDense: true,
-              value: values.contains(_alerts[key])
-                  ? _alerts[key]! as int
-                  : fallback,
-              items: [
-                for (final v in values)
-                  DropdownMenuItem(
-                    value: v,
-                    child: Text(v == fallback ? '$v (default)' : '$v'),
-                  ),
-              ],
-              onChanged: (v) => _setAlert(key, v == fallback ? null : v),
-            ),
-          ],
+        TomSecretsSetting(
+          id: 'alerts-$key',
+          child: Row(
+            children: [
+              Expanded(child: Text(label)),
+              DropdownButton<int>(
+                key: Key('tsm-settings-alerts-$key'),
+                isDense: true,
+                value: values.contains(_alerts[key])
+                    ? _alerts[key]! as int
+                    : fallback,
+                items: [
+                  for (final v in values)
+                    DropdownMenuItem(
+                      value: v,
+                      child: Text(v == fallback ? '$v (default)' : '$v'),
+                    ),
+                ],
+                onChanged: (v) => _setAlert(key, v == fallback ? null : v),
+              ),
+            ],
+          ),
         );
     return [
       _whose(
         'Alerts on unusual use: computed here from the audit your paired '
         'hosts ship; stricter only (Clients › Alerts)',
       ),
-      SwitchListTile(
-        key: const Key('tsm-settings-alerts-firstUse'),
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        title: const Text(
-          'Alert first uses of development secrets on development hosts '
-          'too',
+      TomSecretsSetting(
+        id: 'alerts-firstUse',
+        child: SwitchListTile(
+          key: const Key('tsm-settings-alerts-firstUse'),
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: const Text(
+            'Alert first uses of development secrets on development hosts '
+            'too',
+          ),
+          value: _alerts['firstUse'] == true,
+          onChanged: (v) => _setAlert('firstUse', v ? true : null),
         ),
-        value: _alerts['firstUse'] == true,
-        onChanged: (v) => _setAlert('firstUse', v ? true : null),
       ),
       choice(
         'volumeLimit',
@@ -613,7 +626,9 @@ class _SettingsState extends State<TomSecretsSettingsView> {
     final theme = Theme.of(context);
     final host = context.read<TomSecretsHost>();
     final session = context.watch<TomSecretsSession>();
-    return ListView(
+    Widget gate(String section, Widget child) =>
+        TomSecretsSettingsSectionGate(section: section, child: child);
+    final list = ListView(
       key: const Key('tsm-settings'),
       padding: const EdgeInsets.all(12),
       children: [
@@ -632,21 +647,48 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                     style: theme.textTheme.bodySmall,
                   ),
                 ),
-                _device(context, session),
-                const TomSecretsUnlockSettings(),
-                _app(context, host),
+                if (widget.search != null)
+                  TomSecretsSettingsSearchHeader(
+                    guide: tomSecretsDesktopUserGuide,
+                    openUrl: host.openUrl,
+                  ),
+                gate(
+                  TomSecretsSettingsSections.machine,
+                  _device(context, session),
+                ),
+                gate(
+                  TomSecretsSettingsSections.unlock,
+                  const TomSecretsUnlockSettings(),
+                ),
+                gate(TomSecretsSettingsSections.app, _app(context, host)),
                 if (host.keyboard != null || host.hotkeys != null)
-                  const _AutoTypeSettings(),
-                if (host.integrationPaths != null) _integrationsSection(theme),
-                ?_autofillSection(theme),
-                ?_windowsPasskeysSection(theme),
-                _shared(context, theme),
+                  gate(
+                    TomSecretsSettingsSections.autoType,
+                    const _AutoTypeSettings(),
+                  ),
+                if (host.integrationPaths != null)
+                  gate(
+                    TomSecretsSettingsSections.integrations,
+                    _integrationsSection(theme),
+                  ),
+                if (_autofillSection(theme) case final autofill?)
+                  gate(TomSecretsSettingsSections.autofill, autofill),
+                if (_windowsPasskeysSection(theme) case final passkeys?)
+                  gate(TomSecretsSettingsSections.windowsPasskeys, passkeys),
+                gate(
+                  TomSecretsSettingsSections.shared,
+                  _shared(context, theme),
+                ),
               ],
             ),
           ),
         ),
       ],
     );
+    final search = widget.search;
+    return search == null
+        ? list
+        : TomSecretsSettingsScope(search: search, child: list);
   }
 
   Widget _whose(String text) => Padding(
@@ -693,108 +735,129 @@ class _SettingsState extends State<TomSecretsSettingsView> {
           'leave the field); Undo in the message takes it back.',
         ),
         if (tomSecretsMayLeaveDemo(context))
-          ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.public_off_rounded),
-            title: const Text('This machine uses the demo vault'),
-            subtitle: const Text(
-              'Back to the First run, to set up your own vault: the demo '
-              'setup is moved aside, nothing is deleted.',
-            ),
-            trailing: OutlinedButton(
-              key: const Key('tsm-settings-demo-leave'),
-              onPressed: () => tomSecretsLeaveDemo(context),
-              child: const Text('Leave the demo vault'),
-            ),
-          ),
-        SwitchListTile(
-          key: const Key('tsm-settings-serve-all'),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Serve every file the primary vault names'),
-          value: served == null,
-          onChanged: (all) => _set(
-            'servedStores',
-            all ? null : [for (final s in report.stores.skip(1)) s],
-          ),
-        ),
-        SwitchListTile(
-          key: const Key('tsm-settings-serve-primary'),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Serve the primary vault\'s own entries'),
-          subtitle: const Text(
-            'Off on a server: it then serves only the files chosen here. It '
-            'still unlocks the primary, which holds every vault\'s keys.',
-          ),
-          value: _draft['servePrimary'] != false,
-          onChanged: (on) => _set('servePrimary', on ? null : false),
-        ),
-        if (served != null)
-          Wrap(
-            spacing: 6,
-            children: [
-              if (primary != null)
-                FilterChip(
-                  label: Text('$primary (primary)'),
-                  selected: _draft['servePrimary'] != false,
-                  onSelected: null,
-                ),
-              for (final s in report.stores.skip(1))
-                FilterChip(
-                  key: Key('tsm-settings-serve-$s'),
-                  label: Text(s),
-                  selected: served.contains(s),
-                  onSelected: (on) => _set('servedStores', [
-                    for (final x in report.stores.skip(1))
-                      if (x == s ? on : served.contains(x)) x,
-                  ]),
-                ),
-            ],
-          ),
-        Row(
-          children: [
-            const Text('Default environment  '),
-            DropdownButton<String?>(
-              key: const Key('tsm-settings-env'),
-              value: _draft['defaultEnvironment'] as String?,
-              isDense: true,
-              items: [
-                const DropdownMenuItem(value: null, child: Text('none')),
-                for (final e in envs)
-                  DropdownMenuItem(value: e, child: Text(e)),
-              ],
-              onChanged: (e) => _set('defaultEnvironment', e),
-            ),
-          ],
-        ),
-        const Divider(),
-        Row(
-          children: [
-            const Text('The service locks  '),
-            Flexible(
-              child: SegmentedButton<String>(
-                key: const Key('tsm-settings-lock'),
-                showSelectedIcon: false,
-                segments: [
-                  const ButtonSegment(
-                    value: 'idle',
-                    label: Text('(b) when idle'),
-                  ),
-                  const ButtonSegment(value: 'never', label: Text('(a) never')),
-                  if (os.host != null)
-                    ButtonSegment(
-                      value: 'osUnlock',
-                      enabled: os.offered || mode == 'osUnlock',
-                      label: const Text('(c) idle or screen lock'),
-                    ),
-                ],
-                selected: {mode},
-                onSelectionChanged: (s) => _setLock('mode', s.single),
+          TomSecretsSetting(
+            id: 'demo-leave',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.public_off_rounded),
+              title: const Text('This machine uses the demo vault'),
+              subtitle: const Text(
+                'Back to the First run, to set up your own vault: the demo '
+                'setup is moved aside, nothing is deleted.',
+              ),
+              trailing: OutlinedButton(
+                key: const Key('tsm-settings-demo-leave'),
+                onPressed: () => tomSecretsLeaveDemo(context),
+                child: const Text('Leave the demo vault'),
               ),
             ),
-          ],
+          ),
+        TomSecretsSetting(
+          id: 'serve-all',
+          child: SwitchListTile(
+            key: const Key('tsm-settings-serve-all'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Serve every file the primary vault names'),
+            value: served == null,
+            onChanged: (all) => _set(
+              'servedStores',
+              all ? null : [for (final s in report.stores.skip(1)) s],
+            ),
+          ),
+        ),
+        TomSecretsSetting(
+          id: 'serve-primary',
+          child: SwitchListTile(
+            key: const Key('tsm-settings-serve-primary'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Serve the primary vault\'s own entries'),
+            subtitle: const Text(
+              'Off on a server: it then serves only the files chosen here. It '
+              'still unlocks the primary, which holds every vault\'s keys.',
+            ),
+            value: _draft['servePrimary'] != false,
+            onChanged: (on) => _set('servePrimary', on ? null : false),
+          ),
+        ),
+        if (served != null)
+          TomSecretsSetting(
+            id: 'serve-files',
+            child: Wrap(
+              spacing: 6,
+              children: [
+                if (primary != null)
+                  FilterChip(
+                    label: Text('$primary (primary)'),
+                    selected: _draft['servePrimary'] != false,
+                    onSelected: null,
+                  ),
+                for (final s in report.stores.skip(1))
+                  FilterChip(
+                    key: Key('tsm-settings-serve-$s'),
+                    label: Text(s),
+                    selected: served.contains(s),
+                    onSelected: (on) => _set('servedStores', [
+                      for (final x in report.stores.skip(1))
+                        if (x == s ? on : served.contains(x)) x,
+                    ]),
+                  ),
+              ],
+            ),
+          ),
+        TomSecretsSetting(
+          id: 'env',
+          child: Row(
+            children: [
+              const Text('Default environment  '),
+              DropdownButton<String?>(
+                key: const Key('tsm-settings-env'),
+                value: _draft['defaultEnvironment'] as String?,
+                isDense: true,
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('none')),
+                  for (final e in envs)
+                    DropdownMenuItem(value: e, child: Text(e)),
+                ],
+                onChanged: (e) => _set('defaultEnvironment', e),
+              ),
+            ],
+          ),
+        ),
+        const Divider(),
+        TomSecretsSetting(
+          id: 'lock',
+          child: Row(
+            children: [
+              const Text('The service locks  '),
+              Flexible(
+                child: SegmentedButton<String>(
+                  key: const Key('tsm-settings-lock'),
+                  showSelectedIcon: false,
+                  segments: [
+                    const ButtonSegment(
+                      value: 'idle',
+                      label: Text('(b) when idle'),
+                    ),
+                    const ButtonSegment(
+                      value: 'never',
+                      label: Text('(a) never'),
+                    ),
+                    if (os.host != null)
+                      ButtonSegment(
+                        value: 'osUnlock',
+                        enabled: os.offered || mode == 'osUnlock',
+                        label: const Text('(c) idle or screen lock'),
+                      ),
+                  ],
+                  selected: {mode},
+                  onSelectionChanged: (s) => _setLock('mode', s.single),
+                ),
+              ),
+            ],
+          ),
         ),
         _osUnlockNote(os, mode),
         if (!never)
@@ -805,13 +868,16 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             (v) => _setLock('idleSeconds', v * 60),
             min: 1,
           ),
-        SwitchListTile(
-          key: const Key('tsm-settings-lock-sleep'),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Lock when the system sleeps'),
-          value: lock['lockOnSleep'] == true,
-          onChanged: (v) => _setLock('lockOnSleep', v),
+        TomSecretsSetting(
+          id: 'lock-sleep',
+          child: SwitchListTile(
+            key: const Key('tsm-settings-lock-sleep'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Lock when the system sleeps'),
+            value: lock['lockOnSleep'] == true,
+            onChanged: (v) => _setLock('lockOnSleep', v),
+          ),
         ),
         _number(
           'tsm-settings-max',
@@ -840,24 +906,27 @@ class _SettingsState extends State<TomSecretsSettingsView> {
           (v) => _set('refreshMinutes', v),
         ),
         const TomSecretsRefreshWhileOpenField(),
-        SwitchListTile(
-          key: const Key('tsm-settings-cache'),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: const Text(
-            'Keep the last fetched vault files on this disk as an offline '
-            'cache',
+        TomSecretsSetting(
+          id: 'cache',
+          child: SwitchListTile(
+            key: const Key('tsm-settings-cache'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text(
+              'Keep the last fetched vault files on this disk as an offline '
+              'cache',
+            ),
+            subtitle: const Text(
+              'Off (the default): the vaults are kept in memory only; a '
+              'restarted service fetches them again and waits for GitHub. '
+              'On: the service also starts without GitHub, but a copy of '
+              'each vault stays on this disk (encrypted as stored): with the '
+              'disk and the master password it opens anywhere, and old '
+              'copies outlive a rotation. Turning it off deletes the files.',
+            ),
+            value: _draft['offlineCache'] == true,
+            onChanged: (v) => _set('offlineCache', v),
           ),
-          subtitle: const Text(
-            'Off (the default): the vaults are kept in memory only; a '
-            'restarted service fetches them again and waits for GitHub. '
-            'On: the service also starts without GitHub, but a copy of '
-            'each vault stays on this disk (encrypted as stored): with the '
-            'disk and the master password it opens anywhere, and old '
-            'copies outlive a rotation. Turning it off deletes the files.',
-          ),
-          value: _draft['offlineCache'] == true,
-          onChanged: (v) => _set('offlineCache', v),
         ),
         _number(
           'tsm-settings-reminders',
@@ -866,63 +935,72 @@ class _SettingsState extends State<TomSecretsSettingsView> {
           (v) => _set('keyExpiryWarningDays', v),
           min: 1,
         ),
-        TextField(
-          key: const Key('tsm-settings-link'),
-          controller: _link,
-          decoration: const InputDecoration(
-            isDense: true,
-            labelText:
-                'Approval link address (VPN or LAN address:port; '
-                'empty: no link)',
-            helperText: 'Applies when you press Enter or leave the field.',
+        TomSecretsSetting(
+          id: 'link',
+          child: TextField(
+            key: const Key('tsm-settings-link'),
+            controller: _link,
+            decoration: const InputDecoration(
+              isDense: true,
+              labelText:
+                  'Approval link address (VPN or LAN address:port; '
+                  'empty: no link)',
+              helperText: 'Applies when you press Enter or leave the field.',
+            ),
+            onChanged: (_) => setState(() => _deviceMessage = null),
+            onSubmitted: (_) => _scheduleWrite(now: true),
+            onTapOutside: (_) => _commitText(),
           ),
-          onChanged: (_) => setState(() => _deviceMessage = null),
-          onSubmitted: (_) => _scheduleWrite(now: true),
-          onTapOutside: (_) => _commitText(),
         ),
-        TextField(
-          key: const Key('tsm-settings-injection'),
-          controller: _injection,
-          decoration: InputDecoration(
-            isDense: true,
-            labelText:
-                'Programs may be started with (injection variables, '
-                'comma-separated; empty: none)',
-            helperText:
-                'A program started with LD_PRELOAD, PYTHONPATH, '
-                'NODE_OPTIONS or the like can run other code inside it; '
-                'its requests are refused. A variable named here is let '
-                'through only for the secrets of development vaults on a '
-                'development device (dev-server, dev-workstation); on '
-                'production it is ignored. Applies when you press Enter or '
-                'leave the field.',
-            helperMaxLines: 5,
-            errorText: _injectionNames == null
-                ? 'Only injection variables can be named.'
-                : null,
+        TomSecretsSetting(
+          id: 'injection',
+          child: TextField(
+            key: const Key('tsm-settings-injection'),
+            controller: _injection,
+            decoration: InputDecoration(
+              isDense: true,
+              labelText:
+                  'Programs may be started with (injection variables, '
+                  'comma-separated; empty: none)',
+              helperText:
+                  'A program started with LD_PRELOAD, PYTHONPATH, '
+                  'NODE_OPTIONS or the like can run other code inside it; '
+                  'its requests are refused. A variable named here is let '
+                  'through only for the secrets of development vaults on a '
+                  'development device (dev-server, dev-workstation); on '
+                  'production it is ignored. Applies when you press Enter or '
+                  'leave the field.',
+              helperMaxLines: 5,
+              errorText: _injectionNames == null
+                  ? 'Only injection variables can be named.'
+                  : null,
+            ),
+            onChanged: (_) => setState(() => _deviceMessage = null),
+            onSubmitted: (_) => _scheduleWrite(now: true),
+            onTapOutside: (_) => _commitText(),
           ),
-          onChanged: (_) => setState(() => _deviceMessage = null),
-          onSubmitted: (_) => _scheduleWrite(now: true),
-          onTapOutside: (_) => _commitText(),
         ),
         const Divider(),
         ..._alertSettings(),
         const SizedBox(height: 8),
         _deviceState(),
         const Divider(),
-        SwitchListTile(
-          key: const Key('tsm-settings-cli'),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Command-line approvals'),
-          subtitle: const Text(
-            'Let tsm allow and tsm approve-code on this machine pre-approve '
-            'clients and make approval tokens, so agents can set up '
-            'environments without a person. Off by default; switched only '
-            'here.',
+        TomSecretsSetting(
+          id: 'cli',
+          child: SwitchListTile(
+            key: const Key('tsm-settings-cli'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Command-line approvals'),
+            subtitle: const Text(
+              'Let tsm allow and tsm approve-code on this machine pre-approve '
+              'clients and make approval tokens, so agents can set up '
+              'environments without a person. Off by default; switched only '
+              'here.',
+            ),
+            value: report.cliApprovals,
+            onChanged: (on) => unawaited(_setCli(on)),
           ),
-          value: report.cliApprovals,
-          onChanged: (on) => unawaited(_setCli(on)),
         ),
         if (context.watch<TomSecretsServiceChoice?>() case final choice?) ...[
           const Divider(),
@@ -1022,22 +1100,25 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             'undo it (Unlock, below).',
             style: muted,
           ),
-        SwitchListTile(
-          key: const Key('tsm-settings-os-unlock-saved'),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: Text(
-            'Remember the master password of ${os.primary ?? 'the primary'} '
-            'with ${os.label}',
+        TomSecretsSetting(
+          id: 'os-unlock-saved',
+          child: SwitchListTile(
+            key: const Key('tsm-settings-os-unlock-saved'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              'Remember the master password of ${os.primary ?? 'the primary'} '
+              'with ${os.label}',
+            ),
+            subtitle: Text(
+              tomSecretsRememberWarning(os.label),
+              key: const Key('tsm-settings-remember-warning'),
+            ),
+            value: os.saved,
+            onChanged: os.offered && !os.busy
+                ? (on) => unawaited(os.setSaved(on))
+                : null,
           ),
-          subtitle: Text(
-            tomSecretsRememberWarning(os.label),
-            key: const Key('tsm-settings-remember-warning'),
-          ),
-          value: os.saved,
-          onChanged: os.offered && !os.busy
-              ? (on) => unawaited(os.setSaved(on))
-              : null,
         ),
         if (os.message != null)
           Text(
@@ -1055,32 +1136,35 @@ class _SettingsState extends State<TomSecretsSettingsView> {
     int value,
     ValueChanged<int> onChanged, {
     int min = 0,
-  }) => Row(
-    children: [
-      Expanded(child: Text(label)),
-      IconButton(
-        iconSize: 18,
-        visualDensity: VisualDensity.compact,
-        icon: const Icon(Icons.remove),
-        onPressed: value <= min ? null : () => onChanged(value - 1),
-      ),
-      SizedBox(
-        width: 48,
-        child: Text(
-          '$value',
-          key: Key(key),
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontWeight: FontWeight.w600),
+  }) => TomSecretsSetting(
+    id: key.replaceFirst('tsm-settings-', ''),
+    child: Row(
+      children: [
+        Expanded(child: Text(label)),
+        IconButton(
+          iconSize: 18,
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.remove),
+          onPressed: value <= min ? null : () => onChanged(value - 1),
         ),
-      ),
-      IconButton(
-        key: Key('$key-more'),
-        iconSize: 18,
-        visualDensity: VisualDensity.compact,
-        icon: const Icon(Icons.add),
-        onPressed: () => onChanged(value + 1),
-      ),
-    ],
+        SizedBox(
+          width: 48,
+          child: Text(
+            '$value',
+            key: Key(key),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+        IconButton(
+          key: Key('$key-more'),
+          iconSize: 18,
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.add),
+          onPressed: () => onChanged(value + 1),
+        ),
+      ],
+    ),
   );
 
   Widget _app(BuildContext context, TomSecretsHost host) {
@@ -1093,70 +1177,82 @@ class _SettingsState extends State<TomSecretsSettingsView> {
       icon: Icons.desktop_windows_rounded,
       children: [
         _whose('Kept in this machine\'s app preferences.'),
-        SwitchListTile(
-          key: const Key('tsm-settings-capture'),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: const Text(
-            'Keep the window out of screenshots and screen '
-            'sharing',
-          ),
-          subtitle: guard.supported
-              ? null
-              : const Text('This system cannot exclude a window (Linux).'),
-          value: excluded,
-          onChanged: guard.supported
-              ? (on) async {
-                  await host.preferences.write(
-                    TomSecretsHostPreferenceKeys.captureExcluded,
-                    on ? 'on' : 'off',
-                  );
-                  await guard.setExcluded(on);
-                  if (mounted) setState(() {});
-                }
-              : null,
-        ),
-        SwitchListTile(
-          key: const Key('tsm-settings-breach-check'),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Check passwords against known breaches'),
-          subtitle: const Text(
-            'Have I Been Pwned is asked with the first five characters of '
-            'each password\'s SHA-1 hash; new and changed passwords at '
-            'once, all of them once a week, each run shown as a '
-            'notification.',
-          ),
-          value: context.watch<TomSecretsHealth>().breachEnabled,
-          onChanged: (on) =>
-              context.read<TomSecretsHealth>().setBreachEnabled(on),
-        ),
-        if (host.loginItem case final login?)
-          SwitchListTile(
-            key: const Key('tsm-settings-login'),
+        TomSecretsSetting(
+          id: 'capture',
+          child: SwitchListTile(
+            key: const Key('tsm-settings-capture'),
             dense: true,
             contentPadding: EdgeInsets.zero,
-            title: const Text('Start the app at login, in the tray'),
-            value: _loginItem ?? false,
-            onChanged: _loginItem == null
+            title: const Text(
+              'Keep the window out of screenshots and screen '
+              'sharing',
+            ),
+            subtitle: guard.supported
                 ? null
-                : (on) async {
-                    await login.setEnabled(on);
-                    final now = await login.isEnabled();
-                    if (mounted) setState(() => _loginItem = now);
-                  },
+                : const Text('This system cannot exclude a window (Linux).'),
+            value: excluded,
+            onChanged: guard.supported
+                ? (on) async {
+                    await host.preferences.write(
+                      TomSecretsHostPreferenceKeys.captureExcluded,
+                      on ? 'on' : 'off',
+                    );
+                    await guard.setExcluded(on);
+                    if (mounted) setState(() {});
+                  }
+                : null,
+          ),
+        ),
+        TomSecretsSetting(
+          id: 'breach-check',
+          child: SwitchListTile(
+            key: const Key('tsm-settings-breach-check'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Check passwords against known breaches'),
+            subtitle: const Text(
+              'Have I Been Pwned is asked with the first five characters of '
+              'each password\'s SHA-1 hash; new and changed passwords at '
+              'once, all of them once a week, each run shown as a '
+              'notification.',
+            ),
+            value: context.watch<TomSecretsHealth>().breachEnabled,
+            onChanged: (on) =>
+                context.read<TomSecretsHealth>().setBreachEnabled(on),
+          ),
+        ),
+        if (host.loginItem case final login?)
+          TomSecretsSetting(
+            id: 'login',
+            child: SwitchListTile(
+              key: const Key('tsm-settings-login'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Start the app at login, in the tray'),
+              value: _loginItem ?? false,
+              onChanged: _loginItem == null
+                  ? null
+                  : (on) async {
+                      await login.setEnabled(on);
+                      final now = await login.isEnabled();
+                      if (mounted) setState(() => _loginItem = now);
+                    },
+            ),
           ),
         if (context.watch<TomSecretsStaleLoginItemsModel?>() case final other?
             when other.asksForPassword) ...[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              key: const Key('tsm-settings-other-builds'),
-              icon: const Icon(Icons.login_rounded),
-              label: const Text(
-                'Look for other builds that start at login\u2026',
+          TomSecretsSetting(
+            id: 'other-builds',
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: const Key('tsm-settings-other-builds'),
+                icon: const Icon(Icons.login_rounded),
+                label: const Text(
+                  'Look for other builds that start at login\u2026',
+                ),
+                onPressed: other.busy ? null : () => unawaited(other.check()),
               ),
-              onPressed: other.busy ? null : () => unawaited(other.check()),
             ),
           ),
           Text(
@@ -1171,41 +1267,46 @@ class _SettingsState extends State<TomSecretsSettingsView> {
           ),
           const SizedBox(height: 12),
         ],
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-            key: const Key('tsm-settings-stop'),
-            icon: const Icon(Icons.power_settings_new),
-            label: const Text('Stop the service'),
-            onPressed: () async {
-              final ok = await showDialog<bool>(
-                context: context,
-                builder: (_) => AlertDialog(
-                  title: const Text('Stop the secrets service?'),
-                  content: const Text(
-                    'Programs on this machine get no secrets until the '
-                    'service is started and unlocked again.',
+        TomSecretsSetting(
+          id: 'stop',
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('tsm-settings-stop'),
+              icon: const Icon(Icons.power_settings_new),
+              label: const Text('Stop the service'),
+              onPressed: () async {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (_) => AlertDialog(
+                    title: const Text('Stop the secrets service?'),
+                    content: const Text(
+                      'Programs on this machine get no secrets until the '
+                      'service is started and unlocked again.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(false),
+                        child: const Text('Cancel'),
+                      ),
+                      FilledButton(
+                        key: const Key('tsm-settings-stop-confirm'),
+                        onPressed: () => Navigator.of(context).pop(true),
+                        child: const Text('Stop'),
+                      ),
+                    ],
                   ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(false),
-                      child: const Text('Cancel'),
-                    ),
-                    FilledButton(
-                      key: const Key('tsm-settings-stop-confirm'),
-                      onPressed: () => Navigator.of(context).pop(true),
-                      child: const Text('Stop'),
-                    ),
-                  ],
-                ),
-              );
-              if (ok == true && context.mounted) {
-                // The session's OS unlock ends with the service.
-                await context.read<TomSecretsOsUnlock>().forgetSession();
-                if (!context.mounted) return;
-                await context.read<TomSecretsServiceConnection>().stopService();
-              }
-            },
+                );
+                if (ok == true && context.mounted) {
+                  // The session's OS unlock ends with the service.
+                  await context.read<TomSecretsOsUnlock>().forgetSession();
+                  if (!context.mounted) return;
+                  await context
+                      .read<TomSecretsServiceConnection>()
+                      .stopService();
+                }
+              },
+            ),
           ),
         ),
       ],
@@ -1216,32 +1317,35 @@ class _SettingsState extends State<TomSecretsSettingsView> {
     final states = _integrations;
     Widget row(TomSecretsIntegration integration, String title, String what) {
       final state = states?[integration];
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SwitchListTile(
-            key: Key('tsm-integration-${integration.name}'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text(title),
-            subtitle: Text(
-              state == null
-                  ? what
-                  : '$what\n${state.file}'
-                        '${state.installed && !state.current ? ' — needs repair' : ''}',
+      return TomSecretsSetting(
+        id: 'integration-${integration.name}',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SwitchListTile(
+              key: Key('tsm-integration-${integration.name}'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(title),
+              subtitle: Text(
+                state == null
+                    ? what
+                    : '$what\n${state.file}'
+                          '${state.installed && !state.current ? ' — needs repair' : ''}',
+              ),
+              value: state?.installed ?? false,
+              onChanged: state == null
+                  ? null
+                  : (v) => unawaited(_switchIntegration(integration, v)),
             ),
-            value: state?.installed ?? false,
-            onChanged: state == null
-                ? null
-                : (v) => unawaited(_switchIntegration(integration, v)),
-          ),
-          for (final p in state?.problems ?? const <String>[])
-            Text(
-              p,
-              key: Key('tsm-integration-${integration.name}-problem'),
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
-        ],
+            for (final p in state?.problems ?? const <String>[])
+              Text(
+                p,
+                key: Key('tsm-integration-${integration.name}-problem'),
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+          ],
+        ),
       );
     }
 
@@ -1262,18 +1366,21 @@ class _SettingsState extends State<TomSecretsSettingsView> {
           'IdentityAgent in ~/.ssh/config: ssh, git, scp and rsync sign '
               'with the vaults\' SSH keys.',
         ),
-        TextField(
-          key: const Key('tsm-integration-ssh-hosts'),
-          controller: _sshHosts,
-          decoration: const InputDecoration(
-            labelText: 'For the hosts (ssh Host patterns)',
-            helperText:
-                'Written into ~/.ssh/config when you press Enter or leave '
-                'the field (while ssh uses the agent).',
-            isDense: true,
+        TomSecretsSetting(
+          id: 'integration-ssh-hosts',
+          child: TextField(
+            key: const Key('tsm-integration-ssh-hosts'),
+            controller: _sshHosts,
+            decoration: const InputDecoration(
+              labelText: 'For the hosts (ssh Host patterns)',
+              helperText:
+                  'Written into ~/.ssh/config when you press Enter or leave '
+                  'the field (while ssh uses the agent).',
+              isDense: true,
+            ),
+            onSubmitted: (_) => _commitSshHosts(ssh),
+            onTapOutside: (_) => _commitSshHosts(ssh),
           ),
-          onSubmitted: (_) => _commitSshHosts(ssh),
-          onTapOutside: (_) => _commitSshHosts(ssh),
         ),
         const SizedBox(height: 8),
         row(
@@ -1294,57 +1401,65 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             in (states?[TomSecretsIntegration.aws]?.profiles ??
                     const <String, String>{})
                 .entries)
-          ListTile(
-            key: Key('tsm-integration-aws-profile-$name'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text('profile $name'),
-            subtitle: Text(ref),
-            trailing: IconButton(
-              key: Key('tsm-integration-aws-remove-$name'),
-              tooltip: 'Remove the profile',
-              icon: const Icon(Icons.close_rounded),
-              onPressed: () => unawaited(
-                _changeIntegrations(
-                  (i) =>
-                      i.uninstall(TomSecretsIntegration.aws, awsProfile: name),
+          TomSecretsSetting(
+            id: 'integration-aws-profiles',
+            child: ListTile(
+              key: Key('tsm-integration-aws-profile-$name'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text('profile $name'),
+              subtitle: Text(ref),
+              trailing: IconButton(
+                key: Key('tsm-integration-aws-remove-$name'),
+                tooltip: 'Remove the profile',
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => unawaited(
+                  _changeIntegrations(
+                    (i) => i.uninstall(
+                      TomSecretsIntegration.aws,
+                      awsProfile: name,
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                key: const Key('tsm-integration-aws-name'),
-                controller: _awsProfile,
-                decoration: const InputDecoration(
-                  labelText: 'Profile (default for the default one)',
-                  isDense: true,
+        TomSecretsSetting(
+          id: 'integration-aws-add',
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('tsm-integration-aws-name'),
+                  controller: _awsProfile,
+                  decoration: const InputDecoration(
+                    labelText: 'Profile (default for the default one)',
+                    isDense: true,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              flex: 2,
-              child: TextField(
-                key: const Key('tsm-integration-aws-ref'),
-                controller: _awsRef,
-                decoration: const InputDecoration(
-                  labelText: 'Reference of its key entry',
-                  isDense: true,
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  key: const Key('tsm-integration-aws-ref'),
+                  controller: _awsRef,
+                  decoration: const InputDecoration(
+                    labelText: 'Reference of its key entry',
+                    isDense: true,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            TextButton(
-              key: const Key('tsm-integration-aws-add'),
-              onPressed: () => unawaited(
-                _switchIntegration(TomSecretsIntegration.aws, true),
+              const SizedBox(width: 8),
+              TextButton(
+                key: const Key('tsm-integration-aws-add'),
+                onPressed: () => unawaited(
+                  _switchIntegration(TomSecretsIntegration.aws, true),
+                ),
+                child: const Text('Add'),
               ),
-              child: const Text('Add'),
-            ),
-          ],
+            ],
+          ),
         ),
         const SizedBox(height: 8),
         row(
@@ -1357,65 +1472,75 @@ class _SettingsState extends State<TomSecretsSettingsView> {
         for (final registry
             in states?[TomSecretsIntegration.docker]?.registries ??
                 const <String>[])
-          ListTile(
-            key: Key('tsm-integration-docker-registry-$registry'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text(registry),
-            trailing: IconButton(
-              key: Key('tsm-integration-docker-remove-$registry'),
-              tooltip: 'Remove the registry',
-              icon: const Icon(Icons.close_rounded),
-              onPressed: () => unawaited(
-                _changeIntegrations(
-                  (i) => i.uninstall(
-                    TomSecretsIntegration.docker,
-                    dockerRegistry: registry,
+          TomSecretsSetting(
+            id: 'integration-docker-registries',
+            child: ListTile(
+              key: Key('tsm-integration-docker-registry-$registry'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(registry),
+              trailing: IconButton(
+                key: Key('tsm-integration-docker-remove-$registry'),
+                tooltip: 'Remove the registry',
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => unawaited(
+                  _changeIntegrations(
+                    (i) => i.uninstall(
+                      TomSecretsIntegration.docker,
+                      dockerRegistry: registry,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                key: const Key('tsm-integration-docker-name'),
-                controller: _dockerRegistry,
-                decoration: const InputDecoration(
-                  labelText: 'A registry (ghcr.io, registry.example:5000)',
-                  isDense: true,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            TextButton(
-              key: const Key('tsm-integration-docker-add'),
-              onPressed: () => unawaited(
-                _switchIntegration(TomSecretsIntegration.docker, true),
-              ),
-              child: const Text('Add'),
-            ),
-          ],
-        ),
-        CheckboxListTile(
-          key: const Key('tsm-integration-docker-every'),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: const Text("For every registry (Docker's credsStore)"),
-          value: states?[TomSecretsIntegration.docker]?.everyRegistry ?? false,
-          onChanged: states == null
-              ? null
-              : (v) => unawaited(
-                  _changeIntegrations(
-                    (i) => v ?? false
-                        ? i.install(
-                            TomSecretsIntegration.docker,
-                            dockerEveryRegistry: true,
-                          )
-                        : _dropEveryRegistry(i),
+        TomSecretsSetting(
+          id: 'integration-docker-add',
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('tsm-integration-docker-name'),
+                  controller: _dockerRegistry,
+                  decoration: const InputDecoration(
+                    labelText: 'A registry (ghcr.io, registry.example:5000)',
+                    isDense: true,
                   ),
                 ),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                key: const Key('tsm-integration-docker-add'),
+                onPressed: () => unawaited(
+                  _switchIntegration(TomSecretsIntegration.docker, true),
+                ),
+                child: const Text('Add'),
+              ),
+            ],
+          ),
+        ),
+        TomSecretsSetting(
+          id: 'integration-docker-every',
+          child: CheckboxListTile(
+            key: const Key('tsm-integration-docker-every'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text("For every registry (Docker's credsStore)"),
+            value:
+                states?[TomSecretsIntegration.docker]?.everyRegistry ?? false,
+            onChanged: states == null
+                ? null
+                : (v) => unawaited(
+                    _changeIntegrations(
+                      (i) => v ?? false
+                          ? i.install(
+                              TomSecretsIntegration.docker,
+                              dockerEveryRegistry: true,
+                            )
+                          : _dropEveryRegistry(i),
+                    ),
+                  ),
+          ),
         ),
         const SizedBox(height: 8),
         Text(
@@ -1462,67 +1587,79 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             key: const Key('tsm-autofill-unavailable'),
           )
         else ...[
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  state.providerEnabled
-                      ? 'Tom Secrets Manager is turned on as an AutoFill '
-                            'provider in System Settings.'
-                      : 'Turn on Tom Secrets Manager in System Settings › '
-                            'General › AutoFill & Passwords (macOS 15; '
-                            'Passwords › Password Options before).',
-                  key: const Key('tsm-autofill-system'),
+          TomSecretsSetting(
+            id: 'autofill-provider',
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    state.providerEnabled
+                        ? 'Tom Secrets Manager is turned on as an AutoFill '
+                              'provider in System Settings.'
+                        : 'Turn on Tom Secrets Manager in System Settings › '
+                              'General › AutoFill & Passwords (macOS 15; '
+                              'Passwords › Password Options before).',
+                    key: const Key('tsm-autofill-system'),
+                  ),
                 ),
-              ),
-              TextButton(
-                key: const Key('tsm-autofill-open-settings'),
-                onPressed: () => unawaited(autofill.openSettings()),
-                child: const Text('Open System Settings'),
-              ),
-            ],
-          ),
-          SwitchListTile(
-            key: const Key('tsm-autofill-enabled'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Fill passwords with Tom Secrets Manager'),
-            subtitle: Text(
-              autofill.lastWritten == null
-                  ? 'Off deletes the copy and its key from this Mac.'
-                  : 'Copy written ${TimeOfDay.fromDateTime(autofill.lastWritten!).format(context)}; '
-                        'off deletes it and its key from this Mac.',
+                TextButton(
+                  key: const Key('tsm-autofill-open-settings'),
+                  onPressed: () => unawaited(autofill.openSettings()),
+                  child: const Text('Open System Settings'),
+                ),
+              ],
             ),
-            value: autofill.enabled,
-            onChanged: (v) => unawaited(autofill.setEnabled(v)),
           ),
-          SwitchListTile(
-            key: const Key('tsm-autofill-quicktype'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: const Text('QuickType suggestions'),
-            subtitle: const Text(
-              'The keyboard suggests the login of the site (its site and user '
-              'name are registered with macOS, never a password).',
+          TomSecretsSetting(
+            id: 'autofill-enabled',
+            child: SwitchListTile(
+              key: const Key('tsm-autofill-enabled'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Fill passwords with Tom Secrets Manager'),
+              subtitle: Text(
+                autofill.lastWritten == null
+                    ? 'Off deletes the copy and its key from this Mac.'
+                    : 'Copy written ${TimeOfDay.fromDateTime(autofill.lastWritten!).format(context)}; '
+                          'off deletes it and its key from this Mac.',
+              ),
+              value: autofill.enabled,
+              onChanged: (v) => unawaited(autofill.setEnabled(v)),
             ),
-            value: autofill.quickType,
-            onChanged: autofill.enabled
-                ? (v) => unawaited(autofill.setQuickType(v))
-                : null,
           ),
-          Text(
-            tomSecretsNewPasskeyRule +
-                switch (autofill.waitingPasskeys.length) {
-                  0 => '',
-                  1 =>
-                    ' One passkey waits for its vault on the Proposals '
-                        'screen.',
-                  final n =>
-                    ' $n passkeys wait for their vault on the '
-                        'Proposals screen.',
-                },
-            key: const Key('tsm-autofill-passkey-rule'),
-            style: theme.textTheme.bodySmall,
+          TomSecretsSetting(
+            id: 'autofill-quicktype',
+            child: SwitchListTile(
+              key: const Key('tsm-autofill-quicktype'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('QuickType suggestions'),
+              subtitle: const Text(
+                'The keyboard suggests the login of the site (its site and user '
+                'name are registered with macOS, never a password).',
+              ),
+              value: autofill.quickType,
+              onChanged: autofill.enabled
+                  ? (v) => unawaited(autofill.setQuickType(v))
+                  : null,
+            ),
+          ),
+          TomSecretsSetting(
+            id: 'autofill-passkey-rule',
+            child: Text(
+              tomSecretsNewPasskeyRule +
+                  switch (autofill.waitingPasskeys.length) {
+                    0 => '',
+                    1 =>
+                      ' One passkey waits for its vault on the Proposals '
+                          'screen.',
+                    final n =>
+                      ' $n passkeys wait for their vault on the '
+                          'Proposals screen.',
+                  },
+              key: const Key('tsm-autofill-passkey-rule'),
+              style: theme.textTheme.bodySmall,
+            ),
           ),
           if (autofill.error case final error?)
             Text(
@@ -1569,33 +1706,36 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                           '${passkeys.listed == 1 ? 'passkey' : 'passkeys'} '
                           'listed'}.',
         }, key: const Key('tsm-windows-passkeys-state')),
-        Row(
-          children: [
-            if (!registered)
-              FilledButton.tonal(
-                key: const Key('tsm-windows-passkeys-register'),
-                onPressed: passkeys.busy || status == null
-                    ? null
-                    : () => unawaited(passkeys.register()),
-                child: const Text('Add to Windows'),
-              )
-            else
+        TomSecretsSetting(
+          id: 'windows-passkeys',
+          child: Row(
+            children: [
+              if (!registered)
+                FilledButton.tonal(
+                  key: const Key('tsm-windows-passkeys-register'),
+                  onPressed: passkeys.busy || status == null
+                      ? null
+                      : () => unawaited(passkeys.register()),
+                  child: const Text('Add to Windows'),
+                )
+              else
+                TextButton(
+                  key: const Key('tsm-windows-passkeys-unregister'),
+                  onPressed: passkeys.busy
+                      ? null
+                      : () => unawaited(passkeys.unregister()),
+                  child: const Text('Remove from Windows'),
+                ),
+              const SizedBox(width: 8),
               TextButton(
-                key: const Key('tsm-windows-passkeys-unregister'),
+                key: const Key('tsm-windows-passkeys-refresh'),
                 onPressed: passkeys.busy
                     ? null
-                    : () => unawaited(passkeys.unregister()),
-                child: const Text('Remove from Windows'),
+                    : () => unawaited(passkeys.refresh()),
+                child: const Text('Check again'),
               ),
-            const SizedBox(width: 8),
-            TextButton(
-              key: const Key('tsm-windows-passkeys-refresh'),
-              onPressed: passkeys.busy
-                  ? null
-                  : () => unawaited(passkeys.refresh()),
-              child: const Text('Check again'),
-            ),
-          ],
+            ],
+          ),
         ),
         if (passkeys.error case final error?)
           Text(
@@ -1646,25 +1786,28 @@ class _SettingsState extends State<TomSecretsSettingsView> {
       // development build offers to trust it, and says so while it does
       // (protocol.md 5.5).
       if (tomSecretsDevelopmentBuild)
-        SwitchListTile(
-          key: const Key('tsm-browser-development-extension'),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Trust the development extension'),
-          subtitle: const Text(
-            'Development builds only. Its key is public: any extension built '
-            'with it gets the same id.',
+        TomSecretsSetting(
+          id: 'browser-development-extension',
+          child: SwitchListTile(
+            key: const Key('tsm-browser-development-extension'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Trust the development extension'),
+            subtitle: const Text(
+              'Development builds only. Its key is public: any extension built '
+              'with it gets the same id.',
+            ),
+            value: _draft['browserDevelopmentExtension'] == true,
+            onChanged: _report == null
+                ? null
+                : (v) {
+                    _set(
+                      'browserDevelopmentExtension',
+                      v ? true : null,
+                      now: true,
+                    );
+                  },
           ),
-          value: _draft['browserDevelopmentExtension'] == true,
-          onChanged: _report == null
-              ? null
-              : (v) {
-                  _set(
-                    'browserDevelopmentExtension',
-                    v ? true : null,
-                    now: true,
-                  );
-                },
         ),
       if (tomSecretsDevelopmentBuild &&
           _draft['browserDevelopmentExtension'] == true)
@@ -1677,27 +1820,33 @@ class _SettingsState extends State<TomSecretsSettingsView> {
         ),
       for (final b in shown)
         if (b.sandboxed case final reason?)
-          ListTile(
-            key: Key('tsm-browser-${b.browser.name}'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text(b.browser.label),
-            subtitle: Text(reason),
+          TomSecretsSetting(
+            id: 'browsers',
+            child: ListTile(
+              key: Key('tsm-browser-${b.browser.name}'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(b.browser.label),
+              subtitle: Text(reason),
+            ),
           )
         else
-          SwitchListTile(
-            key: Key('tsm-browser-${b.browser.name}'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text(b.browser.label),
-            subtitle: Text(
-              '${b.manifest}'
-              '${b.installed && !b.current ? ' — needs repair: ${b.problems.join(', ')}' : ''}',
+          TomSecretsSetting(
+            id: 'browsers',
+            child: SwitchListTile(
+              key: Key('tsm-browser-${b.browser.name}'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(b.browser.label),
+              subtitle: Text(
+                '${b.manifest}'
+                '${b.installed && !b.current ? ' — needs repair: ${b.problems.join(', ')}' : ''}',
+              ),
+              value: b.installed,
+              onChanged: missing
+                  ? null
+                  : (v) => unawaited(_switchBrowser(b.browser, v)),
             ),
-            value: b.installed,
-            onChanged: missing
-                ? null
-                : (v) => unawaited(_switchBrowser(b.browser, v)),
           ),
     ];
   }
@@ -1717,43 +1866,49 @@ class _SettingsState extends State<TomSecretsSettingsView> {
         'device reads: your edits are written only by "Save in the '
         'primary vault".',
       ),
-      TextField(
-        key: const Key('tsm-settings-config'),
-        controller: _config,
-        maxLines: 14,
-        minLines: 6,
-        style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-        onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(
-          hintText:
-              'dimensions:\n  - name: host\n  - name: env\n'
-              '    default: dev\nstores:\n  prod:\n    - name: prod\n'
-              '      github: {repository: owner/vault, path: prod.kdbx}',
-          errorText: _configError,
-          border: const OutlineInputBorder(),
+      TomSecretsSetting(
+        id: 'shared-config',
+        child: TextField(
+          key: const Key('tsm-settings-config'),
+          controller: _config,
+          maxLines: 14,
+          minLines: 6,
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            hintText:
+                'dimensions:\n  - name: host\n  - name: env\n'
+                '    default: dev\nstores:\n  prod:\n    - name: prod\n'
+                '      github: {repository: owner/vault, path: prod.kdbx}',
+            errorText: _configError,
+            border: const OutlineInputBorder(),
+          ),
         ),
       ),
       const SizedBox(height: 8),
-      Row(
-        children: [
-          FilledButton.tonal(
-            key: const Key('tsm-settings-config-save'),
-            onPressed: _configChanged(context)
-                ? () => unawaited(_saveConfig())
-                : null,
-            child: const Text('Save in the primary vault'),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              _configChanged(context)
-                  ? 'Not saved: every device still reads the saved version.'
-                  : 'Saved: this is what every device reads.',
-              key: const Key('tsm-settings-config-state'),
-              style: theme.textTheme.bodySmall,
+      TomSecretsSetting(
+        id: 'shared-config',
+        child: Row(
+          children: [
+            FilledButton.tonal(
+              key: const Key('tsm-settings-config-save'),
+              onPressed: _configChanged(context)
+                  ? () => unawaited(_saveConfig())
+                  : null,
+              child: const Text('Save in the primary vault'),
             ),
-          ),
-        ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                _configChanged(context)
+                    ? 'Not saved: every device still reads the saved version.'
+                    : 'Saved: this is what every device reads.',
+                key: const Key('tsm-settings-config-state'),
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ),
       ),
     ],
   );
@@ -1830,22 +1985,28 @@ class _AutoTypeSettingsState extends State<_AutoTypeSettings> {
     final quick = context.watch<TomSecretsQuickAccess>();
     final support = quick.support;
     final theme = Theme.of(context);
-    Widget hotkey(String key, String label) => Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Row(
-        children: [
-          Expanded(child: Text(label)),
-          SizedBox(
-            width: 220,
-            child: TextField(
-              key: Key('tsm-settings-hotkey-$key'),
-              controller: _field(quick, key),
-              decoration: const InputDecoration(isDense: true, hintText: 'off'),
-              onSubmitted: (_) => unawaited(_set(quick, key)),
-              onTapOutside: (_) => unawaited(_set(quick, key)),
+    Widget hotkey(String key, String label) => TomSecretsSetting(
+      id: 'hotkey-$key',
+      child: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(
+          children: [
+            Expanded(child: Text(label)),
+            SizedBox(
+              width: 220,
+              child: TextField(
+                key: Key('tsm-settings-hotkey-$key'),
+                controller: _field(quick, key),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  hintText: 'off',
+                ),
+                onSubmitted: (_) => unawaited(_set(quick, key)),
+                onTapOutside: (_) => unawaited(_set(quick, key)),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
     return TomSecretsSection(
@@ -1860,34 +2021,37 @@ class _AutoTypeSettingsState extends State<_AutoTypeSettings> {
           style: theme.textTheme.bodySmall,
         ),
         const SizedBox(height: 6),
-        Row(
-          children: [
-            Icon(
-              support.available ? Icons.check_circle : Icons.info_outline,
-              size: 18,
-              color: support.available
-                  ? theme.colorScheme.primary
-                  : theme.colorScheme.error,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                support.available
-                    ? 'Auto-type works on this machine.'
-                    : (support.reason ?? 'Auto-type does not work here.'),
-                key: const Key('tsm-settings-auto-type-state'),
+        TomSecretsSetting(
+          id: 'auto-type',
+          child: Row(
+            children: [
+              Icon(
+                support.available ? Icons.check_circle : Icons.info_outline,
+                size: 18,
+                color: support.available
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.error,
               ),
-            ),
-            if (support.permissionNeeded && quick.keyboard != null)
-              FilledButton.tonal(
-                key: const Key('tsm-settings-auto-type-grant'),
-                onPressed: () async {
-                  await quick.keyboard!.requestPermission();
-                  if (mounted) setState(() {});
-                },
-                child: const Text('Grant…'),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  support.available
+                      ? 'Auto-type works on this machine.'
+                      : (support.reason ?? 'Auto-type does not work here.'),
+                  key: const Key('tsm-settings-auto-type-state'),
+                ),
               ),
-          ],
+              if (support.permissionNeeded && quick.keyboard != null)
+                FilledButton.tonal(
+                  key: const Key('tsm-settings-auto-type-grant'),
+                  onPressed: () async {
+                    await quick.keyboard!.requestPermission();
+                    if (mounted) setState(() {});
+                  },
+                  child: const Text('Grant…'),
+                ),
+            ],
+          ),
         ),
         if (quick.hotkeys != null) ...[
           hotkey(
@@ -1957,22 +2121,25 @@ class _ServiceChoiceTile extends StatelessWidget {
           style: TextStyle(color: theme.hintColor),
         ),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton.tonal(
-              key: const Key('tsm-settings-service-choice-change'),
-              onPressed: choice.ask,
-              child: const Text('Change…'),
-            ),
-            if (remembered != null)
-              OutlinedButton(
-                key: const Key('tsm-settings-service-choice-forget'),
-                onPressed: () => unawaited(choice.forgetRemembered()),
-                child: const Text('Ask at every start'),
+        TomSecretsSetting(
+          id: 'service-choice',
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonal(
+                key: const Key('tsm-settings-service-choice-change'),
+                onPressed: choice.ask,
+                child: const Text('Change…'),
               ),
-          ],
+              if (remembered != null)
+                OutlinedButton(
+                  key: const Key('tsm-settings-service-choice-forget'),
+                  onPressed: () => unawaited(choice.forgetRemembered()),
+                  child: const Text('Ask at every start'),
+                ),
+            ],
+          ),
         ),
       ],
     );
@@ -2070,44 +2237,47 @@ class _ServiceInstallTileState extends State<_ServiceInstallTile> {
             ),
           ),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton.tonal(
-              key: const Key('tsm-settings-service-install'),
-              onPressed: _busy
-                  ? null
-                  : () => unawaited(
-                      _do(
-                        widget.installer.install,
-                        installed
-                            ? 'Updated from this app. The service running '
-                                  'now goes on until it is stopped; the '
-                                  'installed one starts at the next login or '
-                                  'start.'
-                            : 'Installed. The service running now goes on '
-                                  'until it is stopped; the installed one '
-                                  'starts at the next login or start.',
-                      ),
-                    ),
-              child: Text(installed ? 'Update from this app' : 'Install'),
-            ),
-            if (installed)
-              OutlinedButton(
-                key: const Key('tsm-settings-service-uninstall'),
+        TomSecretsSetting(
+          id: 'service-install',
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonal(
+                key: const Key('tsm-settings-service-install'),
                 onPressed: _busy
                     ? null
                     : () => unawaited(
                         _do(
-                          widget.installer.uninstall,
-                          'Removed. The app starts the service from its own '
-                          'folder again.',
+                          widget.installer.install,
+                          installed
+                              ? 'Updated from this app. The service running '
+                                    'now goes on until it is stopped; the '
+                                    'installed one starts at the next login or '
+                                    'start.'
+                              : 'Installed. The service running now goes on '
+                                    'until it is stopped; the installed one '
+                                    'starts at the next login or start.',
                         ),
                       ),
-                child: const Text('Remove'),
+                child: Text(installed ? 'Update from this app' : 'Install'),
               ),
-          ],
+              if (installed)
+                OutlinedButton(
+                  key: const Key('tsm-settings-service-uninstall'),
+                  onPressed: _busy
+                      ? null
+                      : () => unawaited(
+                          _do(
+                            widget.installer.uninstall,
+                            'Removed. The app starts the service from its own '
+                            'folder again.',
+                          ),
+                        ),
+                  child: const Text('Remove'),
+                ),
+            ],
+          ),
         ),
         if (_message != null)
           Padding(
@@ -2197,63 +2367,69 @@ class _UnlockSectionState extends State<TomSecretsUnlockSettings> {
         const SizedBox(height: 8),
         Text(pinState, key: const Key('tsm-settings-pin-state')),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            if (!quick.pinOn)
-              FilledButton.tonal(
-                key: const Key('tsm-settings-pin-set'),
-                onPressed: _busy || c.locked
-                    ? null
-                    : () => unawaited(_setPin('The PIN is set.')),
-                child: const Text('Set a PIN'),
-              ),
-            if (quick.pinToRearm)
-              FilledButton.tonal(
-                key: const Key('tsm-settings-pin-rearm'),
-                onPressed: _busy
-                    ? null
-                    : () => unawaited(_setPin('The PIN unlocks again.')),
-                child: const Text('Type the PIN'),
-              ),
-            if (quick.pinOn && !quick.pinToRearm)
-              OutlinedButton(
-                key: const Key('tsm-settings-pin-change'),
-                onPressed: _busy
-                    ? null
-                    : () => unawaited(_setPin('The PIN is changed.')),
-                child: const Text('Change the PIN'),
-              ),
-            if (quick.pinOn)
-              OutlinedButton(
-                key: const Key('tsm-settings-pin-remove'),
-                onPressed: _busy
-                    ? null
-                    : () => unawaited(
-                        _run(c.removeQuickPin, 'The PIN is removed.'),
-                      ),
-                child: const Text('Remove the PIN'),
-              ),
-          ],
+        TomSecretsSetting(
+          id: 'unlock-pin',
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (!quick.pinOn)
+                FilledButton.tonal(
+                  key: const Key('tsm-settings-pin-set'),
+                  onPressed: _busy || c.locked
+                      ? null
+                      : () => unawaited(_setPin('The PIN is set.')),
+                  child: const Text('Set a PIN'),
+                ),
+              if (quick.pinToRearm)
+                FilledButton.tonal(
+                  key: const Key('tsm-settings-pin-rearm'),
+                  onPressed: _busy
+                      ? null
+                      : () => unawaited(_setPin('The PIN unlocks again.')),
+                  child: const Text('Type the PIN'),
+                ),
+              if (quick.pinOn && !quick.pinToRearm)
+                OutlinedButton(
+                  key: const Key('tsm-settings-pin-change'),
+                  onPressed: _busy
+                      ? null
+                      : () => unawaited(_setPin('The PIN is changed.')),
+                  child: const Text('Change the PIN'),
+                ),
+              if (quick.pinOn)
+                OutlinedButton(
+                  key: const Key('tsm-settings-pin-remove'),
+                  onPressed: _busy
+                      ? null
+                      : () => unawaited(
+                          _run(c.removeQuickPin, 'The PIN is removed.'),
+                        ),
+                  child: const Text('Remove the PIN'),
+                ),
+            ],
+          ),
         ),
         if (os.host != null && widget.showBiometric)
-          SwitchListTile(
-            key: const Key('tsm-settings-quick-biometric'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text('Unlock with ${os.label} after a lock'),
-            subtitle: Text(
-              os.offered
-                  ? '${os.label} releases the keys the service holds sealed in '
-                        'its memory: nothing of the master password is kept '
-                        'for it.'
-                  : '${os.label} is not set up here or cannot be used now.',
+          TomSecretsSetting(
+            id: 'unlock-biometric',
+            child: SwitchListTile(
+              key: const Key('tsm-settings-quick-biometric'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text('Unlock with ${os.label} after a lock'),
+              subtitle: Text(
+                os.offered
+                    ? '${os.label} releases the keys the service holds sealed in '
+                          'its memory: nothing of the master password is kept '
+                          'for it.'
+                    : '${os.label} is not set up here or cannot be used now.',
+              ),
+              value: os.quickOn,
+              onChanged: os.offered && !os.busy && !_busy
+                  ? (on) => unawaited(os.setQuickOn(on))
+                  : null,
             ),
-            value: os.quickOn,
-            onChanged: os.offered && !os.busy && !_busy
-                ? (on) => unawaited(os.setQuickOn(on))
-                : null,
           ),
         Text(
           '$tomSecretsPinSurvives ${os.host == null
@@ -2297,23 +2473,26 @@ class TomSecretsRefreshWhileOpenField extends StatelessWidget {
     final current = refresher.interval?.inSeconds ?? 0;
     final choices = {...tomSecretsRefreshWhileOpenChoices, current}.toList()
       ..sort();
-    return Row(
-      children: [
-        const Flexible(
-          child: Text('While this app is open, check for changes every  '),
-        ),
-        DropdownButton<int>(
-          key: const Key('tsm-settings-refresh-open'),
-          value: current,
-          items: [
-            for (final c in choices)
-              DropdownMenuItem(value: c, child: Text(label(c))),
-          ],
-          onChanged: (v) {
-            if (v != null) unawaited(refresher.setIntervalSeconds(v));
-          },
-        ),
-      ],
+    return TomSecretsSetting(
+      id: 'refresh-open',
+      child: Row(
+        children: [
+          const Flexible(
+            child: Text('While this app is open, check for changes every  '),
+          ),
+          DropdownButton<int>(
+            key: const Key('tsm-settings-refresh-open'),
+            value: current,
+            items: [
+              for (final c in choices)
+                DropdownMenuItem(value: c, child: Text(label(c))),
+            ],
+            onChanged: (v) {
+              if (v != null) unawaited(refresher.setIntervalSeconds(v));
+            },
+          ),
+        ],
+      ),
     );
   }
 }

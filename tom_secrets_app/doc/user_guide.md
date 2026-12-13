@@ -2498,6 +2498,15 @@ Each setting says whose it is. Every setting, with its default and the file it
 is kept in, is in the
 [configuration reference](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/configuration.md).
 
+**To find a setting:** on Settings the search field in the top bar reads
+"Search settings" (Cmd/Ctrl+F goes there). Type a name or a word such as
+"lock", "idle", "breach" or "ssh": only the matching settings stay, tinted,
+and the list of matches above them names each with its section. Enter goes
+to the first match and puts the cursor on it; a match in the list goes to
+that one. Esc clears the search. When nothing matches, "Search the user
+guide" searches this guide on GitHub. On any other screen the field
+searches the vaults again.
+
 **There is no Save to press.** Every setting applies as you change it:
 switches, choices and the + and − buttons at once (a quick run of clicks
 is written once, half a second after the last), text fields when you press

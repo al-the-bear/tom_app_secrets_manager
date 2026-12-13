@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.44
+
+- Settings can be searched: on Settings the top bar's field reads "Search
+  settings" (Cmd/Ctrl+F); typing keeps only the matching settings, tinted,
+  with the matches listed above them; Enter or a match goes to the setting
+  and focuses it; Esc clears; no match offers searching the user guide.
+  The phone's Settings has a search field of its own.
+
 ## 0.1.43
 
 - Every screen before the vaults are open (Take over the service, the

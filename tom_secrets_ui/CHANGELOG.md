@@ -2,6 +2,14 @@
 
 ## 0.1.0
 
+- The settings search: `TomSecretsSettingsSearch` over an index of
+  `TomSecretsSettingEntry` (`tomSecretsDesktopSettingsIndex`, sections
+  `TomSecretsSettingsSections`), `TomSecretsSetting` around every setting
+  (hidden, highlighted, scrolled to and focused), `TomSecretsSettingsScope`,
+  `TomSecretsSettingsSectionGate`, `TomSecretsSettingsSearchHeader`,
+  `TomSecretsSettingsSearchField`; the top bar searches the settings on
+  Settings. `package:tom_secrets_ui/settings_index_check.dart` holds the
+  index test both apps run.
 - `TomSecretsServiceBackActions` on the start-up gates (connection, claim,
   unlock, PIN): `TomSecretsServiceChoice.back` (the connection closed, the
   choice shown) and `useOwn({forgetRemembered})`; `nameOf`, `ownKind`,

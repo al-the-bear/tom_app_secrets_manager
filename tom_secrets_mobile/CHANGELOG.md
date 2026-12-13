@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- Settings has a search field (`tomSecretsMobileSettingsIndex`): the
+  matching settings stay, the first is a Search key away.
 - A hidden password field in the entry editor takes a paste from the
   long-press menu (Paste, no Copy or Cut).
 - A new passkey of a site no vault holds, with more than one vault, asks

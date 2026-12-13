@@ -17,6 +17,7 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'mobile_autofill.dart';
 import 'mobile_documents.dart';
 import 'mobile_engine.dart';
+import 'mobile_settings_index.dart';
 
 /// The settings view.
 class TomSecretsMobileSettingsView extends StatefulWidget {
@@ -48,6 +49,18 @@ class TomSecretsMobileSettingsView extends StatefulWidget {
 
 class _SettingsState extends State<TomSecretsMobileSettingsView> {
   TomSecretsMobileSettings get _settings => widget.engine.settings;
+
+  // The settings search (tsm_ux5): a field of its own above the list,
+  // the phone having no top bar search.
+  final TomSecretsSettingsSearch _search = TomSecretsSettingsSearch(
+    tomSecretsMobileSettingsIndex,
+  );
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   /// Whether the Autofill service is the device's, as last asked (null:
   /// the device has none).
@@ -120,19 +133,22 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
     int value,
     List<int> options,
     String Function(int) label,
-  ) => ListTile(
-    title: Text(title),
-    trailing: DropdownButton<int>(
-      key: Key('tsm-mobile-setting-$key'),
-      value: options.contains(value) ? value : null,
-      hint: Text(label(value)),
-      items: [
-        for (final o in options)
-          DropdownMenuItem(value: o, child: Text(label(o))),
-      ],
-      onChanged: (v) {
-        if (v != null) unawaited(_set(key, v));
-      },
+  ) => TomSecretsSetting(
+    id: key,
+    child: ListTile(
+      title: Text(title),
+      trailing: DropdownButton<int>(
+        key: Key('tsm-mobile-setting-$key'),
+        value: options.contains(value) ? value : null,
+        hint: Text(label(value)),
+        items: [
+          for (final o in options)
+            DropdownMenuItem(value: o, child: Text(label(o))),
+        ],
+        onChanged: (v) {
+          if (v != null) unawaited(_set(key, v));
+        },
+      ),
     ),
   );
 
@@ -145,29 +161,36 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
   @override
   Widget build(BuildContext context) {
     final os = context.watch<TomSecretsOsUnlock>();
-    return ListView(
+    final list = ListView(
       key: const Key('tsm-mobile-settings'),
       children: [
-        SwitchListTile(
-          key: const Key('tsm-mobile-setting-biometric'),
-          title: Text('Unlock with ${os.label}'),
-          subtitle: Text(
-            !os.offered
-                ? '${os.label} is not set up on this device.'
-                : '${os.gateOnly ? 'The master password is kept in the keychain behind ${os.label}.' : 'The master password is kept under a key only ${os.label} releases.'} '
-                      'It unlocks after the app was closed too, so you seldom '
-                      'type the master password and may forget it: type it '
-                      'now and then.',
-            key: const Key('tsm-mobile-setting-biometric-warning'),
+        TomSecretsSettingsSearchHeader(
+          guide: tomSecretsMobileUserGuide,
+          openUrl: context.read<TomSecretsHost>().openUrl,
+        ),
+        TomSecretsSetting(
+          id: 'biometric',
+          child: SwitchListTile(
+            key: const Key('tsm-mobile-setting-biometric'),
+            title: Text('Unlock with ${os.label}'),
+            subtitle: Text(
+              !os.offered
+                  ? '${os.label} is not set up on this device.'
+                  : '${os.gateOnly ? 'The master password is kept in the keychain behind ${os.label}.' : 'The master password is kept under a key only ${os.label} releases.'} '
+                        'It unlocks after the app was closed too, so you seldom '
+                        'type the master password and may forget it: type it '
+                        'now and then.',
+              key: const Key('tsm-mobile-setting-biometric-warning'),
+            ),
+            value: os.offered && _settings.biometric,
+            onChanged: !os.offered || os.busy
+                ? null
+                : (on) async {
+                    await _settings.setBiometric(on);
+                    await os.setSaved(on);
+                    if (mounted) setState(() {});
+                  },
           ),
-          value: os.offered && _settings.biometric,
-          onChanged: !os.offered || os.busy
-              ? null
-              : (on) async {
-                  await _settings.setBiometric(on);
-                  await os.setSaved(on);
-                  if (mounted) setState(() {});
-                },
         ),
         if (os.message case final m?)
           Padding(
@@ -202,162 +225,204 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
         ),
         const Divider(),
         if (widget.onHealth case final open?)
-          ListTile(
-            key: const Key('tsm-mobile-health'),
-            leading: const Icon(Icons.health_and_safety_outlined),
-            title: const Text('Health'),
-            subtitle: const Text(
-              'Weak, reused, old, expiring and breached passwords, short '
-              'keys.',
+          TomSecretsSetting(
+            id: 'health',
+            child: ListTile(
+              key: const Key('tsm-mobile-health'),
+              leading: const Icon(Icons.health_and_safety_outlined),
+              title: const Text('Health'),
+              subtitle: const Text(
+                'Weak, reused, old, expiring and breached passwords, short '
+                'keys.',
+              ),
+              onTap: open,
             ),
-            onTap: open,
           ),
-        SwitchListTile(
-          key: const Key('tsm-mobile-breach-check'),
-          title: const Text('Check passwords against known breaches'),
-          subtitle: const Text(
-            'Have I Been Pwned is asked with the first five characters of '
-            'each password\'s SHA-1 hash: new and changed passwords at '
-            'once, all of them once a week while the app is open.',
+        TomSecretsSetting(
+          id: 'breach-check',
+          child: SwitchListTile(
+            key: const Key('tsm-mobile-breach-check'),
+            title: const Text('Check passwords against known breaches'),
+            subtitle: const Text(
+              'Have I Been Pwned is asked with the first five characters of '
+              'each password\'s SHA-1 hash: new and changed passwords at '
+              'once, all of them once a week while the app is open.',
+            ),
+            value: context.watch<TomSecretsHealth>().breachEnabled,
+            onChanged: (on) =>
+                context.read<TomSecretsHealth>().setBreachEnabled(on),
           ),
-          value: context.watch<TomSecretsHealth>().breachEnabled,
-          onChanged: (on) =>
-              context.read<TomSecretsHealth>().setBreachEnabled(on),
         ),
         const Divider(),
-        ListTile(
-          key: const Key('tsm-mobile-shares'),
-          leading: const Icon(Icons.move_to_inbox_outlined),
-          title: const Text('Shares'),
-          subtitle: const Text(
-            'Import entries someone shared with you: pasted, scanned, from a '
-            'file or your inbox.',
+        TomSecretsSetting(
+          id: 'shares',
+          child: ListTile(
+            key: const Key('tsm-mobile-shares'),
+            leading: const Icon(Icons.move_to_inbox_outlined),
+            title: const Text('Shares'),
+            subtitle: const Text(
+              'Import entries someone shared with you: pasted, scanned, from a '
+              'file or your inbox.',
+            ),
+            onTap: () => unawaited(tomSecretsOpenMobileShares(context)),
           ),
-          onTap: () => unawaited(tomSecretsOpenMobileShares(context)),
         ),
         if (widget.autofill != null && _autofillOn != null) ...[
           const Divider(),
-          ListTile(
-            key: const Key('tsm-mobile-autofill'),
-            leading: const Icon(Icons.password_rounded),
-            title: const Text('Autofill service'),
-            subtitle: Text(
-              _autofillOn!
-                  ? 'Apps and browsers fill logins from your personal and '
-                        'shared vaults, after your fingerprint.'
-                  : 'Turn Tom Secrets on as the autofill service to fill '
-                        'logins in apps and browsers.',
+          TomSecretsSetting(
+            id: 'autofill',
+            child: ListTile(
+              key: const Key('tsm-mobile-autofill'),
+              leading: const Icon(Icons.password_rounded),
+              title: const Text('Autofill service'),
+              subtitle: Text(
+                _autofillOn!
+                    ? 'Apps and browsers fill logins from your personal and '
+                          'shared vaults, after your fingerprint.'
+                    : 'Turn Tom Secrets on as the autofill service to fill '
+                          'logins in apps and browsers.',
+              ),
+              trailing: _autofillOn!
+                  ? const Icon(Icons.check_circle_outline_rounded)
+                  : TextButton(
+                      key: const Key('tsm-mobile-autofill-on'),
+                      onPressed: () async {
+                        await widget.autofill!.openSettings();
+                        await _readAutofill();
+                      },
+                      child: const Text('Turn on'),
+                    ),
             ),
-            trailing: _autofillOn!
-                ? const Icon(Icons.check_circle_outline_rounded)
-                : TextButton(
-                    key: const Key('tsm-mobile-autofill-on'),
-                    onPressed: () async {
-                      await widget.autofill!.openSettings();
-                      await _readAutofill();
-                    },
-                    child: const Text('Turn on'),
-                  ),
           ),
-          const ListTile(
-            key: Key('tsm-mobile-passkey-rule'),
-            dense: true,
-            leading: Icon(Icons.key_rounded),
-            title: Text('New passkeys (Android 14 and later)'),
-            subtitle: Text(tomSecretsNewPasskeyRule),
+          const TomSecretsSetting(
+            id: 'passkey-rule',
+            child: ListTile(
+              key: Key('tsm-mobile-passkey-rule'),
+              dense: true,
+              leading: Icon(Icons.key_rounded),
+              title: Text('New passkeys (Android 14 and later)'),
+              subtitle: Text(tomSecretsNewPasskeyRule),
+            ),
           ),
         ],
         const Divider(),
-        ListTile(
-          title: Text('Vaults', style: Theme.of(context).textTheme.titleSmall),
+        TomSecretsSetting(
+          id: 'vaults',
+          child: ListTile(
+            title: Text(
+              'Vaults',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ),
         ),
         for (final MapEntry(key: name, value: locator)
             in widget.engine.locators.entries)
-          ListTile(
-            key: Key('tsm-mobile-vault-locator-$name'),
-            dense: true,
-            leading: Icon(
-              locator.startsWith('file:')
-                  ? Icons.description_outlined
-                  : Icons.cloud_outlined,
-            ),
-            title: Text(name),
-            subtitle: Text(
-              '$locator'
-              '${context.watch<TomSecretsServiceConnection>().stores[name]?.state == 'unavailable' ? ' · not reachable on this device' : ''}',
+          TomSecretsSetting(
+            id: 'vaults',
+            child: ListTile(
+              key: Key('tsm-mobile-vault-locator-$name'),
+              dense: true,
+              leading: Icon(
+                locator.startsWith('file:')
+                    ? Icons.description_outlined
+                    : Icons.cloud_outlined,
+              ),
+              title: Text(name),
+              subtitle: Text(
+                '$locator'
+                '${context.watch<TomSecretsServiceConnection>().stores[name]?.state == 'unavailable' ? ' · not reachable on this device' : ''}',
+              ),
             ),
           ),
         if (widget.engine.documents != null)
-          ListTile(
-            key: const Key('tsm-mobile-add-file-vault'),
-            leading: const Icon(Icons.note_add_outlined),
-            title: const Text('Add a vault from a file'),
-            subtitle: const Text(
-              'A KDBX file in Files (e.g. iCloud Drive): read when you '
-              'unlock, written back when you save; no copy is kept.',
+          TomSecretsSetting(
+            id: 'add-file-vault',
+            child: ListTile(
+              key: const Key('tsm-mobile-add-file-vault'),
+              leading: const Icon(Icons.note_add_outlined),
+              title: const Text('Add a vault from a file'),
+              subtitle: const Text(
+                'A KDBX file in Files (e.g. iCloud Drive): read when you '
+                'unlock, written back when you save; no copy is kept.',
+              ),
+              onTap: () => unawaited(_addFileVault()),
             ),
-            onTap: () => unawaited(_addFileVault()),
           ),
-        SwitchListTile(
-          key: const Key('tsm-mobile-show-product'),
-          title: const Text('Show the app\'s own groups'),
-          subtitle: const Text(
-            'The vault lists and the search also show what Tom Secrets '
-            'Manager keeps for itself (.tom-secrets, tsm.grants, '
-            'tsm.sharing), read-only. Off again after a lock.',
+        TomSecretsSetting(
+          id: 'show-product',
+          child: SwitchListTile(
+            key: const Key('tsm-mobile-show-product'),
+            title: const Text('Show the app\'s own groups'),
+            subtitle: const Text(
+              'The vault lists and the search also show what Tom Secrets '
+              'Manager keeps for itself (.tom-secrets, tsm.grants, '
+              'tsm.sharing), read-only. Off again after a lock.',
+            ),
+            value: context.watch<TomSecretsSession>().showProductGroups,
+            onChanged: (on) =>
+                context.read<TomSecretsSession>().showProductGroups = on,
           ),
-          value: context.watch<TomSecretsSession>().showProductGroups,
-          onChanged: (on) =>
-              context.read<TomSecretsSession>().showProductGroups = on,
         ),
         const Divider(),
-        ListTile(
-          title: const Text('This device'),
-          subtitle: Text(
-            '${widget.engine.device} · the primary '
-            '${widget.engine.primaryLocator}',
+        TomSecretsSetting(
+          id: 'device',
+          child: ListTile(
+            title: const Text('This device'),
+            subtitle: Text(
+              '${widget.engine.device} · the primary '
+              '${widget.engine.primaryLocator}',
+            ),
           ),
         ),
         // Its key for its slot in the vaults with per-device keys, which a
         // desktop sets by hand when the phone's record has none.
-        const TomSecretsDeviceKeyTile(),
-        const ListTile(
-          title: Text('Kept on this device'),
-          subtitle: Text(
-            'The vaults are fetched into memory at every unlock and dropped '
-            'at the lock; only the keys and the GitHub token stay, in the '
-            'keychain. System vaults are read-only here.',
+        const TomSecretsSetting(
+          id: 'device-key',
+          child: TomSecretsDeviceKeyTile(),
+        ),
+        const TomSecretsSetting(
+          id: 'kept',
+          child: ListTile(
+            title: Text('Kept on this device'),
+            subtitle: Text(
+              'The vaults are fetched into memory at every unlock and dropped '
+              'at the lock; only the keys and the GitHub token stay, in the '
+              'keychain. System vaults are read-only here.',
+            ),
           ),
         ),
         if (widget.onForget case final forget?)
-          ListTile(
-            key: const Key('tsm-mobile-forget'),
-            leading: const Icon(Icons.restart_alt_rounded),
-            title: const Text('Set this device up again'),
-            subtitle: const Text('Locks, then shows the pairing screen.'),
-            onTap: () async {
-              final sure = await showDialog<bool>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Set this device up again?'),
-                  content: const Text(
-                    'The vaults stay on GitHub. Pair with a desktop again to '
-                    'use them here.',
+          TomSecretsSetting(
+            id: 'forget',
+            child: ListTile(
+              key: const Key('tsm-mobile-forget'),
+              leading: const Icon(Icons.restart_alt_rounded),
+              title: const Text('Set this device up again'),
+              subtitle: const Text('Locks, then shows the pairing screen.'),
+              onTap: () async {
+                final sure = await showDialog<bool>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('Set this device up again?'),
+                    content: const Text(
+                      'The vaults stay on GitHub. Pair with a desktop again to '
+                      'use them here.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(false),
+                        child: const Text('Cancel'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.of(context).pop(true),
+                        child: const Text('Set up again'),
+                      ),
+                    ],
                   ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(false),
-                      child: const Text('Cancel'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.of(context).pop(true),
-                      child: const Text('Set up again'),
-                    ),
-                  ],
-                ),
-              );
-              if (sure == true) await forget();
-            },
+                );
+                if (sure == true) await forget();
+              },
+            ),
           ),
         const Divider(),
         // The quick-unlock PIN, held in the engine's memory (part-app,
@@ -365,6 +430,14 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 16),
           child: TomSecretsUnlockSettings(showBiometric: false),
+        ),
+      ],
+    );
+    return Column(
+      children: [
+        TomSecretsSettingsSearchField(search: _search),
+        Expanded(
+          child: TomSecretsSettingsScope(search: _search, child: list),
         ),
       ],
     );
