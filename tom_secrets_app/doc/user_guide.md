@@ -946,6 +946,12 @@ and Windows the copy is marked so that clipboard managers, the Windows
 clipboard history (Win+V) and the cloud clipboard leave it out; on Linux
 a clipboard manager may record it.
 
+A masked field takes a paste (Cmd/Ctrl+V, or Paste in its context menu)
+and stays masked; select all first to replace what is there. Its value
+cannot be copied or cut out of it while masked: only "Copy" takes it, so
+the clipboard is always cleared. Revealed, the field copies like any
+text field.
+
 When the entry changed elsewhere while you edit, the editor says so; your
 unsaved edits are saved over it field by field, or "Discard my edits".
 

@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- A hidden password field in the entry editor takes a paste from the
+  long-press menu (Paste, no Copy or Cut).
 - A new passkey of a site no vault holds, with more than one vault, asks
   "Save the passkey for …" (`TomSecretsMobileEngine.keepPasskey {choose}`);
   Settings › "New passkeys" says the rule (service 0.63.0, core 0.2.78).

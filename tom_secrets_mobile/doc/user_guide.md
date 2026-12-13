@@ -297,6 +297,10 @@ The value goes on the clipboard. It does not go to your other Apple
 devices, and it is cleared after the clipboard timeout (30 seconds by
 default). Android 13 and later hide it from the clipboard preview.
 
+**To paste a password into an entry:** while editing, long-press the
+password field and choose "Paste"; it stays hidden. The menu of a hidden
+field offers no Copy or Cut: the copy button is the only way out.
+
 **To make a password for something outside the vaults:** choose
 **Generator**, then "Generate", then "Copy".
 

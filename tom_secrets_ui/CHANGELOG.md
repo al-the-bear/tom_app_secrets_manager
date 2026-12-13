@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- `TomSecretsProtectedField`: a masked field allows selection again, so
+  paste works (shortcut, context menu, long-press); its context menu holds
+  Paste and Select all only (`tomSecretsMaskedMenuItems`) and the copy and
+  cut shortcuts do nothing while masked.
 - Settings apply as they change (`tomSecretsSettingsApplyNote`): the
   device settings written as they change (coalesced for 500 ms, text fields
   on Enter or leaving them), "Applying…" / "What this section shows is in

@@ -4,12 +4,16 @@
 /// A protected value in the editor (part-app, Screens › Entry editor):
 /// masked, revealed one at a time for a limited time, copied through the
 /// protected clipboard, and a masked field offers no cut or copy
-/// (`TomEditingSurface`, kind password).
+/// (`TomEditingSurface`, kind password). A masked field still takes a paste
+/// (the shortcut, the context menu, the phone's long-press menu) and Select
+/// all; its value leaves it only through the Copy button, which clears the
+/// clipboard after 30 seconds.
 library;
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
 import 'package:tom_ui_support/tom_ui_support.dart';
 
@@ -102,44 +106,93 @@ class TomSecretsProtectedField extends StatelessWidget {
     listenable: reveal,
     builder: (context, _) {
       final shown = reveal.revealed == name;
+      final field = TextField(
+        key: Key('tsm-field-$name'),
+        controller: controller,
+        readOnly: readOnly,
+        obscureText: !shown,
+        contextMenuBuilder: shown ? _fullMenu : _maskedMenu,
+        autocorrect: false,
+        enableSuggestions: false,
+        decoration: InputDecoration(
+          labelText: label,
+          suffixIcon: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                key: Key('tsm-reveal-$name'),
+                tooltip: shown ? 'Hide' : 'Reveal for 30 seconds',
+                icon: Icon(shown ? Icons.visibility_off : Icons.visibility),
+                onPressed: () => reveal.toggle(name),
+              ),
+              IconButton(
+                key: Key('tsm-copy-$name'),
+                tooltip: 'Copy (cleared after 30 seconds)',
+                icon: const Icon(Icons.copy),
+                onPressed: controller.text.isEmpty
+                    ? null
+                    : () async {
+                        await clipboard.copy(controller.text);
+                        onCopied?.call();
+                      },
+              ),
+              ?extra,
+            ],
+          ),
+        ),
+      );
       return TomEditingSurface(
         kind: TomEditingSurfaceKind.password,
-        child: TextField(
-          key: Key('tsm-field-$name'),
-          controller: controller,
-          readOnly: readOnly,
-          obscureText: !shown,
-          enableInteractiveSelection: shown,
-          autocorrect: false,
-          enableSuggestions: false,
-          decoration: InputDecoration(
-            labelText: label,
-            suffixIcon: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  key: Key('tsm-reveal-$name'),
-                  tooltip: shown ? 'Hide' : 'Reveal for 30 seconds',
-                  icon: Icon(shown ? Icons.visibility_off : Icons.visibility),
-                  onPressed: () => reveal.toggle(name),
-                ),
-                IconButton(
-                  key: Key('tsm-copy-$name'),
-                  tooltip: 'Copy (cleared after 30 seconds)',
-                  icon: const Icon(Icons.copy),
-                  onPressed: controller.text.isEmpty
-                      ? null
-                      : () async {
-                          await clipboard.copy(controller.text);
-                          onCopied?.call();
-                        },
-                ),
-                ?extra,
-              ],
-            ),
-          ),
+        // Masked, the copy and cut shortcuts do nothing (the obscured field
+        // refuses them too); paste and select all stay.
+        // Always there, so a reveal keeps the field (and its focus).
+        child: Shortcuts(
+          shortcuts: shown ? const {} : _maskedShortcuts,
+          child: field,
         ),
       );
     },
   );
 }
+
+/// The shortcuts a masked field turns off: copy and cut, on every platform.
+const Map<ShortcutActivator, Intent> _maskedShortcuts = {
+  SingleActivator(LogicalKeyboardKey.keyC, meta: true):
+      DoNothingAndStopPropagationTextIntent(),
+  SingleActivator(LogicalKeyboardKey.keyX, meta: true):
+      DoNothingAndStopPropagationTextIntent(),
+  SingleActivator(LogicalKeyboardKey.keyC, control: true):
+      DoNothingAndStopPropagationTextIntent(),
+  SingleActivator(LogicalKeyboardKey.keyX, control: true):
+      DoNothingAndStopPropagationTextIntent(),
+  SingleActivator(LogicalKeyboardKey.copy):
+      DoNothingAndStopPropagationTextIntent(),
+  SingleActivator(LogicalKeyboardKey.cut):
+      DoNothingAndStopPropagationTextIntent(),
+  SingleActivator(LogicalKeyboardKey.insert, control: true):
+      DoNothingAndStopPropagationTextIntent(),
+  SingleActivator(LogicalKeyboardKey.delete, shift: true):
+      DoNothingAndStopPropagationTextIntent(),
+};
+
+/// The context menu of a revealed field: the platform's own.
+Widget _fullMenu(BuildContext context, EditableTextState state) =>
+    AdaptiveTextSelectionToolbar.editableText(editableTextState: state);
+
+/// The context menu of a masked field: Paste and Select all only.
+Widget _maskedMenu(BuildContext context, EditableTextState state) =>
+    AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: state.contextMenuAnchors,
+      buttonItems: tomSecretsMaskedMenuItems(state.contextMenuButtonItems),
+    );
+
+/// The items of [items] a masked field offers: Paste and Select all.
+@visibleForTesting
+List<ContextMenuButtonItem> tomSecretsMaskedMenuItems(
+  List<ContextMenuButtonItem> items,
+) => [
+  for (final item in items)
+    if (item.type == ContextMenuButtonType.paste ||
+        item.type == ContextMenuButtonType.selectAll)
+      item,
+];

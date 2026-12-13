@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.42
+
+- A masked password field takes a paste again (Cmd/Ctrl+V, its context
+  menu, the phone's long-press menu) and stays masked; its menu offers
+  Paste and Select all only, and copy and cut stay off while it is masked,
+  so a value leaves only through Copy, whose clipboard is cleared.
+
 ## 0.1.41
 
 - Settings has no Save to press: every setting applies as it is changed
