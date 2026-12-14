@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- `TomSecretsWaitingSaveBanner` in the shell: a save kept in memory is
+  shown with the time of the save until written, then when it was written.
+
 - Every screen's text can be selected and copied (a long press), secrets
   never; the setup's error has a Copy button.
 - The setup's and Settings' password and token fields have the reveal

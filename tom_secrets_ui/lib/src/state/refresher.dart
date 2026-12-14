@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// Fetching the vaults again (part-app, Refresh; part-mobile, Refresh): the
-/// Refresh action (the service's `reload`) and, while the app is open and in
-/// front, a check every few seconds (the interval a setting of this device,
+/// Refresh action (the service's `reload`) and, while the app is open (a
+/// desktop window also when hidden or covered, a phone's app only in front,
+/// `tomSecretsChecksWhileOpen`), a check every few seconds (the interval a setting of this device,
 /// 30 s unless changed). A vault that did not change costs one conditional
 /// request to GitHub, which its rate limit does not count, so the check is
 /// cheap; a changed one is read and shown.
@@ -23,7 +24,7 @@ const List<int> tomSecretsRefreshWhileOpenChoices = [0, 15, 30, 60, 120, 300];
 /// The interval of a device that did not choose one, in seconds.
 const int tomSecretsDefaultRefreshWhileOpenSeconds = 30;
 
-/// Fetches the vaults on request and, while the app is in front, every
+/// Fetches the vaults on request and, while the app is open, every
 /// [interval].
 class TomSecretsRefresher extends ChangeNotifier {
   /// The refresher over [connection], its interval kept in [preferences];
@@ -52,6 +53,7 @@ class TomSecretsRefresher extends ChangeNotifier {
   bool _refreshing = false;
   DateTime? _refreshedAt;
   String? _problem;
+  String? _problemKind;
 
   /// The check while the app is open: every this long; null when off.
   Duration? get interval {
@@ -74,6 +76,10 @@ class TomSecretsRefresher extends ChangeNotifier {
   /// Why the last fetch failed, or null.
   String? get problem => _problem;
 
+  /// The service's error kind of the last failed fetch (`offline`: GitHub
+  /// cannot be reached; `token_expired`: GitHub refused the token), or null.
+  String? get problemKind => _problemKind;
+
   /// When the vaults were fetched last: the later of the last fetch this
   /// refresher made and the stores' own (the service's timer), or null.
   DateTime? get lastFetch {
@@ -85,7 +91,8 @@ class TomSecretsRefresher extends ChangeNotifier {
     return latest;
   }
 
-  /// Whether the app is in front: the check runs only then.
+  /// Whether the app counts as open (`tomSecretsChecksWhileOpen`): the
+  /// check runs only then.
   set foreground(bool value) {
     if (_foreground == value) return;
     _foreground = value;
@@ -106,11 +113,14 @@ class TomSecretsRefresher extends ChangeNotifier {
     try {
       await connection.reload();
       _problem = null;
+      _problemKind = null;
       _refreshedAt = _clock();
     } on TomSecretsAdminException catch (e) {
       _problem = e.message;
+      _problemKind = e.kind;
     } on Object catch (e) {
       _problem = '$e';
+      _problemKind = null;
     } finally {
       _refreshing = false;
       notifyListeners();

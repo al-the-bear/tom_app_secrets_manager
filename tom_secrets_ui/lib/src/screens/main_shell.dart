@@ -33,6 +33,7 @@ import '../state/service_connection.dart';
 import '../state/session_state.dart';
 import '../state/settings_search.dart';
 import '../widgets/demo_banner.dart';
+import '../widgets/waiting_save.dart';
 import '../widgets/style.dart';
 import 'approval_prompt.dart';
 import 'device_change_prompt.dart';
@@ -659,6 +660,7 @@ class _MainShellState extends State<TomSecretsMainShell> {
                       ),
                     ),
                     const Divider(height: 1),
+                    const TomSecretsWaitingSaveBanner(),
                     if (tomSecretsShowsDemoVault(session))
                       TomSecretsDemoBanner(
                         hint: tomSecretsMayLeaveDemo(context)
@@ -863,7 +865,13 @@ class TomSecretsRefreshButton extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          problem == null ? fetched : 'fetch failed',
+          problem == null
+              ? fetched
+              : switch (refresher.problemKind) {
+                  'offline' => 'GitHub cannot be reached',
+                  'token_expired' => 'GitHub refused the token',
+                  _ => 'fetch failed',
+                },
           key: const Key('tsm-last-fetch'),
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
             color: problem == null

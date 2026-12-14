@@ -507,14 +507,30 @@ or press Cmd+R (Ctrl+R on Windows and Linux). The app fetches every vault
 from GitHub at once; a vault that did not change costs one quick request.
 Beside the button "fetched 21:30:15" says when the vaults were fetched last
 (by the button, the check while the app is open, or the service's own
-timer); "fetch failed" when the last fetch did not get through, with the
+timer). When the last fetch did not get through it says why: "GitHub
+cannot be reached", "GitHub refused the token", or "fetch failed" with the
 reason in the button's tooltip.
 
 While the app is open, it also looks for changes by itself every 30
 seconds (Settings › "While this app is open, check for changes every"), so
-an entry saved on another device shows here within that time. The
-service's own timer ("Minutes between pulls of the GitHub vaults") goes on
-when the window is closed.
+an entry saved on another device shows here within that time. On a desktop
+this goes on while the window is minimised, covered by other windows (a
+full-screen remote session too) or closed to the menu bar; on the phone it
+runs while the app is in front. The service's own timer ("Minutes between
+pulls of the GitHub vaults", 5 by default) goes on when the app is not
+running. On macOS the app is kept out of App Nap, which would otherwise
+hold up its checks and approval prompts for up to minutes while its window
+is hidden.
+
+**A save that waits for GitHub.** When GitHub cannot be reached (or refused
+the token), a save is kept on this device: the editor says "Saved on this
+device; GitHub cannot be reached. It is written there when GitHub
+answers.", a bar under the top bar names each vault with such a change and
+since when, and Status counts it with the time of the save. The service
+writes it at its next fetch that reaches GitHub, merged when another device
+wrote meanwhile; the bar then goes and a message says when it was written.
+Until then keep the device unlocked: the change is kept in memory only, and
+a lock or a stop of the service loses it.
 
 **Saving.** An entry you save or add shows in the list at once. Writing it
 to GitHub takes a few seconds (a commit of the vault's file): meanwhile the

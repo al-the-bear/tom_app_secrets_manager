@@ -37,6 +37,23 @@ import 'state/usage_alerts.dart';
 import 'state/windows_passkeys.dart';
 import 'widgets/style.dart';
 
+/// Whether the check while open ([TomSecretsRefresher]) runs in lifecycle
+/// [state]: while the window or screen is shown (resumed; inactive, a
+/// desktop window that lost the focus) and, on a desktop, also while its
+/// window is hidden (minimised, covered by other windows or a full-screen
+/// remote session, closed to the menu bar), so a vault another device
+/// changed shows within the interval, not at the service's own refresh
+/// minutes later. A phone's app checks only while in front (its engine
+/// refreshes read-only in the background).
+bool tomSecretsChecksWhileOpen(
+  AppLifecycleState state, {
+  required bool handheld,
+}) => switch (state) {
+  AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+  AppLifecycleState.hidden => !handheld,
+  AppLifecycleState.paused || AppLifecycleState.detached => false,
+};
+
 /// The Tom Secrets Manager app over [host].
 class TomSecretsApp extends StatefulWidget {
   /// The app; a test passes a [connection] it controls.
@@ -174,13 +191,13 @@ class _TomSecretsAppState extends State<TomSecretsApp>
     unawaited(_windowsPasskeys?.refresh());
   }
 
-  /// The check while open runs while the window or screen is shown
-  /// (resumed, or inactive: a desktop window that lost the focus).
+  /// The check while open follows the window ([tomSecretsChecksWhileOpen]).
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _refresher.foreground =
-        state == AppLifecycleState.resumed ||
-        state == AppLifecycleState.inactive;
+    _refresher.foreground = tomSecretsChecksWhileOpen(
+      state,
+      handheld: widget.host.handheld,
+    );
   }
 
   @override

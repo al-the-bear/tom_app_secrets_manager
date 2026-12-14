@@ -188,6 +188,9 @@ class _ShellState extends State<TomSecretsMobileShell> {
           .length;
       final inbox = context.watch<TomSecretsSession>().inbox;
       final banners = <Widget>[
+        // A change saved on this phone that waits for GitHub (tsm_ux17);
+        // always in the tree, so the notice of its write comes.
+        const TomSecretsWaitingSaveBanner(),
         // The public demo vault (store publishing, D8).
         if (tomSecretsShowsDemoVault(context.watch<TomSecretsSession>()))
           const TomSecretsDemoBanner(

@@ -1,0 +1,114 @@
+// Copyright (c) 2026 Peter Nicolai Alexis Kyaw
+// SPDX-License-Identifier: BSD-3-Clause
+
+/// A save that waits for GitHub (tsm_ux17): GitHub cannot be reached (or
+/// refused the token), so the service keeps the change in memory and writes
+/// it, merged when another device wrote meanwhile, at the next refresh that
+/// reaches GitHub. The entry editor says so at the save
+/// ([tomSecretsWaitingSaveMessage]); [TomSecretsWaitingSaveBanner] shows
+/// each vault with such a change until it is written, then says when it
+/// was written; Status counts it.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
+
+import '../state/session_state.dart';
+import 'style.dart';
+
+/// What the editor says after a save that waits for GitHub; [state] is the
+/// vault's state as the service reports it (`token_expired`: GitHub
+/// refused the token).
+String tomSecretsWaitingSaveMessage(String? state) => state == 'token_expired'
+    ? 'Saved on this device; GitHub refused the token. It is written there '
+          'once a valid token is given (Keys).'
+    : 'Saved on this device; GitHub cannot be reached. It is written there '
+          'when GitHub answers.';
+
+/// [at] in local time as `HH:MM`.
+String _clock(DateTime at) {
+  final local = at.toLocal();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${two(local.hour)}:${two(local.minute)}';
+}
+
+/// The vaults with a change that waits for GitHub, one line each, until
+/// the service wrote it; then a notice says when it was written. Nothing
+/// is shown while no change waits; keep it in the tree so the notice comes.
+class TomSecretsWaitingSaveBanner extends StatefulWidget {
+  /// The banner.
+  const TomSecretsWaitingSaveBanner({super.key});
+
+  @override
+  State<TomSecretsWaitingSaveBanner> createState() => _WaitingState();
+}
+
+class _WaitingState extends State<TomSecretsWaitingSaveBanner> {
+  StreamSubscription<({String store, DateTime since, DateTime at})>? _sub;
+  TomSecretsSession? _session;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final session = context.read<TomSecretsSession>();
+    if (identical(session, _session)) return;
+    _session = session;
+    unawaited(_sub?.cancel());
+    _sub = session.written.listen((w) {
+      if (!mounted) return;
+      // The messenger of the moment (the app's screens change meanwhile).
+      tomShowNotice(
+        ScaffoldMessenger.maybeOf(context),
+        kind: 'save-written',
+        message:
+            '${w.store}: the change saved at ${_clock(w.since)} was written '
+            'to GitHub at ${_clock(w.at)}.',
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_sub?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final waiting = context.watch<TomSecretsSession>().waitingSince;
+    if (waiting.isEmpty) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    final stores = waiting.keys.toList()..sort();
+    return Material(
+      key: const Key('tsm-waiting-save'),
+      color: scheme.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: TomSecretsSpacing.m,
+          vertical: TomSecretsSpacing.s,
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.cloud_upload_outlined,
+              color: scheme.onTertiaryContainer,
+            ),
+            const SizedBox(width: TomSecretsSpacing.m),
+            Expanded(
+              child: Text(
+                '${[for (final s in stores) '$s (since ${_clock(waiting[s]!)})'].join(', ')}: '
+                'saved on this device, not yet on GitHub. It is written there '
+                'when GitHub answers; until then keep this device unlocked, '
+                'as a lock loses it.',
+                style: TextStyle(color: scheme.onTertiaryContainer),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

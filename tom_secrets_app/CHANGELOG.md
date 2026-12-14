@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.58
+
+- A save GitHub cannot take (no network, a refused token) is said in the
+  editor ("Saved on this device; GitHub cannot be reached. It is written
+  there when GitHub answers."), shown in a bar naming the vault and since
+  when until the service writes it, counted in Status with the time of the
+  save, and a message says when it was written.
+- The Refresh button says why the last fetch failed ("GitHub cannot be
+  reached", "GitHub refused the token") instead of "fetch failed".
+- The check for changes while the app is open goes on while the desktop
+  window is minimised, covered or closed to the menu bar, and the macOS app
+  opts out of App Nap, which held up its reaction to another device's
+  change by up to 99 s: a change made elsewhere shows within the check's
+  interval (30 s), not at the service's 5-minute refresh.
+
 ## 0.1.57
 
 - "Set this machine up again…" in Settings › This machine, and on the

@@ -31,6 +31,7 @@ import '../widgets/protected_field.dart';
 import '../widgets/save_progress.dart';
 import '../widgets/style.dart';
 import '../widgets/totp_view.dart';
+import '../widgets/waiting_save.dart';
 import 'attachment_viewer.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'overlay_editor.dart' show tomSecretsShowOverlayEditor;
@@ -403,9 +404,20 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
-      await _session.updateEntry(widget.ref, (entry) => _apply(entry, totp));
+      final outcome = await _session.updateEntry(
+        widget.ref,
+        (entry) => _apply(entry, totp),
+      );
       _load();
-      tomShowNotice(messenger, kind: 'entry-saved', message: 'Saved');
+      tomShowNotice(
+        messenger,
+        kind: 'entry-saved',
+        message: outcome == TomSecretsSaveOutcome.waiting
+            ? tomSecretsWaitingSaveMessage(
+                _session.connection.stores[widget.ref.store]?.state,
+              )
+            : 'Saved',
+      );
     } on TomSecretsAdminException catch (e) {
       tomShowNotice(
         messenger,

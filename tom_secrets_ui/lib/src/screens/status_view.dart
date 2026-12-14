@@ -13,6 +13,7 @@ import 'package:provider/provider.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../state/service_connection.dart';
+import '../state/session_state.dart';
 import '../widgets/selectable.dart';
 import '../widgets/device_key_tile.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
@@ -71,6 +72,9 @@ class TomSecretsStatusView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<TomSecretsServiceConnection>();
+    // When each waiting change was saved (tsm_ux17).
+    final waiting =
+        context.watch<TomSecretsSession?>()?.waitingSince ?? const {};
     final report = c.report;
     final service = (report['service'] as Map?)?.cast<String, Object?>();
     final start = service?['start'];
@@ -218,7 +222,10 @@ class TomSecretsStatusView extends StatelessWidget {
                         'its branch on GitHub was rewritten: a choice is needed',
                       if (s.notPushed > 0)
                         '${s.notPushed} change${s.notPushed == 1 ? '' : 's'} not yet '
-                            'on GitHub: kept in memory and written when GitHub '
+                            'on GitHub${switch (waiting[s.name]) {
+                              final since? => ' (saved ${_hhmm(since)})',
+                              null => '',
+                            }}: kept in memory and written when GitHub '
                             'answers; lost if the service stops or locks first',
                     ].join(' · '),
                   ),
@@ -320,4 +327,11 @@ String tomSecretsLinkStateText(Map<String, Object?> link) {
     'connecting' => 'connecting…',
     _ => 'unreachable$via${reason is String ? ': $reason' : ''}',
   };
+}
+
+/// [at] in local time as `HH:MM`.
+String _hhmm(DateTime at) {
+  final local = at.toLocal();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${two(local.hour)}:${two(local.minute)}';
 }

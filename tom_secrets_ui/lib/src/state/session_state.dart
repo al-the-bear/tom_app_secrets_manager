@@ -258,7 +258,9 @@ class TomSecretsSession extends ChangeNotifier {
     this.preferences, {
     this.systemVaultsReadOnly = false,
     TomSecretsRelay Function(TomSecretsRelayId id)? mailboxRelayFor,
-  }) : _buildMailboxRelay = mailboxRelayFor ?? TomSecretsServerRelay.new {
+    DateTime Function()? clock,
+  }) : _buildMailboxRelay = mailboxRelayFor ?? TomSecretsServerRelay.new,
+       _clock = clock ?? DateTime.now {
     _listView = preferences.read(TomSecretsPreferenceKeys.view) == 'list';
     _vaultAware =
         preferences.read(TomSecretsPreferenceKeys.vaults) != 'uniform';
@@ -268,6 +270,9 @@ class TomSecretsSession extends ChangeNotifier {
 
   /// The admin connection.
   final TomSecretsServiceConnection connection;
+
+  /// The time ([waitingSince], [written]); a test's clock in tests.
+  final DateTime Function() _clock;
 
   /// The device's preferences.
   final TomSecretsPreferences preferences;
@@ -2162,7 +2167,11 @@ class TomSecretsSession extends ChangeNotifier {
   ///
   /// [keys] are the primary's new keys when its file is re-keyed (`save`'s
   /// `keys`, protocol.md 6.4).
-  Future<void> save(
+  ///
+  /// Answers whether the change waits for GitHub
+  /// ([TomSecretsSaveOutcome.waiting]: the service keeps it in memory and
+  /// writes it at the next refresh that reaches GitHub, [waitingSince]).
+  Future<TomSecretsSaveOutcome> save(
     String store, {
     Map<String, Object?>? keys,
     Uint8List? recipients,
@@ -2199,6 +2208,14 @@ class TomSecretsSession extends ChangeNotifier {
         },
       );
       final revision = answer['revision'];
+      if (answer['pending'] == true) {
+        // GitHub cannot take it now: the service keeps the change in memory
+        // and writes it (merged when another device wrote meanwhile) at the
+        // next refresh that reaches GitHub. The copy held here is the
+        // change; its revision stays the one it was made on.
+        await _markWaiting(store);
+        return TomSecretsSaveOutcome.waiting;
+      }
       if (revision is String &&
           answer['merged'] != true &&
           keys == null &&
@@ -2212,6 +2229,9 @@ class TomSecretsSession extends ChangeNotifier {
         // that does not say: read what is there now.
         await _reopen(store);
       }
+      return answer['merged'] == true
+          ? TomSecretsSaveOutcome.merged
+          : TomSecretsSaveOutcome.written;
     } on TomSecretsAdminException catch (e) {
       if (e.details['reason'] == 'stale_base') {
         await _reopen(store);
@@ -2236,15 +2256,74 @@ class TomSecretsSession extends ChangeNotifier {
       .where((e) => e.uuid == ref.uuid)
       .firstOrNull;
 
-  /// Changes the entry [ref] with [change] and saves its vault.
-  Future<void> updateEntry(
+  /// Changes the entry [ref] with [change] and saves its vault; answers
+  /// how the save went ([save]).
+  Future<TomSecretsSaveOutcome> updateEntry(
     TomSecretsEntryRef ref,
     void Function(KdbxEntry entry) change,
   ) async {
     final entry = entryOf(ref);
     if (entry == null) throw StateError('$ref is not open');
     change(entry);
-    await save(ref.store);
+    return save(ref.store);
+  }
+
+  /// The stores with a change saved on this device that waits for GitHub,
+  /// and since when (the first such save). Cleared once the service wrote
+  /// it ([written] tells), and at the lock, which loses it.
+  Map<String, DateTime> get waitingSince => Map.unmodifiable({
+    for (final MapEntry(:key, :value) in _waiting.entries) key: value.since,
+  });
+  final Map<String, _Waiting> _waiting = {};
+
+  /// The stores whose waiting change the service wrote to GitHub, as it
+  /// happens (store and time).
+  /// ([since]: when the first waiting save was made).
+  Stream<({String store, DateTime since, DateTime at})> get written =>
+      _written.stream;
+  final StreamController<({String store, DateTime since, DateTime at})>
+  _written = StreamController.broadcast();
+
+  /// [store] has a change waiting for GitHub: Status and the sync indicator
+  /// read its count from the service's status, read again now.
+  Future<void> _markWaiting(String store) async {
+    _waiting.putIfAbsent(store, () => _Waiting(_clock()));
+    notifyListeners();
+    try {
+      await connection.refreshStatus();
+    } on Object {
+      // The next status event tells.
+    }
+    // Written meanwhile (GitHub answered again): the status counts none.
+    final waiting = _waiting[store];
+    if (waiting == null) return;
+    if ((connection.stores[store]?.notPushed ?? 0) > 0) {
+      waiting.seen = true;
+    } else {
+      _wasWritten(store);
+    }
+  }
+
+  /// Follows the service's store states: a waiting change it counted is
+  /// written once it counts none.
+  void _followWaiting() {
+    for (final store in _waiting.keys.toList()) {
+      final waiting = _waiting[store]!;
+      final count = connection.stores[store]?.notPushed;
+      if (count == null) continue;
+      if (count > 0) {
+        waiting.seen = true;
+      } else if (waiting.seen) {
+        _wasWritten(store);
+      }
+    }
+  }
+
+  void _wasWritten(String store) {
+    final waiting = _waiting.remove(store);
+    if (waiting == null) return;
+    _written.add((store: store, since: waiting.since, at: _clock()));
+    notifyListeners();
   }
 
   /// A new entry of [type] titled [title] in [group] of [store] (its root
@@ -4293,8 +4372,13 @@ class TomSecretsSession extends ChangeNotifier {
   void _onConnection() {
     final c = connection;
     if (c.locked || c.phase != TomSecretsConnectionPhase.attached) {
+      // A lock or a stop of the service loses a change not written.
+      _waiting.clear();
       if (_vaults.isNotEmpty || _index.isNotEmpty) clear();
-    } else if (_vaults.isEmpty && !_loading && _failures.isEmpty) {
+      return;
+    }
+    if (_waiting.isNotEmpty) _followWaiting();
+    if (_vaults.isEmpty && !_loading && _failures.isEmpty) {
       unawaited(load().catchError((Object _) {}));
     }
   }
@@ -4345,9 +4429,33 @@ class TomSecretsSession extends ChangeNotifier {
   void dispose() {
     unawaited(_events.cancel());
     connection.removeListener(_onConnection);
+    unawaited(_written.close());
     clear();
     super.dispose();
   }
+}
+
+/// How a save went ([TomSecretsSession.save]).
+enum TomSecretsSaveOutcome {
+  /// Written as sent.
+  written,
+
+  /// Written, merged with what another device wrote meanwhile.
+  merged,
+
+  /// Saved on this device only: GitHub cannot be reached (or refused the
+  /// token) and the service writes it at the next refresh that reaches
+  /// GitHub ([TomSecretsSession.waitingSince]).
+  waiting,
+}
+
+/// A store's change waiting for GitHub: since when, and whether the
+/// service's status counted it yet.
+final class _Waiting {
+  _Waiting(this.since);
+
+  final DateTime since;
+  bool seen = false;
 }
 
 /// **[C]** A shared vault's recipients file as read

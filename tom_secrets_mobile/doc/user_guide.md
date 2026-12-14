@@ -389,9 +389,12 @@ shown).
 ![Attachments](images/entry-attachments-light.png)
 
 **A change not written yet.** Without a connection a save is kept in the
-app's memory, and the vault shows "1 change not written to GitHub". The
-next time the app reaches GitHub it writes it, merged with what other
-devices changed meanwhile. Until then the change exists only in the running
+app's memory: the editor says "Saved on this device; GitHub cannot be
+reached. It is written there when GitHub answers.", a bar at the top names
+the vault and since when, and the vault shows "1 change not written to
+GitHub". The next time the app reaches GitHub it writes it, merged with
+what other devices changed meanwhile, and a message says when it was
+written. Until then the change exists only in the running
 app: the lock button asks ("Not written to GitHub"): "Write now" tries
 again, "Discard" drops it (the phone keeps no copy). The lock in the
 background asks nothing: a change not written when the app locks there (or

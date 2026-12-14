@@ -65,6 +65,15 @@ final class FakeStore {
   /// The rewritten head reported while the service waits for an answer.
   String? rewrittenHead;
 
+  /// Whether GitHub cannot take a save now: as the service with its
+  /// offline cache off, a save is kept in memory ([unwritten]), answered
+  /// `pending` and counted in `notPushed` until
+  /// [FakeService.writeWaiting] writes it.
+  bool waitsForGitHub = false;
+
+  /// The save kept in memory, not written yet.
+  Uint8List? unwritten;
+
   /// In `rolled_back` (protocol.md 6.8): `{known, found}`.
   Map<String, Object?>? rollback;
 
@@ -340,7 +349,7 @@ final class FakeService implements TomSecretsAdminChannel {
     'store': s.name,
     'state': s.state,
     'source': 'github',
-    'notPushed': 0,
+    'notPushed': s.unwritten == null ? 0 : 1,
     if (s.rewrittenHead != null) 'rewritten': {'head': s.rewrittenHead},
     'rollback': ?s.rollback,
   };
@@ -395,6 +404,22 @@ final class FakeService implements TomSecretsAdminChannel {
   Stream<Map<String, Object?>> get events => _events.stream;
 
   void emit(Map<String, Object?> event) => _events.add(event);
+
+  /// GitHub answers again: store [name]'s save kept in memory is written,
+  /// as the service's next refresh does (`store_state` without it, then
+  /// `store_changed`).
+  void writeWaiting(String name) {
+    final s = store(name);
+    final bytes = s.unwritten;
+    if (bytes == null) return;
+    s
+      ..waitsForGitHub = false
+      ..unwritten = null
+      ..stored = bytes
+      ..revision = tomSecretsBlobId(bytes);
+    emit(_storeState(s));
+    emit({'op': 'store_changed', 'store': s.name, 'revision': s.revision});
+  }
 
   /// The service dies: the event stream ends.
   Future<void> die() => _events.close();
@@ -469,7 +494,7 @@ final class FakeService implements TomSecretsAdminChannel {
                   'state': s.state,
                   'source': s.state == 'offline' ? 'cache' : 'file',
                   'fetchedAt': '2026-11-14T08:00:00Z',
-                  'notPushed': 0,
+                  'notPushed': s.unwritten == null ? 0 : 1,
                   if (s.rewrittenHead != null)
                     'rewritten': {'head': s.rewrittenHead},
                   'rollback': ?s.rollback,
@@ -614,6 +639,17 @@ final class FakeService implements TomSecretsAdminChannel {
           );
         }
         final bytes = base64.decode(args['bytes']! as String);
+        if (s.waitsForGitHub) {
+          // Kept in memory: the revision stays the one it was made on.
+          s.unwritten = bytes;
+          saves.add({'op': op, ...args});
+          emit({
+            'op': 'store_changed',
+            'store': s.name,
+            'revision': s.revision,
+          });
+          return {'op': 'ok', 'revision': s.revision, 'pending': true};
+        }
         final rekeyedBefore = rekeyedSaves.length;
         await _takeKeys(s, bytes, args['keys'] as Map?);
         if (args['recipients'] case final String r) {

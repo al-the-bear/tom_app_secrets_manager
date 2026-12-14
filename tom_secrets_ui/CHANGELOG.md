@@ -2,6 +2,14 @@
 
 ## 0.1.0
 
+- A save that waits for GitHub (tsm_ux17): `TomSecretsSession.save` and
+  `updateEntry` answer a `TomSecretsSaveOutcome` (`waiting` for the
+  service's `pending`), `waitingSince` and the `written` stream;
+  `TomSecretsWaitingSaveBanner` (the bar, and the notice of the write),
+  `tomSecretsWaitingSaveMessage` in the entry editor, Status names the time
+  of the save; `TomSecretsRefresher.problemKind` for the Refresh button's
+  label; `tomSecretsChecksWhileOpen` (a desktop window also when hidden).
+
 - "Set this machine up again…" (`tomSecretsSetUpAgain`, the port
   `TomSecretsHost.setUpAgain`): in Settings › This machine (setting
   `set-up-again`) and on the Unlock screen after `needs_key` or a key file
