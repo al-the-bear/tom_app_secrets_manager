@@ -1,0 +1,106 @@
+{
+  "description": "Golden baseline of the Tom Secrets Manager apps before the text move (tsm_i18n1); compared by tom_secrets_build/tool/compare_baseline.dart, removed by tsm_i18n12.",
+  "appVersion": "0.1.59",
+  "commit": "f660558ee3ce3156d5dcf4d680bebda35a8bf83a",
+  "date": "2026-12-14T23:16:04.648482Z",
+  "sets": [
+    {
+      "platform": "android",
+      "set": "pixel-8-dark",
+      "size": "pixel-8",
+      "theme": "dark",
+      "images": 21
+    },
+    {
+      "platform": "android",
+      "set": "pixel-8-light",
+      "size": "pixel-8",
+      "theme": "light",
+      "images": 21
+    },
+    {
+      "platform": "desktop",
+      "set": "1280x800-dark",
+      "size": "1280x800",
+      "theme": "dark",
+      "images": 59
+    },
+    {
+      "platform": "desktop",
+      "set": "1280x800-light",
+      "size": "1280x800",
+      "theme": "light",
+      "images": 59
+    },
+    {
+      "platform": "desktop",
+      "set": "1920x1080-dark",
+      "size": "1920x1080",
+      "theme": "dark",
+      "images": 49
+    },
+    {
+      "platform": "desktop",
+      "set": "1920x1080-light",
+      "size": "1920x1080",
+      "theme": "light",
+      "images": 49
+    },
+    {
+      "platform": "ios",
+      "set": "ipad-pro-13-dark",
+      "size": "ipad-pro-13",
+      "theme": "dark",
+      "images": 19
+    },
+    {
+      "platform": "ios",
+      "set": "ipad-pro-13-light",
+      "size": "ipad-pro-13",
+      "theme": "light",
+      "images": 19
+    },
+    {
+      "platform": "ios",
+      "set": "iphone-16-pro-dark",
+      "size": "iphone-16-pro",
+      "theme": "dark",
+      "images": 22
+    },
+    {
+      "platform": "ios",
+      "set": "iphone-16-pro-light",
+      "size": "iphone-16-pro",
+      "theme": "light",
+      "images": 22
+    },
+    {
+      "platform": "mobile",
+      "set": "ipad-13-dark",
+      "size": "ipad-13",
+      "theme": "dark",
+      "images": 19
+    },
+    {
+      "platform": "mobile",
+      "set": "ipad-13-light",
+      "size": "ipad-13",
+      "theme": "light",
+      "images": 19
+    },
+    {
+      "platform": "mobile",
+      "set": "iphone-6.9-dark",
+      "size": "iphone-6.9",
+      "theme": "dark",
+      "images": 23
+    },
+    {
+      "platform": "mobile",
+      "set": "iphone-6.9-light",
+      "size": "iphone-6.9",
+      "theme": "light",
+      "images": 23
+    }
+  ]
+}
