@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.54
+
+- The vault browser's dividers drag: between the tree (or the filters) and
+  the entries, and between the entries and the details. Each pane keeps a
+  minimum, a double-click restores its width, the arrow keys move a focused
+  divider, and the tree and list views remember their widths across
+  restarts. The Environments key column drags the same way.
+
 ## 0.1.53
 
 - Pairing shows each device this one approves for with its key file (a

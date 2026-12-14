@@ -2,6 +2,13 @@
 
 ## 0.1.0
 
+- `TomSecretsSplitPane` and `TomSecretsDividerHandle` (widgets/split_pane.dart):
+  panes with draggable dividers (8 px hit area, resize cursor, double-click
+  resets, arrow keys and Home while focused, an adjustable value for screen
+  readers), minimum widths, widths kept per layout in the preferences
+  (`TomSecretsLayoutPreferences`) and clamped on a smaller window. The vault
+  browser's tree or filters (min 180), list (min 240) and editor (min 360)
+  use it; the Environments key column drags the same way.
 - Pairing's device line shows the host's key file and store states
   (`hosts.state`, followed on `host_state`; `TomSecretsHostState`,
   `tomSecretsHostStateText`).

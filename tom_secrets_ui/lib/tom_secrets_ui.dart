@@ -70,6 +70,7 @@ export 'src/state/passkey_vault.dart';
 export 'src/state/settings_search.dart';
 export 'src/screens/settings_index.dart';
 export 'src/widgets/setting_anchor.dart';
+export 'src/widgets/split_pane.dart';
 export 'src/widgets/settings_search_header.dart';
 export 'src/widgets/passkey_vault_dialog.dart';
 export 'src/state/pairing_invitation.dart';

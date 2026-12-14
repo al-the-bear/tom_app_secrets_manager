@@ -2,6 +2,7 @@
 
 ## 0.1.0
 
+- The tablet's three-pane vault browser has the draggable dividers.
 - tom_secrets_service 0.64.0 (`hosts.state`).
 - tom_secrets_client 0.2.57 (labels of the device settings).
 - tom_secrets_core 0.2.79 and tom_secrets_service 0.63.1: the approval

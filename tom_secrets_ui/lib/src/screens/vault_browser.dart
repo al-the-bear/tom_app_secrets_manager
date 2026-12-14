@@ -26,6 +26,7 @@ import '../ports/desktop_ports.dart';
 import 'export_dialog.dart';
 import '../state/service_connection.dart';
 import '../state/overlays.dart' show TomSecretsGrantUse;
+import '../widgets/split_pane.dart';
 import '../state/session_state.dart';
 import '../widgets/development_checks.dart';
 import '../widgets/style.dart';
@@ -61,20 +62,27 @@ class TomSecretsVaultBrowser extends StatelessWidget {
     final results = session.listView
         ? session.listResults
         : session.groupResults;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          width: 260,
+    // The dividers drag (tsm_ux13); each layout keeps its own widths.
+    return TomSecretsSplitPane(
+      key: ValueKey(session.listView),
+      preferenceKey: session.listView
+          ? TomSecretsLayoutPreferences.vaultsList
+          : TomSecretsLayoutPreferences.vaultsTree,
+      preferences: context.read<TomSecretsHost>().preferences,
+      panes: [
+        TomSecretsPane(
+          name: session.listView ? 'filters' : 'tree',
+          defaultWidth: 260,
+          minWidth: 180,
           child: session.listView ? const _ListFilters() : const _GroupTree(),
         ),
-        const VerticalDivider(width: 1),
-        SizedBox(
-          width: 360,
+        TomSecretsPane(
+          name: 'list',
+          defaultWidth: 360,
+          minWidth: 240,
           child: _EntryList(entries: results, showPath: session.listView),
         ),
-        const VerticalDivider(width: 1),
-        Expanded(child: details),
+        TomSecretsPane(name: 'editor', minWidth: 360, child: details),
       ],
     );
   }

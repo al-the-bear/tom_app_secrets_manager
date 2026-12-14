@@ -17,7 +17,9 @@ import 'package:provider/provider.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
+import '../ports/desktop_ports.dart' show TomSecretsHost;
 import '../state/session_state.dart';
+import '../widgets/split_pane.dart';
 import '../widgets/protected_field.dart';
 import '../widgets/style.dart';
 import 'new_vault_dialog.dart';
@@ -62,6 +64,37 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
   final TextEditingController _filter = TextEditingController();
   String _field = KdbxKeyCommon.PASSWORD.key;
   String? _editing;
+
+  /// The key column's width: dragged by its divider (tsm_ux13), kept in
+  /// the preferences, [_keyDefault] until then.
+  double? _keyWidth;
+  static const double _keyDefault = 208;
+  static const double _keyMin = 140;
+  static const double _keyMax = 600;
+
+  double get _keyColumn {
+    if (_keyWidth case final w?) return w;
+    final text = context.read<TomSecretsHost>().preferences.read(
+      TomSecretsLayoutPreferences.environments,
+    );
+    final stored = double.tryParse(text?.replaceFirst('key=', '') ?? '');
+    return _keyWidth = (stored ?? _keyDefault)
+        .clamp(_keyMin, _keyMax)
+        .toDouble();
+  }
+
+  void _setKeyColumn(double? width) {
+    setState(
+      () =>
+          _keyWidth = (width ?? _keyDefault).clamp(_keyMin, _keyMax).toDouble(),
+    );
+    unawaited(
+      context.read<TomSecretsHost>().preferences.write(
+        TomSecretsLayoutPreferences.environments,
+        width == null ? null : 'key=${_keyWidth!.toStringAsFixed(0)}',
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -287,7 +320,13 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
               : SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: SizedBox(
-                    width: 232.0 + columns.length * 280,
+                    // The key column and its divider, the columns, the
+                    // padding.
+                    width:
+                        _keyColumn +
+                        TomSecretsSplitPane.dividerWidth +
+                        24 +
+                        columns.length * 280,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -317,7 +356,18 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Row(
         children: [
-          const SizedBox(width: 208, child: Text('Key')),
+          SizedBox(width: _keyColumn, child: const Text('Key')),
+          // The header row has no height of its own to give it.
+          SizedBox(
+            height: 32,
+            child: TomSecretsDividerHandle(
+              key: const Key('tsm-divider-key'),
+              label: 'Divider after the key column',
+              width: _keyColumn,
+              onDrag: (dx) => _setKeyColumn(_keyColumn + dx),
+              onReset: () => _setKeyColumn(null),
+            ),
+          ),
           for (final c in columns)
             SizedBox(
               key: Key('tsm-env-column-${c.title}'),
@@ -377,7 +427,8 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
       child: Row(
         children: [
           SizedBox(
-            width: 208,
+            // The key column and its divider in the header.
+            width: _keyColumn + TomSecretsSplitPane.dividerWidth,
             child: Text(
               key,
               overflow: TextOverflow.ellipsis,

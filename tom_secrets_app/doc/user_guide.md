@@ -702,6 +702,15 @@ reminder step, "Open Keys" goes to the [Keys](#keys) screen.
   and the chosen entry's details.
 - **List** shows every entry, filtered by "Vault", "Type" and "Tag".
 
+**To make a pane wider or narrower,** drag the divider between the tree
+(or the filters) and the entries, or between the entries and the details.
+A double-click on a divider gives the pane its default width back. With the
+keyboard: click the divider (or reach it with Tab) and move it with the
+left and right arrow keys, Shift for bigger steps, Home for the default.
+Each pane keeps a minimum width; the tree view and the list view remember
+their widths separately, also after a restart, and on a smaller window the
+panes are narrowed for the moment only.
+
 The vault's menu has "New group", "Confirm every SSH signature" (see
 [The ssh-agent](#the-ssh-agent)), "Export…", "Remove the vault…" (every
 vault but the primary; below), "Show the app's own groups" (below), and
@@ -1194,7 +1203,8 @@ request).
 column per file this machine serves. "Filter keys" narrows the rows and
 "Field" chooses the field shown. A cell is edited in place; an empty cell's
 "add" creates the entry in that file. Values are masked, with "Reveal for 30
-seconds" and "Copy".
+seconds" and "Copy". The divider beside "Key" makes the key column wider or
+narrower, as in the vault browser (remembered; a double-click resets it).
 
 Vaults the primary lists but this machine does not serve appear under "Not
 served on this machine": "Open" one to edit it here; its saves are written
