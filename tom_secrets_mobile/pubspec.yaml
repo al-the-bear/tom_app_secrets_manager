@@ -46,6 +46,12 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # The golden baseline on the simulators (integration_test/baseline_test.dart,
+  # tom_secrets_build/tool/simulator_baseline.sh).
+  integration_test:
+    sdk: flutter
+  flutter_driver:
+    sdk: flutter
   flutter_lints: ^6.0.0
   tom_github_api: ^1.5.0
   tom_kdbx_store: ^0.2.5

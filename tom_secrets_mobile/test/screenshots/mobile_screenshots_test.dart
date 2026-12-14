@@ -31,6 +31,7 @@ import 'package:tom_kdbx_store/tom_kdbx_store.dart'
     show KdbxArgon2, KdbxArgon2Type;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_mobile/tom_secrets_mobile.dart';
+import 'package:provider/provider.dart';
 import 'package:tom_secrets_ui/screenshots.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
@@ -1302,6 +1303,208 @@ void main() {
         await tester.pumpAndSettle();
         await store(tester, '06-health');
       });
+    }
+  });
+
+  // The golden baseline before the text move (tsm_i18n1): the setup and
+  // unlock screens, every tab, each vault, the entry editor of each entry
+  // type the phone's demo holds (login, API token; the desktop baseline
+  // covers the others with the same editor), the settings scrolled through
+  // and the health report, on an iPhone 6.9" (440 x 956) and an iPad 13"
+  // (1032 x 1376), light and dark. Written to
+  // `tom_secrets_build/golden_baseline/mobile/<device>-<theme>/` with
+  // --update-goldens, or to the folder TSM_BASELINE_DIR names (the compare
+  // tool).
+  group('baseline', () {
+    final baselineDir =
+        Platform.environment['TSM_BASELINE_DIR'] ??
+        '../tom_secrets_build/golden_baseline';
+    final skip =
+        _skip && (Platform.environment['TSM_BASELINE_DIR'] ?? '').isEmpty;
+
+    void baseline(String description, WidgetTesterCallback body) =>
+        testWidgets(description, body, skip: skip);
+
+    Future<void> keep(WidgetTester tester, String variant, String name) async {
+      await wait(tester, 3);
+      await tester.pumpAndSettle();
+      clearSnackBars(tester);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '$variant $name');
+      await tester.runAsync(
+        () => tomSecretsWriteScreenshotPng(
+          tester.renderObject(find.byKey(const Key('tsm-screenshot'))),
+          '$baselineDir/mobile/$variant/$name.png',
+          1,
+        ),
+      );
+    }
+
+    /// Writes [name] page by page down the largest vertical scrollable
+    /// (under [scope]): `<name>-1`, `<name>-2`, ...
+    Future<void> keepScrolled(
+      WidgetTester tester,
+      String variant,
+      String name, {
+      Finder? scope,
+    }) async {
+      final scrollables =
+          (scope == null
+                  ? find.byType(Scrollable)
+                  : find.descendant(
+                      of: scope,
+                      matching: find.byType(Scrollable),
+                    ))
+              .evaluate()
+              .where(
+                (e) =>
+                    ((e as StatefulElement).state as ScrollableState)
+                        .position
+                        .axis ==
+                    Axis.vertical,
+              )
+              .toList()
+            ..sort((a, b) {
+              final sa = (a.renderObject! as RenderBox).size;
+              final sb = (b.renderObject! as RenderBox).size;
+              return (sb.width * sb.height).compareTo(sa.width * sa.height);
+            });
+      var page = 1;
+      await keep(tester, variant, '$name-${page++}');
+      final main = scrollables.firstOrNull;
+      if (main == null) return;
+      final position =
+          ((main as StatefulElement).state as ScrollableState).position;
+      for (
+        var i = 0;
+        i < 30 && position.pixels < position.maxScrollExtent;
+        i++
+      ) {
+        position.jumpTo(
+          (position.pixels + position.viewportDimension * 0.8).clamp(
+            0,
+            position.maxScrollExtent,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await keep(tester, variant, '$name-${page++}');
+      }
+    }
+
+    /// Opens vault [name]: a phone's vault list, or a tablet's tree.
+    Future<void> openVault(WidgetTester tester, String name) async {
+      final phone = find.byKey(Key('tsm-mobile-vault-$name'));
+      await tester.tap(
+        phone.evaluate().isNotEmpty
+            ? phone
+            : find.byKey(Key('tsm-vault-$name')),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    /// Opens the entry [title] of vault [vault].
+    Future<void> openBaselineEntry(
+      WidgetTester tester,
+      String vault,
+      String title,
+    ) async {
+      await openVault(tester, vault);
+      final phone = find.byKey(Key('tsm-mobile-entry-$title'));
+      if (phone.evaluate().isNotEmpty) {
+        await tester.tap(phone);
+      } else {
+        final session = tester
+            .element(find.byType(Scaffold).first)
+            .read<TomSecretsSession>();
+        final ref = session.index
+            .firstWhere((v) => v.title == title && v.ref.store == vault)
+            .ref;
+        await tester.tap(find.byKey(Key('tsm-entry-$ref')));
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(TomSecretsEntryEditor), findsOneWidget);
+    }
+
+    for (final (device, logical) in const [
+      ('iphone-6.9', Size(440, 956)),
+      ('ipad-13', Size(1032, 1376)),
+    ]) {
+      for (final theme in Brightness.values) {
+        final variant = '$device-${theme.name}';
+
+        baseline('$variant: the setup and unlock screens', (tester) async {
+          size(tester, logical, theme);
+          await app(tester, setUp: false, platform: 'ios');
+          await keepScrolled(tester, variant, 'gate-setup');
+          await app(tester, platform: 'ios');
+          await keep(tester, variant, 'gate-unlock');
+        });
+
+        baseline('$variant: every tab, each vault', (tester) async {
+          size(tester, logical, theme);
+          await app(tester, platform: 'ios');
+          await unlock(tester);
+          await keepScrolled(tester, variant, 'screen-vaults');
+          for (final vault in const ['primary', 'team', 'fleet']) {
+            await openVault(tester, vault);
+            await keepScrolled(tester, variant, 'vault-$vault');
+            final back = find.byTooltip('Back');
+            if (back.evaluate().isNotEmpty) {
+              await tester.tap(back.first);
+              await tester.pumpAndSettle();
+            }
+          }
+          for (final label in const ['Search', 'Generator', 'Settings']) {
+            // The phone's bottom bar, or a tablet's rail.
+            final bar = find.byType(NavigationBar);
+            await tester.tap(
+              find.descendant(
+                of: bar.evaluate().isNotEmpty
+                    ? bar
+                    : find.byType(NavigationRail),
+                matching: find.text(label),
+              ),
+            );
+            await tester.pumpAndSettle();
+            await keepScrolled(
+              tester,
+              variant,
+              'screen-${label.toLowerCase()}',
+            );
+          }
+          final health = find.byKey(const Key('tsm-mobile-health'));
+          await tester.scrollUntilVisible(
+            health,
+            -200,
+            // The settings list, scrolled to its end above: back up.
+            scrollable: find.byType(Scrollable).last,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(health);
+          await tester.pumpAndSettle();
+          await keepScrolled(tester, variant, 'screen-health');
+        });
+
+        for (final (type, vault, title) in const [
+          ('login', 'team', 'Mail'),
+          ('api-token', 'team', 'Cloud API'),
+          ('login-notes', 'team', 'Wi-Fi'),
+          ('login-primary', 'primary', 'Router'),
+        ]) {
+          baseline('$variant: the entry editor, $type', (tester) async {
+            size(tester, logical, theme);
+            await app(tester, platform: 'ios');
+            await unlock(tester);
+            await openBaselineEntry(tester, vault, title);
+            await keepScrolled(
+              tester,
+              variant,
+              'entry-$type',
+              scope: find.byType(TomSecretsEntryEditor),
+            );
+          });
+        }
+      }
     }
   });
 }

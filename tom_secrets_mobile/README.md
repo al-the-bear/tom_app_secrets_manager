@@ -274,6 +274,14 @@ tablet at 1024×1366, both themes, the real fonts) are tests tagged
 flutter test --tags screenshots --update-goldens test/screenshots
 ```
 
+The golden baseline of the text move (`tom_secrets_build`'s README, "The
+golden baseline") takes this app's screens twice: the `baseline` group of
+the screenshot test, and `integration_test/baseline_test.dart` on the iOS
+Simulator and the Android emulator. The app then runs over a fake GitHub in
+its own process, and `test_driver/integration_test.dart` writes the
+screenshots on the host. `tom_secrets_build/tool/simulator_baseline.sh
+ios|android` runs it.
+
 ## Limits
 
 - No offline copy: a locked phone without a connection cannot open a vault.

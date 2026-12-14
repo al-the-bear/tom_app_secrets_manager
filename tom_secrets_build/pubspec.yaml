@@ -29,6 +29,9 @@ dependencies:
   # The keychain check on Windows: the Credential Manager's item names and
   # dates (CredEnumerateW), never a secret.
   ffi: ^2.1.0
+  # The golden baseline's comparison (tool/compare_baseline.dart): PNG
+  # decoding and the diff images. MIT.
+  image: ^4.9.2
 
 dev_dependencies:
   lints: ^6.0.0

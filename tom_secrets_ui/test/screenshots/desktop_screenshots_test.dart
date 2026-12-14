@@ -30,7 +30,10 @@ import 'package:tom_kdbx_store/tom_kdbx_store.dart'
 import 'package:tom_secrets_client/admin.dart'
     show TomSecretsAdminException, TomSecretsBrowser, TomSecretsBrowserHosts;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:tom_secrets_ui/screenshots.dart';
+import 'package:tom_secrets_ui/src/screens/remove_vault_dialog.dart'
+    show tomSecretsRemoveVaultDialog;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import '../support/fake_service.dart';
@@ -400,16 +403,44 @@ const _demoOvpn =
 /// The vault browser's demo: `primary` with logins (one with a one-time
 /// code), an SSH key, a certificate, a PGP key, a note, an API token and an
 /// overlay; `team` with a tagged login. With [attachment], a note with a
-/// demo VPN profile attached. Demo keys only.
-Future<List<FakeStore>> _browserStores({bool attachment = false}) async {
-  final ssh = await tomSecretsGenerateSshKey(comment: 'deploy@demo');
-  final certificate = tomSecretsGenerateCertificate(
-    commonName: 'web.example.com',
-  );
-  final pgp = tomSecretsGeneratePgpKey(
-    userId: 'Release signing <release@example.com>',
-    expiresAfter: const Duration(days: 730),
-  );
+/// demo VPN profile attached. With [fixedKeys] (the golden baseline, which
+/// must render the same in every run) the SSH, certificate and PGP keys
+/// are the demo keys of `baseline_keys.json`, and the primary holds the
+/// demo member key [_baselineMemberKey] made on 2026-12-01 (else the
+/// Sharing screen makes a new one); otherwise the keys are generated. Demo
+/// keys only.
+Future<List<FakeStore>> _browserStores({
+  bool attachment = false,
+  bool fixedKeys = false,
+}) async {
+  final fixed = fixedKeys
+      ? (jsonDecode(
+              File('test/screenshots/baseline_keys.json').readAsStringSync(),
+            )
+            as Map<String, Object?>)
+      : null;
+  final member = fixedKeys
+      ? await TomSecretsMemberKey.parse(_baselineMemberKey)
+      : null;
+  final sshKey = fixed == null
+      ? (await tomSecretsGenerateSshKey(comment: 'deploy@demo')).privateKey
+      : Uint8List.fromList(utf8.encode(fixed['sshPrivateKey']! as String));
+  final certificate = fixed == null
+      ? tomSecretsGenerateCertificate(commonName: 'web.example.com')
+      : null;
+  final certificatePem =
+      certificate?.certificatePem ?? fixed!['certificatePem']! as String;
+  final certificateKeyPem =
+      certificate?.privateKeyPem ?? fixed!['certificateKeyPem']! as String;
+  final pgp = fixed == null
+      ? tomSecretsGeneratePgpKey(
+          userId: 'Release signing <release@example.com>',
+          expiresAfter: const Duration(days: 730),
+        )
+      : null;
+  final pgpArmored =
+      pgp?.privateArmored ?? fixed!['pgpPrivateArmored']! as String;
+  final pgpPassphrase = pgp?.passphrase ?? fixed!['pgpPassphrase']! as String;
   final primary = await demoVault('primary', demoPassword, (f) {
     addEntry(
       f,
@@ -448,12 +479,12 @@ Future<List<FakeStore>> _browserStores({bool attachment = false}) async {
     tomSecretsWriteSshKey(
       addEntry(f, 'Servers/Deploy key'),
       attachmentName: 'id_ed25519',
-      privateKey: ssh.privateKey,
+      privateKey: sshKey,
     );
     tomSecretsWriteCertificate(
       addEntry(f, 'Servers/Web certificate'),
-      certificatePem: certificate.certificatePem,
-      privateKeyPem: certificate.privateKeyPem,
+      certificatePem: certificatePem,
+      privateKeyPem: certificateKeyPem,
     );
     tomSecretsWritePgpKey(
       addEntry(
@@ -461,8 +492,8 @@ Future<List<FakeStore>> _browserStores({bool attachment = false}) async {
         'Mail/Release signing',
         fields: {'UserName': 'release@example.com'},
       ),
-      privateArmored: pgp.privateArmored,
-      passphrase: pgp.passphrase,
+      privateArmored: pgpArmored,
+      passphrase: pgpPassphrase,
     );
     addEntry(f, 'Recovery codes', fields: {'tsm.type': 'note'});
     if (attachment) {
@@ -486,7 +517,14 @@ Future<List<FakeStore>> _browserStores({bool attachment = false}) async {
     addEntry(f, '$tomSecretsProductGroup/devices/mbp');
     addEntry(f, '$tomSecretsGrantsGroup/mbp/demo-grant');
     addEntry(f, '$tomSecretsSharingGroup/Demo member');
+    if (member != null) {
+      tomSecretsAddMemberKey(
+        f,
+        member,
+      ).times.creationTime.set(DateTime.utc(2026, 12, 1, 9));
+    }
   });
+  member?.dispose();
   final team = await demoVault('team', 'team-demo-pw', (f) {
     addEntry(f, 'Api/Token', password: 'demo-api-token').tags.set('prod;api');
   });
@@ -495,6 +533,12 @@ Future<List<FakeStore>> _browserStores({bool attachment = false}) async {
     FakeStore('team', 'team-demo-pw', team),
   ];
 }
+
+/// A demo member key for the golden baseline (tsm_i18n1): fixed, so the
+/// Sharing screen's QR code and fingerprint are the same in every run.
+/// Made for these tests only; it encrypts nothing anywhere.
+const _baselineMemberKey =
+    'AGE-SECRET-KEY-PQ-1LNUVRR4DULY96DREZUPXQ4AE6JZSAJ30WX5QG6D4UH7TZP4E2GJSNVLJMJ';
 
 /// The demo stores with `team` in a GitHub repository, listed with its
 /// keys in the primary (the Keys screen rotates it).
@@ -2510,6 +2554,462 @@ void main() {
       await go(tester, 'Status');
       await snap(tester, 'status', 'report');
     });
+  });
+
+  // The golden baseline before the text move (tsm_i18n1): every rail
+  // screen scrolled through, the entry editor of each entry type, the
+  // dialogs, the approval prompts of each kind, the overlay editor and the
+  // gate screens, at 1280 x 800 and 1920 x 1080, light and dark. Written as
+  // PNG files to `tom_secrets_build/golden_baseline/desktop/<size>-<theme>/`
+  // with --update-goldens, or to the folder TSM_BASELINE_DIR names (the
+  // compare tool, `tom_secrets_build/tool/compare_baseline.dart`).
+  group('baseline', () {
+    final baselineDir =
+        Platform.environment['TSM_BASELINE_DIR'] ??
+        '../tom_secrets_build/golden_baseline';
+    final skip =
+        _skip && (Platform.environment['TSM_BASELINE_DIR'] ?? '').isEmpty;
+
+    void baseline(String description, WidgetTesterCallback body) =>
+        testWidgets(description, body, skip: skip);
+
+    /// The app over [service] at [size] in [theme], with the desktop's
+    /// ports and a demo home for the integrations.
+    Future<void> baselineApp(
+      WidgetTester tester,
+      Size size,
+      Brightness theme,
+      FakeHost host,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.platformBrightnessTestValue = theme;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      final home = _scratch('baseline');
+      final before = IOOverrides.current;
+      IOOverrides.global = _DemoHome(home.path);
+      addTearDown(() => IOOverrides.global = before);
+      const tsm = '$_demoHome/Applications/Tom Secrets/bin/tsm';
+      const browserHost =
+          '$_demoHome/Applications/Tom Secrets/bin/tsm-browser-host';
+      File(tsm)
+        ..createSync(recursive: true)
+        ..writeAsStringSync('demo');
+      File(browserHost).writeAsStringSync('demo');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: const Key('tsm-screenshot'),
+          child: TomSecretsApp(
+            host: TomSecretsHost(
+              service: host,
+              preferences: TomSecretsMemoryPreferences(),
+              breachCheck: _quietBreachCheck(),
+              qrSources: const _QrSources(),
+              window: _Window(),
+              captureGuard: _CaptureGuard(),
+              windowsPasskeys: _WindowsPasskeys(),
+              integrationPaths: (
+                home: _demoHome,
+                tsmExecutable: tsm,
+                browserHostExecutable: browserHost,
+              ),
+            ),
+          ),
+        ),
+      );
+      await wait(tester, 2);
+    }
+
+    Future<FakeService> baselineUnlocked(
+      WidgetTester tester,
+      Size size,
+      Brightness theme, {
+      FakeService? service,
+    }) async {
+      final s =
+          service ??
+          (FakeService(
+            await tester.runAsync(() => _browserStores(fixedKeys: true)) ?? [],
+          )..agent = {'socket': '$_demoHome/.tsm/agent.sock'});
+      await baselineApp(tester, size, theme, FakeHost(s));
+      await unlock(tester);
+      return s;
+    }
+
+    /// Writes the screen as `<dir>/desktop/<variant>/<name>.png`.
+    Future<void> keep(WidgetTester tester, String variant, String name) async {
+      await wait(tester, 2);
+      await tester.pumpAndSettle();
+      for (final m in tester.stateList<ScaffoldMessengerState>(
+        find.byType(ScaffoldMessenger),
+      )) {
+        m.clearSnackBars();
+      }
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '$variant $name');
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(const Key('tsm-screenshot')),
+      );
+      await tester.runAsync(
+        () => tomSecretsWriteScreenshotPng(
+          boundary,
+          '$baselineDir/desktop/$variant/$name.png',
+          1,
+        ),
+      );
+    }
+
+    /// Writes [name] page by page down the largest scrollable (under
+    /// [scope]): `<name>-1`, `<name>-2`, ...
+    Future<void> keepScrolled(
+      WidgetTester tester,
+      String variant,
+      String name, {
+      Finder? scope,
+    }) async {
+      final scrollables =
+          (scope == null
+                  ? find.byType(Scrollable)
+                  : find.descendant(
+                      of: scope,
+                      matching: find.byType(Scrollable),
+                    ))
+              .evaluate()
+              .where(
+                (e) =>
+                    ((e as StatefulElement).state as ScrollableState)
+                        .position
+                        .axis ==
+                    Axis.vertical,
+              )
+              .toList()
+            ..sort((a, b) {
+              final sa = (a.renderObject! as RenderBox).size;
+              final sb = (b.renderObject! as RenderBox).size;
+              return (sb.width * sb.height).compareTo(sa.width * sa.height);
+            });
+      var page = 1;
+      await keep(tester, variant, '$name-${page++}');
+      final main = scrollables.firstOrNull;
+      if (main == null) return;
+      final position =
+          ((main as StatefulElement).state as ScrollableState).position;
+      for (
+        var i = 0;
+        i < 30 && position.pixels < position.maxScrollExtent;
+        i++
+      ) {
+        position.jumpTo(
+          (position.pixels + position.viewportDimension * 0.8).clamp(
+            0,
+            position.maxScrollExtent,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await keep(tester, variant, '$name-${page++}');
+      }
+    }
+
+    const screens = [
+      'Vaults',
+      'Environments',
+      'Conflicts',
+      'Clients',
+      'Proposals',
+      'Health',
+      'Keys',
+      'Pairing',
+      'Sharing',
+      'Import',
+      'Settings',
+      'Status',
+    ];
+
+    /// The entries of `_browserStores`, one per entry type the editor
+    /// edits (the member key and member entries live in the hidden sharing
+    /// group and have no editor of their own).
+    const entries = {
+      'login': 'Mail',
+      'api-token': 'Bot',
+      'note': 'Recovery codes',
+      'ssh-key': 'Deploy key',
+      'certificate': 'Web certificate',
+      'pgp-key': 'Release signing',
+    };
+
+    String slug(String label) => label.toLowerCase().replaceAll(' ', '-');
+
+    for (final size in const [Size(1280, 800), Size(1920, 1080)]) {
+      for (final theme in Brightness.values) {
+        final variant =
+            '${size.width.toInt()}x${size.height.toInt()}-${theme.name}';
+
+        baseline('$variant: every rail screen, scrolled through', (
+          tester,
+        ) async {
+          await baselineUnlocked(tester, size, theme);
+          for (final screen in screens) {
+            await go(tester, screen);
+            await keepScrolled(tester, variant, 'screen-${slug(screen)}');
+          }
+        });
+
+        baseline('$variant: the entry editor of each entry type', (
+          tester,
+        ) async {
+          await baselineUnlocked(tester, size, theme);
+          await tester.tap(find.byTooltip('List'));
+          await tester.pumpAndSettle();
+          for (final MapEntry(key: type, value: title) in entries.entries) {
+            final ref = session(
+              tester,
+            ).index.firstWhere((v) => v.title == title).ref;
+            await tap(tester, find.byKey(Key('tsm-entry-$ref')));
+            await tester.pumpAndSettle();
+            await keepScrolled(
+              tester,
+              variant,
+              'entry-$type',
+              scope: find.byKey(const Key('tsm-entry-editor')),
+            );
+          }
+        });
+
+        baseline('$variant: the dialogs', (tester) async {
+          await baselineUnlocked(tester, size, theme);
+          final context = tester.element(find.byType(TomSecretsMainShell));
+          final s = context.read<TomSecretsSession>();
+          final mail = s.index.firstWhere((e) => e.title == 'Mail').ref;
+          final dialogs = <String, void Function()>{
+            'new-vault': () => unawaited(tomSecretsShowNewVaultDialog(context)),
+            'export': () => unawaited(
+              tomSecretsShowExportDialog(context, store: 'primary'),
+            ),
+            'rotate': () =>
+                unawaited(tomSecretsShowRotateDialog(context, 'primary')),
+            'share': () =>
+                unawaited(tomSecretsShowShareDialog(context, [mail])),
+            'import-share': () =>
+                unawaited(tomSecretsShowImportShareDialog(context)),
+            'renew-token': () => unawaited(
+              tomSecretsShowRenewTokenDialog(context, 'demo-owner/demo-vault'),
+            ),
+            'set-pin': () => unawaited(tomSecretsSetPinDialog(context)),
+            'remove-vault': () =>
+                unawaited(tomSecretsRemoveVaultDialog(context, s.vaults.last)),
+            'open-vault': () =>
+                unawaited(tomSecretsUnlockStoreDialog(context, 'team')),
+          };
+          for (final MapEntry(key: name, value: open) in dialogs.entries) {
+            open();
+            await tester.pumpAndSettle();
+            await wait(tester, 2);
+            final dialog = find.byType(Dialog);
+            expect(dialog, findsWidgets, reason: name);
+            await keepScrolled(
+              tester,
+              variant,
+              'dialog-$name',
+              scope: dialog.first,
+            );
+            Navigator.of(tester.element(dialog.first)).pop();
+            await tester.pumpAndSettle();
+          }
+        });
+
+        baseline('$variant: the approval prompts of each kind', (tester) async {
+          final key = (await tester.runAsync(
+            () => TomSecretsSlotKeyPair.fromSecret(List.filled(32, 5)),
+          ))!.publicKey;
+          final prompts = <String, Map<String, Object?>>{
+            'program': _prompt('a-1'),
+            'development': {
+              ..._prompt('a-2'),
+              'identity': {
+                'kind': 'script',
+                'exe': '/usr/bin/python3',
+                'interpreter': '/usr/bin/python3',
+                'script': '/home/demo/work/demo-app/manage.py',
+                'args': ['runserver'],
+                'cwd': '/home/demo/work/demo-app',
+                'parent': {'exe': '/bin/zsh'},
+              },
+              'refs': ['dev/Db/Local'],
+              'resolved': [
+                {'store': 'dev', 'path': 'Db/Local', 'kind': 'login'},
+              ],
+              'development': [
+                'injection-variables',
+                'folder-pin',
+                'folder-decision',
+              ],
+            },
+            'passkey': {
+              'approvalId': 'a-4',
+              'host': 'demo-host',
+              'identity': {
+                'kind': 'exe',
+                'exe': '/opt/tsm/bin/tsm-browser-host',
+                'args': const <String>[],
+                'cwd': '/',
+                'parent': {'exe': '/usr/bin/firefox'},
+              },
+              'refs': const <String>[],
+              'resolved': const <Object>[],
+              'confirmOnly': true,
+              'url': 'https://shop.example.com/signup',
+              'passkeyCreate': {
+                'rpId': 'shop.example.com',
+                'userName': 'demo-user@example.com',
+                'url': 'https://shop.example.com/signup',
+              },
+            },
+            'helper': {
+              'approvalId': 'a-5',
+              'host': 'demo-host',
+              'helper': true,
+              'identity': {
+                'kind': 'exe',
+                'exe': '/opt/tsm/bin/tsm',
+                'args': ['credential', 'get'],
+                'cwd': '/home/demo/work/demo-app',
+                'parent': {
+                  'exe': '/usr/bin/git',
+                  'parent': {'exe': '/bin/zsh'},
+                },
+              },
+              'refs': ['primary/~01', 'primary/~02'],
+              'resolved': [
+                {
+                  'store': 'primary',
+                  'path': 'Code/Git personal',
+                  'kind': 'login',
+                },
+                {'store': 'primary', 'path': 'Code/Git work', 'kind': 'login'},
+              ],
+              'pick': [
+                {
+                  'entryId': 'primary/~01',
+                  'title': 'Git personal',
+                  'userName': 'demo-user',
+                  'matchedUrl': 'https://git.example.com',
+                },
+                {
+                  'entryId': 'primary/~02',
+                  'title': 'Git work',
+                  'userName': 'demo-work',
+                  'matchedUrl': 'https://git.example.com/work',
+                },
+              ],
+              'url': 'https://git.example.com/',
+            },
+            'browser': {
+              'approvalId': 'a-6',
+              'host': 'demo-host',
+              'identity': {
+                'kind': 'exe',
+                'exe': '/opt/tsm/bin/tsm-browser-host',
+                'args': [
+                  'chrome-extension://lcejninmlbnhfnpedlgjjfeelhbgmach/',
+                ],
+                'cwd': '/',
+                'parent': {'exe': '/opt/google/chrome/chrome'},
+                'browserExtension': 'chromium:lcejninmlbnhfnpedlgjjfeelhbgmach',
+              },
+              'refs': ['primary/~01'],
+              'resolved': [
+                {'store': 'primary', 'path': 'Web/Mail', 'kind': 'login'},
+              ],
+              'url': 'https://mail.example.com/login',
+              'browser': true,
+            },
+          };
+          for (final MapEntry(key: name, value: prompt) in prompts.entries) {
+            final service = await baselineUnlocked(tester, size, theme);
+            service.ask(prompt);
+            await wait(tester);
+            expect(
+              find.byKey(const Key('tsm-approval-prompt')),
+              findsOneWidget,
+              reason: name,
+            );
+            await keep(tester, variant, 'prompt-$name');
+          }
+          // Another device asks to approve a device change.
+          final service = await baselineUnlocked(tester, size, theme);
+          service.emit({
+            'op': 'devicechange_needed',
+            'approvalId': 'bigbeast/dc-1',
+            'host': 'bigbeast',
+            'change': {
+              'id': 'dc-1',
+              'action': 'slot',
+              'outerKey': key.toBase64(),
+              'device': 'laptop',
+              'preparedBy': 'bigbeast',
+              'created': '2026-11-30T12:00:00Z',
+            },
+          });
+          await wait(tester);
+          await keep(tester, variant, 'prompt-devicechange');
+        });
+
+        baseline('$variant: the overlay editor', (tester) async {
+          final demo = (await tester.runAsync(systemStores))!;
+          await baselineUnlocked(
+            tester,
+            size,
+            theme,
+            service: FakeService(demo.stores, unserved: [demo.staging]),
+          );
+          await tester.tap(find.byTooltip('List'));
+          await tester.pumpAndSettle();
+          final stripe = session(tester).index.firstWhere(
+            (v) => v.title == 'Stripe' && v.ref.store == 'primary',
+          );
+          await tester.tap(find.byKey(Key('tsm-entry-${stripe.ref}')));
+          await tester.pumpAndSettle();
+          await tester.scrollUntilVisible(
+            find.byKey(const Key('tsm-open-overlays')),
+            200,
+            scrollable: find
+                .descendant(
+                  of: find.byKey(const Key('tsm-entry-editor')),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          await tap(tester, find.byKey(const Key('tsm-open-overlays')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('tsm-overlay-matrix')), findsOneWidget);
+          await keep(tester, variant, 'overlay-editor');
+        });
+
+        baseline('$variant: the gate screens', (tester) async {
+          final service = FakeService(
+            await tester.runAsync(() => _browserStores(fixedKeys: true)) ?? [],
+          );
+          await baselineApp(tester, size, theme, FakeHost(service));
+          await keep(tester, variant, 'gate-unlock');
+          await baselineApp(
+            tester,
+            size,
+            theme,
+            FakeHost(service)..claimNeeded = true,
+          );
+          await keep(tester, variant, 'gate-take-over');
+          await baselineApp(
+            tester,
+            size,
+            theme,
+            FakeHost(service, running: false),
+          );
+          await keep(tester, variant, 'gate-not-running');
+        });
+      }
+    }
   });
 }
 

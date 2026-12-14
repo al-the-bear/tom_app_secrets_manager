@@ -658,6 +658,49 @@ stores" (iPhone 6.9", iPad 13", Android phone and 10" tablet) and
 with `flutter test --tags screenshots --update-goldens --plain-name <group>`
 on a Mac; the quest's store folder keeps the set the consoles were given.
 
+## The golden baseline
+
+Before the app's texts move into the resources (the tsm_i18n todos), every
+screen is kept as a reference image in `golden_baseline/`, so that after
+the move it can be checked that everything still looks the same or nearly
+so. The folder holds `<platform>/<set>/<screen>.png` and a `manifest.json`
+(app version, commit, date, every set with its size, theme and number of
+images). It goes once the move's last todo has compared against it.
+
+- **desktop:** the `baseline` group of `tom_secrets_ui`'s
+  `desktop_screenshots_test.dart`. It covers every rail screen scrolled
+  page by page, the entry editor of each entry type, the dialogs, the
+  approval prompts of each kind, the overlay editor and the gate screens,
+  at 1280 x 800 and 1920 x 1080, light and dark.
+- **mobile:** the `baseline` group of `tom_secrets_mobile`'s
+  `mobile_screenshots_test.dart`. It covers the setup and unlock screens,
+  every tab, each vault, the entries, the settings and the health report,
+  on an iPhone 6.9" (440 x 956) and an iPad 13" (1032 x 1376), light and
+  dark.
+- **ios, android:** the same app on the iOS Simulator (iPhone 16 Pro,
+  iPad Pro 13-inch (M4)) and the Android emulator `Pixel_8_API_35`, from
+  `tom_secrets_mobile`'s `integration_test/baseline_test.dart`. The app
+  runs over a fake GitHub in its own process, with no network and demo
+  data only.
+
+Run by hand, from this folder:
+
+```text
+dart run tool/compare_baseline.dart baseline     # render desktop and mobile into golden_baseline/, write the manifest
+tool/simulator_baseline.sh ios                   # the iOS Simulator sets (then the manifest again)
+tool/simulator_baseline.sh android               # the Android emulator sets
+dart run tool/compare_baseline.dart compare      # render again into ztmp/compare_baseline_<date>_<time>/ and compare
+tool/simulator_baseline.sh ios --out <folder>    # render the simulator sets elsewhere ...
+dart run tool/compare_baseline.dart compare --rendered <folder> --platform ios   # ... and compare them
+```
+
+`compare` reports every image whose pixels differ by more than the
+threshold, whose size changed, or that is missing or new. The threshold is
+`--threshold`, 0.5 % of the pixels by default; a pixel counts when a colour
+channel moved by more than 16. The report `report.md` beside the rendering
+shows the baseline, the new image and a diff image side by side. The exit
+code is 1 when an image differs. `ci.sh` has no step for it.
+
 ## The system install's check
 
 `./ci.sh :system` checks `tsm install --system` (the service installed for
