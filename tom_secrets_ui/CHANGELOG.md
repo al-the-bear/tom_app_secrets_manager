@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
+- Overlay groups: a group created or renamed to an overlay name gets a
+  notice (`tomSecretsOverlayGroupNotice`) offering "Show overlay groups";
+  `TomSecretsSession.showOverlayGroups` (in memory, off after a lock) shows
+  them in the tree with Rename and Delete only; `isOverlayGroup`. The name
+  dialog owns its controller, so it is not used after being disposed.
 - The overlay editor's title row: the title takes the free width and the
   close button ends the row in the corner (a `Flexible` beside a `Spacer`
   had left it mid-row); the field picker is on the reference row.

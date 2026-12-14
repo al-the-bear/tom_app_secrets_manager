@@ -739,8 +739,14 @@ primary's list, and no device serves it any more. The dialog asks:
    give its title.
 3. Fill in the editor (below) and choose "Save".
 
-Overlay groups (named `@host:…`, `@env:…`) are not shown as folders: they
-appear as the entry's overlays.
+Overlay groups (named `@host:…`, `@env:…`) are not shown as folders: their
+entries appear as the entry's overlays and are edited in its overlay editor
+(below). A group you create or rename to such a name leaves the tree; a
+notice says so and offers "Show overlay groups". That switch (a vault's
+menu; in the list view, the box of the same name under the filters) shows
+them in the tree, marked with layers, so a mistaken one can be found: its
+menu has Rename and Delete only, and nothing new is created in it. Choose
+it again to hide them; a lock hides them too.
 
 **The app's own groups** are hidden: `.tom-secrets` (the further vaults'
 keys, the devices, the rotations), `tsm.grants` (the signed grants),

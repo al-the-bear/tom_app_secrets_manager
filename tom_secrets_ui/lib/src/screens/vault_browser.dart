@@ -116,32 +116,61 @@ Future<String?> _ask(
   required String title,
   required String label,
   String initial = '',
-}) {
-  final text = TextEditingController(text: initial);
-  return showDialog<String>(
-    context: context,
-    builder: (dialog) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        key: const Key('tsm-ask'),
-        controller: text,
-        autofocus: true,
-        decoration: InputDecoration(labelText: label),
-        onSubmitted: (v) => Navigator.of(dialog).pop(v.trim()),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialog).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          key: const Key('tsm-ask-ok'),
-          onPressed: () => Navigator.of(dialog).pop(text.text.trim()),
-          child: const Text('OK'),
-        ),
-      ],
+}) => showDialog<String>(
+  context: context,
+  builder: (_) => _AskDialog(title: title, label: label, initial: initial),
+);
+
+/// A dialog asking for one line of text. It owns its controller, so the
+/// field keeps it while the dialog animates out.
+class _AskDialog extends StatefulWidget {
+  const _AskDialog({
+    required this.title,
+    required this.label,
+    required this.initial,
+  });
+
+  final String title;
+  final String label;
+  final String initial;
+
+  @override
+  State<_AskDialog> createState() => _AskDialogState();
+}
+
+class _AskDialogState extends State<_AskDialog> {
+  late final TextEditingController _text = TextEditingController(
+    text: widget.initial,
+  );
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextField(
+      key: const Key('tsm-ask'),
+      controller: _text,
+      autofocus: true,
+      decoration: InputDecoration(labelText: widget.label),
+      onSubmitted: (v) => Navigator.of(context).pop(v.trim()),
     ),
-  ).whenComplete(text.dispose);
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const Key('tsm-ask-ok'),
+        onPressed: () => Navigator.of(context).pop(_text.text.trim()),
+        child: const Text('OK'),
+      ),
+    ],
+  );
 }
 
 /// A group of a vault to pick, as a path.
@@ -166,21 +195,47 @@ List<_GroupChoice> _groupsOf(TomSecretsSession session, {String? only}) => [
     ],
 ];
 
-/// The groups below [group] with their paths, without the overlay groups
-/// and, unless [product], without the product's own groups.
+/// The groups below [group] with their paths, unless [overlays] without the
+/// overlay groups and unless [product] without the product's own groups.
 Iterable<(KdbxGroup, List<String>)> _walk(
   KdbxGroup group,
   List<String> path, {
   required bool product,
+  bool overlays = false,
 }) sync* {
   for (final child in group.groups) {
     final name = child.name.get() ?? '';
-    if (tomSecretsIsOverlayGroup(name)) continue;
+    if (!overlays && tomSecretsIsOverlayGroup(name)) continue;
     final here = [...path, name];
     if (!product && tomSecretsIsProductPath(here)) continue;
     yield (child, here);
-    yield* _walk(child, here, product: product);
+    yield* _walk(child, here, product: product, overlays: overlays);
   }
+}
+
+/// What a group named [name] is, when it is an overlay group.
+String tomSecretsOverlayGroupNotice(String name) =>
+    '$name is an overlay group: its entries are edited in an entry\'s '
+    'overlay editor, and the tree hides it.';
+
+/// Tells the user that the group [name] just created or renamed is an
+/// overlay group, with a way to show the overlay groups.
+void _tellIfOverlay(BuildContext context, String name) {
+  if (!tomSecretsIsOverlayGroup(name) || !context.mounted) return;
+  final session = context.read<TomSecretsSession>();
+  tomShowNotice(
+    ScaffoldMessenger.maybeOf(context),
+    kind: 'vault-change',
+    key: const Key('tsm-overlay-group-notice'),
+    message: tomSecretsOverlayGroupNotice(name),
+    action: session.showOverlayGroups
+        ? null
+        : SnackBarAction(
+            key: const Key('tsm-overlay-group-show'),
+            label: 'Show overlay groups',
+            onPressed: () => session.showOverlayGroups = true,
+          ),
+  );
 }
 
 Future<_GroupChoice?> _pickGroup(
@@ -297,6 +352,7 @@ class _GroupTree extends StatelessWidget {
             vault.file.body.rootGroup,
             const [],
             product: session.showProductGroups,
+            overlays: session.showOverlayGroups,
           ))
             _GroupRow(
               store: vault.store,
@@ -304,6 +360,7 @@ class _GroupTree extends StatelessWidget {
               depth: path.length,
               isRecycleBin: vault.file.recycleBin?.uuid == group.uuid,
               isProduct: tomSecretsIsProductPath(path),
+              isOverlay: path.any(tomSecretsIsOverlayGroup),
             ),
         ],
         if (session.vaults.isNotEmpty)
@@ -393,6 +450,10 @@ class _VaultHeader extends StatelessWidget {
             session.showProductGroups = !session.showProductGroups;
             return;
           }
+          if (v == 'overlays') {
+            session.showOverlayGroups = !session.showOverlayGroups;
+            return;
+          }
           if (v == 'development') {
             final chosen = await tomSecretsShowDevelopmentChecksDialog(
               context,
@@ -441,6 +502,7 @@ class _VaultHeader extends StatelessWidget {
             context,
             () => session.createGroup(vault.store, null, name),
           );
+          if (context.mounted) _tellIfOverlay(context, name);
         },
         itemBuilder: (_) => [
           const PopupMenuItem(value: 'group', child: Text('New group')),
@@ -495,6 +557,12 @@ class _VaultHeader extends StatelessWidget {
             checked: session.showProductGroups,
             child: const Text(_showProductLabel),
           ),
+          CheckedPopupMenuItem(
+            key: Key('tsm-show-overlays-${vault.store}'),
+            value: 'overlays',
+            checked: session.showOverlayGroups,
+            child: const Text(_showOverlaysLabel),
+          ),
         ],
       ),
     );
@@ -504,6 +572,15 @@ class _VaultHeader extends StatelessWidget {
 /// The switch that shows the product's own groups, in every vault's menu
 /// and the list view's filters.
 const String _showProductLabel = 'Show the app\'s own groups';
+
+/// The switch for the overlay groups, in the vault menu and the list view's
+/// filters.
+const String _showOverlaysLabel = 'Show overlay groups';
+
+/// What the mark on an overlay group says.
+const String _overlayTooltip =
+    'An overlay group: its entries are edited in an entry\'s overlay '
+    'editor. Here it can be renamed or deleted.';
 
 /// What the lock on a product group or entry says.
 const String _productTooltip =
@@ -517,6 +594,7 @@ class _GroupRow extends StatelessWidget {
     required this.depth,
     required this.isRecycleBin,
     required this.isProduct,
+    this.isOverlay = false,
   });
 
   final String store;
@@ -526,6 +604,10 @@ class _GroupRow extends StatelessWidget {
 
   /// One of the product's own groups: shown read-only, without a menu.
   final bool isProduct;
+
+  /// An overlay group or a group in one: shown only while the overlay
+  /// groups are, its menu Rename and Delete only.
+  final bool isOverlay;
 
   @override
   Widget build(BuildContext context) {
@@ -542,13 +624,23 @@ class _GroupRow extends StatelessWidget {
             ? Icons.delete_outline_rounded
             : isProduct
             ? Icons.folder_special_rounded
+            : isOverlay
+            ? Icons.layers_rounded
             : Icons.folder_rounded,
         size: 18,
-        color: isRecycleBin || isProduct
+        color: isRecycleBin || isProduct || isOverlay
             ? Theme.of(context).colorScheme.outline
             : tomSecretsOnSurface(context, tomSecretsVaultColour(store)),
       ),
-      title: Text(group.name.get() ?? ''),
+      title: isOverlay
+          ? Tooltip(
+              message: _overlayTooltip,
+              child: Text(
+                group.name.get() ?? '',
+                key: Key('tsm-group-overlay-$store-${group.name.get()}'),
+              ),
+            )
+          : Text(group.name.get() ?? ''),
       onTap: () => session.selectGroup(store, group.uuid),
       trailing: isProduct
           ? Padding(
@@ -609,6 +701,7 @@ class _GroupRow extends StatelessWidget {
                       context,
                       () => session.createGroup(store, group.uuid, name),
                     );
+                    if (context.mounted) _tellIfOverlay(context, name);
                   case 'rename':
                     final name = await _ask(
                       context,
@@ -623,6 +716,7 @@ class _GroupRow extends StatelessWidget {
                       context,
                       () => session.renameGroup(store, group.uuid, name),
                     );
+                    if (context.mounted) _tellIfOverlay(context, name);
                   case 'move':
                     final target = await _pickGroup(
                       context,
@@ -666,17 +760,29 @@ class _GroupRow extends StatelessWidget {
                     );
                 }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'new', child: Text('New group in it')),
-                PopupMenuItem(value: 'rename', child: Text('Rename')),
-                PopupMenuItem(value: 'move', child: Text('Move…')),
-                PopupMenuItem(value: 'export', child: Text('Export…')),
-                PopupMenuItem(
-                  key: Key('tsm-group-delete'),
-                  value: 'delete',
-                  child: Text('Delete…'),
-                ),
-              ],
+              itemBuilder: (_) => isOverlay
+                  ? const [
+                      PopupMenuItem(value: 'rename', child: Text('Rename')),
+                      PopupMenuItem(
+                        key: Key('tsm-group-delete'),
+                        value: 'delete',
+                        child: Text('Delete…'),
+                      ),
+                    ]
+                  : const [
+                      PopupMenuItem(
+                        value: 'new',
+                        child: Text('New group in it'),
+                      ),
+                      PopupMenuItem(value: 'rename', child: Text('Rename')),
+                      PopupMenuItem(value: 'move', child: Text('Move…')),
+                      PopupMenuItem(value: 'export', child: Text('Export…')),
+                      PopupMenuItem(
+                        key: Key('tsm-group-delete'),
+                        value: 'delete',
+                        child: Text('Delete…'),
+                      ),
+                    ],
             ),
     );
   }
@@ -745,6 +851,16 @@ class _ListFilters extends StatelessWidget {
           subtitle: const Text('read-only'),
           value: session.showProductGroups,
           onChanged: (v) => session.showProductGroups = v ?? false,
+        ),
+        CheckboxListTile(
+          key: const Key('tsm-show-overlays'),
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: const Text(_showOverlaysLabel),
+          subtitle: const Text('in the tree, to rename or delete them'),
+          value: session.showOverlayGroups,
+          onChanged: (v) => session.showOverlayGroups = v ?? false,
         ),
       ],
     );
@@ -816,6 +932,16 @@ Future<void> tomSecretsNewEntry(
   if (store == null) return;
   if (session.readOnlyReason(store) != null) return;
   final group = session.selectedStore == store ? session.selectedGroup : null;
+  if (group != null && session.isOverlayGroup(store, group)) {
+    tomShowNotice(
+      ScaffoldMessenger.maybeOf(context),
+      kind: 'vault-change',
+      message:
+          'This is an overlay group: an overlay is made in an entry\'s '
+          'overlay editor. Choose another group for the new entry.',
+    );
+    return;
+  }
   if (group != null && session.isProductGroup(store, group)) {
     tomShowNotice(
       ScaffoldMessenger.maybeOf(context),

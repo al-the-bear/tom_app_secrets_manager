@@ -294,6 +294,7 @@ class TomSecretsSession extends ChangeNotifier {
   bool _listView = false;
   bool _vaultAware = true;
   bool _showProductGroups = false;
+  bool _showOverlayGroups = false;
   TomSecretsResolutionModel? _resolution;
   final Map<String, TomSecretsOpenVault> _editOnly = {};
   List<TomSecretsUnservedVault> _unserved = const [];
@@ -1546,14 +1547,32 @@ class TomSecretsSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether [ref] is the product's own entry.
-  bool isProductEntry(TomSecretsEntryRef ref) => view(ref)?.isProduct ?? false;
+  /// Whether the browser's tree shows the overlay groups
+  /// ([tomSecretsIsOverlayGroup], `@host:…`), whose entries are edited in an
+  /// entry's overlay editor: shown so they can be found, renamed and
+  /// deleted. Off at every start and after a lock; turning it off leaves a
+  /// selection inside them.
+  bool get showOverlayGroups => _showOverlayGroups;
+  set showOverlayGroups(bool value) {
+    if (value == _showOverlayGroups) return;
+    _showOverlayGroups = value;
+    final store = _selectedStore;
+    final group = _selectedGroup;
+    if (!value && store != null && group != null) {
+      if (isOverlayGroup(store, group)) _selectedGroup = null;
+    }
+    notifyListeners();
+  }
 
-  /// Whether [group] of [store] is one of the product's own groups, or lies
-  /// in one.
-  bool isProductGroup(String store, KdbxUuid group) {
+  /// Whether [group] of [store] is an overlay group, or lies in one.
+  bool isOverlayGroup(String store, KdbxUuid group) {
+    final path = _groupPath(store, group);
+    return path != null && path.any(tomSecretsIsOverlayGroup);
+  }
+
+  List<String>? _groupPath(String store, KdbxUuid group) {
     final file = _vaultOf(store)?.file;
-    if (file == null) return false;
+    if (file == null) return null;
     List<String>? find(KdbxGroup at, List<String> path) {
       for (final child in at.groups) {
         final here = [...path, child.name.get() ?? ''];
@@ -1563,7 +1582,16 @@ class TomSecretsSession extends ChangeNotifier {
       return null;
     }
 
-    final path = find(file.body.rootGroup, const []);
+    return find(file.body.rootGroup, const []);
+  }
+
+  /// Whether [ref] is the product's own entry.
+  bool isProductEntry(TomSecretsEntryRef ref) => view(ref)?.isProduct ?? false;
+
+  /// Whether [group] of [store] is one of the product's own groups, or lies
+  /// in one.
+  bool isProductGroup(String store, KdbxUuid group) {
+    final path = _groupPath(store, group);
     return path != null && tomSecretsIsProductPath(path);
   }
 
@@ -4258,6 +4286,7 @@ class TomSecretsSession extends ChangeNotifier {
     _changedElsewhere = null;
     _query = '';
     _showProductGroups = false;
+    _showOverlayGroups = false;
     notifyListeners();
   }
 

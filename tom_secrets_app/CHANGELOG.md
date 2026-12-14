@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.48
+
+- A group created or renamed to an overlay name (`@host:…`) no longer
+  vanishes without a word: a notice says it is an overlay group whose
+  entries are edited in an entry's overlay editor, with "Show overlay
+  groups". That switch (a vault's menu, the list view's filters) shows the
+  overlay groups in the tree, to rename or delete them.
+- The vault browser's name dialogs (New group, Rename, New entry) no longer
+  trip an assertion while they close.
+
 ## 0.1.47
 
 - The overlay editor's close button is in the dialog's top right corner,

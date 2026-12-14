@@ -2,6 +2,7 @@
 
 ## 0.1.0
 
+- (from tom_secrets_ui) overlay groups can be shown in the vault browser.
 - A claim answers a connection attached with the key it kept (`auth`), so
   the bundle key exists: the OS unlock's bundle and the quick unlock cross
   it; the claiming connection is closed (it stays only when the attach
