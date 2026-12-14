@@ -10,7 +10,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 import 'package:tom_secrets_client/admin.dart'
-    show TomSecretsGrantDevice, TomSecretsGrantInfo;
+    show TomSecretsGrantDevice, TomSecretsGrantInfo, tomSecretsSettingKey;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show TomSecretsDeviceSettings, TomSecretsSshGrantSecret;
 
@@ -658,3 +658,23 @@ final class TomSecretsClientsApi {
     return (answer['nextUnlock'] as List? ?? const []).cast<String>();
   }
 }
+
+/// A setting the service names (`settings.set`'s `nextUnlock`: a setting
+/// key or a group of them, `serviceLock`, `security`) as a person reads it
+/// in a sentence; never the dotted key.
+String tomSecretsSettingName(String key) => switch (key) {
+  'servedStores' => 'the files served',
+  'servePrimary' => 'serving the primary vault',
+  'defaultEnvironment' => 'the default environment',
+  'approvalLink' => 'the approval link',
+  'serviceLock' => 'the lock',
+  'approvalTimeoutSeconds' => 'the approval wait',
+  'codeTimeoutSeconds' => 'the approval code\'s validity',
+  'refreshMinutes' => 'the pulls of the GitHub vaults',
+  'offlineCache' => 'the offline cache',
+  'keyExpiryWarningDays' => 'the key reminders',
+  'allowedInjectionVariables' => 'the injection variables allowed',
+  'security' => 'the alerts on unusual use',
+  'browserDevelopmentExtension' => 'trusting the development extension',
+  _ => tomSecretsSettingKey(key)?.label.toLowerCase() ?? 'a setting',
+};

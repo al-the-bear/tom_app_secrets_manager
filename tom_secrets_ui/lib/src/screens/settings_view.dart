@@ -499,10 +499,10 @@ class _SettingsState extends State<TomSecretsSettingsView> {
         await osUnlock.forgetSession();
       }
       if (!mounted) return;
-      final names = _capitalized(changed.map(_settingName).join(', '));
+      final names = _capitalized(changed.map(tomSecretsSettingName).join(', '));
       final message = later.isEmpty
           ? '$names changed; in effect now.'
-          : '$names changed. ${_capitalized(later.map(_settingName).join(', '))} '
+          : '$names changed. ${_capitalized(later.map(tomSecretsSettingName).join(', '))} '
                 '${later.length == 1 ? 'applies' : 'apply'} at the next '
                 'unlock.';
       // Changes made while this write ran stay on the screen and follow.
@@ -567,23 +567,6 @@ class _SettingsState extends State<TomSecretsSettingsView> {
 
   static String _capitalized(String s) =>
       s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
-
-  static String _settingName(String key) => switch (key) {
-    'servedStores' => 'the files served',
-    'servePrimary' => 'serving the primary vault',
-    'defaultEnvironment' => 'the default environment',
-    'approvalLink' => 'the approval link',
-    'serviceLock' => 'the lock',
-    'approvalTimeoutSeconds' => 'the approval wait',
-    'codeTimeoutSeconds' => 'the approval code\'s validity',
-    'refreshMinutes' => 'the pulls of the GitHub vaults',
-    'offlineCache' => 'the offline cache',
-    'keyExpiryWarningDays' => 'the key reminders',
-    'allowedInjectionVariables' => 'the injection variables allowed',
-    'security' => 'the alerts on unusual use',
-    'browserDevelopmentExtension' => 'trusting the development extension',
-    _ => key,
-  };
 
   Future<void> _setCli(bool on) async {
     try {

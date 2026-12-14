@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.52
+
+- Pairing › a paired device › "Settings…" labels every setting in words
+  ("Minutes between pulls of the GitHub vaults", "(b) when idle") instead
+  of its dotted key, and a refused value names the setting by its label.
+  The "applies at the next unlock" notices name settings the same way
+  (tom_secrets_client 0.2.57).
+
 ## 0.1.51
 
 - At the window's minimum size (960 x 600) the navigation rail scrolls and

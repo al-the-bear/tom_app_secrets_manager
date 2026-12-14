@@ -621,10 +621,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: "35df6ebda2456a78c48bbaa724461a630cfb472f5b151910a843a3592d2aeceb"
+      sha256: "51d81075a1954efc26b89d5b4136ea3c711c928937e8324c9ef35e98c23e377f"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.55"
+    version: "0.2.57"
   tom_secrets_testkit:
     dependency: "direct dev"
     description:

@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
+- The host settings dialog shows each setting's label, its choices' labels
+  and what it does (with its range for numbers and lists); a value is
+  checked before it is sent and refused by its label. `tomSecretsSettingName`
+  (state/clients.dart) names a setting the service reports in a sentence,
+  shared by Settings and the dialog, and never answers a dotted key.
 - The Environments toolbar's key filter gives way on a narrow window (up
   to 220 px), so the toolbar no longer overflows at the window's minimum
   width. A test walks the rail at 960 x 600 and 1280 x 718: no overflow,

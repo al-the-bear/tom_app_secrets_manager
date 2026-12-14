@@ -18,7 +18,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_basics/utilities.dart';
 import 'package:tom_secrets_client/admin.dart'
-    show tomSecretsIdentityKeyLength, tomSecretsIdentityWords;
+    show
+        tomSecretsIdentityKeyLength,
+        tomSecretsIdentityWords,
+        tomSecretsSettingKeys;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
@@ -537,6 +540,33 @@ void main() {
       find.byKey(const Key('tsm-host-setting-refreshMinutes')),
       '12',
     );
+    // Labels for a person, never a dotted key (tsm_ux12).
+    final dialog = find.byKey(const Key('tsm-host-settings'));
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: find.text('Minutes between pulls of the GitHub vaults'),
+      ),
+      findsOneWidget,
+    );
+    final shown = [
+      for (final t in tester.widgetList<Text>(
+        find.descendant(of: dialog, matching: find.byType(Text)),
+      ))
+        t.data ?? t.textSpan?.toPlainText() ?? '',
+      for (final f in tester.widgetList<TextField>(
+        find.descendant(of: dialog, matching: find.byType(TextField)),
+      ))
+        f.decoration?.labelText ?? '',
+    ];
+    for (final k in tomSecretsSettingKeys) {
+      expect(shown, isNot(contains(k.key)), reason: k.key);
+    }
+    expect(
+      shown.where((t) => RegExp(r'^[a-z]+\.[a-zA-Z.]+$').hasMatch(t)),
+      isEmpty,
+      reason: 'no dotted key shown',
+    );
     await tester.enterText(
       find.byKey(const Key('tsm-host-setting-servedStores')),
       'primary,nowhere',
@@ -566,7 +596,8 @@ void main() {
       tester
           .widget<Text>(find.byKey(const Key('tsm-host-settings-error')))
           .data,
-      contains('whole number'),
+      'Minutes between pulls of the GitHub vaults: takes 0 to 1440',
+      reason: 'the refusal names the setting by its label (tsm_ux12)',
     );
 
     await tester.enterText(

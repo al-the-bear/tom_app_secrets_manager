@@ -2,6 +2,7 @@
 
 ## 0.1.0
 
+- tom_secrets_client 0.2.57 (labels of the device settings).
 - tom_secrets_core 0.2.79 and tom_secrets_service 0.63.1: the approval
   timeout's default is 3 minutes; the approval prompt names a remote host.
 - (from tom_secrets_ui) overlay groups can be shown in the vault browser.

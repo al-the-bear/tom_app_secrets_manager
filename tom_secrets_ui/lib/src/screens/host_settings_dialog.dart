@@ -23,6 +23,7 @@ import 'package:tom_secrets_client/admin.dart'
         tomSecretsSettingValue;
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
+import '../state/clients.dart' show tomSecretsSettingName;
 import '../state/service_connection.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
@@ -123,6 +124,17 @@ class _HostSettingsState extends State<_HostSettingsDialog> {
       Navigator.of(context).pop(false);
       return;
     }
+    // Each changed value checked first, so a refusal names the setting by
+    // its label, never its dotted key.
+    for (final k in tomSecretsSettingKeys) {
+      if (_current(k).trim() == _original[k.key]) continue;
+      try {
+        k.parse(_current(k));
+      } on FormatException {
+        setState(() => _error = '${k.label}: takes ${_domain(k)}');
+        return;
+      }
+    }
     final Map<String, Object?> next;
     try {
       next = tomSecretsApplySettings(device, changes);
@@ -143,7 +155,8 @@ class _HostSettingsState extends State<_HostSettingsDialog> {
       if (!mounted) return;
       Navigator.of(context).pop(true);
       final later = [
-        for (final k in (answer['nextUnlock'] as List? ?? const [])) '$k',
+        for (final k in (answer['nextUnlock'] as List? ?? const []))
+          tomSecretsSettingName('$k'),
       ];
       if (messenger != null) {
         tomShowNotice(
@@ -164,10 +177,27 @@ class _HostSettingsState extends State<_HostSettingsDialog> {
     }
   }
 
+  /// The values [k] takes, for a person: a range, the choices' labels,
+  /// names; a switch says nothing.
+  static String _domain(TomSecretsSettingKey k) => switch (k.type) {
+    TomSecretsSettingType.integer => '${k.min} to ${k.max}',
+    TomSecretsSettingType.choice => k.choices.map(k.choiceLabel).join(', '),
+    TomSecretsSettingType.list => 'names, comma-separated',
+    TomSecretsSettingType.boolean => 'on or off',
+    TomSecretsSettingType.text => 'a text',
+  };
+
+  /// What [k] does, with the values it takes where they say something.
+  static String _help(TomSecretsSettingKey k) => switch (k.type) {
+    TomSecretsSettingType.integer ||
+    TomSecretsSettingType.list => '${k.description} (${_domain(k)})',
+    _ => k.description,
+  };
+
   Widget _field(TomSecretsSettingKey k) {
-    final label = Text(k.key);
+    final label = Text(k.label);
     final help = Text(
-      '${k.description} (${k.domain})',
+      _help(k),
       style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12),
     );
     switch (k.type) {
@@ -194,7 +224,7 @@ class _HostSettingsState extends State<_HostSettingsDialog> {
             value: k.choices.contains(_values[k.key]) ? _values[k.key] : null,
             items: [
               for (final c in k.choices)
-                DropdownMenuItem(value: c, child: Text(c)),
+                DropdownMenuItem(value: c, child: Text(k.choiceLabel(c))),
             ],
             onChanged: _busy
                 ? null
@@ -209,8 +239,8 @@ class _HostSettingsState extends State<_HostSettingsDialog> {
             controller: _texts[k.key],
             enabled: !_busy,
             decoration: InputDecoration(
-              labelText: k.key,
-              helperText: '${k.description} (${k.domain})',
+              labelText: k.label,
+              helperText: _help(k),
               hintText: k.optional ? 'not set' : null,
             ),
           ),
