@@ -11,6 +11,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../widgets/selectable.dart' show TomSecretsNoSelect;
+
 /// How an attachment can be shown.
 enum TomSecretsAttachmentKind {
   /// A PNG, JPEG, GIF, WebP or BMP picture.
@@ -163,16 +165,20 @@ class _AttachmentDialog extends StatelessWidget {
                     )
                   : SingleChildScrollView(
                       padding: const EdgeInsets.all(16),
-                      child: SelectableText(
-                        shown!,
-                        key: const Key('tsm-attachment-text'),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontFamily: 'monospace',
-                          fontFamilyFallback: const [
-                            'Menlo',
-                            'Consolas',
-                            'DejaVu Sans Mono',
-                          ],
+                      // Selectable on its own (it may be a private key),
+                      // never with the screen (tsm_ux15).
+                      child: TomSecretsNoSelect(
+                        child: SelectableText(
+                          shown!,
+                          key: const Key('tsm-attachment-text'),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontFamily: 'monospace',
+                            fontFamilyFallback: const [
+                              'Menlo',
+                              'Consolas',
+                              'DejaVu Sans Mono',
+                            ],
+                          ),
                         ),
                       ),
                     ),
