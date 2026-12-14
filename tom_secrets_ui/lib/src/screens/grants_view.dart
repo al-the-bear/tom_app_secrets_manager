@@ -585,7 +585,8 @@ class _GrantsState extends State<TomSecretsGrantsView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          // The chips below keep the controls' 8 px gap.
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, TomSecretsSpacing.s),
           child: Row(
             children: [
               Expanded(

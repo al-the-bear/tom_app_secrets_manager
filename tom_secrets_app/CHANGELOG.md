@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.59
+
+- The window at its minimum width (960 px) has nothing cut: the vault
+  browser shows two panes below 900 px beside the rail (the entries, or
+  "Groups" / "Filters" in their place, beside the editor), the top bar's
+  search reads "Search" and the last fetch's time moves into the Refresh
+  tooltip below a 1200 px window, the Environments header breaks into two
+  lines, and the Clients grants keep their spacing.
+
 ## 0.1.58
 
 - A save GitHub cannot take (no network, a refused token) is said in the

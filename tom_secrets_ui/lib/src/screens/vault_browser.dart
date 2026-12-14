@@ -38,7 +38,17 @@ import 'rewritten_question.dart';
 import 'share_dialogs.dart';
 import '../widgets/selectable.dart' show tomSecretsCopyAction;
 
-/// The browser in the view the session has chosen.
+/// The width below which the vault browser shows two panes (tsm_ux18):
+/// below it the entries' pane falls to its minimum beside the tree and an
+/// editor of 360 (the three panes' minimums and dividers take 796). The
+/// desktop window at its minimum (960) leaves about 880 beside the rail; a
+/// 13" tablet in portrait (about 950 beside its rail) keeps three.
+const double tomSecretsVaultsNarrowWidth = 900;
+
+/// The browser in the view the session has chosen: three panes (the tree or
+/// the list view's filters, the entries, the editor), or below
+/// [tomSecretsVaultsNarrowWidth] two (the entries, or the tree or filters
+/// in their place, beside the editor).
 class TomSecretsVaultBrowser extends StatelessWidget {
   /// The browser; [clipboard] is the protected clipboard.
   const TomSecretsVaultBrowser({super.key, required this.clipboard});
@@ -63,6 +73,25 @@ class TomSecretsVaultBrowser extends StatelessWidget {
     final results = session.listView
         ? session.listResults
         : session.groupResults;
+    return LayoutBuilder(
+      builder: (context, box) => box.maxWidth < tomSecretsVaultsNarrowWidth
+          ? _NarrowBrowser(
+              key: ValueKey(session.listView),
+              results: results,
+              details: details,
+            )
+          : _wide(context, session, results, details),
+    );
+  }
+
+  /// The three panes: the tree (or the list view's filters), the entries,
+  /// the editor.
+  Widget _wide(
+    BuildContext context,
+    TomSecretsSession session,
+    List<TomSecretsEntryView> results,
+    Widget details,
+  ) {
     // The dividers drag (tsm_ux13); each layout keeps its own widths.
     return TomSecretsSplitPane(
       key: ValueKey(session.listView),
@@ -84,6 +113,91 @@ class TomSecretsVaultBrowser extends StatelessWidget {
           child: _EntryList(entries: results, showPath: session.listView),
         ),
         TomSecretsPane(name: 'editor', minWidth: 360, child: details),
+      ],
+    );
+  }
+}
+
+/// The vault browser in two panes: on the left the entries, or the tree
+/// (the list view's filters) in their place, chosen above them; on the
+/// right the editor. Choosing a group or vault in the tree shows its
+/// entries.
+class _NarrowBrowser extends StatefulWidget {
+  const _NarrowBrowser({
+    super.key,
+    required this.results,
+    required this.details,
+  });
+
+  final List<TomSecretsEntryView> results;
+  final Widget details;
+
+  @override
+  State<_NarrowBrowser> createState() => _NarrowBrowserState();
+}
+
+class _NarrowBrowserState extends State<_NarrowBrowser> {
+  /// Whether the tree (or the filters) stands in place of the entries.
+  bool _side = false;
+  (String?, Object?)? _chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final session = context.watch<TomSecretsSession>();
+    // A group or vault chosen in the tree: its entries are what the user
+    // looks for next.
+    final chosen = (session.selectedStore, session.selectedGroup);
+    if (_chosen != null && chosen != _chosen && _side && !session.listView) {
+      _side = false;
+    }
+    _chosen = chosen;
+    final list = session.listView;
+    final left = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(TomSecretsSpacing.s),
+          child: SegmentedButton<bool>(
+            key: const Key('tsm-narrow-side'),
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(
+                value: true,
+                icon: Icon(
+                  list
+                      ? Icons.filter_list_rounded
+                      : Icons.account_tree_outlined,
+                ),
+                label: Text(list ? 'Filters' : 'Groups'),
+              ),
+              const ButtonSegment(
+                value: false,
+                icon: Icon(Icons.view_list_outlined),
+                label: Text('Entries'),
+              ),
+            ],
+            selected: {_side},
+            onSelectionChanged: (s) => setState(() => _side = s.single),
+          ),
+        ),
+        Expanded(
+          child: _side
+              ? (list ? const _ListFilters() : const _GroupTree())
+              : _EntryList(entries: widget.results, showPath: list),
+        ),
+      ],
+    );
+    return TomSecretsSplitPane(
+      preferenceKey: TomSecretsLayoutPreferences.vaultsNarrow,
+      preferences: context.read<TomSecretsHost>().preferences,
+      panes: [
+        TomSecretsPane(
+          name: 'side',
+          defaultWidth: 320,
+          minWidth: 240,
+          child: left,
+        ),
+        TomSecretsPane(name: 'editor', minWidth: 360, child: widget.details),
       ],
     );
   }

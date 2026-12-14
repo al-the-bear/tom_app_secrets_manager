@@ -743,6 +743,14 @@ Each pane keeps a minimum width; the tree view and the list view remember
 their widths separately, also after a restart, and on a smaller window the
 panes are narrowed for the moment only.
 
+**On a narrow window** (the window can be made as small as 960 x 600) the
+browser shows two panes: the entries beside the details. "Groups" (in the
+list view "Filters") above the entries puts the tree in their place;
+choosing a vault or group shows its entries again, and "Entries" goes back
+by hand. Below a 1200 px window the top bar's search reads "Search" and the
+time of the last fetch is in the Refresh button's tooltip. The rail on the
+left scrolls when the window is too low for all its destinations.
+
 The vault's menu has "New group", "Confirm every SSH signature" (see
 [The ssh-agent](#the-ssh-agent)), "Export…", "Remove the vault…" (every
 vault but the primary; below), "Show the app's own groups" (below), and

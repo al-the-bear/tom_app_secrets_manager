@@ -2,6 +2,12 @@
 
 ## 0.1.0
 
+- The narrow layout (tsm_ux18): `tomSecretsVaultsNarrowWidth` (two panes,
+  their left pane width under `TomSecretsLayoutPreferences.vaultsNarrow`),
+  `tomSecretsNarrowWindowWidth` for the top bar,
+  `TomSecretsRefreshButton(showTime:)`; the Environments header wraps; the
+  layout review runs at 960 x 600 too.
+
 - A save that waits for GitHub (tsm_ux17): `TomSecretsSession.save` and
   `updateEntry` answer a `TomSecretsSaveOutcome` (`waiting` for the
   service's `pending`), `waitingSince` and the `written` stream;

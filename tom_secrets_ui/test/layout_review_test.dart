@@ -61,7 +61,7 @@ const _screens = [
   'Status',
 ];
 
-const _sizes = [Size(1280, 800), Size(1920, 1080)];
+const _sizes = [Size(960, 600), Size(1280, 800), Size(1920, 1080)];
 
 void main() {
   late FakeService service;

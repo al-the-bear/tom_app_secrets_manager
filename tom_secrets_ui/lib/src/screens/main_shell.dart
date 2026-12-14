@@ -369,6 +369,11 @@ class _MainShellState extends State<TomSecretsMainShell> {
     // Below this width the top bar's switches show their icons alone (with
     // tooltips), so the search field keeps its room (tsm_ux6).
     final wideBar = MediaQuery.sizeOf(context).width >= 1500;
+    // Below 1200 px (the window's minimum is 960, tsm_ux18) the search
+    // keeps its room: a short hint, the last fetch's time in the Refresh
+    // button's tooltip.
+    final narrowBar =
+        MediaQuery.sizeOf(context).width < tomSecretsNarrowWindowWidth;
     // New requests the paired servers published (the approval watch).
     final watched = context.watch<TomSecretsApprovalWatch?>()?.unseen ?? 0;
     final waitingPasskeys =
@@ -532,7 +537,9 @@ class _MainShellState extends State<TomSecretsMainShell> {
                                 focusNode: _search,
                                 decoration: InputDecoration(
                                   prefixIcon: const Icon(Icons.search),
-                                  hintText: _onSettings
+                                  hintText: narrowBar
+                                      ? 'Search'
+                                      : _onSettings
                                       ? 'Search settings'
                                       : 'Search every vault',
                                   isDense: true,
@@ -649,7 +656,7 @@ class _MainShellState extends State<TomSecretsMainShell> {
                             const TomSecretsSavingIndicator(),
                             const SizedBox(width: TomSecretsSpacing.s),
                           ],
-                          const TomSecretsRefreshButton(),
+                          TomSecretsRefreshButton(showTime: !narrowBar),
                           IconButton(
                             key: const Key('tsm-lock'),
                             tooltip: 'Lock',
@@ -737,6 +744,11 @@ class _MainShellState extends State<TomSecretsMainShell> {
     );
   }
 }
+
+/// The window width below which the app takes its narrow layout
+/// (tsm_ux18): the top bar's short search hint, the vault browser's two
+/// panes ([TomSecretsVaultBrowser]). The desktop window's minimum is 960.
+const double tomSecretsNarrowWindowWidth = 1200;
 
 /// The sync summary of a GitHub vault for `tom_sync_ui`'s indicator:
 /// its changes not yet pushed, offline while served from its cached copy,
@@ -847,8 +859,12 @@ class TomSecretsSavingIndicator extends StatelessWidget {
 /// The Refresh action (Cmd/Ctrl+R): fetches every vault now, with the time
 /// of the last fetch beside it and a spinner while it runs.
 class TomSecretsRefreshButton extends StatelessWidget {
-  /// The button.
-  const TomSecretsRefreshButton({super.key});
+  /// The button; [showTime]: the last fetch's time beside it (else only in
+  /// its tooltip; a failed fetch is said beside it always).
+  const TomSecretsRefreshButton({super.key, this.showTime = true});
+
+  /// Whether "fetched hh:mm" stands beside the button.
+  final bool showTime;
 
   @override
   Widget build(BuildContext context) {
@@ -864,21 +880,22 @@ class TomSecretsRefreshButton extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          problem == null
-              ? fetched
-              : switch (refresher.problemKind) {
-                  'offline' => 'GitHub cannot be reached',
-                  'token_expired' => 'GitHub refused the token',
-                  _ => 'fetch failed',
-                },
-          key: const Key('tsm-last-fetch'),
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: problem == null
-                ? Theme.of(context).colorScheme.onSurfaceVariant
-                : Theme.of(context).colorScheme.error,
+        if (showTime || problem != null)
+          Text(
+            problem == null
+                ? fetched
+                : switch (refresher.problemKind) {
+                    'offline' => 'GitHub cannot be reached',
+                    'token_expired' => 'GitHub refused the token',
+                    _ => 'fetch failed',
+                  },
+            key: const Key('tsm-last-fetch'),
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: problem == null
+                  ? Theme.of(context).colorScheme.onSurfaceVariant
+                  : Theme.of(context).colorScheme.error,
+            ),
           ),
-        ),
         IconButton(
           key: const Key('tsm-refresh'),
           tooltip: problem == null

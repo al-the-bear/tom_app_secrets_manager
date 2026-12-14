@@ -26,6 +26,9 @@ abstract final class TomSecretsLayoutPreferences {
   /// The vault browser's list view: the filters and the list.
   static const String vaultsList = 'layout.vaults.list';
 
+  /// The vault browser's two panes below its narrow width: the left pane.
+  static const String vaultsNarrow = 'layout.vaults.narrow';
+
   /// The Environments screen: its key column.
   static const String environments = 'layout.environments';
 }
