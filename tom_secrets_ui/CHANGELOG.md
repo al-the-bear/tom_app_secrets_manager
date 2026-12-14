@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- The Environments toolbar's key filter gives way on a narrow window (up
+  to 220 px), so the toolbar no longer overflows at the window's minimum
+  width. A test walks the rail at 960 x 600 and 1280 x 718: no overflow,
+  every destination reachable.
 - "Take over the service" unlocks a locked service with the same master
   password (claim, then unlock, then the OS unlock's token and the PIN
   step as after the Unlock screen); the field is cleared and the password

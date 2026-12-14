@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.51
+
+- At the window's minimum size (960 x 600) the navigation rail scrolls and
+  every destination opens its screen, and the Environments screen's
+  toolbar no longer overflows: its key filter narrows.
+
 ## 0.1.50
 
 - Taking over a running service asks for the master password once: a

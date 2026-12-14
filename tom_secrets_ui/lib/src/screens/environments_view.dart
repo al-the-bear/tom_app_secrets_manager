@@ -148,44 +148,58 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
           child: Row(
             children: [
-              Icon(Icons.view_column_rounded, color: theme.colorScheme.primary),
-              const SizedBox(width: TomSecretsSpacing.s),
-              Text('Environments', style: theme.textTheme.titleMedium),
-              const SizedBox(width: TomSecretsSpacing.l),
-              SizedBox(
-                width: 220,
-                child: TextField(
-                  key: const Key('tsm-env-filter'),
-                  controller: _filter,
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    prefixIcon: Icon(Icons.filter_list),
-                    hintText: 'Filter keys',
-                  ),
-                  onChanged: (_) => setState(() {}),
+              // The filter is the one part that gives way: 220 px where
+              // there is room, narrower on a narrow window (the window's
+              // minimum is 960 px); the button stays at the end.
+              Expanded(
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.view_column_rounded,
+                      color: theme.colorScheme.primary,
+                    ),
+                    const SizedBox(width: TomSecretsSpacing.s),
+                    Text('Environments', style: theme.textTheme.titleMedium),
+                    const SizedBox(width: TomSecretsSpacing.l),
+                    Flexible(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 220),
+                        child: TextField(
+                          key: const Key('tsm-env-filter'),
+                          controller: _filter,
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            prefixIcon: Icon(Icons.filter_list),
+                            hintText: 'Filter keys',
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: TomSecretsSpacing.m),
+                    const Text('Field '),
+                    DropdownButton<String>(
+                      key: const Key('tsm-env-field'),
+                      value: _field,
+                      isDense: true,
+                      items: [
+                        for (final f in [
+                          KdbxKeyCommon.PASSWORD.key,
+                          KdbxKeyCommon.USER_NAME.key,
+                          KdbxKeyCommon.URL.key,
+                          KdbxKeyCommon.NOTES.key,
+                        ])
+                          DropdownMenuItem(value: f, child: Text(f)),
+                      ],
+                      onChanged: (f) => setState(() {
+                        _field = f ?? _field;
+                        _editing = null;
+                      }),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: TomSecretsSpacing.m),
-              const Text('Field '),
-              DropdownButton<String>(
-                key: const Key('tsm-env-field'),
-                value: _field,
-                isDense: true,
-                items: [
-                  for (final f in [
-                    KdbxKeyCommon.PASSWORD.key,
-                    KdbxKeyCommon.USER_NAME.key,
-                    KdbxKeyCommon.URL.key,
-                    KdbxKeyCommon.NOTES.key,
-                  ])
-                    DropdownMenuItem(value: f, child: Text(f)),
-                ],
-                onChanged: (f) => setState(() {
-                  _field = f ?? _field;
-                  _editing = null;
-                }),
-              ),
-              const Spacer(),
               TextButton.icon(
                 key: const Key('tsm-env-new-vault'),
                 icon: const Icon(Icons.add_box_outlined),

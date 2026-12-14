@@ -272,13 +272,15 @@ void main() {
         await wait(tester, 2);
         found.addAll(await checkScrolled(tester, '$name $screen'));
       }
-      // The entry editor: a login opened.
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NavigationRail),
-          matching: find.text('Vaults'),
-        ),
+      // The entry editor: a login opened (the rail scrolled back to Vaults
+      // on a short window).
+      final vaults = find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('Vaults'),
       );
+      await tester.ensureVisible(vaults);
+      await tester.pumpAndSettle();
+      await tester.tap(vaults);
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('List'));
       await tester.pumpAndSettle();
