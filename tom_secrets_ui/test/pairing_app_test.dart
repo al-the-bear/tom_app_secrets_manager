@@ -1060,6 +1060,132 @@ void main() {
     expect(find.byType(TomSecretsRotateDialog), findsOneWidget);
   });
 
+  testWidgets("a server's key file and vaults as it sent them over the link "
+      "(protocol.md 9.7): offline with the cached copy's time and age, in red; "
+      'a new state follows the host_state event; a closed link says as of when '
+      '(tsm_ux13)', (tester) async {
+    service.pairedDevices.addAll([
+      TomSecretsDeviceRecord(
+        device: 'bigbeast',
+        paired: DateTime.utc(2026, 12),
+        serverMode: true,
+      ),
+      TomSecretsDeviceRecord(device: 'bomber', paired: DateTime.utc(2026, 12)),
+    ]);
+    final copy = DateTime.now().toUtc().subtract(const Duration(minutes: 7));
+    service.hostStates['bigbeast'] = {
+      'host': 'bigbeast',
+      'received': DateTime.now().toUtc().toIso8601String(),
+      'connected': true,
+      'hostKeys': {
+        'state': 'offline',
+        'reason': 'offline',
+        'version': 7,
+        'fetchedAt': copy.toIso8601String(),
+      },
+      'stores': [
+        {
+          'name': 'dev_vault',
+          'state': 'offline',
+          'source': 'cache',
+          'fetchedAt': copy.toIso8601String(),
+          'notPushed': 0,
+        },
+        {'name': 'ops', 'state': 'current', 'source': 'github', 'notPushed': 0},
+      ],
+    };
+    service.hostStates['bomber'] = {
+      'host': 'bomber',
+      'received': DateTime.now().toUtc().toIso8601String(),
+      'connected': true,
+      'stores': [
+        {
+          'name': 'primary',
+          'state': 'current',
+          'source': 'github',
+          'notPushed': 0,
+        },
+        {
+          'name': 'team',
+          'state': 'current',
+          'source': 'github',
+          'notPushed': 0,
+        },
+      ],
+    };
+    await pairingScreen(tester);
+    final at = tomSecretsClockTime(copy);
+    Text line(String host) =>
+        tester.widget<Text>(find.byKey(Key('tsm-paired-state-$host')));
+    expect(
+      line('bigbeast').data,
+      'Key file offline, the cached copy from $at (7 min ago); '
+      'dev_vault offline, the cached copy from $at (7 min ago); '
+      '1 vault current',
+    );
+    expect(line('bigbeast').style?.color, isNotNull, reason: 'red: degraded');
+    expect(line('bomber').data, 'all 2 vaults current');
+    expect(line('bomber').style, isNull);
+
+    // bigbeast reaches GitHub again, and its link closes later.
+    service.hostStates['bigbeast'] = {
+      ...service.hostStates['bigbeast']!,
+      'connected': false,
+      'received': DateTime.utc(2026, 12, 11, 17, 49).toIso8601String(),
+      'hostKeys': {'state': 'current', 'version': 8},
+      'stores': [
+        {
+          'name': 'dev_vault',
+          'state': 'current',
+          'source': 'github',
+          'notPushed': 0,
+        },
+        {'name': 'ops', 'state': 'current', 'source': 'github', 'notPushed': 0},
+      ],
+    };
+    service.emit({'op': 'host_state', 'host': 'bigbeast'});
+    await wait(tester, 3);
+    expect(
+      line('bigbeast').data,
+      'Key file current; all 2 vaults current (as of '
+      '${tomSecretsClockTime(DateTime.utc(2026, 12, 11, 17, 49))}, the link is '
+      'closed)',
+    );
+    expect(line('bigbeast').style, isNull);
+  });
+
+  test('the device line says each state of a key file and a vault', () {
+    TomSecretsHostState state(Map<String, Object?> keys) =>
+        TomSecretsHostState.fromJson({
+          'host': 'srv',
+          'received': '2026-12-11T17:49:00Z',
+          'connected': true,
+          'hostKeys': keys,
+          'stores': const [],
+        });
+    expect(
+      tomSecretsHostStateText(
+        state({'state': 'unavailable', 'reason': 'missing'}),
+      ),
+      'Key file unavailable (missing)',
+    );
+    expect(
+      tomSecretsHostStateText(state({'state': 'refused', 'reason': 'version'})),
+      'Key file refused (version)',
+    );
+    expect(
+      tomSecretsHostStateText(
+        TomSecretsHostState.fromJson(const {
+          'host': 'srv',
+          'received': '2026-12-11T17:49:00Z',
+          'connected': true,
+          'stores': [],
+        }),
+      ),
+      'no vaults open',
+    );
+  });
+
   testWidgets('a host whose audit is behind or was changed shows red with '
       'what is wrong, and follows an alert as it comes (protocol.md 7.7)', (
     tester,

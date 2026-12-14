@@ -30,6 +30,8 @@ import 'rotate_dialog.dart' show tomSecretsShowRotateDialog;
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'grants_view.dart';
 import 'host_settings_dialog.dart';
+import 'main_shell.dart' show tomSecretsClockTime;
+import 'vault_browser.dart' show tomSecretsAge;
 
 /// Opens the Pairing screen on its own page: the First run wizard's offer
 /// to pair another desktop (`TomSecretsFirstRunActions.pair`).
@@ -548,6 +550,20 @@ class _PairingState extends State<TomSecretsPairingView> {
                       color: theme.colorScheme.error,
                       fontWeight: FontWeight.w600,
                     ),
+                  ),
+                // Its key file and vaults as it last said (protocol.md 9.7):
+                // a headless server offline shows here with its copy's age.
+                if (_model.hostStates[d.device] case final state?
+                    when !d.isRevoked)
+                  Text(
+                    tomSecretsHostStateText(state),
+                    key: Key('tsm-paired-state-${d.device}'),
+                    style: state.degraded
+                        ? TextStyle(
+                            color: theme.colorScheme.error,
+                            fontWeight: FontWeight.w600,
+                          )
+                        : null,
                   ),
                 // What the server lacks (tsm_vuln28): warnings only.
                 if (_model.hardeningWarnings[d.device] case final warnings?)
@@ -1154,6 +1170,54 @@ String tomSecretsLostDeviceGitHubAdvice(TomSecretsGitHubAuth? auth) =>
             'GitHub Apps); every signed-in device must sign in again.',
       null => '',
     };
+
+/// A host's key file and store [state] (`hosts.state`, protocol.md 9.7) as
+/// the device list says it: the key file (server mode) and each vault not
+/// current with why and, served from a copy, that copy's time and age; the
+/// vaults that are current counted; as of when it came when its link is
+/// closed. [now] is the clock (tests).
+String tomSecretsHostStateText(TomSecretsHostState state, {DateTime? now}) {
+  String copy(Object? fetchedAt) {
+    final at = DateTime.tryParse('${fetchedAt ?? ''}')?.toLocal();
+    return at == null
+        ? ''
+        : ', the cached copy from ${tomSecretsClockTime(at)} '
+              '(${tomSecretsAge(at, now: now)})';
+  }
+
+  String said(Map<String, Object?> s) {
+    final reason = s['reason'];
+    return switch (s['state']) {
+      'current' => 'current',
+      'offline' => 'offline${copy(s['fetchedAt'])}',
+      'token_expired' => 'GitHub refused its token${copy(s['fetchedAt'])}',
+      'needs_unlock' => 'waits for its own password',
+      'rolled_back' => 'an older file was found',
+      'refused' => 'refused${reason == null ? '' : ' ($reason)'}',
+      final other => '$other${reason == null ? '' : ' ($reason)'}',
+    };
+  }
+
+  final parts = <String>[
+    if (state.hostKeys case final keys?) 'Key file ${said(keys)}',
+    for (final s in state.stores)
+      if (s['state'] != 'current') '${s['name']} ${said(s)}',
+  ];
+  final current = state.stores.where((s) => s['state'] == 'current').length;
+  if (current > 0) {
+    final all = current == state.stores.length;
+    parts.add(
+      '${all && current > 1 ? 'all $current' : '$current'} '
+      '${current == 1 ? 'vault' : 'vaults'} current',
+    );
+  } else if (state.stores.isEmpty && state.hostKeys == null) {
+    parts.add('no vaults open');
+  }
+  final asOf = state.connected
+      ? ''
+      : ' (as of ${tomSecretsClockTime(state.received)}, the link is closed)';
+  return '${parts.join('; ')}$asOf';
+}
 
 /// A server's hardening [warnings] (tsm_vuln28, the kinds of its audit's
 /// `hardening` record) as the device list says them.

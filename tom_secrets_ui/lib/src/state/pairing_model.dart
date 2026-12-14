@@ -101,6 +101,10 @@ class TomSecretsPairingModel extends ChangeNotifier {
     // follow.
     _alerts = connection.events.listen((e) {
       if (e['op'] == 'audit_alert' && !_disposed) unawaited(_reloadAlerts());
+      // A host sent a new key file or store state (protocol.md 9.7).
+      if (e['op'] == 'host_state' && !_disposed) {
+        unawaited(_reloadHostStates());
+      }
     });
   }
 
@@ -307,10 +311,34 @@ class TomSecretsPairingModel extends ChangeNotifier {
     // The hosts' audit chains this device holds (protocol.md 7.7): their
     // alerts mark the lines red.
     await _reloadAlerts();
+    await _reloadHostStates();
     notifyListeners();
   }
 
+  /// Reads the key file and store states the hosts sent over their approval
+  /// links (`hosts.state`, protocol.md 9.7).
+  Future<void> _reloadHostStates() async {
+    try {
+      final answer = await connection.request('hosts.state');
+      _hostStates = {
+        for (final h in (answer['hosts'] as List? ?? const []).cast<Map>())
+          '${h['host']}': TomSecretsHostState.fromJson(
+            h.cast<String, Object?>(),
+          ),
+      };
+      if (!_disposed) notifyListeners();
+    } on TomSecretsAdminException {
+      // Locked meanwhile, or a service before hosts.state: no lines.
+    }
+  }
+
   Map<String, String> _auditAlerts = const {};
+
+  Map<String, TomSecretsHostState> _hostStates = const {};
+
+  /// The key file and store states each host this device approves for last
+  /// sent over its approval link (protocol.md 9.7), by device.
+  Map<String, TomSecretsHostState> get hostStates => _hostStates;
 
   /// The audit alert of each host this device approves for (protocol.md
   /// 7.7), by device: "the audit of `<host>` is … behind", "… was changed
@@ -852,4 +880,38 @@ final class TomSecretsServerVaults {
 
   /// The key file's version, or null when there is none yet.
   final int? version;
+}
+
+/// The state a host this device approves for sent over its approval link
+/// (`hosts.state`, protocol.md 9.7): its key file (server mode) and its
+/// stores, as of [received].
+@immutable
+final class TomSecretsHostState {
+  /// The state as `hosts.state` answers it.
+  TomSecretsHostState.fromJson(Map<String, Object?> json)
+    : received =
+          DateTime.tryParse('${json['received']}')?.toLocal() ?? DateTime.now(),
+      connected = json['connected'] == true,
+      hostKeys = (json['hostKeys'] as Map?)?.cast<String, Object?>(),
+      stores = [
+        for (final s in (json['stores'] as List? ?? const []).cast<Map>())
+          s.cast<String, Object?>(),
+      ];
+
+  /// When the host last sent it.
+  final DateTime received;
+
+  /// Whether its approval link is open now; else this is as of [received].
+  final bool connected;
+
+  /// Its key file's state (server mode): `state`, `reason?`, `fetchedAt?`.
+  final Map<String, Object?>? hostKeys;
+
+  /// Its stores' states, as its `status.stores`.
+  final List<Map<String, Object?>> stores;
+
+  /// Whether anything is not `current`.
+  bool get degraded =>
+      (hostKeys != null && hostKeys!['state'] != 'current') ||
+      stores.any((s) => s['state'] != 'current');
 }

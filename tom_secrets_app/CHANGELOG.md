@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.53
+
+- Pairing shows each device this one approves for with its key file (a
+  server) and its vaults as it last said over the approval link: offline
+  with the cached copy's time and age in red, or "all 2 vaults current";
+  with the link closed, as of when (tom_secrets_service 0.64.0,
+  `hosts.state`).
+
 ## 0.1.52
 
 - Pairing › a paired device › "Settings…" labels every setting in words

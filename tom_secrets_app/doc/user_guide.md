@@ -1954,6 +1954,12 @@ with the reason (see
 server that lacked protection at its last unlock shows it beside its line,
 for example "Hardening: memory not locked (LimitMEMLOCK=infinity),
 unencrypted swap" (the service guide says how to fix each).
+A device this one approves for shows its key file (a server) and its
+vaults as it last said over the approval link: "all 2 vaults current", or
+in red what is not, such as "Key file offline, the cached copy from
+17:42:00 (7 min ago); dev_vault offline, the cached copy from 17:42:00
+(7 min ago)" while a server cannot reach GitHub. With the link closed the
+line says as of when ("as of 17:49:00, the link is closed").
 "no device key yet: per-device vaults have no slot for it" marks a device
 that vaults with [per-device keys](#per-device-keys) hold no slot for; a
 device that has one shows "device key" and its id, the same

@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- Pairing's device line shows the host's key file and store states
+  (`hosts.state`, followed on `host_state`; `TomSecretsHostState`,
+  `tomSecretsHostStateText`).
 - The host settings dialog shows each setting's label, its choices' labels
   and what it does (with its range for numbers and lists); a value is
   checked before it is sent and refused by its label. `tomSecretsSettingName`

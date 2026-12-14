@@ -226,6 +226,10 @@ final class FakeService implements TomSecretsAdminChannel {
   /// The hosts' audit chains `audit.hosts` lists, by host.
   final Map<String, Map<String, Object?>> auditHosts = {};
 
+  /// What the hosts sent over their approval links (`hosts.state`,
+  /// protocol.md 9.7), by host.
+  final Map<String, Map<String, Object?>> hostStates = {};
+
   /// The records `audit.host.query` answers, by host.
   final Map<String, List<Map<String, Object?>>> hostAudit = {};
 
@@ -831,6 +835,12 @@ final class FakeService implements TomSecretsAdminChannel {
           ],
         };
       // The hosts' audit chains this device holds (protocol.md 7.7).
+      case 'hosts.state':
+        _unlocked();
+        return {
+          'op': 'hostsState',
+          'hosts': [for (final h in hostStates.values) h],
+        };
       case 'audit.hosts':
         _unlocked();
         return {
