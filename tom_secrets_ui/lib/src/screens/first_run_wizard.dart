@@ -6,6 +6,7 @@
 /// protection layers, this machine's settings, then what to do next.
 library;
 
+import '../widgets/password_input.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -418,12 +419,10 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
         ),
         if (_pairRelay.text.trim().startsWith('github:')) ...[
           const SizedBox(height: TomSecretsSpacing.s),
-          TextField(
-            key: const Key('tsm-fr-pair-relay-token'),
+          TomSecretsPasswordInput(
+            fieldKey: const Key('tsm-fr-pair-relay-token'),
             controller: _pairRelayToken,
             enabled: receipt == null && !m.receiving,
-            obscureText: true,
-            autocorrect: false,
             decoration: const InputDecoration(
               labelText: 'This machine\'s GitHub token for that repository',
               helperText:
@@ -519,12 +518,9 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
             ),
           ),
           const SizedBox(height: TomSecretsSpacing.m),
-          TextField(
-            key: const Key('tsm-fr-pair-password'),
+          TomSecretsPasswordInput(
+            fieldKey: const Key('tsm-fr-pair-password'),
             controller: _pairPassword,
-            obscureText: true,
-            autocorrect: false,
-            enableSuggestions: false,
             decoration: const InputDecoration(
               labelText: 'Master password of the primary vault',
               prefixIcon: Icon(Icons.lock_outline),
@@ -627,10 +623,9 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
         Text('Master password', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: TomSecretsSpacing.s),
         if (m.create) ...[
-          TextField(
-            key: const Key('tsm-fr-password'),
+          TomSecretsPasswordInput(
+            fieldKey: const Key('tsm-fr-password'),
             controller: _password,
-            obscureText: true,
             decoration: const InputDecoration(
               labelText: 'Master password',
               prefixIcon: Icon(Icons.password),
@@ -641,10 +636,9 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
             },
           ),
           const SizedBox(height: TomSecretsSpacing.s),
-          TextField(
-            key: const Key('tsm-fr-repeat'),
+          TomSecretsPasswordInput(
+            fieldKey: const Key('tsm-fr-repeat'),
             controller: _repeat,
-            obscureText: true,
             decoration: const InputDecoration(
               labelText: 'The same again',
               prefixIcon: Icon(Icons.password),
@@ -836,10 +830,9 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
             Row(
               children: [
                 Expanded(
-                  child: TextField(
-                    key: const Key('tsm-fr-repokey'),
+                  child: TomSecretsPasswordInput(
+                    fieldKey: const Key('tsm-fr-repokey'),
                     controller: _repositoryKey,
-                    obscureText: true,
                     decoration: const InputDecoration(
                       labelText: 'Repository key (base64)',
                       prefixIcon: Icon(Icons.enhanced_encryption_outlined),

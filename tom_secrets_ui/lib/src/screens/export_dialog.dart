@@ -15,6 +15,7 @@
 /// carry. The file is saved where the user chooses (the host's files).
 library;
 
+import '../widgets/password_input.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -229,18 +230,16 @@ class _ExportDialogState extends State<_ExportDialog> {
                 'that read KDBX, under a new master password (not this '
                 'vault\'s).',
               ),
-              TextField(
-                key: const Key('tsm-export-password'),
+              TomSecretsPasswordInput(
+                fieldKey: const Key('tsm-export-password'),
                 controller: _password,
-                obscureText: true,
                 decoration: const InputDecoration(
                   labelText: 'The copy\'s master password',
                 ),
               ),
-              TextField(
-                key: const Key('tsm-export-repeat'),
+              TomSecretsPasswordInput(
+                fieldKey: const Key('tsm-export-repeat'),
                 controller: _repeat,
-                obscureText: true,
                 decoration: const InputDecoration(labelText: 'Again'),
               ),
             ] else

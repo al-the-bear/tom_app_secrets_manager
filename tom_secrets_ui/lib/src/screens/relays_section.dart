@@ -10,6 +10,7 @@
 /// vault's mailbox relay is chosen in its row of Shared vaults.
 library;
 
+import '../widgets/password_input.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -287,11 +288,9 @@ class _TokenDialogState extends State<_TokenDialog> {
     title: Text('Instance token of ${widget.relay.text}'),
     content: SizedBox(
       width: 420,
-      child: TextField(
-        key: const Key('tsm-relay-token-text'),
+      child: TomSecretsPasswordInput(
+        fieldKey: const Key('tsm-relay-token-text'),
         controller: _text,
-        obscureText: true,
-        autocorrect: false,
         decoration: const InputDecoration(
           labelText: 'The token the relay\'s operator gave your team',
           helperText:

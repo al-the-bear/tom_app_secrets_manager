@@ -477,16 +477,23 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
       return Row(
         children: [
           Expanded(
-            child: TextField(
-              key: Key('tsm-env-edit-$cell'),
-              controller: _edit,
-              autofocus: true,
-              obscureText: protected && _reveal.revealed != cell,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: const InputDecoration(isDense: true),
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-              onSubmitted: (_) => unawaited(_commit(column, entry)),
+            // A protected value: paste only while masked (tsm_ux14).
+            child: TomSecretsMaskGuard(
+              masked: protected && _reveal.revealed != cell,
+              child: TextField(
+                key: Key('tsm-env-edit-$cell'),
+                controller: _edit,
+                autofocus: true,
+                obscureText: protected && _reveal.revealed != cell,
+                contextMenuBuilder: tomSecretsMaskedContextMenu(
+                  masked: protected && _reveal.revealed != cell,
+                ),
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: const InputDecoration(isDense: true),
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                onSubmitted: (_) => unawaited(_commit(column, entry)),
+              ),
             ),
           ),
           IconButton(

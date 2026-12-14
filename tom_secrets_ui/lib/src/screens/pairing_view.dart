@@ -8,6 +8,7 @@
 /// shell goes), closes the window and aborts a pairing in progress.
 library;
 
+import '../widgets/password_input.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -444,11 +445,8 @@ class _PairingState extends State<TomSecretsPairingView> {
             style: theme.textTheme.bodySmall,
           ),
           for (final r in m.repositories)
-            TextField(
-              key: Key('tsm-pair-token-$r'),
-              obscureText: true,
-              autocorrect: false,
-              enableSuggestions: false,
+            TomSecretsPasswordInput(
+              fieldKey: Key('tsm-pair-token-$r'),
               decoration: InputDecoration(labelText: 'Token for $r'),
               onChanged: (v) => m.tokens[r] = v,
             ),
@@ -1116,10 +1114,9 @@ class _PairingState extends State<TomSecretsPairingView> {
                     key: const Key('tsm-paired-revoke-password-key-id'),
                   ),
                 ],
-              TextField(
-                key: const Key('tsm-paired-revoke-password-field'),
+              TomSecretsPasswordInput(
+                fieldKey: const Key('tsm-paired-revoke-password-field'),
                 controller: password,
-                obscureText: true,
                 autofocus: true,
                 decoration: const InputDecoration(labelText: 'Master password'),
                 onSubmitted: (_) => Navigator.pop(context, true),
@@ -1446,10 +1443,9 @@ class _SecurityProfileDialogState extends State<_SecurityProfileDialog> {
               'secrets on that device. Type the master password to '
               'confirm.',
             ),
-            TextField(
-              key: const Key('tsm-security-profile-password'),
+            TomSecretsPasswordInput(
+              fieldKey: const Key('tsm-security-profile-password'),
               controller: _password,
-              obscureText: true,
               decoration: const InputDecoration(labelText: 'Master password'),
             ),
           ],
@@ -1546,10 +1542,9 @@ class _CompromiseDialogState extends State<_CompromiseDialog> {
               'to rotate at their provider.',
             ),
           ),
-          TextField(
-            key: const Key('tsm-compromise-password'),
+          TomSecretsPasswordInput(
+            fieldKey: const Key('tsm-compromise-password'),
             controller: _password,
-            obscureText: true,
             autofocus: true,
             decoration: const InputDecoration(labelText: 'Master password'),
             onSubmitted: (_) => _go(),

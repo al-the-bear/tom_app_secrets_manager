@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- The setup's and Settings' password and token fields have the reveal
+  button (`TomSecretsPasswordInput`).
 - The tablet's three-pane vault browser has the draggable dividers.
 - tom_secrets_service 0.64.0 (`hosts.state`).
 - tom_secrets_client 0.2.57 (labels of the device settings).

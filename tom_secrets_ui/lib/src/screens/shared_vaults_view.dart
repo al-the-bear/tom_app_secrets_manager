@@ -8,6 +8,7 @@
 /// offer to rotate its entries.
 library;
 
+import '../widgets/password_input.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -608,10 +609,9 @@ class _NewSharedState extends State<_NewSharedVaultDialog> {
                 ),
                 onChanged: (_) => setState(() {}),
               ),
-              TextField(
-                key: const Key('tsm-shared-new-token'),
+              TomSecretsPasswordInput(
+                fieldKey: const Key('tsm-shared-new-token'),
                 controller: _token,
-                obscureText: true,
                 decoration: const InputDecoration(
                   labelText: 'GitHub token for that repository (optional)',
                 ),
@@ -732,10 +732,9 @@ class _JoinState extends State<_JoinDialog> {
             ),
             onChanged: (_) => setState(() {}),
           ),
-          TextField(
-            key: const Key('tsm-shared-join-token'),
+          TomSecretsPasswordInput(
+            fieldKey: const Key('tsm-shared-join-token'),
             controller: _token,
-            obscureText: true,
             decoration: const InputDecoration(
               labelText: 'GitHub token for that repository (optional)',
             ),

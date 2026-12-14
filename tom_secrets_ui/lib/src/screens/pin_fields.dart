@@ -7,6 +7,7 @@
 /// Settings › Unlock sets and changes it with.
 library;
 
+import '../widgets/password_input.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -96,23 +97,17 @@ class _PinFieldsState extends State<TomSecretsPinFields> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: TomSecretsSpacing.s,
     children: [
-      TextField(
-        key: Key(widget.keyPrefix),
+      TomSecretsPasswordInput(
+        fieldKey: Key(widget.keyPrefix),
         controller: _pin,
-        obscureText: true,
         autofocus: true,
-        enableSuggestions: false,
-        autocorrect: false,
         decoration: InputDecoration(labelText: widget.label),
         onSubmitted: (_) => widget.confirm ? null : _submit(),
       ),
       if (widget.confirm)
-        TextField(
-          key: Key('${widget.keyPrefix}-confirm'),
+        TomSecretsPasswordInput(
+          fieldKey: Key('${widget.keyPrefix}-confirm'),
           controller: _again,
-          obscureText: true,
-          enableSuggestions: false,
-          autocorrect: false,
           decoration: const InputDecoration(labelText: 'The PIN again'),
           onSubmitted: (_) => _submit(),
         ),

@@ -14,6 +14,7 @@
 /// made from a vault's or group's menu (`tomSecretsShowExportDialog`).
 library;
 
+import '../widgets/password_input.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -442,10 +443,9 @@ class _ImportState extends State<TomSecretsImportView> {
                       Row(
                         children: [
                           Expanded(
-                            child: TextField(
-                              key: const Key('tsm-import-export-password'),
+                            child: TomSecretsPasswordInput(
+                              fieldKey: const Key('tsm-import-export-password'),
                               controller: _exportPassword,
-                              obscureText: true,
                               decoration: const InputDecoration(
                                 isDense: true,
                                 labelText:
@@ -615,10 +615,9 @@ class _ImportState extends State<TomSecretsImportView> {
         Row(
           children: [
             Expanded(
-              child: TextField(
-                key: const Key('tsm-import-kdbx-password'),
+              child: TomSecretsPasswordInput(
+                fieldKey: const Key('tsm-import-kdbx-password'),
                 controller: _kdbxPassword,
-                obscureText: true,
                 decoration: const InputDecoration(
                   isDense: true,
                   labelText: 'Its master password',

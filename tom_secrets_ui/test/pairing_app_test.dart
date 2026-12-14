@@ -386,6 +386,19 @@ void main() {
       find.byKey(const Key('tsm-paired-revoke-password-field')),
       'not-it',
     );
+    // The master password has its reveal button (tsm_ux14).
+    bool masked() => tester
+        .widget<TextField>(
+          find.byKey(const Key('tsm-paired-revoke-password-field')),
+        )
+        .obscureText;
+    expect(masked(), isTrue);
+    await tester.tap(
+      find.byKey(const Key('tsm-paired-revoke-password-field-reveal')),
+    );
+    await tester.pump();
+    expect(masked(), isFalse);
+    expect(find.text('not-it'), findsOneWidget);
     await tester.tap(find.byKey(const Key('tsm-paired-revoke-password-go')));
     await wait(tester, 3);
     expect(find.textContaining('revoked 2026-11-16'), findsNothing);

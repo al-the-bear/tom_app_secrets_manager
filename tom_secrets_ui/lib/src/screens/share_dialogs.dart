@@ -10,6 +10,7 @@
 /// imports them into a chosen group.
 library;
 
+import '../widgets/password_input.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -299,10 +300,9 @@ class _ShareDialogState extends State<_ShareDialog> {
           _Protection.passphrase => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TextField(
-                key: const Key('tsm-share-passphrase'),
+              TomSecretsPasswordInput(
+                fieldKey: const Key('tsm-share-passphrase'),
                 controller: _passphrase,
-                obscureText: true,
                 onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
                   labelText: 'Passphrase (at least 8 characters)',
@@ -705,10 +705,9 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
               ],
               if (_needsPassphrase) ...[
                 const Text('This share is under a passphrase: type it.'),
-                TextField(
-                  key: const Key('tsm-import-share-passphrase'),
+                TomSecretsPasswordInput(
+                  fieldKey: const Key('tsm-import-share-passphrase'),
                   controller: _passphrase,
-                  obscureText: true,
                   autofocus: true,
                   onSubmitted: (_) => unawaited(_read()),
                 ),

@@ -22,6 +22,7 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart'
         TomSecretsDemoVaultException,
         TomSecretsPairingDiscovery,
         TomSecretsPairingInvitation,
+        TomSecretsPasswordInput,
         tomSecretsCreateDemoVault,
         tomSecretsDemoVaultPassword,
         tomSecretsDemoVaultToken,
@@ -556,11 +557,9 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
               ),
               if (_relay.text.trim().startsWith('github:')) ...[
                 const SizedBox(height: _fieldGap),
-                TextField(
-                  key: const Key('tsm-mobile-setup-relay-token'),
+                TomSecretsPasswordInput(
+                  fieldKey: const Key('tsm-mobile-setup-relay-token'),
                   controller: _relayToken,
-                  obscureText: true,
-                  autocorrect: false,
                   decoration: const InputDecoration(
                     labelText:
                         'This device\'s GitHub token for that repository',
@@ -597,11 +596,9 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                 ),
               ),
               const SizedBox(height: _fieldGap),
-              TextField(
-                key: const Key('tsm-mobile-setup-token'),
+              TomSecretsPasswordInput(
+                fieldKey: const Key('tsm-mobile-setup-token'),
                 controller: _token,
-                obscureText: true,
-                autocorrect: false,
                 onChanged: (_) => _placeChanged(),
                 decoration: const InputDecoration(labelText: 'GitHub token'),
               ),
@@ -620,11 +617,9 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                   key: const Key('tsm-mobile-setup-free'),
                 ),
                 const SizedBox(height: _fieldGap),
-                TextField(
-                  key: const Key('tsm-mobile-setup-password'),
+                TomSecretsPasswordInput(
+                  fieldKey: const Key('tsm-mobile-setup-password'),
                   controller: _password,
-                  obscureText: true,
-                  autocorrect: false,
                   decoration: const InputDecoration(
                     labelText: 'Master password',
                     helperText:
@@ -632,11 +627,9 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                   ),
                 ),
                 const SizedBox(height: _fieldGap),
-                TextField(
-                  key: const Key('tsm-mobile-setup-repeat'),
+                TomSecretsPasswordInput(
+                  fieldKey: const Key('tsm-mobile-setup-repeat'),
                   controller: _repeat,
-                  obscureText: true,
-                  autocorrect: false,
                   decoration: const InputDecoration(
                     labelText: 'The master password again',
                   ),

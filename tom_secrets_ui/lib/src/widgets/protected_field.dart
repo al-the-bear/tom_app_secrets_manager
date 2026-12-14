@@ -111,7 +111,7 @@ class TomSecretsProtectedField extends StatelessWidget {
         controller: controller,
         readOnly: readOnly,
         obscureText: !shown,
-        contextMenuBuilder: shown ? _fullMenu : _maskedMenu,
+        contextMenuBuilder: tomSecretsMaskedContextMenu(masked: !shown),
         autocorrect: false,
         enableSuggestions: false,
         decoration: InputDecoration(
@@ -141,16 +141,7 @@ class TomSecretsProtectedField extends StatelessWidget {
           ),
         ),
       );
-      return TomEditingSurface(
-        kind: TomEditingSurfaceKind.password,
-        // Masked, the copy and cut shortcuts do nothing (the obscured field
-        // refuses them too); paste and select all stay.
-        // Always there, so a reveal keeps the field (and its focus).
-        child: Shortcuts(
-          shortcuts: shown ? const {} : _maskedShortcuts,
-          child: field,
-        ),
-      );
+      return TomSecretsMaskGuard(masked: !shown, child: field);
     },
   );
 }
@@ -174,6 +165,44 @@ const Map<ShortcutActivator, Intent> _maskedShortcuts = {
   SingleActivator(LogicalKeyboardKey.delete, shift: true):
       DoNothingAndStopPropagationTextIntent(),
 };
+
+/// Around a field that masks a secret (an obscured `TextField`): while
+/// [masked], the copy and cut shortcuts do nothing (the obscured field
+/// refuses them too) and paste and select all stay; the field marks itself
+/// as a password surface. The field itself takes
+/// [tomSecretsMaskedContextMenu] as its `contextMenuBuilder`. Every obscured
+/// field of the app is inside one (`TomSecretsPasswordInput`,
+/// `TomSecretsProtectedField`, the editable value cells).
+class TomSecretsMaskGuard extends StatelessWidget {
+  /// Guards [child] while [masked].
+  const TomSecretsMaskGuard({
+    super.key,
+    required this.masked,
+    required this.child,
+  });
+
+  /// Whether the field masks its text now.
+  final bool masked;
+
+  /// The field.
+  final Widget child;
+
+  // Always the same widgets, so a reveal keeps the field (and its focus).
+  @override
+  Widget build(BuildContext context) => TomEditingSurface(
+    kind: TomEditingSurfaceKind.password,
+    child: Shortcuts(
+      shortcuts: masked ? _maskedShortcuts : const {},
+      child: child,
+    ),
+  );
+}
+
+/// The `contextMenuBuilder` of a field that masks a secret: while [masked]
+/// it offers Paste and Select all only, else the platform's own menu.
+EditableTextContextMenuBuilder tomSecretsMaskedContextMenu({
+  required bool masked,
+}) => masked ? _maskedMenu : _fullMenu;
 
 /// The context menu of a revealed field: the platform's own.
 Widget _fullMenu(BuildContext context, EditableTextState state) =>

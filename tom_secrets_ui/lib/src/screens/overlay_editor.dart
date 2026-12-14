@@ -440,16 +440,23 @@ class _MatrixRowView extends StatelessWidget {
       valueCell = Row(
         children: [
           Expanded(
-            child: TextField(
-              key: Key('tsm-matrix-edit-$cell'),
-              controller: edit,
-              autofocus: true,
-              obscureText: protected && reveal.revealed != cell,
-              autocorrect: false,
-              enableSuggestions: false,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-              decoration: const InputDecoration(isDense: true),
-              onSubmitted: (_) => onCommit?.call(),
+            // A protected value: paste only while masked (tsm_ux14).
+            child: TomSecretsMaskGuard(
+              masked: protected && reveal.revealed != cell,
+              child: TextField(
+                key: Key('tsm-matrix-edit-$cell'),
+                controller: edit,
+                autofocus: true,
+                obscureText: protected && reveal.revealed != cell,
+                contextMenuBuilder: tomSecretsMaskedContextMenu(
+                  masked: protected && reveal.revealed != cell,
+                ),
+                autocorrect: false,
+                enableSuggestions: false,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                decoration: const InputDecoration(isDense: true),
+                onSubmitted: (_) => onCommit?.call(),
+              ),
             ),
           ),
           IconButton(

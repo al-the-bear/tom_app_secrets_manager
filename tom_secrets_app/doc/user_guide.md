@@ -689,6 +689,12 @@ The top bar holds:
 
 Cmd/Ctrl+N makes a new entry, Cmd/Ctrl+S saves the entry being edited.
 
+Every field where you type a secret (a master password, a passphrase, a
+token, a PIN) is masked and has an eye button: "Show" shows what you typed
+until you press it again ("Hide"); it is masked again when the app's window
+loses the focus, and the next time the dialog opens. A masked field takes a
+paste, but its text cannot be copied or cut out of it while masked.
+
 While a key is due, a banner names it: "Snooze" hides it until the next
 reminder step, "Open Keys" goes to the [Keys](#keys) screen.
 

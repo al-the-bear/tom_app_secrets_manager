@@ -17,6 +17,7 @@
 /// were not kept.
 library;
 
+import '../widgets/password_input.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -91,7 +92,6 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
       TomSecretsDevelopmentRelaxation.defaults;
   TomSecretsNewVaultPlace _place = TomSecretsNewVaultPlace.besidePrimary;
   bool _generate = true;
-  bool _showPassword = false;
   TomSecretsNewKeyFile _keyFile = TomSecretsNewKeyFile.none;
   bool _outer = false;
   String? _repositoryKey;
@@ -398,20 +398,11 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
             key: Key('tsm-newvault-keys-kept'),
           )
         else ...[
-          TextField(
-            key: const Key('tsm-newvault-existing-password'),
+          TomSecretsPasswordInput(
+            fieldKey: const Key('tsm-newvault-existing-password'),
             controller: _password,
             enabled: !_running,
-            obscureText: !_showPassword,
-            decoration: InputDecoration(
-              labelText: 'Its master password',
-              suffixIcon: IconButton(
-                icon: Icon(
-                  _showPassword ? Icons.visibility_off : Icons.visibility,
-                ),
-                onPressed: () => setState(() => _showPassword = !_showPassword),
-              ),
-            ),
+            decoration: const InputDecoration(labelText: 'Its master password'),
             onChanged: changed,
           ),
           Row(
@@ -692,11 +683,10 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
             ),
             onChanged: changed,
           ),
-          TextField(
-            key: const Key('tsm-newvault-token'),
+          TomSecretsPasswordInput(
+            fieldKey: const Key('tsm-newvault-token'),
             controller: _token,
             enabled: !_running,
-            obscureText: true,
             decoration: const InputDecoration(
               labelText:
                   'Its GitHub token (when this machine\'s keychain has none)',
@@ -738,36 +728,22 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
           onChanged: _running ? null : (v) => setState(() => _generate = v),
         ),
         if (!_generate)
-          TextField(
-            key: const Key('tsm-newvault-password'),
+          TomSecretsPasswordInput(
+            fieldKey: const Key('tsm-newvault-password'),
             controller: _password,
-            obscureText: !_showPassword,
             enabled: !_running,
             onChanged: changed,
             decoration: InputDecoration(
               labelText: 'The master password',
-              suffixIcon: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: _showPassword ? 'Hide' : 'Show',
-                    icon: Icon(
-                      _showPassword ? Icons.visibility_off : Icons.visibility,
-                    ),
-                    onPressed: () =>
-                        setState(() => _showPassword = !_showPassword),
-                  ),
-                  IconButton(
-                    tooltip: 'Generate a password',
-                    icon: const Icon(Icons.casino_outlined),
-                    onPressed: () async {
-                      final generated = await tomSecretsShowGenerator(context);
-                      if (generated != null) {
-                        setState(() => _password.text = generated);
-                      }
-                    },
-                  ),
-                ],
+              suffixIcon: IconButton(
+                tooltip: 'Generate a password',
+                icon: const Icon(Icons.casino_outlined),
+                onPressed: () async {
+                  final generated = await tomSecretsShowGenerator(context);
+                  if (generated != null) {
+                    setState(() => _password.text = generated);
+                  }
+                },
               ),
             ),
           ),

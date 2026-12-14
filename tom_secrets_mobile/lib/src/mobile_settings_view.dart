@@ -489,10 +489,9 @@ class _AddFileVaultDialogState extends State<_AddFileVaultDialog> {
         ),
         // Clear of the next field's floating label.
         const SizedBox(height: 12),
-        TextField(
-          key: const Key('tsm-mobile-file-vault-password'),
+        TomSecretsPasswordInput(
+          fieldKey: const Key('tsm-mobile-file-vault-password'),
           controller: _password,
-          obscureText: true,
           decoration: const InputDecoration(labelText: 'Its password'),
         ),
       ],

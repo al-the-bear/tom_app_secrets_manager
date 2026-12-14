@@ -7,6 +7,7 @@
 /// and the page where the old token is deleted.
 library;
 
+import '../widgets/password_input.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -196,12 +197,9 @@ class _RenewState extends State<TomSecretsRenewTokenDialog> {
         'was.',
       ),
       const SizedBox(height: TomSecretsSpacing.s),
-      TextField(
-        key: const Key('tsm-renew-token'),
+      TomSecretsPasswordInput(
+        fieldKey: const Key('tsm-renew-token'),
         controller: _token,
-        obscureText: true,
-        autocorrect: false,
-        enableSuggestions: false,
         onChanged: (_) => setState(() {}),
         decoration: InputDecoration(
           labelText: 'The new token',

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.55
+
+- Every field where a secret is typed has a reveal button ("Show" /
+  "Hide"), starting with the Pairing screen's master password: device
+  changes, security profiles, a compromised device, the pairing tokens,
+  Export, Import, the new vault and rotation dialogs, the First run, the
+  PIN, the shares and relays, and on the phone its setup and Settings. It
+  stays shown until pressed again and is masked again when the window loses
+  the focus. Masked, the field takes a paste but gives nothing to copy or
+  cut, as the entry editor's fields; the editable value cells of
+  Environments, the overlay editor and Conflicts do the same.
+
 ## 0.1.54
 
 - The vault browser's dividers drag: between the tree (or the filters) and

@@ -22,6 +22,7 @@ import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../ports/desktop_ports.dart';
 import '../state/session_state.dart';
+import '../widgets/password_input.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 
@@ -144,15 +145,26 @@ class _FormDialogState extends State<_FormDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (var i = 0; i < widget.fields.length; i++)
-              TextField(
-                key: Key(widget.fields[i].key),
-                controller: _texts[i],
-                obscureText: widget.fields[i].obscure,
-                keyboardType: widget.fields[i].number
-                    ? TextInputType.number
-                    : null,
-                decoration: InputDecoration(labelText: widget.fields[i].label),
-              ),
+              // A passphrase is typed masked, with its reveal button.
+              if (widget.fields[i].obscure)
+                TomSecretsPasswordInput(
+                  fieldKey: Key(widget.fields[i].key),
+                  controller: _texts[i],
+                  decoration: InputDecoration(
+                    labelText: widget.fields[i].label,
+                  ),
+                )
+              else
+                TextField(
+                  key: Key(widget.fields[i].key),
+                  controller: _texts[i],
+                  keyboardType: widget.fields[i].number
+                      ? TextInputType.number
+                      : null,
+                  decoration: InputDecoration(
+                    labelText: widget.fields[i].label,
+                  ),
+                ),
             if (check != null)
               CheckboxListTile(
                 key: Key(check.key),

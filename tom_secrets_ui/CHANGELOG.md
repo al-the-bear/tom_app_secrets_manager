@@ -2,6 +2,12 @@
 
 ## 0.1.0
 
+- `TomSecretsPasswordInput` (widgets/password_input.dart): every secret the
+  user types, masked with a reveal button, masked again when the window
+  loses the focus, paste only while masked; `TomSecretsMaskGuard` and
+  `tomSecretsMaskedContextMenu` (shared with `TomSecretsProtectedField`)
+  guard the editable value cells too. A source test finds any obscured
+  field left elsewhere.
 - `TomSecretsSplitPane` and `TomSecretsDividerHandle` (widgets/split_pane.dart):
   panes with draggable dividers (8 px hit area, resize cursor, double-click
   resets, arrow keys and Home while focused, an adjustable value for screen

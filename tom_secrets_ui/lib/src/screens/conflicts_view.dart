@@ -22,6 +22,8 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../state/conflicts.dart';
 import '../state/session_state.dart';
+import '../widgets/protected_field.dart'
+    show TomSecretsMaskGuard, tomSecretsMaskedContextMenu;
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 
@@ -222,18 +224,23 @@ class _AttributeBodyState extends State<_AttributeBody> {
     if (!request.readOnly) {
       return Padding(
         padding: const EdgeInsets.all(12),
-        child: TextField(
-          key: const Key('tsm-conflict-result'),
-          controller: _text,
-          obscureText: masked,
-          autocorrect: false,
-          enableSuggestions: false,
-          maxLines: masked ? 1 : null,
-          decoration: InputDecoration(labelText: label, suffixIcon: reveal),
-          onChanged: (t) {
-            value.text = t;
-            request.onChanged?.call();
-          },
+        // A protected value: paste only while masked (tsm_ux14).
+        child: TomSecretsMaskGuard(
+          masked: masked,
+          child: TextField(
+            key: const Key('tsm-conflict-result'),
+            controller: _text,
+            obscureText: masked,
+            contextMenuBuilder: tomSecretsMaskedContextMenu(masked: masked),
+            autocorrect: false,
+            enableSuggestions: false,
+            maxLines: masked ? 1 : null,
+            decoration: InputDecoration(labelText: label, suffixIcon: reveal),
+            onChanged: (t) {
+              value.text = t;
+              request.onChanged?.call();
+            },
+          ),
         ),
       );
     }

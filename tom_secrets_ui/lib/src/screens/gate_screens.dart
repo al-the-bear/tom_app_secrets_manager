@@ -6,6 +6,7 @@
 /// service" and Screens › Unlock).
 library;
 
+import '../widgets/password_input.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -528,13 +529,10 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
                   'device\'s keychain, and the unlock goes on.',
                 ),
                 const SizedBox(height: TomSecretsSpacing.m),
-                TextField(
-                  key: const Key('tsm-unlock-token-field'),
+                TomSecretsPasswordInput(
+                  fieldKey: const Key('tsm-unlock-token-field'),
                   controller: field,
-                  obscureText: true,
                   autofocus: true,
-                  enableSuggestions: false,
-                  autocorrect: false,
                   decoration: const InputDecoration(labelText: 'GitHub token'),
                   onSubmitted: (_) => unawaited(save()),
                 ),
@@ -720,12 +718,9 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
             child: const Text('Use the PIN'),
           ),
         if (_needsRepositoryKey)
-          TextField(
-            key: const Key('tsm-unlock-repository-key'),
+          TomSecretsPasswordInput(
+            fieldKey: const Key('tsm-unlock-repository-key'),
             controller: _repositoryKey,
-            obscureText: true,
-            enableSuggestions: false,
-            autocorrect: false,
             decoration: const InputDecoration(
               labelText: 'Repository key (or recovery key)',
               helperText:
@@ -818,13 +813,10 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
               textAlign: TextAlign.center,
             ),
           ),
-        TextField(
-          key: const Key('tsm-unlock-pin'),
+        TomSecretsPasswordInput(
+          fieldKey: const Key('tsm-unlock-pin'),
           controller: _pin,
-          obscureText: true,
           autofocus: !kept,
-          enableSuggestions: false,
-          autocorrect: false,
           decoration: const InputDecoration(labelText: 'PIN'),
           onChanged: (_) => setState(() {}),
           onSubmitted: (_) => unawaited(_unlockWithPin()),

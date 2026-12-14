@@ -23,6 +23,7 @@ import '../state/rotation.dart';
 import '../state/session_state.dart';
 import '../widgets/emergency_sheet_offer.dart';
 import '../widgets/generator_dialog.dart';
+import '../widgets/password_input.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
 
@@ -52,7 +53,6 @@ class TomSecretsRotateDialog extends StatefulWidget {
 class _RotateState extends State<TomSecretsRotateDialog> {
   final _password = TextEditingController();
   bool _newPassword = false;
-  bool _showPassword = false;
   TomSecretsKeyFileChange _keyFile = TomSecretsKeyFileChange.keep;
   bool _newRepositoryKey = false;
   TomSecretsOuterCipher? _cipher;
@@ -265,24 +265,15 @@ class _RotateState extends State<TomSecretsRotateDialog> {
           onChanged: _running ? null : (v) => setState(() => _newPassword = v),
         ),
         if (_newPassword)
-          TextField(
-            key: const Key('tsm-rotate-password'),
+          TomSecretsPasswordInput(
+            fieldKey: const Key('tsm-rotate-password'),
             controller: _password,
-            obscureText: !_showPassword,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               labelText: 'The new master password',
               suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  IconButton(
-                    tooltip: _showPassword ? 'Hide' : 'Show',
-                    icon: Icon(
-                      _showPassword ? Icons.visibility_off : Icons.visibility,
-                    ),
-                    onPressed: () =>
-                        setState(() => _showPassword = !_showPassword),
-                  ),
                   IconButton(
                     key: const Key('tsm-rotate-generate'),
                     tooltip: 'Generate a password',
