@@ -23,6 +23,7 @@ import '../ports/desktop_ports.dart';
 import '../state/os_unlock.dart';
 import '../state/service_connection.dart';
 import '../widgets/service_back.dart';
+import '../widgets/set_up_again.dart';
 import '../widgets/style.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
 
@@ -378,6 +379,11 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
   bool _needsRepositoryKey = false;
   String? _error;
 
+  /// The primary did not open with the keys this machine holds
+  /// (`needs_key`, or a wrong key file it holds no other of): "Set this
+  /// machine up again…" is offered.
+  bool _keysLost = false;
+
   /// The primary's repository (`owner/name`) whose token GitHub refused at
   /// the unlock (`token_expired`, reason `no_copy`): a new one can be given
   /// here, before the unlock (protocol.md 6.3, `token.set` while locked).
@@ -463,6 +469,11 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
           if (e.kind == 'denied' && e.details['reason'] == 'needs_key') {
             _needsRepositoryKey = true;
           }
+          _keysLost =
+              e.kind == 'denied' &&
+              (e.details['reason'] == 'needs_key' ||
+                  (e.details['reason'] == 'bad_password' &&
+                      e.details['keyFileHeld'] == false));
           final repository = e.details['repository'];
           _tokenRepository =
               e.kind == 'token_expired' &&
@@ -730,6 +741,21 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
         if (_error != null) ...[
           const SizedBox(height: TomSecretsSpacing.s),
           TomSecretsErrorText(_error!, textKey: const Key('tsm-unlock-error')),
+        ],
+        if (_keysLost && tomSecretsMaySetUpAgain(context)) ...[
+          const SizedBox(height: TomSecretsSpacing.s),
+          Text(
+            'Lost this machine\'s keys? Set it up again by pairing with '
+            'another of your devices or from the emergency sheet.',
+            key: const Key('tsm-unlock-keys-lost'),
+          ),
+          OutlinedButton(
+            key: const Key('tsm-unlock-set-up-again'),
+            onPressed: _busy
+                ? null
+                : () => unawaited(tomSecretsSetUpAgain(context)),
+            child: const Text('Set this machine up again…'),
+          ),
         ],
         if (_tokenRepository != null) ...[
           const SizedBox(height: TomSecretsSpacing.s),

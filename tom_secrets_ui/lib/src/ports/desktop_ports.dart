@@ -375,6 +375,7 @@ final class TomSecretsHost {
     this.demoToken,
     this.createDemo,
     this.leaveDemo,
+    this.setUpAgain,
     this.pairingAllowsLoopback = false,
     this.pairingDiscovery,
     this.clipboard = const TomFlutterClipboardPort(),
@@ -526,6 +527,15 @@ final class TomSecretsHost {
   /// First run opens. Answers where the setup went; null where the device
   /// leaves the demo otherwise (the phone: "Set this device up again").
   final Future<String> Function()? leaveDemo;
+
+  /// Moves this machine's setup aside once its service stopped ("Set this
+  /// machine up again…", tsm_ux16): the data folder to a folder beside it
+  /// (nothing deleted), this setup's keychain items removed, the instance
+  /// tokens of [relays] (the relay ids of Sharing › Relays) among them.
+  /// The next start finds no bootstrap and the First run opens. Answers
+  /// where the setup went; null where a device is set up again otherwise
+  /// (the phone).
+  final Future<String> Function(List<String> relays)? setUpAgain;
 
   /// Whether a pairing window may listen on loopback: tests only.
   final bool pairingAllowsLoopback;

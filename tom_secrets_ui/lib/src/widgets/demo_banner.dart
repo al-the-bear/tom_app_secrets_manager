@@ -15,8 +15,8 @@ import '../ports/desktop_ports.dart';
 import '../ports/service_host.dart';
 import '../state/demo_vault.dart';
 import '../state/service_choice.dart';
-import '../state/service_connection.dart';
 import '../state/session_state.dart';
+import 'set_up_again.dart' show tomSecretsMoveSetupAside;
 
 /// The open vaults of [session] that are demo vaults.
 List<String> tomSecretsOpenDemoVaults(TomSecretsSession session) => [
@@ -46,11 +46,9 @@ bool tomSecretsMayLeaveDemo(BuildContext context) {
 Future<void> tomSecretsLeaveDemo(BuildContext context) async {
   final leave = context.read<TomSecretsHost>().leaveDemo;
   if (leave == null) return;
-  final connection = context.read<TomSecretsServiceConnection>();
   final standalone =
       context.read<TomSecretsServiceChoice?>()?.current ==
       TomSecretsServiceKind.local;
-  final messenger = ScaffoldMessenger.maybeOf(context);
   final sure = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
@@ -76,27 +74,16 @@ Future<void> tomSecretsLeaveDemo(BuildContext context) async {
       ],
     ),
   );
-  if (sure != true) return;
-  try {
-    await connection.stopService();
-    final aside = await leave();
-    await connection.connect();
-    tomShowNotice(
-      messenger,
-      kind: 'demo-leave',
-      message:
-          'The demo setup was moved to $aside. Set up your own vault; '
-          'delete that folder once you no longer need it.',
-    );
-  } on Object catch (e) {
-    tomShowNotice(
-      messenger,
-      kind: 'demo-leave',
-      message: 'The demo vault was not left: $e',
-    );
-    // Whatever happened, the app shows where the machine stands now.
-    await connection.connect();
-  }
+  if (sure != true || !context.mounted) return;
+  await tomSecretsMoveSetupAside(
+    context,
+    kind: 'demo-leave',
+    move: leave,
+    done: (aside) =>
+        'The demo setup was moved to $aside. Set up your own vault; '
+        'delete that folder once you no longer need it.',
+    failed: 'The demo vault was not left',
+  );
 }
 
 /// "Demo vault: anything you store here is public." [hint] says how to

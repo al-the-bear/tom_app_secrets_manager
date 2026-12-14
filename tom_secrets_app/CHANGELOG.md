@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.57
+
+- "Set this machine up again…" in Settings › This machine, and on the
+  Unlock screen once the primary vault does not open with the keys held:
+  the service stopped, the setup moved aside (`<data folder>.aside-<date>`,
+  nothing deleted), this setup's keychain items removed, the First run
+  next (pairing or the emergency sheet).
+
 ## 0.1.56
 
 - The text of every screen and dialog can be selected and copied (mouse,
@@ -187,7 +195,7 @@
   items of it go, and the First run opens again.
 - A launch of another build (another path or version: an old development
   build still a login item) no longer hands over to the running one: it
-  says "Another copy of Tom Secrets Manager is running: <path>, <version>.
+  says "Another copy of Tom Secrets Manager is running: `<path>, <version>`.
   Quit it?" with "Quit it and start this one" and "Keep it running". The
   same build started again still brings the window to the front.
 - At the start, the login items of the product's other builds (on macOS

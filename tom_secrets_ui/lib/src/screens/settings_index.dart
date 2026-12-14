@@ -234,6 +234,15 @@ const List<TomSecretsSettingEntry> tomSecretsDesktopSettingsIndex = [
     'systemd',
     'standalone',
   ]),
+  TomSecretsSettingEntry('set-up-again', 'Set this machine up again', _m, [
+    'set up again',
+    'reset',
+    'first run',
+    'pair',
+    'emergency sheet',
+    'lost keys',
+    'keychain',
+  ]),
   tomSecretsUnlockPinSetting,
   TomSecretsSettingEntry(
     'unlock-biometric',

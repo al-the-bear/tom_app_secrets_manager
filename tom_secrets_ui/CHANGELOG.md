@@ -2,6 +2,12 @@
 
 ## 0.1.0
 
+- "Set this machine up again…" (`tomSecretsSetUpAgain`, the port
+  `TomSecretsHost.setUpAgain`): in Settings › This machine (setting
+  `set-up-again`) and on the Unlock screen after `needs_key` or a key file
+  it does not hold; `tomSecretsMoveSetupAside` shared with "Leave the demo
+  vault".
+
 - `tomSecretsSelectableApp` (a `MaterialApp` builder: every route in one
   `SelectionArea`), `TomSecretsNoSelect` (the mask guard, value cells, the
   one-time code, the generated password, the read-only conflict value),

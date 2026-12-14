@@ -78,6 +78,7 @@ import '../widgets/setting_anchor.dart';
 import '../widgets/settings_search_header.dart';
 import 'settings_index.dart';
 import '../widgets/demo_banner.dart';
+import '../widgets/set_up_again.dart';
 import '../widgets/passkey_vault_dialog.dart' show tomSecretsNewPasskeyRule;
 import '../widgets/style.dart';
 import 'gate_screens.dart'
@@ -994,6 +995,28 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             case final installer?) ...[
           const Divider(),
           _ServiceInstallTile(installer: installer),
+        ],
+        if (tomSecretsMaySetUpAgain(context)) ...[
+          const Divider(),
+          TomSecretsSetting(
+            id: 'set-up-again',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.restart_alt_rounded),
+              title: const Text('Set this machine up again'),
+              subtitle: const Text(
+                'Back to the First run, to set it up by pairing or from the '
+                'emergency sheet: the setup is moved aside, nothing is '
+                'deleted, and its keychain items are removed.',
+              ),
+              trailing: OutlinedButton(
+                key: const Key('tsm-settings-set-up-again'),
+                onPressed: () => tomSecretsSetUpAgain(context),
+                child: const Text('Set this machine up again…'),
+              ),
+            ),
+          ),
         ],
       ],
     );

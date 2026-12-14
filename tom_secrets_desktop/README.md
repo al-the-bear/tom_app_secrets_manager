@@ -150,6 +150,12 @@ the app's, listed in [`tom_secrets_app`](../tom_secrets_app/README.md).
   back into a fresh one and removes the service's keychain items of that
   setup; the app's "Leave the demo vault" calls it once the service
   stopped.
+- **Setting a machine up again**: `tomSecretsSetMachineAside` moves any
+  setup to `<data directory>.aside-<date>` the same way (a data directory
+  without a setup is refused) and removes every keychain item of it that
+  `tomSecretsMachineKeychainHandles` names from `bootstrap.yaml` and the
+  app's relays (on macOS the data directory's items); the app's "Set this
+  machine up again…" calls it once the service stopped.
 - **Other builds' login items**: `TomSecretsOtherLoginItems` finds them
   (macOS: the user's Background Task Management records, `sfltool dumpbtm`,
   of the product's bundle ids `tomSecretsAppBundleIds` at another path;

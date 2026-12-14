@@ -2,6 +2,13 @@
 
 ## 0.1.0
 
+- `tomSecretsSetMachineAside` and `tomSecretsMachineKeychainHandles`: any
+  setup moved to `<data directory>.aside-<date>`, the app's own files kept,
+  the setup's keychain items removed (the primary's or a server's key
+  file's keys and next keys, its repository's token, the device settings'
+  key, the slot key, the GitHub App sign-in, the relay servers' tokens; on
+  macOS the data directory's items), logged `via=machine_aside`.
+
 - tom_secrets_service 0.64.0 (`hosts.state`).
 - tom_secrets_client 0.2.57 (labels of the device settings).
 - tom_secrets_core 0.2.79 and tom_secrets_service 0.63.1: the approval

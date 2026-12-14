@@ -2684,6 +2684,39 @@ service?" with its words, which you compare with those the administrator
 gave you, then asks for the master password to claim it. Its setup is the
 administrator's, so the First run does not appear.
 
+### Setting this machine up again
+
+When this machine's keys are lost (the primary vault no longer opens with
+the keys it holds) or you want to set it up anew, choose **"Set this
+machine up again…"**: at the end of Settings › This machine, or on the
+Unlock screen, which offers it once the primary vault does not open with
+the keys this machine holds. After you confirm:
+
+1. the service stops (a service running on its own too: the question says
+   so);
+2. this machine's setup is moved aside, into a folder next to the app's
+   data folder named after the date (for example
+   `TomSecretsManager.aside-20261214`); nothing is deleted, and the app
+   keeps its own preferences;
+3. this setup's keychain items are removed: the primary vault's key file
+   and repository key (with the next keys of a rotation), its GitHub token,
+   this device's key, the device settings' key, the GitHub sign-in and the
+   relay servers' tokens (on macOS the service's one keychain item of the
+   data folder);
+4. the First run wizard opens: set the machine up by pairing with another
+   of your devices ([Setting up by pairing](#setting-up-by-pairing)), or
+   from your [emergency sheet](#the-emergency-sheet) (open the primary
+   vault with its master password, key file and repository key).
+
+Your vaults on GitHub stay as they are. The primary vault keeps this
+machine's device record: paired again under the same name, the machine
+gets a new record beside it, and the Pairing screen shows the newer one.
+The service has a new identity key, which the app pins when it starts it;
+a `tsm` that pinned the old one shows "The service's identity changed":
+remove its pin (`tsm trust --remove`) and compare the new words. Once the
+machine is set up again, you may delete the folder the old setup was moved
+to; the message names it.
+
 ### Unlock
 
 ![Settings: Unlock with a PIN and Touch ID](images/settings-unlock-light.png)
@@ -3007,6 +3040,9 @@ alone; a recovery key is never kept (give this device its own key again
 from another device's Pairing screen). "Wrong master password, or the vault
 has a key file this device does not hold" means the same for the key file:
 choose it from the emergency sheet in the key file field.
+Without the emergency sheet, or to start anew, the Unlock screen then
+offers **"Set this machine up again…"**
+([Setting this machine up again](#setting-this-machine-up-again)).
 
 ### "The vaults are now kept in memory only"
 

@@ -13,8 +13,13 @@
 /// settings container's key, the demo repository's token and the service
 /// identity's item in the OS store. The service is stopped first, by the
 /// caller.
+///
+/// "Set this machine up again…" (tsm_ux16) moves any setup the same way,
+/// to `<data directory>.aside-<date>`, with every keychain item of the
+/// setup ([tomSecretsSetMachineAside]).
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:tom_core_storage/settings.dart' show TomSecretStore;
@@ -26,9 +31,12 @@ import 'package:tom_secrets_client/admin.dart'
         tomSecretsPrepareDataDirectory;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show
+        TomSecretsGitHubLocator,
+        TomSecretsVaultLocator,
         tomSecretsDefaultHost,
         tomSecretsGitHubTokenExpiryHandle,
-        tomSecretsGitHubTokenHandle;
+        tomSecretsGitHubTokenHandle,
+        tomSecretsSlotKeyHandle;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
         tomSecretsDemoVaultOwner,
@@ -74,10 +82,19 @@ final class TomSecretsDemoAsideException implements Exception {
 
 /// Where [dataDirectory]'s demo setup goes on [now]:
 /// `<data directory>.demo-<yyyymmdd>`, with `-2`, `-3`… when that is taken.
-String tomSecretsDemoAsideFolder(String dataDirectory, DateTime now) {
+String tomSecretsDemoAsideFolder(String dataDirectory, DateTime now) =>
+    _asideFolder(dataDirectory, 'demo', now);
+
+/// Where [dataDirectory]'s setup goes on [now] when the machine is set up
+/// again: `<data directory>.aside-<yyyymmdd>`, with `-2`, `-3`… when that
+/// is taken.
+String tomSecretsMachineAsideFolder(String dataDirectory, DateTime now) =>
+    _asideFolder(dataDirectory, 'aside', now);
+
+String _asideFolder(String dataDirectory, String kind, DateTime now) {
   String two(int v) => v.toString().padLeft(2, '0');
   final base =
-      '$dataDirectory.demo-${now.year}${two(now.month)}${two(now.day)}';
+      '$dataDirectory.$kind-${now.year}${two(now.month)}${two(now.day)}';
   var candidate = base;
   for (
     var i = 2;
@@ -109,6 +126,147 @@ Future<String> tomSecretsSetDemoAside({
       'This machine\'s primary vault is not a demo vault: nothing was moved.',
     );
   }
+  return _setAside(
+    dataDirectory: dataDirectory,
+    folder: tomSecretsDemoAsideFolder(dataDirectory, now()),
+    what: 'demo setup',
+    keychain: keychain,
+    handles: {
+      'tsm.device-settings.${bootstrap.host ?? tomSecretsDefaultHost()}',
+      tomSecretsGitHubTokenHandle(
+        tomSecretsDemoVaultOwner,
+        tomSecretsDemoVaultRepository,
+      ),
+      tomSecretsGitHubTokenExpiryHandle(
+        tomSecretsDemoVaultOwner,
+        tomSecretsDemoVaultRepository,
+      ),
+    },
+    macOS: macOS,
+    macKeychainPath: macKeychainPath,
+    via: 'demo_aside',
+  );
+}
+
+/// The keychain handles this machine's setup in [dataDirectory] keeps off
+/// macOS, as far as its `bootstrap.yaml` and [relays] name them: the
+/// device settings container's key and the slot key of its host, the
+/// primary's (or a server's key file's) key file and repository key with
+/// their next keys of a rotation, the GitHub token of its repository with
+/// its expiry, the GitHub App sign-in, and the instance tokens of the
+/// relay servers [relays] (`tsm:<url>`). On macOS every one of them is in
+/// the service's one item of the data directory.
+Set<String> tomSecretsMachineKeychainHandles(
+  String dataDirectory, {
+  Iterable<String> relays = const [],
+}) {
+  final bootstrap = tomSecretsBootstrapOf(dataDirectory);
+  final host = bootstrap.host ?? tomSecretsDefaultHost();
+  final handles = <String>{
+    'tsm.device-settings.$host',
+    tomSecretsSlotKeyHandle(host),
+    'tsm.github-app.session',
+    for (final relay in relays)
+      if (relay.startsWith('tsm:')) _relayTokenHandle(relay),
+  };
+  final hostKeys = _bootstrapValue(dataDirectory, 'host_keys');
+  for (final text in [?bootstrap.primary, ?hostKeys]) {
+    final TomSecretsVaultLocator locator;
+    try {
+      locator = TomSecretsVaultLocator.parse(text);
+    } on FormatException {
+      continue;
+    }
+    handles
+      ..add(locator.keyFileHandle)
+      ..add('${locator.keyFileHandle}.next')
+      ..add(locator.repositoryKeyHandle)
+      ..add('${locator.repositoryKeyHandle}.next');
+    if (locator case TomSecretsGitHubLocator(:final owner, :final repository)) {
+      handles
+        ..add(tomSecretsGitHubTokenHandle(owner, repository))
+        ..add(tomSecretsGitHubTokenExpiryHandle(owner, repository));
+    }
+  }
+  return handles;
+}
+
+/// "Set this machine up again" (tsm_ux16): this machine's setup in
+/// [dataDirectory] moves aside to `<data directory>.aside-<date>` (nothing
+/// is deleted), a fresh data directory takes the app's own files back, and
+/// the setup's keychain items go ([tomSecretsMachineKeychainHandles] off
+/// macOS, with the relay servers [relays]; on macOS the service's items of
+/// the data directory), so the next start of the service finds no
+/// bootstrap and the app shows the First run. Answers where the setup
+/// went. The service is stopped first, by the caller. Unlike
+/// [tomSecretsSetDemoAside] it moves any setup, a real one too; a data
+/// directory with no setup is refused (nothing to move). Throws
+/// [TomSecretsDemoAsideException] when the folder cannot be moved.
+Future<String> tomSecretsSetMachineAside({
+  required String dataDirectory,
+  TomSecretStore? keychain,
+  Iterable<String> relays = const [],
+  DateTime Function() now = DateTime.now,
+  bool? macOS,
+  String? macKeychainPath,
+}) async {
+  final bootstrap = File(
+    '$dataDirectory${Platform.pathSeparator}bootstrap.yaml',
+  );
+  if (!bootstrap.existsSync()) {
+    throw const TomSecretsDemoAsideException(
+      'This machine is not set up: there is nothing to move aside.',
+    );
+  }
+  return _setAside(
+    dataDirectory: dataDirectory,
+    folder: tomSecretsMachineAsideFolder(dataDirectory, now()),
+    what: 'setup',
+    keychain: keychain,
+    handles: tomSecretsMachineKeychainHandles(dataDirectory, relays: relays),
+    macOS: macOS,
+    macKeychainPath: macKeychainPath,
+    via: 'machine_aside',
+  );
+}
+
+/// The service's handle of a relay server's instance token
+/// (`tomSecretsRelayTokenHandle` of `tom_secrets_service`, which this
+/// package does not link; a test holds the two equal).
+String _relayTokenHandle(String relay) =>
+    'tsm.relay-token.${base64Url.encode(utf8.encode(relay)).replaceAll('=', '')}';
+
+/// The value of [key] in [dataDirectory]'s `bootstrap.yaml`, or null.
+String? _bootstrapValue(String dataDirectory, String key) {
+  final file = File('$dataDirectory${Platform.pathSeparator}bootstrap.yaml');
+  if (!file.existsSync()) return null;
+  for (final line in file.readAsLinesSync()) {
+    final t = line.trim();
+    if (!t.startsWith('$key:')) continue;
+    var v = t.substring(key.length + 1).trim();
+    if (v.length >= 2 && v.startsWith('"') && v.endsWith('"')) {
+      v = v.substring(1, v.length - 1);
+    }
+    return v.isEmpty ? null : v;
+  }
+  return null;
+}
+
+/// Moves the setup in [dataDirectory] to [folder] (see
+/// [tomSecretsSetMachineAside]): the keychain items [handles] (off macOS,
+/// with the data directory's own accounts) first, then the folder, then a
+/// fresh data directory with the app's own files. [what] names the setup
+/// in an error, [via] in the log.
+Future<String> _setAside({
+  required String dataDirectory,
+  required String folder,
+  required String what,
+  required TomSecretStore? keychain,
+  required Set<String> handles,
+  required bool? macOS,
+  required String? macKeychainPath,
+  required String via,
+}) async {
   // The keychain items first: the macOS accounts name the folder's path.
   if (macOS ?? Platform.isMacOS) {
     tomSecretsDeleteDataDirectoryKeychainItems(
@@ -120,33 +278,23 @@ Future<String> tomSecretsSetDemoAside({
     // `app.log`, so a keychain item that disappears can be traced here
     // (tsm_do16b).
     final log = File('$dataDirectory${Platform.pathSeparator}app.log');
-    final host = bootstrap.host ?? tomSecretsDefaultHost();
     for (final handle in {
-      'tsm.device-settings.$host',
-      tomSecretsGitHubTokenHandle(
-        tomSecretsDemoVaultOwner,
-        tomSecretsDemoVaultRepository,
-      ),
-      tomSecretsGitHubTokenExpiryHandle(
-        tomSecretsDemoVaultOwner,
-        tomSecretsDemoVaultRepository,
-      ),
+      ...handles,
       ...tomSecretsDataDirectoryKeychainAccounts(dataDirectory),
     }) {
       try {
         await keychain.delete(handle);
-        _logKeychainDelete(log, handle);
+        _logKeychainDelete(log, handle, via);
       } on Object {
         // Not there: nothing to remove.
       }
     }
   }
-  final aside = tomSecretsDemoAsideFolder(dataDirectory, now());
   try {
-    await Directory(dataDirectory).rename(aside);
+    await Directory(dataDirectory).rename(folder);
   } on FileSystemException catch (e) {
     throw TomSecretsDemoAsideException(
-      'The demo setup could not be moved to $aside: ${e.message}.',
+      'The $what could not be moved to $folder: ${e.message}.',
     );
   }
   // A fresh data directory, the user's alone, with the app's own files.
@@ -157,23 +305,23 @@ Future<String> tomSecretsSetDemoAside({
     // The First run prepares it again and says what is wrong.
   }
   for (final name in tomSecretsAppOwnFiles) {
-    final file = File('$aside${Platform.pathSeparator}$name');
+    final file = File('$folder${Platform.pathSeparator}$name');
     if (file.existsSync()) {
       await file.rename('$dataDirectory${Platform.pathSeparator}$name');
     }
   }
-  return aside;
+  return folder;
 }
 
 /// Appends `keychain_delete kind=<kind>` for [handle] to [log], as the
 /// service logs its own keychain changes: the kind only, never the handle
 /// (it may name a repository).
-void _logKeychainDelete(File log, String handle) {
+void _logKeychainDelete(File log, String handle, String via) {
   final parts = handle.split('.');
   final kind = parts.length <= 2 ? parts.first : '${parts[0]}.${parts[1]}';
   log.writeAsStringSync(
     '${DateTime.now().toUtc().toIso8601String()} INFO keychain_delete '
-    'kind=$kind via=demo_aside\n',
+    'kind=$kind via=$via\n',
     mode: FileMode.append,
   );
 }

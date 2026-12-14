@@ -71,6 +71,7 @@ export 'src/state/settings_search.dart';
 export 'src/screens/settings_index.dart';
 export 'src/widgets/password_input.dart';
 export 'src/widgets/selectable.dart';
+export 'src/widgets/set_up_again.dart';
 export 'src/widgets/setting_anchor.dart';
 export 'src/widgets/split_pane.dart';
 export 'src/widgets/settings_search_header.dart';

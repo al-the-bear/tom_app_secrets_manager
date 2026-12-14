@@ -242,6 +242,14 @@ Future<void> main(List<String> args) async {
       dataDirectory: data,
       keychain: Platform.isMacOS ? null : await serviceHost.keychainStore(),
     ),
+    // "Set this machine up again…" (tsm_ux16): any setup moved aside, its
+    // keychain items removed, the First run next (the service is stopped
+    // first by the app).
+    setUpAgain: (relays) async => tomSecretsSetMachineAside(
+      dataDirectory: data,
+      keychain: Platform.isMacOS ? null : await serviceHost.keychainStore(),
+      relays: relays,
+    ),
     // The alerts on unusual use (protocol.md 7.8): the state beside the
     // pin file, shared with tsm alerts.
     alertState: TomSecretsAlertState(
