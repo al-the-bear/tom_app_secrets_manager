@@ -216,7 +216,118 @@ void main() {
     await wait(tester);
     expect(find.byKey(const Key('tsm-approval-decision-always')), findsNothing);
     expect(find.byKey(const Key('tsm-approval-decision-once')), findsOneWidget);
-    expect(find.textContaining('this time only'), findsOneWidget);
+    expect(find.textContaining('Only Once or Never'), findsOneWidget);
+    expect(find.textContaining('a command it finds'), findsOneWidget);
+  });
+
+  testWidgets('a request of another machine names it in the title; tsm get '
+      'over SSH (no caller read) says why Always is missing and what allows '
+      'it; tsm get from a script shows its chain (tsm_ux9)', (tester) async {
+    await unlocked(tester);
+    // ssh bigbeast tsm get …: tsm's caller (sshd-session) is not read.
+    service.ask({
+      'approvalId': 'bigbeast/a-1',
+      'host': 'bigbeast',
+      'identity': {
+        'kind': 'exe',
+        'exe': '/usr/local/bin/tsm',
+        'args': ['get', 'telegram.bot_token'],
+        'cwd': '/home/demo',
+        'tsm': true,
+      },
+      'refs': ['telegram.bot_token'],
+      'resolved': [
+        {'store': 'primary', 'path': 'Bot', 'kind': 'api-token'},
+      ],
+    });
+    await wait(tester);
+    String title() =>
+        tester.widget<Text>(find.byKey(const Key('tsm-approval-title'))).data!;
+    expect(title(), 'bigbeast asks for telegram.bot_token');
+    expect(find.byKey(const Key('tsm-approval-remote-host')), findsOneWidget);
+    expect(find.byKey(const Key('tsm-approval-decision-always')), findsNothing);
+    final why = tester
+        .widget<Text>(find.byKey(const Key('tsm-approval-tsm-scope')))
+        .data!;
+    expect(why, contains('Only Once or Never'));
+    expect(why, contains('over SSH'));
+    expect(why, contains('call tsm get from a script'));
+    expect(why, contains('tsm run'));
+    await tester.tap(find.byKey(const Key('tsm-approval-answer')));
+    await wait(tester);
+    expect(service.approvals.single['approvalId'], 'bigbeast/a-1');
+
+    // The same request from a script inside bash -c: its chain is shown.
+    service.ask({
+      'approvalId': 'bigbeast/a-2',
+      'host': 'bigbeast',
+      'identity': {
+        'kind': 'exe',
+        'exe': '/usr/local/bin/tsm',
+        'args': ['get', 'telegram.bot_token'],
+        'cwd': '/home/demo',
+        'tsm': true,
+        'parent': {
+          'exe': '/usr/bin/python3',
+          'script': '/home/demo/bot.py',
+          'parent': {'exe': '/usr/bin/bash'},
+        },
+      },
+      'refs': ['telegram.bot_token'],
+      'resolved': [
+        {'store': 'primary', 'path': 'Bot', 'kind': 'api-token'},
+      ],
+    });
+    await wait(tester);
+    expect(
+      find.text('/usr/bin/bash → /home/demo/bot.py → tsm get'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tsm-approval-decision-always')));
+    await tester.pump();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const Key('tsm-approval-tsm-scope')))
+          .data!,
+      contains('another chain'),
+    );
+    await tester.tap(find.byKey(const Key('tsm-approval-later')));
+    await wait(tester);
+
+    // A request of this machine keeps its plain title.
+    service.ask({
+      'approvalId': 'a-3',
+      'host': 'demo-host',
+      'identity': {'kind': 'exe', 'exe': '/usr/local/bin/demo-tool'},
+      'refs': ['telegram.bot_token', 'team/Api/Token'],
+      'resolved': const [],
+    });
+    await wait(tester);
+    expect(title(), 'A program asks for telegram.bot_token and 1 more');
+    expect(find.byKey(const Key('tsm-approval-remote-host')), findsNothing);
+  });
+
+  test('Clients › Grants groups a tsm get grant by its chain, readable, and a '
+      'tsm run grant by its folder and command (tsm_ux9)', () {
+    TomSecretsGrant grant(String subject) =>
+        TomSecretsGrant.fromWire({'id': 'g-1', 'subject': subject});
+    expect(
+      grant('tsm-get - => /home/demo/bot.py => /usr/local/bin/tsm').group,
+      'tsm get: (not readable) → /home/demo/bot.py → tsm get',
+    );
+    expect(
+      grant(
+        'tsm-get /usr/bin/bash => /home/demo/bot.py => /usr/local/bin/tsm',
+      ).group,
+      'tsm get: /usr/bin/bash → /home/demo/bot.py → tsm get',
+    );
+    expect(
+      grant(
+        'tsm-run /usr/local/bin/tsm => /home/demo/work => '
+        '/home/demo/work/deploy.sh => --prod',
+      ).group,
+      'tsm run in /home/demo/work: /home/demo/work/deploy.sh --prod',
+    );
   });
 
   testWidgets('a helper\'s prompt offers "Always, confirm each use" and says '

@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- tom_secrets_core 0.2.79 and tom_secrets_service 0.63.1: the approval
+  timeout's default is 3 minutes; the approval prompt names a remote host.
 - (from tom_secrets_ui) overlay groups can be shown in the vault browser.
 - Settings' choice rows stand the spacing scale apart; the layout is
   checked at a phone's and a tablet's size (no crowded controls, no cut

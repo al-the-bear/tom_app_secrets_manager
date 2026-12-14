@@ -2,6 +2,14 @@
 
 ## 0.1.0
 
+- The approval prompt's title names the secret, and a request of another
+  machine (answered over the approval link, `TomSecretsApprovalPrompt.linked`)
+  names that machine first ("bigbeast asks for telegram.bot_token"). A
+  `tsm` prompt that offers only Once and Never says why (the caller cannot
+  be read, as over SSH) and what allows a lasting answer (a script, `tsm
+  run`); `tsm get` shows its chain (`tomSecretsTsmGetChain`), and Clients ›
+  Grants groups `tsm-get` and `tsm-run` grants by their chain and command.
+  The approval timeout's default in Settings is 180 seconds.
 - Overlay groups: a group created or renamed to an overlay name gets a
   notice (`tomSecretsOverlayGroupNotice`) offering "Show overlay groups";
   `TomSecretsSession.showOverlayGroups` (in memory, off after a lock) shows

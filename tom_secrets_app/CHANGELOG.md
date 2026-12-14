@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.49
+
+- The approval prompt says which machine asks: a request of another
+  machine is titled "bigbeast asks for telegram.bot_token". A `tsm` request
+  that can be approved only once (`ssh host tsm get …`, whose caller cannot
+  be read) says why and what allows a lasting answer; `tsm get` shows the
+  chain that called it, and Clients › Grants shows each `tsm get` and `tsm
+  run` grant by its chain.
+- A request waits 3 minutes for an answer by default (was 60 seconds).
+- A lasting answer for a paired server reaches it before its key file is
+  written, so a request answered late in its wait no longer times out
+  there (tom_secrets_service 0.63.1).
+
 ## 0.1.48
 
 - A group created or renamed to an overlay name (`@host:…`) no longer

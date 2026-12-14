@@ -36,6 +36,7 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show TomSecretsDevelopmentRelaxation;
 
+import '../state/clients.dart' show tomSecretsTsmGetChain;
 import '../state/service_connection.dart';
 import '../widgets/development_checks.dart';
 import '../widgets/style.dart';
@@ -249,21 +250,8 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
           const SizedBox(width: TomSecretsSpacing.s),
           Expanded(
             child: Text(
-              passkeyCreate != null
-                  ? 'Save a passkey for ${passkeyCreate.rpId}?'
-                  : browser && windows
-                  ? 'Windows asks for passkeys'
-                  : browser
-                  ? prompt.passkey
-                        ? 'The browser extension asks for passkeys'
-                        : 'The browser extension asks for logins'
-                  : pick != null
-                  ? 'A tool asks for a login'
-                  : ssh == null
-                  ? 'A program asks for secrets'
-                  : confirmOnly
-                  ? 'Confirm an SSH signature'
-                  : 'A program wants to use an SSH key',
+              key: const Key('tsm-approval-title'),
+              _title(prompt),
               style: theme.textTheme.titleMedium,
             ),
           ),
@@ -281,6 +269,13 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (prompt.linked)
+                Text(
+                  'The request waits on ${prompt.host}, another machine: '
+                  'your answer goes there over the approval link.',
+                  key: const Key('tsm-approval-remote-host'),
+                  style: label,
+                ),
               TomSecretsSection(
                 title: 'Who asks',
                 icon: Icons.terminal_rounded,
@@ -298,6 +293,16 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                   line('Started by', prompt.parentExe),
                   line('Which runs', prompt.parentScript),
                   line('Which was started by', prompt.launcherExe),
+                  if (ownTsm &&
+                      prompt.args.firstOrNull != 'run' &&
+                      _tsmReceiver(prompt) != null)
+                    line(
+                      'Chain',
+                      tomSecretsTsmGetChain(
+                        caller: _tsmReceiver(prompt)!,
+                        launcher: prompt.launcherExe,
+                      ),
+                    ),
                   line('systemd unit', prompt.unit),
                   if (prompt.remote)
                     Text(
@@ -747,6 +752,44 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
   }
 }
 
+/// The prompt's title: what is asked, and, for a request of another
+/// machine (answered over the approval link), that machine first.
+String _title(TomSecretsApprovalPrompt prompt) {
+  final host = prompt.host;
+  final remote = prompt.linked;
+  final create = prompt.passkeyCreate;
+  if (create != null) {
+    return remote
+        ? '$host asks to save a passkey for ${create.rpId}'
+        : 'Save a passkey for ${create.rpId}?';
+  }
+  final what = prompt.browser && prompt.windowsPasskeyPlugin
+      ? 'Windows asks for passkeys'
+      : prompt.browser
+      ? prompt.passkey
+            ? 'The browser extension asks for passkeys'
+            : 'The browser extension asks for logins'
+      : prompt.pick != null
+      ? 'A tool asks for a login'
+      : prompt.ssh == null
+      ? null
+      : prompt.confirmOnly
+      ? 'Confirm an SSH signature'
+      : 'A program wants to use an SSH key';
+  if (what != null) return remote ? '$host: $what' : what;
+  // A value request: the secret it names.
+  final first = prompt.refs.firstOrNull;
+  final more = prompt.refs.length > 1
+      ? ' and ${prompt.refs.length - 1} more'
+      : '';
+  if (first == null) {
+    return remote ? '$host asks for secrets' : 'A program asks for secrets';
+  }
+  return remote
+      ? '$host asks for $first$more'
+      : 'A program asks for $first$more';
+}
+
 /// The program the service's own `tsm` hands the values to: the command
 /// `tsm run` starts, or the caller of `tsm get`; null when it was not named.
 String? _tsmReceiver(TomSecretsApprovalPrompt prompt) =>
@@ -759,8 +802,17 @@ String? _tsmReceiver(TomSecretsApprovalPrompt prompt) =>
 String _tsmScope(TomSecretsApprovalPrompt prompt) {
   final receiver = _tsmReceiver(prompt);
   if (receiver == null) {
-    return 'tsm could not name the program that receives the values: this '
-        'answer holds this time only.';
+    return prompt.args.firstOrNull == 'run'
+        ? 'Only Once or Never: tsm run could not name the command it starts, '
+              'and a lasting answer always names who receives the values. To '
+              'approve it lastingly, give tsm run a command it finds (a path, '
+              'or a name on the PATH).'
+        : 'Only Once or Never: tsm could not name the program it hands the '
+              'values to. Its caller cannot be read (over SSH, sshd starts '
+              'it), and a lasting answer always names who receives the '
+              'values. To approve it lastingly, call tsm get from a script '
+              '(the script is named), or start the program with tsm run (the '
+              'command is named).';
   }
   if (prompt.args.firstOrNull == 'run') {
     return 'This holds only for tsm in ${prompt.cwd} starting $receiver '
@@ -769,7 +821,11 @@ String _tsmScope(TomSecretsApprovalPrompt prompt) {
   final caller = receiver;
   final launcher = prompt.launcherExe;
   return launcher == null
-      ? 'This holds only when $caller calls tsm get.'
+      ? 'This holds only when $caller calls tsm get started as now, where who '
+            'started it could not be read (as over SSH). Started by a program '
+            'that can be read (inside bash -c, a terminal), it is another '
+            'chain and asks again.'
       : 'This holds only when $caller, started by $launcher, calls tsm get; '
-            'started by another program, it asks again.';
+            'started another way (directly over SSH, by another program), it '
+            'is another chain and asks again.';
 }

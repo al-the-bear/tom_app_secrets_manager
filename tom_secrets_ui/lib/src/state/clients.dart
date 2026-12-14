@@ -135,10 +135,38 @@ final class TomSecretsGrant {
       'folder' => 'Folder $rest',
       'interpreter' => 'Interpreter $rest',
       'tsm-command' => 'tsm command $rest',
+      'tsm-get' => _tsmGetGroup(rest),
+      'tsm-run' => _tsmRunGroup(rest),
       _ => subject,
     };
   }
+
+  /// A `tsm get` grant's group: the chain that called `tsm`
+  /// (`<launcher or -> => <caller> => <tsm>`, protocol.md 7.3).
+  String _tsmGetGroup(String rest) {
+    final parts = rest.split(' => ');
+    if (parts.length != 3) return subject;
+    return 'tsm get: ${tomSecretsTsmGetChain(caller: parts[1], launcher: parts[0])}';
+  }
+
+  /// A `tsm run` grant's group: the folder and the command it starts
+  /// (`<tsm> => <folder> => <command> => <arguments>`).
+  String _tsmRunGroup(String rest) {
+    final parts = rest.split(' => ');
+    if (parts.length != 4) return subject;
+    final args = parts[3].trim();
+    return 'tsm run in ${parts[1]}: ${parts[2]}${args.isEmpty ? '' : ' $args'}';
+  }
 }
+
+/// The chain that called the service's own `tsm get`, readable: who started
+/// the caller (`-` or null: it could not be read, as over SSH, where sshd
+/// starts it), the caller (a script, or an executable), `tsm get`. The same
+/// script started another way (directly over SSH, inside `bash -c`) is
+/// another chain, so another grant: the prompt and Clients › Grants show it.
+String tomSecretsTsmGetChain({required String caller, String? launcher}) =>
+    '${launcher == null || launcher == '-' ? '(not readable)' : launcher} '
+    '→ $caller → tsm get';
 
 /// A host's audit chain as this device holds it (protocol.md 7.7).
 @immutable

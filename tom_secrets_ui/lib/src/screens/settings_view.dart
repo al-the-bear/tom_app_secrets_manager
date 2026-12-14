@@ -887,7 +887,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
         _number(
           'tsm-settings-approval-timeout',
           'Seconds a request waits for an approval',
-          seconds('approvalTimeoutSeconds', 60),
+          seconds('approvalTimeoutSeconds', 180),
           (v) => _set('approvalTimeoutSeconds', v),
           min: 5,
         ),

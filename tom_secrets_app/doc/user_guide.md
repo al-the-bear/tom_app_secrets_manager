@@ -1208,9 +1208,16 @@ vault…" creates another (see [A new vault](#a-new-vault)).
 
 ![A program asks for secrets](images/approval-prompt-light.png)
 
-When a program asks for secrets for the first time, **"A program asks for
-secrets"** opens on top of the window (and a notification "Approve a
-request" while the window is closed). It shows:
+When a program asks for secrets for the first time, the prompt opens on top
+of the window (and a notification "Approve a request" while the window is
+closed). Its title names the secret: **"A program asks for
+telegram.bot_token"** (with "and 2 more" when it asks for several). A
+request of another machine you approve for, waiting there for your answer
+over the approval link, names that machine first: **"bigbeast asks for
+telegram.bot_token"**, with a line under the title saying your answer goes
+to bigbeast. A request waits 3 minutes for an answer by default (Settings
+› This machine, "Seconds a request waits for an approval"), time enough to
+switch to the machine whose app answers, read and decide. It shows:
 
 - **"Who asks"**: the executable (or the interpreter and script), its
   arguments, its folder, what started it, and whether it connected from
@@ -1236,8 +1243,22 @@ starts, or **"Started by"** (and **"Which runs"**, its script) the program
 that called `tsm get`. A lasting answer holds only for that program: `tsm
 run` in that folder starting that command with those arguments, `tsm get`
 called by that program as it was started. "Always for this folder" is not
-offered. When `tsm` could not name the program, only "Once" and "Never"
-are offered.
+offered. For `tsm get` the prompt shows the **"Chain"** that called it:
+who started the caller, the caller, `tsm get`, for example `/usr/bin/bash
+→ /home/demo/bot.py → tsm get`. The same script started another way is
+another chain and so another grant: run directly over SSH, who started it
+cannot be read and the chain begins with "(not readable)"; run inside
+`bash -c "…"`, it begins with bash. So a second prompt for the same script
+is expected when it is started another way; Clients › Grants shows each
+grant under its chain ("tsm get: (not readable) → /home/demo/bot.py → tsm
+get").
+
+When `tsm` could not name the program, only "Once" and "Never" are
+offered, and the prompt says why: over SSH (`ssh bigbeast tsm get …`),
+`tsm`'s caller is the SSH server, which cannot be read, and a lasting answer
+always names who receives the values. To approve it lastingly, call `tsm
+get` from a script (the script is named) or start the program with `tsm
+run` (the command is named).
 
 **"A tool asks for a login"** comes from git's and Docker's credential
 helpers (see [git's credentials](#gits-credentials)). "Who asks" names

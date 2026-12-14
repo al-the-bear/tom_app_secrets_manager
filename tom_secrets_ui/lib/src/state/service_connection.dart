@@ -1064,6 +1064,11 @@ final class TomSecretsApprovalPrompt {
   /// The approval's id.
   final String approvalId;
 
+  /// Whether the request waits on another machine and reaches this app
+  /// over the approval link: its id is qualified `<host>/<id>` (a host's
+  /// own ids contain no `/`, protocol.md 7.2).
+  bool get linked => approvalId.contains('/');
+
   /// The host the request waits on.
   final String host;
 

@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- tom_secrets_core 0.2.79 and tom_secrets_service 0.63.1: the approval
+  timeout's default is 3 minutes; a lasting answer reaches a paired host
+  before its key file is written.
 - (from tom_secrets_ui) overlay groups can be shown in the vault browser.
 - A claim answers a connection attached with the key it kept (`auth`), so
   the bundle key exists: the OS unlock's bundle and the quick unlock cross
