@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- "Take over the service" unlocks a locked service with the same master
+  password (claim, then unlock, then the OS unlock's token and the PIN
+  step as after the Unlock screen); the field is cleared and the password
+  lives only in the call.
 - The approval prompt's title names the secret, and a request of another
   machine (answered over the approval link, `TomSecretsApprovalPrompt.linked`)
   names that machine first ("bigbeast asks for telegram.bot_token"). A

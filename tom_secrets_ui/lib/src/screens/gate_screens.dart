@@ -7,6 +7,7 @@
 library;
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -260,21 +261,51 @@ class _ClaimScreenState extends State<TomSecretsClaimScreen> {
 
   void _rebuild() => setState(() {});
 
+  /// Takes the service over and, when it is locked, unlocks it with the
+  /// same master password: one entry for both (the claim proved it). The
+  /// password lives in this call only; the field is cleared after it.
   Future<void> _claim() async {
     final material = _key.material;
     final password = material.passphrase;
     if (password == null) return;
+    // Read before the claim: attached, the gate replaces this screen.
+    final c = context.read<TomSecretsServiceConnection>();
+    final os = context.read<TomSecretsOsUnlock>();
     setState(() => _busy = true);
     try {
-      await context.read<TomSecretsServiceConnection>().claim(
-        password,
-        keyFile: material.keyFileBytes,
-      );
+      await c.claim(password, keyFile: material.keyFileBytes);
+      if (c.phase == TomSecretsConnectionPhase.attached && c.locked) {
+        await _unlockAfterClaim(c, os, password, material.keyFileBytes);
+      }
     } on TomSecretsAdminException catch (e) {
       if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      // Unmounted, the field went with this screen.
+      if (mounted) {
+        _key.passphrase.clear();
+        setState(() => _busy = false);
+      }
     }
+  }
+
+  /// The unlock that follows a claim, as the Unlock screen's: the OS
+  /// unlock's token kept, the PIN typed once more after a restart. One the
+  /// service refuses (a repository key from the emergency sheet missing,
+  /// a GitHub token expired) leaves the Unlock screen to ask for what it
+  /// needs, with the service taken over.
+  static Future<void> _unlockAfterClaim(
+    TomSecretsServiceConnection c,
+    TomSecretsOsUnlock os,
+    String password,
+    Uint8List? keyFile,
+  ) async {
+    try {
+      await c.unlock(password, keyFile: keyFile);
+    } on TomSecretsAdminException {
+      return;
+    }
+    await os.keep(remember: false);
+    if (c.quickUnlock.pinToRearm) c.askPin(TomSecretsPinStep.rearm);
   }
 
   @override

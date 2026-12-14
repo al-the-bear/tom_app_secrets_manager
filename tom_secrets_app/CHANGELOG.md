@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.50
+
+- Taking over a running service asks for the master password once: a
+  locked service is unlocked with the same entry. The password is not kept
+  after the step; an unlock that needs more (a repository key, a GitHub
+  token) leaves the Unlock screen to ask.
+
 ## 0.1.49
 
 - The approval prompt says which machine asks: a request of another

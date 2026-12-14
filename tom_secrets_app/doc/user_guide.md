@@ -532,7 +532,9 @@ Other screens you may meet before unlocking:
   for (it was started from the command line, or another admin took it
   over). Taking it over sends your master password to it. The app shows
   this screen only after it checked that what answers is your service
-  (below).
+  (below). A locked service is unlocked with the same password: you type
+  it once. Where the unlock needs more (the repository key from the
+  emergency sheet, a new GitHub token), the Unlock screen asks for it.
 - **"This is not your secrets service"**: something answers where your
   service would be that is not it. The app sends it nothing and asks for no
   password; the screen says what is wrong and what to do. See
