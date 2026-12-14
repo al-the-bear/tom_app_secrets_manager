@@ -14,6 +14,7 @@ import 'package:provider/provider.dart';
 
 import '../ports/desktop_ports.dart';
 import '../state/emergency_sheet.dart';
+import 'selectable.dart' show TomSecretsErrorText;
 
 /// "Print the emergency sheet…" and "Save it as a PDF…" for the sheet
 /// [sheet] makes when asked (it reads the keys as they are then).
@@ -107,8 +108,7 @@ class _OfferState extends State<TomSecretsEmergencySheetOffer> {
           ],
         ),
         if (_done != null) Text(_done!, key: const Key('tsm-sheet-done')),
-        if (_error != null)
-          Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+        if (_error != null) TomSecretsErrorText(_error!),
       ],
     );
   }

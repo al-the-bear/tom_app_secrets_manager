@@ -16,6 +16,7 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../widgets/style.dart' show TomSecretsSpacing;
 import '../state/service_connection.dart';
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 import 'gate_screens.dart'
     show TomSecretsGateCard, tomSecretsDescribeAdminError;
 
@@ -114,10 +115,9 @@ class _PinFieldsState extends State<TomSecretsPinFields> {
       if (_problem != null)
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Text(
+          child: TomSecretsErrorText(
             _problem!,
-            key: Key('${widget.keyPrefix}-problem'),
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
+            textKey: Key('${widget.keyPrefix}-problem'),
           ),
         ),
       const SizedBox(height: TomSecretsSpacing.m),
@@ -196,10 +196,9 @@ class _PinStepState extends State<TomSecretsPinStepScreen> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(
+            child: TomSecretsErrorText(
               _error!,
-              key: const Key('tsm-pin-step-error'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              textKey: const Key('tsm-pin-step-error'),
             ),
           ),
         TextButton(
@@ -273,10 +272,9 @@ class _SetPinDialogState extends State<_SetPinDialog> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(
+              child: TomSecretsErrorText(
                 _error!,
-                key: const Key('tsm-pin-dialog-error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                textKey: const Key('tsm-pin-dialog-error'),
               ),
             ),
         ],

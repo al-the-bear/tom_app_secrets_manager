@@ -14,6 +14,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
     show TomSecretsBreachCheck;
 
 import 'host_bridge.dart';
+import 'widgets/selectable.dart';
 import 'ports/desktop_ports.dart';
 import 'ports/service_host.dart';
 import 'screens/first_run_wizard.dart';
@@ -232,6 +233,8 @@ class _TomSecretsAppState extends State<TomSecretsApp>
       debugShowCheckedModeBanner: false,
       theme: tomSecretsTheme(Brightness.light),
       darkTheme: tomSecretsTheme(Brightness.dark),
+      // Every screen's and dialog's text can be selected (tsm_ux15).
+      builder: tomSecretsSelectableApp,
       home: _Gate(clipboard: _clipboard),
     ),
   );

@@ -22,6 +22,7 @@ import '../state/relay_settings.dart';
 import '../state/session_state.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 String _describe(Object e) => switch (e) {
   TomSecretsAdminException(details: final d)
@@ -356,10 +357,9 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(
+            child: TomSecretsErrorText(
               _error!,
-              key: const Key('tsm-shared-error'),
-              style: TextStyle(color: theme.colorScheme.error),
+              textKey: const Key('tsm-shared-error'),
             ),
           ),
         if (session.sharedKeysTakenUp.isNotEmpty)

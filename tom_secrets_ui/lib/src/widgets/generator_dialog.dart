@@ -9,6 +9,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'style.dart' show TomSecretsSpacing;
+import 'selectable.dart' show TomSecretsNoSelect;
 
 /// Shows the generator; answers the password chosen, or null.
 Future<String?> tomSecretsShowGenerator(
@@ -75,10 +76,16 @@ class _TomSecretsGeneratorDialogState extends State<TomSecretsGeneratorDialog> {
           Row(
             children: [
               Expanded(
-                child: SelectableText(
-                  _password,
-                  key: const Key('tsm-generated'),
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 16),
+                // Selectable on its own, never with the dialog (tsm_ux15).
+                child: TomSecretsNoSelect(
+                  child: SelectableText(
+                    _password,
+                    key: const Key('tsm-generated'),
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 16,
+                    ),
+                  ),
                 ),
               ),
               IconButton(

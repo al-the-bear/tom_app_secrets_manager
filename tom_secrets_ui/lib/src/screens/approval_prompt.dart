@@ -41,6 +41,7 @@ import '../state/service_connection.dart';
 import '../widgets/development_checks.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// Shows the prompt [approvalId] as a dialog on top; it closes itself when
 /// the prompt is answered elsewhere or ends.
@@ -721,8 +722,7 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                     ),
                 ],
               ),
-              if (_error != null)
-                Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+              if (_error != null) TomSecretsErrorText(_error!),
             ],
           ),
         ),

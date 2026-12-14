@@ -695,6 +695,16 @@ until you press it again ("Hide"); it is masked again when the app's window
 loses the focus, and the next time the dialog opens. A masked field takes a
 paste, but its text cannot be copied or cut out of it while masked.
 
+**Copying what a screen says.** The text of every screen and dialog can be
+selected with the mouse (drag, or double-click a word) and copied with
+Cmd/Ctrl+C or the context menu; Cmd/Ctrl+A selects a whole screen. A
+secret is never part of a selection (a password field, a value revealed in
+Environments or the overlay editor, a one-time code, a generated password):
+it is copied only with its own Copy button, which clears the clipboard. Error
+messages have a Copy button beside them, and an error notice a "Copy"
+action. "Copy details" copies a paired device's lines (Pairing), a Status
+block, a section of Keys or Clients, an alert, and the audit records shown.
+
 While a key is due, a banner names it: "Snooze" hides it until the next
 reminder step, "Open Keys" goes to the [Keys](#keys) screen.
 

@@ -36,6 +36,7 @@ import 'new_vault_dialog.dart';
 import 'remove_vault_dialog.dart';
 import 'rewritten_question.dart';
 import 'share_dialogs.dart';
+import '../widgets/selectable.dart' show tomSecretsCopyAction;
 
 /// The browser in the view the session has chosen.
 class TomSecretsVaultBrowser extends StatelessWidget {
@@ -309,6 +310,8 @@ Future<void> tomSecretsGuarded(
       messenger,
       kind: 'vault-change',
       message: tomSecretsDescribeAdminError(e),
+      // An error can be copied (tsm_ux15).
+      action: tomSecretsCopyAction(tomSecretsDescribeAdminError(e)),
     );
   }
 }

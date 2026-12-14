@@ -24,6 +24,7 @@ import '../state/os_unlock.dart';
 import '../state/service_connection.dart';
 import '../widgets/service_back.dart';
 import '../widgets/style.dart';
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// A centred card with a title, text and actions.
 class TomSecretsGateCard extends StatelessWidget {
@@ -340,11 +341,7 @@ class _ClaimScreenState extends State<TomSecretsClaimScreen> {
       ),
       if (_error != null) ...[
         const SizedBox(height: TomSecretsSpacing.s),
-        Text(
-          _error!,
-          key: const Key('tsm-claim-error'),
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
-        ),
+        TomSecretsErrorText(_error!, textKey: const Key('tsm-claim-error')),
       ],
       const SizedBox(height: TomSecretsSpacing.l),
       FilledButton(
@@ -732,11 +729,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
           ),
         if (_error != null) ...[
           const SizedBox(height: TomSecretsSpacing.s),
-          Text(
-            _error!,
-            key: const Key('tsm-unlock-error'),
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
+          TomSecretsErrorText(_error!, textKey: const Key('tsm-unlock-error')),
         ],
         if (_tokenRepository != null) ...[
           const SizedBox(height: TomSecretsSpacing.s),
@@ -832,11 +825,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
           ),
         if (_error != null) ...[
           const SizedBox(height: TomSecretsSpacing.s),
-          Text(
-            _error!,
-            key: const Key('tsm-unlock-error'),
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
+          TomSecretsErrorText(_error!, textKey: const Key('tsm-unlock-error')),
         ],
         const SizedBox(height: TomSecretsSpacing.l),
         FilledButton(
@@ -967,11 +956,7 @@ class _UnlockStoreDialogState extends State<_UnlockStoreDialog> {
             autofocus: true,
             onSubmitted: _open,
           ),
-          if (_error != null)
-            Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+          if (_error != null) TomSecretsErrorText(_error!),
         ],
       ),
     ),

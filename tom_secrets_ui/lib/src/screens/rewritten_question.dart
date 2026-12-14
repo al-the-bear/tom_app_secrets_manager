@@ -14,6 +14,7 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import '../state/service_connection.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// Asks what to do with the rewritten branch of [store] and sends the
 /// answer; the vault is read again when the service reports the change.
@@ -113,10 +114,7 @@ class _RewrittenDialogState extends State<_RewrittenDialog> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
+                child: TomSecretsErrorText(_error!),
               ),
           ],
         ),
@@ -250,10 +248,9 @@ class _RolledBackDialogState extends State<_RolledBackDialog> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(
+                child: TomSecretsErrorText(
                   _error!,
-                  key: const Key('tsm-rolled-back-error'),
-                  style: TextStyle(color: theme.colorScheme.error),
+                  textKey: const Key('tsm-rolled-back-error'),
                 ),
               ),
           ],

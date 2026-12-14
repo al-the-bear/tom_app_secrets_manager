@@ -28,6 +28,7 @@ import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'share_dialogs.dart';
 import 'relays_section.dart';
 import 'shared_vaults_view.dart';
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// What a date is shown as on this screen.
 String _day(DateTime d) => d.toLocal().toIso8601String().substring(0, 10);
@@ -276,12 +277,9 @@ class _SharingState extends State<TomSecretsSharingView> {
                 if (_error != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
+                    child: TomSecretsErrorText(
                       _error!,
-                      key: const Key('tsm-sharing-error'),
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
+                      textKey: const Key('tsm-sharing-error'),
                     ),
                   ),
                 _keySection(context, session),
@@ -894,10 +892,9 @@ class _AddMemberState extends State<_AddMemberDialog> {
                   ),
                 ),
               if (_problem != null)
-                Text(
+                TomSecretsErrorText(
                   _problem!,
-                  key: const Key('tsm-add-member-problem'),
-                  style: TextStyle(color: theme.colorScheme.error),
+                  textKey: const Key('tsm-add-member-problem'),
                 ),
             ],
           ),

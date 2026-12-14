@@ -24,6 +24,7 @@ import '../widgets/protected_field.dart';
 import '../widgets/style.dart';
 import 'new_vault_dialog.dart';
 import 'vault_browser.dart' show tomSecretsGuarded;
+import '../widgets/selectable.dart' show TomSecretsNoSelect;
 
 /// One file of the table: a served vault, or one not served open for
 /// editing only.
@@ -530,14 +531,17 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    text.isEmpty ? '(empty)' : (shown ? text : '•' * 10),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 12,
-                      color: text.isEmpty ? theme.colorScheme.outline : null,
+                  // A value never joins a selection (tsm_ux15).
+                  child: TomSecretsNoSelect(
+                    child: Text(
+                      text.isEmpty ? '(empty)' : (shown ? text : '•' * 10),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                        color: text.isEmpty ? theme.colorScheme.outline : null,
+                      ),
                     ),
                   ),
                 ),

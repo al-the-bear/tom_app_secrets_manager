@@ -17,6 +17,7 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import '../state/service_connection.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// Shows the device change [approvalId] as a dialog on top; it closes
 /// itself when the change is answered elsewhere or ends.
@@ -131,10 +132,9 @@ class _DeviceChangePromptState
             ),
             if (_error != null) ...[
               const SizedBox(height: TomSecretsSpacing.s),
-              Text(
+              TomSecretsErrorText(
                 _error!,
-                key: const Key('tsm-devicechange-error'),
-                style: TextStyle(color: theme.colorScheme.error),
+                textKey: const Key('tsm-devicechange-error'),
               ),
             ],
           ],

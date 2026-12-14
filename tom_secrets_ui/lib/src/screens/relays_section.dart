@@ -22,6 +22,7 @@ import '../ports/desktop_ports.dart';
 import '../state/relay_settings.dart';
 import '../state/service_connection.dart';
 import '../widgets/style.dart';
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// The Relays section.
 class TomSecretsRelaysSection extends StatefulWidget {
@@ -250,10 +251,9 @@ class _RelaysState extends State<TomSecretsRelaysSection> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text(
+            child: TomSecretsErrorText(
               _error!,
-              key: const Key('tsm-relay-error'),
-              style: TextStyle(color: theme.colorScheme.error),
+              textKey: const Key('tsm-relay-error'),
             ),
           ),
       ],

@@ -27,6 +27,7 @@ import '../state/clients.dart' show tomSecretsSettingName;
 import '../state/service_connection.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// Shows [host]'s device settings over its approval link and writes what
 /// the user changes; answers whether anything was written.
@@ -265,10 +266,9 @@ class _HostSettingsState extends State<_HostSettingsDialog> {
           ),
           const SizedBox(height: TomSecretsSpacing.s),
           if (_error != null)
-            Text(
+            TomSecretsErrorText(
               _error!,
-              key: const Key('tsm-host-settings-error'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              textKey: const Key('tsm-host-settings-error'),
             ),
           if (_device == null && _busy)
             const Padding(

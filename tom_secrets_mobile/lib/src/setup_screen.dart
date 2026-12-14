@@ -20,6 +20,7 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
         TomSecretsCodeScanner,
         TomSecretsDemoVaultException,
+        TomSecretsErrorText,
         TomSecretsPairingDiscovery,
         TomSecretsPairingInvitation,
         TomSecretsPasswordInput,
@@ -651,10 +652,10 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
             if (error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: Text(
+                // An error can be copied (tsm_ux15).
+                child: TomSecretsErrorText(
                   error,
-                  key: const Key('tsm-mobile-setup-error'),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  textKey: const Key('tsm-mobile-setup-error'),
                 ),
               ),
             const SizedBox(height: 24),

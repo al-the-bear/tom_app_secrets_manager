@@ -28,6 +28,7 @@ import '../widgets/qr_code.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'vault_browser.dart' show tomSecretsPickGroup, tomSecretsTypeName;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 String _describe(Object e) => switch (e) {
   TomSecretsAdminException() => tomSecretsDescribeAdminError(e),
@@ -352,11 +353,7 @@ class _ShareDialogState extends State<_ShareDialog> {
         },
         if (_error != null) ...[
           const SizedBox(height: TomSecretsSpacing.s),
-          Text(
-            _error!,
-            key: const Key('tsm-share-error'),
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
+          TomSecretsErrorText(_error!, textKey: const Key('tsm-share-error')),
         ],
         if (_busy) const LinearProgressIndicator(),
       ],
@@ -458,8 +455,7 @@ class _ShareDialogState extends State<_ShareDialog> {
             key: const Key('tsm-share-no-qr'),
             style: theme.textTheme.bodySmall,
           ),
-        if (_error != null)
-          Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+        if (_error != null) TomSecretsErrorText(_error!),
       ],
     );
   }
@@ -747,10 +743,9 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
               ],
               if (_error != null) ...[
                 const SizedBox(height: TomSecretsSpacing.s),
-                Text(
+                TomSecretsErrorText(
                   _error!,
-                  key: const Key('tsm-import-share-error'),
-                  style: TextStyle(color: theme.colorScheme.error),
+                  textKey: const Key('tsm-import-share-error'),
                 ),
               ],
               if (_busy) const LinearProgressIndicator(),

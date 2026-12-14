@@ -26,6 +26,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import '../ports/desktop_ports.dart';
 import '../state/session_state.dart';
 import '../widgets/style.dart' show TomSecretsSpacing;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// The export formats.
 enum TomSecretsExportFormat {
@@ -258,10 +259,9 @@ class _ExportDialogState extends State<_ExportDialog> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(
+                child: TomSecretsErrorText(
                   _error!,
-                  key: const Key('tsm-export-error'),
-                  style: TextStyle(color: theme.colorScheme.error),
+                  textKey: const Key('tsm-export-error'),
                 ),
               ),
             if (result != null)

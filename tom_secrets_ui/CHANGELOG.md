@@ -2,6 +2,12 @@
 
 ## 0.1.0
 
+- `tomSecretsSelectableApp` (a `MaterialApp` builder: every route in one
+  `SelectionArea`), `TomSecretsNoSelect` (the mask guard, value cells, the
+  one-time code, the generated password, the read-only conflict value),
+  `TomSecretsCopyBlock` / `TomSecretsCopyButton` ("Copy details"),
+  `TomSecretsErrorText` (every `_error` text) and `tomSecretsCopyAction`
+  (error notices); `TomSecretsSection(copyable:)`.
 - `TomSecretsPasswordInput` (widgets/password_input.dart): every secret the
   user types, masked with a reveal button, masked again when the window
   loses the focus, paste only while masked; `TomSecretsMaskGuard` and

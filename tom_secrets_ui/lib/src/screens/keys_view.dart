@@ -36,6 +36,7 @@ import 'renew_token_dialog.dart';
 import 'device_keys_dialog.dart';
 import 'rotate_dialog.dart';
 import 'vault_browser.dart' show tomSecretsGuarded;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// The Keys screen.
 class TomSecretsKeysView extends StatefulWidget {
@@ -299,7 +300,7 @@ class _KeysState extends State<TomSecretsKeysView> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final keys = _keys;
-    if (_error != null) return Center(child: Text(_error!));
+    if (_error != null) return Center(child: TomSecretsErrorText(_error!));
     if (keys == null) return const Center(child: CircularProgressIndicator());
     return ListView(
       key: const Key('tsm-keys'),
@@ -327,6 +328,7 @@ class _KeysState extends State<TomSecretsKeysView> {
                 const TomSecretsGitHubSignInSection(),
                 TomSecretsSection(
                   title: 'Keys and their dates',
+                  copyable: true,
                   icon: Icons.key_rounded,
                   trailing: IconButton(
                     tooltip: 'Read again',
@@ -898,6 +900,7 @@ class _KeysState extends State<TomSecretsKeysView> {
 
     return TomSecretsSection(
       title: 'Rotation ages and reminders (this machine)',
+      copyable: true,
       icon: Icons.schedule_rounded,
       children: [
         number(

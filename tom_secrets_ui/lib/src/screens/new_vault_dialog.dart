@@ -36,6 +36,7 @@ import '../widgets/emergency_sheet_offer.dart';
 import '../widgets/generator_dialog.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// Shows the New vault dialog, prefilled with [name], [kind] and
 /// [environment]; answers what it created, or null when cancelled.
@@ -456,10 +457,9 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
           ),
         if (_error != null) ...[
           const SizedBox(height: TomSecretsSpacing.s),
-          Text(
+          TomSecretsErrorText(
             _error!,
-            key: const Key('tsm-newvault-error'),
-            style: TextStyle(color: theme.colorScheme.error),
+            textKey: const Key('tsm-newvault-error'),
           ),
         ],
       ],
@@ -848,10 +848,9 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
         ),
         if (_error != null) ...[
           const SizedBox(height: TomSecretsSpacing.s),
-          Text(
+          TomSecretsErrorText(
             _error!,
-            key: const Key('tsm-newvault-error'),
-            style: TextStyle(color: theme.colorScheme.error),
+            textKey: const Key('tsm-newvault-error'),
           ),
         ],
       ],

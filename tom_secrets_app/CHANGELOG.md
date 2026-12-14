@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.56
+
+- The text of every screen and dialog can be selected and copied (mouse,
+  long press on the phone, Cmd/Ctrl+C, the context menu); secrets never
+  join a selection. Error messages have a Copy button, error notices a
+  "Copy" action, and "Copy details" copies a paired device, a Status block,
+  sections of Keys and Clients, an alert and the audit records shown.
+
 ## 0.1.55
 
 - Every field where a secret is typed has a reveal button ("Show" /

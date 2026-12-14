@@ -26,6 +26,7 @@ import '../widgets/generator_dialog.dart';
 import '../widgets/password_input.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// Shows the rotation of [store]'s keys; answers what it did, or null when
 /// cancelled.
@@ -400,11 +401,7 @@ class _RotateState extends State<TomSecretsRotateDialog> {
         ),
         if (_error != null) ...[
           const SizedBox(height: TomSecretsSpacing.s),
-          Text(
-            _error!,
-            key: const Key('tsm-rotate-error'),
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
+          TomSecretsErrorText(_error!, textKey: const Key('tsm-rotate-error')),
         ],
       ],
     );
@@ -488,11 +485,7 @@ class _RotateState extends State<TomSecretsRotateDialog> {
         ),
         if (_error != null) ...[
           const SizedBox(height: TomSecretsSpacing.s),
-          Text(
-            _error!,
-            key: const Key('tsm-rotate-error'),
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
+          TomSecretsErrorText(_error!, textKey: const Key('tsm-rotate-error')),
         ],
       ],
     );

@@ -25,6 +25,7 @@ import '../state/session_state.dart';
 import '../widgets/passkey_vault_dialog.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// The width from which a proposal's title, vault and buttons share one
 /// row.
@@ -357,10 +358,7 @@ class _ProposalCardState extends State<_ProposalCard> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
+                child: TomSecretsErrorText(_error!),
               ),
           ],
         ),

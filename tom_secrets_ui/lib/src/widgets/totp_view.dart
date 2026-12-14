@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'style.dart' show TomSecretsSpacing;
+import 'selectable.dart' show TomSecretsNoSelect;
 
 /// The current code of [totp] and the seconds left in its period, updated
 /// every second; the code is copied through the protected clipboard.
@@ -64,10 +65,13 @@ class _TomSecretsTotpViewState extends State<TomSecretsTotpView> {
         : code;
     return Row(
       children: [
-        Text(
-          shown,
-          key: const Key('tsm-totp-code'),
-          style: const TextStyle(fontFamily: 'monospace', fontSize: 20),
+        // The code never joins a selection (tsm_ux15): its Copy button.
+        TomSecretsNoSelect(
+          child: Text(
+            shown,
+            key: const Key('tsm-totp-code'),
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 20),
+          ),
         ),
         const SizedBox(width: TomSecretsSpacing.m),
         SizedBox.square(

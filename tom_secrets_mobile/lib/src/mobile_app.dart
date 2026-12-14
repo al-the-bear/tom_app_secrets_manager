@@ -338,6 +338,8 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
         autofillUnlock?.cancel ?? passkeyUnlock?.cancel;
     if (engine == null && endUnlock != null) {
       return MaterialApp(
+        // Every screen's and dialog's text can be selected (tsm_ux15).
+        builder: tomSecretsSelectableApp,
         title: 'Tom Secrets',
         debugShowCheckedModeBanner: false,
         theme: tomSecretsTheme(Brightness.light),
@@ -350,6 +352,8 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
     }
     if (engine == null) {
       return MaterialApp(
+        // Every screen's and dialog's text can be selected (tsm_ux15).
+        builder: tomSecretsSelectableApp,
         title: 'Tom Secrets',
         debugShowCheckedModeBanner: false,
         theme: tomSecretsTheme(Brightness.light),

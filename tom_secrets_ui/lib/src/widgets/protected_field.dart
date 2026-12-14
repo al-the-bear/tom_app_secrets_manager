@@ -17,6 +17,8 @@ import 'package:flutter/services.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
 import 'package:tom_ui_support/tom_ui_support.dart';
 
+import 'selectable.dart' show TomSecretsNoSelect;
+
 /// How long a revealed value stays readable.
 const Duration tomSecretsRevealFor = Duration(seconds: 30);
 
@@ -188,12 +190,16 @@ class TomSecretsMaskGuard extends StatelessWidget {
   final Widget child;
 
   // Always the same widgets, so a reveal keeps the field (and its focus).
+  // Never part of a selection over the screen (tsm_ux15): a secret leaves
+  // only through its own Copy button.
   @override
-  Widget build(BuildContext context) => TomEditingSurface(
-    kind: TomEditingSurfaceKind.password,
-    child: Shortcuts(
-      shortcuts: masked ? _maskedShortcuts : const {},
-      child: child,
+  Widget build(BuildContext context) => TomSecretsNoSelect(
+    child: TomEditingSurface(
+      kind: TomEditingSurfaceKind.password,
+      child: Shortcuts(
+        shortcuts: masked ? _maskedShortcuts : const {},
+        child: child,
+      ),
     ),
   );
 }

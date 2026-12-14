@@ -19,6 +19,7 @@ import '../state/pairing_model.dart';
 import '../state/service_connection.dart';
 import '../state/usage_alerts.dart';
 import '../widgets/style.dart';
+import '../widgets/selectable.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'pairing_view.dart' show tomSecretsDeclareCompromised;
 
@@ -53,6 +54,7 @@ class _AlertsViewState extends State<TomSecretsAlertsView> {
       children: [
         TomSecretsSection(
           title: 'Unusual use on your hosts',
+          copyable: true,
           icon: Icons.notification_important_rounded,
           children: [
             const Text(
@@ -98,94 +100,99 @@ class _AlertsViewState extends State<TomSecretsAlertsView> {
     final alerts = widget.alerts;
     final decision = alerts.decisionOf(a);
     final scheme = Theme.of(context).colorScheme;
-    return Card(
-      key: Key('tsm-alert-${a.id}'),
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(switch (a.kind) {
-                  TomSecretsUsageAlertKind.firstUse => Icons.fiber_new_rounded,
-                  TomSecretsUsageAlertKind.volume => Icons.stacked_bar_chart,
-                  TomSecretsUsageAlertKind.refusals => Icons.block_rounded,
-                }, color: decision == null ? scheme.error : scheme.outline),
-                const SizedBox(width: TomSecretsSpacing.s),
-                TomSecretsChip(
-                  a.host,
-                  colour: tomSecretsVaultColour(a.host),
-                  icon: Icons.computer_rounded,
-                ),
-                const SizedBox(width: TomSecretsSpacing.s),
-                Text(_time(a.time)),
-                const Spacer(),
-                if (decision != null)
-                  Text(switch (decision) {
-                    TomSecretsAlertDecision.expected => 'Expected',
-                    TomSecretsAlertDecision.revoked => 'Grant revoked',
-                    TomSecretsAlertDecision.compromised =>
-                      'Declared compromised',
-                  }, key: Key('tsm-alert-decision-${a.id}')),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: SelectableText(
-                a.message(grantLabel: alerts.grantLabel),
-                key: Key('tsm-alert-message-${a.id}'),
-              ),
-            ),
-            ExpansionTile(
-              key: Key('tsm-alert-records-${a.id}'),
-              tilePadding: EdgeInsets.zero,
-              title: Text(
-                'The audit records behind it (${_records(a).length})',
-              ),
-              children: [
-                for (final i in _records(a))
-                  ListTile(
-                    dense: true,
-                    title: Text('${i.ref ?? i.outcome}  ←  ${i.program}'),
-                    subtitle: Text(
-                      '#${i.seq}, ${_time(i.time)}, ${i.outcome}'
-                      '${i.grantId == null ? '' : ', ${alerts.grantLabel(i.grantId!) ?? 'grant'} ${i.grantId}'}',
-                    ),
-                  ),
-              ],
-            ),
-            if (decision == null)
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+    // "Copy details" copies the alert's lines (tsm_ux15).
+    return TomSecretsCopyBlock(
+      child: Card(
+        key: Key('tsm-alert-${a.id}'),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  if (a.grantIds.isNotEmpty)
-                    OutlinedButton(
-                      key: Key('tsm-alert-revoke-${a.id}'),
-                      onPressed: () => unawaited(_revoke(a)),
-                      child: Text(
-                        a.grantIds.length == 1
-                            ? 'Revoke this grant'
-                            : 'Revoke these ${a.grantIds.length} grants',
-                      ),
-                    ),
-                  OutlinedButton(
-                    key: Key('tsm-alert-compromised-${a.id}'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: scheme.error,
-                    ),
-                    onPressed: () => unawaited(_compromised(a)),
-                    child: const Text('This device was compromised…'),
+                  Icon(switch (a.kind) {
+                    TomSecretsUsageAlertKind.firstUse =>
+                      Icons.fiber_new_rounded,
+                    TomSecretsUsageAlertKind.volume => Icons.stacked_bar_chart,
+                    TomSecretsUsageAlertKind.refusals => Icons.block_rounded,
+                  }, color: decision == null ? scheme.error : scheme.outline),
+                  const SizedBox(width: TomSecretsSpacing.s),
+                  TomSecretsCopyButton(key: Key('tsm-alert-copy-${a.id}')),
+                  TomSecretsChip(
+                    a.host,
+                    colour: tomSecretsVaultColour(a.host),
+                    icon: Icons.computer_rounded,
                   ),
-                  FilledButton.tonal(
-                    key: Key('tsm-alert-expected-${a.id}'),
-                    onPressed: () => alerts.expected(a),
-                    child: const Text('Expected'),
-                  ),
+                  const SizedBox(width: TomSecretsSpacing.s),
+                  Text(_time(a.time)),
+                  const Spacer(),
+                  if (decision != null)
+                    Text(switch (decision) {
+                      TomSecretsAlertDecision.expected => 'Expected',
+                      TomSecretsAlertDecision.revoked => 'Grant revoked',
+                      TomSecretsAlertDecision.compromised =>
+                        'Declared compromised',
+                    }, key: Key('tsm-alert-decision-${a.id}')),
                 ],
               ),
-          ],
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: SelectableText(
+                  a.message(grantLabel: alerts.grantLabel),
+                  key: Key('tsm-alert-message-${a.id}'),
+                ),
+              ),
+              ExpansionTile(
+                key: Key('tsm-alert-records-${a.id}'),
+                tilePadding: EdgeInsets.zero,
+                title: Text(
+                  'The audit records behind it (${_records(a).length})',
+                ),
+                children: [
+                  for (final i in _records(a))
+                    ListTile(
+                      dense: true,
+                      title: Text('${i.ref ?? i.outcome}  ←  ${i.program}'),
+                      subtitle: Text(
+                        '#${i.seq}, ${_time(i.time)}, ${i.outcome}'
+                        '${i.grantId == null ? '' : ', ${alerts.grantLabel(i.grantId!) ?? 'grant'} ${i.grantId}'}',
+                      ),
+                    ),
+                ],
+              ),
+              if (decision == null)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (a.grantIds.isNotEmpty)
+                      OutlinedButton(
+                        key: Key('tsm-alert-revoke-${a.id}'),
+                        onPressed: () => unawaited(_revoke(a)),
+                        child: Text(
+                          a.grantIds.length == 1
+                              ? 'Revoke this grant'
+                              : 'Revoke these ${a.grantIds.length} grants',
+                        ),
+                      ),
+                    OutlinedButton(
+                      key: Key('tsm-alert-compromised-${a.id}'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: scheme.error,
+                      ),
+                      onPressed: () => unawaited(_compromised(a)),
+                      child: const Text('This device was compromised…'),
+                    ),
+                    FilledButton.tonal(
+                      key: Key('tsm-alert-expected-${a.id}'),
+                      onPressed: () => alerts.expected(a),
+                      child: const Text('Expected'),
+                    ),
+                  ],
+                ),
+            ],
+          ),
         ),
       ),
     );

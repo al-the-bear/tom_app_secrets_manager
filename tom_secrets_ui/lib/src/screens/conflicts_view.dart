@@ -26,6 +26,7 @@ import '../widgets/protected_field.dart'
     show TomSecretsMaskGuard, tomSecretsMaskedContextMenu;
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import '../widgets/selectable.dart' show TomSecretsNoSelect;
 
 /// The Conflicts screen: one line per conflicted entry, and the merge view.
 class TomSecretsConflictsView extends StatelessWidget {
@@ -246,13 +247,18 @@ class _AttributeBodyState extends State<_AttributeBody> {
     }
     return Stack(
       children: [
-        TomMergeFieldTable(
-          fields: [
-            (
-              label,
-              masked ? '•' * 10 : (value.text.isEmpty ? '(none)' : value.text),
-            ),
-          ],
+        // A value never joins a selection (tsm_ux15).
+        TomSecretsNoSelect(
+          child: TomMergeFieldTable(
+            fields: [
+              (
+                label,
+                masked
+                    ? '•' * 10
+                    : (value.text.isEmpty ? '(none)' : value.text),
+              ),
+            ],
+          ),
         ),
         if (reveal != null) Positioned(right: 4, top: 4, child: reveal),
       ],

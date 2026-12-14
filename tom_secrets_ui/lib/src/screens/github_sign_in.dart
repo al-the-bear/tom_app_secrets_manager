@@ -21,6 +21,7 @@ import '../ports/desktop_ports.dart';
 import '../state/service_connection.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// GitHub's page for registering a new GitHub App.
 final Uri tomSecretsNewGitHubAppUrl = Uri.parse(
@@ -263,11 +264,7 @@ class _SignInState extends State<TomSecretsGitHubSignInSection> {
         if (_message != null)
           Text(_message!, key: const Key('tsm-github-message')),
         if (_error != null)
-          Text(
-            _error!,
-            key: const Key('tsm-github-error'),
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
+          TomSecretsErrorText(_error!, textKey: const Key('tsm-github-error')),
       ],
     );
   }

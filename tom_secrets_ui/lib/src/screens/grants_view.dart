@@ -26,6 +26,8 @@ import '../state/service_connection.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'vault_browser.dart' show tomSecretsAge;
+import '../widgets/selectable.dart'
+    show TomSecretsErrorText, tomSecretsCopyAction;
 
 /// How long unused counts as stale for the reminder and the chip: six
 /// months.
@@ -529,6 +531,8 @@ class _GrantsState extends State<TomSecretsGrantsView> {
         messenger,
         kind: 'grants-failed',
         message: tomSecretsDescribeAdminError(e),
+        // An error can be copied (tsm_ux15).
+        action: tomSecretsCopyAction(tomSecretsDescribeAdminError(e)),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -566,7 +570,7 @@ class _GrantsState extends State<TomSecretsGrantsView> {
   @override
   Widget build(BuildContext context) {
     final grants = _grants;
-    if (_error != null) return Center(child: Text(_error!));
+    if (_error != null) return Center(child: TomSecretsErrorText(_error!));
     if (grants == null) return const Center(child: CircularProgressIndicator());
     final theme = Theme.of(context);
     final shown = _shown;

@@ -35,6 +35,7 @@ import 'approval_prompt.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'grants_view.dart';
 import 'vault_browser.dart' show tomSecretsAge;
+import '../widgets/selectable.dart';
 
 /// The Clients screen.
 class TomSecretsClientsView extends StatefulWidget {
@@ -211,6 +212,7 @@ class _WatchTabState extends State<_WatchTab> {
       children: [
         TomSecretsSection(
           title: 'Requests waiting on your servers',
+          copyable: true,
           icon: Icons.dns_rounded,
           children: [
             const Text(
@@ -1251,6 +1253,18 @@ class _AuditState extends State<_AuditTab> {
                 icon: const Icon(Icons.refresh),
                 onPressed: () => unawaited(_load()),
               ),
+              // The records shown, as lines (tsm_ux15).
+              TomSecretsCopyButton(
+                key: const Key('tsm-audit-copy'),
+                tooltip: 'Copy the records shown',
+                text: [
+                  for (final r in shown)
+                    '${r.time.toLocal().toIso8601String()} ${r.host} '
+                        '${r.client}: ${r.sshText ?? r.refs.join(', ')} · '
+                        '${r.outcome}'
+                        '${r.grantId == null ? '' : ' · grant ${r.grantId}'}',
+                ].join('\n'),
+              ),
               TextButton.icon(
                 key: const Key('tsm-audit-export'),
                 icon: const Icon(Icons.download_outlined),
@@ -1295,7 +1309,7 @@ class _AuditState extends State<_AuditTab> {
         const Divider(height: 1),
         Expanded(
           child: _error != null
-              ? Center(child: Text(_error!))
+              ? Center(child: TomSecretsErrorText(_error!))
               : records == null
               ? const Center(child: CircularProgressIndicator())
               : shown.isEmpty

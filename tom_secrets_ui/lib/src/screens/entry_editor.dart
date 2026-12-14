@@ -36,6 +36,7 @@ import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'overlay_editor.dart' show tomSecretsShowOverlayEditor;
 import 'share_dialogs.dart' show tomSecretsShowShareDialog;
 import 'typed_keys_section.dart';
+import '../widgets/selectable.dart' show tomSecretsCopyAction;
 
 /// The fields the editor shows in their own places; every other non-reserved
 /// string field is a custom field.
@@ -410,6 +411,8 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
         messenger,
         kind: 'entry-saved',
         message: tomSecretsDescribeAdminError(e),
+        // An error can be copied (tsm_ux15).
+        action: tomSecretsCopyAction(tomSecretsDescribeAdminError(e)),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -537,6 +540,8 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
         messenger,
         kind: 'entry-saved',
         message: tomSecretsDescribeAdminError(e),
+        // An error can be copied (tsm_ux15).
+        action: tomSecretsCopyAction(tomSecretsDescribeAdminError(e)),
       );
     }
   }

@@ -526,6 +526,19 @@ void main() {
     );
     expect(find.text('primary/Db/Main'), findsOneWidget);
 
+    // Back up to the password's Generate button (built lazily).
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('tsm-generate')),
+      -200,
+      scrollable: find
+          .descendant(
+            of: find.byType(TomSecretsEntryEditor),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(find.byKey(const Key('tsm-generate')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tsm-generate')));
     await tester.pumpAndSettle();
     final generated = tester

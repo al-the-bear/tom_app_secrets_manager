@@ -23,6 +23,7 @@ import '../state/session_state.dart';
 import '../widgets/protected_field.dart';
 import '../widgets/style.dart';
 import 'vault_browser.dart' show tomSecretsGuarded;
+import '../widgets/selectable.dart' show TomSecretsNoSelect;
 
 /// Opens the overlay editor of [ref] as a dialog.
 Future<void> tomSecretsShowOverlayEditor(
@@ -505,21 +506,24 @@ class _MatrixRowView extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      text.isEmpty
-                          ? 'click to give it its own value'
-                          : inherited
-                          ? '$text  (inherited)'
-                          : text,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: text.isEmpty ? null : 'monospace',
-                        fontSize: 13,
-                        color: inherited
-                            ? theme.colorScheme.onSurfaceVariant
-                            : null,
-                        fontStyle: text.isEmpty ? FontStyle.italic : null,
+                    // A value never joins a selection (tsm_ux15).
+                    child: TomSecretsNoSelect(
+                      child: Text(
+                        text.isEmpty
+                            ? 'click to give it its own value'
+                            : inherited
+                            ? '$text  (inherited)'
+                            : text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: text.isEmpty ? null : 'monospace',
+                          fontSize: 13,
+                          color: inherited
+                              ? theme.colorScheme.onSurfaceVariant
+                              : null,
+                          fontStyle: text.isEmpty ? FontStyle.italic : null,
+                        ),
                       ),
                     ),
                   ),

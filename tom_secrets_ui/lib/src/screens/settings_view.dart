@@ -83,6 +83,8 @@ import '../widgets/style.dart';
 import 'gate_screens.dart'
     show tomSecretsDescribeAdminError, tomSecretsRememberWarning;
 import 'pin_fields.dart' show tomSecretsPinSurvives, tomSecretsSetPinDialog;
+import '../widgets/selectable.dart'
+    show TomSecretsErrorText, tomSecretsCopyAction;
 
 /// How the Settings screen applies changes, as its first line says
 /// (tsm_ux2).
@@ -578,6 +580,8 @@ class _SettingsState extends State<TomSecretsSettingsView> {
           ScaffoldMessenger.maybeOf(context),
           kind: 'settings',
           message: tomSecretsDescribeAdminError(e),
+          // An error can be copied (tsm_ux15).
+          action: tomSecretsCopyAction(tomSecretsDescribeAdminError(e)),
         );
       }
     }
@@ -690,7 +694,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
       return TomSecretsSection(
         title: 'This machine',
         icon: Icons.dns_rounded,
-        children: [Text(_error!)],
+        children: [TomSecretsErrorText(_error!)],
       );
     }
     if (report == null) {

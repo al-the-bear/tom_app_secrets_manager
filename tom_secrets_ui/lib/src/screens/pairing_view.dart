@@ -33,6 +33,7 @@ import 'grants_view.dart';
 import 'host_settings_dialog.dart';
 import 'main_shell.dart' show tomSecretsClockTime;
 import 'vault_browser.dart' show tomSecretsAge;
+import '../widgets/selectable.dart';
 
 /// Opens the Pairing screen on its own page: the First run wizard's offer
 /// to pair another desktop (`TomSecretsFirstRunActions.pair`).
@@ -244,11 +245,7 @@ class _PairingState extends State<TomSecretsPairingView> {
             ),
           ),
         if (_error != null)
-          Text(
-            _error!,
-            key: const Key('tsm-pair-error'),
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
+          TomSecretsErrorText(_error!, textKey: const Key('tsm-pair-error')),
       ],
     );
   }
@@ -502,204 +499,211 @@ class _PairingState extends State<TomSecretsPairingView> {
             child: Text('No device is paired yet.'),
           ),
         for (final d in devices)
-          ListTile(
-            key: Key('tsm-paired-${d.device}'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              d.isRevoked
-                  ? Icons.block
-                  : _model.auditAlerts.containsKey(d.device)
-                  ? Icons.report_gmailerrorred
-                  : Icons.computer,
-              color: d.isRevoked || _model.auditAlerts.containsKey(d.device)
-                  ? theme.colorScheme.error
-                  : null,
-            ),
-            title: Text(
-              [
-                d.device,
-                if (d.platform case final platform?)
-                  tomSecretsPlatformLabel(platform),
-              ].join(' · '),
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-            // A development profile shows (protocol.md 6.12).
-            trailing: _model.profileOf(d.device) == 'production' || d.isRevoked
-                ? null
-                : Chip(
-                    key: Key('tsm-paired-profile-${d.device}'),
-                    label: Text(_model.profileOf(d.device)),
-                    backgroundColor: theme.colorScheme.tertiaryContainer,
-                    labelStyle: TextStyle(
-                      color: theme.colorScheme.onTertiaryContainer,
+          // "Copy details" copies the device's lines (tsm_ux15).
+          TomSecretsCopyBlock(
+            child: ListTile(
+              key: Key('tsm-paired-${d.device}'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                d.isRevoked
+                    ? Icons.block
+                    : _model.auditAlerts.containsKey(d.device)
+                    ? Icons.report_gmailerrorred
+                    : Icons.computer,
+                color: d.isRevoked || _model.auditAlerts.containsKey(d.device)
+                    ? theme.colorScheme.error
+                    : null,
+              ),
+              title: Text(
+                [
+                  d.device,
+                  if (d.platform case final platform?)
+                    tomSecretsPlatformLabel(platform),
+                ].join(' · '),
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              // A development profile shows (protocol.md 6.12).
+              trailing:
+                  _model.profileOf(d.device) == 'production' || d.isRevoked
+                  ? null
+                  : Chip(
+                      key: Key('tsm-paired-profile-${d.device}'),
+                      label: Text(_model.profileOf(d.device)),
+                      backgroundColor: theme.colorScheme.tertiaryContainer,
+                      labelStyle: TextStyle(
+                        color: theme.colorScheme.onTertiaryContainer,
+                      ),
+                      visualDensity: VisualDensity.compact,
                     ),
-                    visualDensity: VisualDensity.compact,
-                  ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Its audit is behind, broken or unsigned (protocol.md 7.7).
-                if (_model.auditAlerts[d.device] case final alert?)
-                  Text(
-                    alert,
-                    key: Key('tsm-paired-audit-${d.device}'),
-                    style: TextStyle(
-                      color: theme.colorScheme.error,
-                      fontWeight: FontWeight.w600,
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Its audit is behind, broken or unsigned (protocol.md 7.7).
+                  if (_model.auditAlerts[d.device] case final alert?)
+                    Text(
+                      alert,
+                      key: Key('tsm-paired-audit-${d.device}'),
+                      style: TextStyle(
+                        color: theme.colorScheme.error,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                // Its key file and vaults as it last said (protocol.md 9.7):
-                // a headless server offline shows here with its copy's age.
-                if (_model.hostStates[d.device] case final state?
-                    when !d.isRevoked)
+                  // Its key file and vaults as it last said (protocol.md 9.7):
+                  // a headless server offline shows here with its copy's age.
+                  if (_model.hostStates[d.device] case final state?
+                      when !d.isRevoked)
+                    Text(
+                      tomSecretsHostStateText(state),
+                      key: Key('tsm-paired-state-${d.device}'),
+                      style: state.degraded
+                          ? TextStyle(
+                              color: theme.colorScheme.error,
+                              fontWeight: FontWeight.w600,
+                            )
+                          : null,
+                    ),
+                  // What the server lacks (tsm_vuln28): warnings only.
+                  if (_model.hardeningWarnings[d.device] case final warnings?)
+                    Text(
+                      tomSecretsHardeningWarningText(warnings),
+                      key: Key('tsm-paired-hardening-${d.device}'),
+                      style: TextStyle(color: theme.colorScheme.tertiary),
+                    ),
                   Text(
-                    tomSecretsHostStateText(state),
-                    key: Key('tsm-paired-state-${d.device}'),
-                    style: state.degraded
-                        ? TextStyle(
-                            color: theme.colorScheme.error,
-                            fontWeight: FontWeight.w600,
-                          )
-                        : null,
+                    [
+                      'paired ${date(d.paired)}'
+                          '${d.pairedBy == null ? '' : ' by ${d.pairedBy}'}',
+                      'keys received: '
+                          '${d.keyIds.isEmpty ? 'none' : d.keyIds.join(', ')}',
+                      if (d.approverKeyId != null)
+                        'approver key since ${date(d.approverKeySince)}',
+                      if (d.linkKeySince != null)
+                        'link key since ${date(d.linkKeySince)}',
+                      if (d.githubAuth == TomSecretsGitHubAuth.app)
+                        'GitHub: signed in with the App'
+                      else if (d.githubAuth == TomSecretsGitHubAuth.token)
+                        'GitHub: a pasted token'
+                            '${d.githubTokenExpires == null ? '' : ' until ${date(d.githubTokenExpires)}'}',
+                      if (d.isRevoked)
+                        'revoked ${date(d.revoked)}'
+                            '${d.revocation?['approver'] == null ? '' : ', approved by ${d.revocation!['approver']}'}'
+                            '${d.compromised == null ? '' : ', declared compromised'}',
+                      if (!d.isRevoked && d.outerKey == null)
+                        'no device key yet: per-device vaults have no slot for it',
+                      if (_deviceKeyId(d) case final id?) 'device key $id',
+                      if (outcomes[d.device] case final o?
+                          when o['state'] == 'pending')
+                        '${_changeName(o['action'])} waiting for approval',
+                      if (outcomes[d.device] case final o?
+                          when o['state'] == 'refused')
+                        '${_changeName(o['action'])} refused',
+                      // What that machine's `tsm status` and Status show.
+                      if (_serviceWords(d) case final words?)
+                        'service identity: $words',
+                      if (d.addresses.isNotEmpty)
+                        'addresses: ${d.addresses.join(', ')}',
+                      if (d.labels.isNotEmpty) 'labels: ${d.labels.join(', ')}',
+                      // A server in server mode: what its key file gives it.
+                      if (d.serverMode && !d.isRevoked)
+                        switch (_model.serversVaults[d.device]) {
+                          null => 'server mode',
+                          final v when v.version == null =>
+                            'server mode: no key file yet',
+                          final v =>
+                            'server mode, serves: '
+                                '${v.served.isEmpty ? 'nothing' : v.served.join(', ')}',
+                        },
+                      // Moved into server mode while it held the primary: its
+                      // keys are to be rotated once it switched.
+                      if (d.heldPrimary != null && !d.isRevoked)
+                        'held the primary\'s keys until ${date(d.heldPrimary)}: '
+                            'rotate them once it switched',
+                    ].join(' · '),
                   ),
-                // What the server lacks (tsm_vuln28): warnings only.
-                if (_model.hardeningWarnings[d.device] case final warnings?)
-                  Text(
-                    tomSecretsHardeningWarningText(warnings),
-                    key: Key('tsm-paired-hardening-${d.device}'),
-                    style: TextStyle(color: theme.colorScheme.tertiary),
-                  ),
-                Text(
-                  [
-                    'paired ${date(d.paired)}'
-                        '${d.pairedBy == null ? '' : ' by ${d.pairedBy}'}',
-                    'keys received: '
-                        '${d.keyIds.isEmpty ? 'none' : d.keyIds.join(', ')}',
-                    if (d.approverKeyId != null)
-                      'approver key since ${date(d.approverKeySince)}',
-                    if (d.linkKeySince != null)
-                      'link key since ${date(d.linkKeySince)}',
-                    if (d.githubAuth == TomSecretsGitHubAuth.app)
-                      'GitHub: signed in with the App'
-                    else if (d.githubAuth == TomSecretsGitHubAuth.token)
-                      'GitHub: a pasted token'
-                          '${d.githubTokenExpires == null ? '' : ' until ${date(d.githubTokenExpires)}'}',
-                    if (d.isRevoked)
-                      'revoked ${date(d.revoked)}'
-                          '${d.revocation?['approver'] == null ? '' : ', approved by ${d.revocation!['approver']}'}'
-                          '${d.compromised == null ? '' : ', declared compromised'}',
-                    if (!d.isRevoked && d.outerKey == null)
-                      'no device key yet: per-device vaults have no slot for it',
-                    if (_deviceKeyId(d) case final id?) 'device key $id',
-                    if (outcomes[d.device] case final o?
-                        when o['state'] == 'pending')
-                      '${_changeName(o['action'])} waiting for approval',
-                    if (outcomes[d.device] case final o?
-                        when o['state'] == 'refused')
-                      '${_changeName(o['action'])} refused',
-                    // What that machine's `tsm status` and Status show.
-                    if (_serviceWords(d) case final words?)
-                      'service identity: $words',
-                    if (d.addresses.isNotEmpty)
-                      'addresses: ${d.addresses.join(', ')}',
-                    if (d.labels.isNotEmpty) 'labels: ${d.labels.join(', ')}',
-                    // A server in server mode: what its key file gives it.
-                    if (d.serverMode && !d.isRevoked)
-                      switch (_model.serversVaults[d.device]) {
-                        null => 'server mode',
-                        final v when v.version == null =>
-                          'server mode: no key file yet',
-                        final v =>
-                          'server mode, serves: '
-                              '${v.served.isEmpty ? 'nothing' : v.served.join(', ')}',
-                      },
-                    // Moved into server mode while it held the primary: its
-                    // keys are to be rotated once it switched.
-                    if (d.heldPrimary != null && !d.isRevoked)
-                      'held the primary\'s keys until ${date(d.heldPrimary)}: '
-                          'rotate them once it switched',
-                  ].join(' · '),
-                ),
-                // Its actions under the line: they never crowd it out.
-                Wrap(
-                  children: [
-                    if (d.isRevoked)
-                      TextButton(
-                        key: Key('tsm-paired-forget-${d.device}'),
-                        onPressed: () => unawaited(_forget(d)),
-                        child: const Text('Forget'),
+                  // Its actions under the line: they never crowd it out.
+                  Wrap(
+                    children: [
+                      TomSecretsCopyButton(
+                        key: Key('tsm-paired-copy-${d.device}'),
                       ),
-                    if (d.compromised == null)
-                      TextButton(
-                        key: Key('tsm-paired-compromised-${d.device}'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: theme.colorScheme.error,
-                        ),
-                        onPressed: () => unawaited(_compromised(d)),
-                        child: const Text('This device was compromised…'),
-                      ),
-                    if (!d.isRevoked) ...[
-                      TextButton(
-                        key: Key('tsm-paired-grants-${d.device}'),
-                        onPressed: () => unawaited(_grants(d)),
-                        child: const Text('Grants'),
-                      ),
-                      TextButton(
-                        key: Key('tsm-paired-labels-${d.device}'),
-                        onPressed: () => unawaited(_labels(d)),
-                        child: const Text('Labels…'),
-                      ),
-                      if (_model.serversVaults.containsKey(d.device))
+                      if (d.isRevoked)
                         TextButton(
-                          key: Key('tsm-paired-vaults-${d.device}'),
-                          onPressed: () => unawaited(_serverVaults(d)),
-                          child: const Text('Change…'),
+                          key: Key('tsm-paired-forget-${d.device}'),
+                          onPressed: () => unawaited(_forget(d)),
+                          child: const Text('Forget'),
                         ),
-                      TextButton(
-                        key: Key('tsm-paired-security-${d.device}'),
-                        onPressed: () => unawaited(_securityProfile(d)),
-                        child: const Text('Security profile…'),
-                      ),
-                      if (!d.serverMode && d.outerKey != null)
+                      if (d.compromised == null)
                         TextButton(
-                          key: Key('tsm-paired-make-server-${d.device}'),
-                          onPressed: () => unawaited(_makeServer(d)),
-                          child: const Text('Make it a server…'),
-                        ),
-                      if (d.heldPrimary != null)
-                        TextButton(
-                          key: Key('tsm-paired-rotate-primary-${d.device}'),
-                          onPressed: () => unawaited(_rotatePrimary()),
-                          child: const Text('Rotate the primary\'s keys…'),
-                        ),
-                      if (approvedFor.contains(d.device))
-                        TextButton(
-                          key: Key('tsm-paired-settings-${d.device}'),
-                          onPressed: () => unawaited(
-                            tomSecretsHostSettingsDialog(
-                              context,
-                              _model.connection,
-                              d.device,
-                            ),
+                          key: Key('tsm-paired-compromised-${d.device}'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: theme.colorScheme.error,
                           ),
-                          child: const Text('Settings…'),
+                          onPressed: () => unawaited(_compromised(d)),
+                          child: const Text('This device was compromised…'),
                         ),
-                      if (d.outerKey == null)
+                      if (!d.isRevoked) ...[
                         TextButton(
-                          key: Key('tsm-paired-slot-${d.device}'),
-                          onPressed: () => unawaited(_setDeviceKey(d)),
-                          child: const Text('Set its device key…'),
+                          key: Key('tsm-paired-grants-${d.device}'),
+                          onPressed: () => unawaited(_grants(d)),
+                          child: const Text('Grants'),
                         ),
-                      TextButton(
-                        key: Key('tsm-paired-revoke-${d.device}'),
-                        onPressed: () => unawaited(_revoke(d)),
-                        child: const Text('Revoke'),
-                      ),
+                        TextButton(
+                          key: Key('tsm-paired-labels-${d.device}'),
+                          onPressed: () => unawaited(_labels(d)),
+                          child: const Text('Labels…'),
+                        ),
+                        if (_model.serversVaults.containsKey(d.device))
+                          TextButton(
+                            key: Key('tsm-paired-vaults-${d.device}'),
+                            onPressed: () => unawaited(_serverVaults(d)),
+                            child: const Text('Change…'),
+                          ),
+                        TextButton(
+                          key: Key('tsm-paired-security-${d.device}'),
+                          onPressed: () => unawaited(_securityProfile(d)),
+                          child: const Text('Security profile…'),
+                        ),
+                        if (!d.serverMode && d.outerKey != null)
+                          TextButton(
+                            key: Key('tsm-paired-make-server-${d.device}'),
+                            onPressed: () => unawaited(_makeServer(d)),
+                            child: const Text('Make it a server…'),
+                          ),
+                        if (d.heldPrimary != null)
+                          TextButton(
+                            key: Key('tsm-paired-rotate-primary-${d.device}'),
+                            onPressed: () => unawaited(_rotatePrimary()),
+                            child: const Text('Rotate the primary\'s keys…'),
+                          ),
+                        if (approvedFor.contains(d.device))
+                          TextButton(
+                            key: Key('tsm-paired-settings-${d.device}'),
+                            onPressed: () => unawaited(
+                              tomSecretsHostSettingsDialog(
+                                context,
+                                _model.connection,
+                                d.device,
+                              ),
+                            ),
+                            child: const Text('Settings…'),
+                          ),
+                        if (d.outerKey == null)
+                          TextButton(
+                            key: Key('tsm-paired-slot-${d.device}'),
+                            onPressed: () => unawaited(_setDeviceKey(d)),
+                            child: const Text('Set its device key…'),
+                          ),
+                        TextButton(
+                          key: Key('tsm-paired-revoke-${d.device}'),
+                          onPressed: () => unawaited(_revoke(d)),
+                          child: const Text('Revoke'),
+                        ),
+                      ],
                     ],
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
       ],

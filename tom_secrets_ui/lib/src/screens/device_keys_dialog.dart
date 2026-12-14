@@ -20,6 +20,7 @@ import '../state/session_state.dart';
 import '../widgets/emergency_sheet_offer.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// Asks whether to move [store] to per-device keys ([perDevice]) or back
 /// to the shared key, and moves it; answers whether it did.
@@ -87,7 +88,6 @@ class _DeviceKeysState extends State<_DeviceKeysDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final session = context.read<TomSecretsSession>();
     final store = widget.store;
     final recovery = _recovery;
@@ -142,10 +142,9 @@ class _DeviceKeysState extends State<_DeviceKeysDialog> {
               ),
             if (_error != null) ...[
               const SizedBox(height: TomSecretsSpacing.s),
-              Text(
+              TomSecretsErrorText(
                 _error!,
-                key: const Key('tsm-device-keys-error'),
-                style: TextStyle(color: theme.colorScheme.error),
+                textKey: const Key('tsm-device-keys-error'),
               ),
             ],
           ],

@@ -25,6 +25,7 @@ import '../state/session_state.dart';
 import '../widgets/password_input.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 String _day(DateTime d) => d.toLocal().toIso8601String().substring(0, 10);
 
@@ -457,11 +458,7 @@ class _CertificateSectionState extends State<TomSecretsCertificateSection> {
         ),
         if (_busy) const LinearProgressIndicator(key: Key('tsm-cert-busy')),
         if (_error != null)
-          Text(
-            _error!,
-            key: const Key('tsm-cert-error'),
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
+          TomSecretsErrorText(_error!, textKey: const Key('tsm-cert-error')),
       ],
     );
   }
@@ -680,11 +677,7 @@ class _PgpKeySectionState extends State<TomSecretsPgpKeySection> {
         ),
         if (_busy) const LinearProgressIndicator(key: Key('tsm-pgp-busy')),
         if (_error != null)
-          Text(
-            _error!,
-            key: const Key('tsm-pgp-error'),
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
+          TomSecretsErrorText(_error!, textKey: const Key('tsm-pgp-error')),
       ],
     );
   }

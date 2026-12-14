@@ -21,6 +21,7 @@ import '../state/service_connection.dart';
 import '../state/token_renewal.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// Shows the renewal of [repository]'s token (`owner/name`); answers the
 /// result, or null when cancelled.
@@ -208,11 +209,7 @@ class _RenewState extends State<TomSecretsRenewTokenDialog> {
       ),
       if (_error != null) ...[
         const SizedBox(height: TomSecretsSpacing.s),
-        Text(
-          _error!,
-          key: const Key('tsm-renew-error'),
-          style: TextStyle(color: theme.colorScheme.error),
-        ),
+        TomSecretsErrorText(_error!, textKey: const Key('tsm-renew-error')),
       ],
     ],
   );

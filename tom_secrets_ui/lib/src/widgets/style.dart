@@ -13,6 +13,7 @@ import 'package:tom_ui_support/tom_ui_support.dart'
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import 'setting_anchor.dart';
+import 'selectable.dart' show TomSecretsCopyBlock, TomSecretsCopyButton;
 
 /// The seed colour of the app's scheme.
 const Color tomSecretsSeed = Color(0xFF2E6B5A);
@@ -269,6 +270,7 @@ class TomSecretsSection extends StatelessWidget {
     required this.children,
     this.description,
     this.trailing,
+    this.copyable = false,
   });
 
   /// The title.
@@ -285,6 +287,9 @@ class TomSecretsSection extends StatelessWidget {
 
   /// An action at the right of the title.
   final Widget? trailing;
+
+  /// Whether a "Copy details" button copies its lines (tsm_ux15).
+  final bool copyable;
 
   @override
   Widget build(BuildContext context) {
@@ -305,7 +310,7 @@ class TomSecretsSection extends StatelessWidget {
             : child,
       );
     }
-    return Card(
+    final card = Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           TomSecretsSpacing.l,
@@ -322,6 +327,8 @@ class TomSecretsSection extends StatelessWidget {
                 const SizedBox(width: TomSecretsSpacing.s),
                 // A long title wraps on a narrow screen (a phone).
                 Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
+                if (copyable)
+                  TomSecretsCopyButton(key: Key('tsm-section-copy-$title')),
                 ?trailing,
               ],
             ),
@@ -340,6 +347,7 @@ class TomSecretsSection extends StatelessWidget {
         ),
       ),
     );
+    return copyable ? TomSecretsCopyBlock(child: card) : card;
   }
 }
 

@@ -32,6 +32,7 @@ import 'new_vault_dialog.dart';
 import '../widgets/save_progress.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// Opens the Import screen on its own route (the First run wizard's last
 /// step offers it).
@@ -464,10 +465,9 @@ class _ImportState extends State<TomSecretsImportView> {
                         ],
                       ),
                     if (_error != null)
-                      Text(
+                      TomSecretsErrorText(
                         _error!,
-                        key: const Key('tsm-import-error'),
-                        style: TextStyle(color: theme.colorScheme.error),
+                        textKey: const Key('tsm-import-error'),
                       ),
                   ],
                 ),

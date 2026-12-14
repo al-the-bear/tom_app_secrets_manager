@@ -2160,6 +2160,9 @@ final class FakeHost implements TomSecretsServiceIdentityHost {
   /// Whether only a claim attaches.
   bool claimNeeded = false;
 
+  /// What a claim is refused with (a wrong password), or null.
+  TomSecretsAdminException? claimRefused;
+
   /// The passwords claims were made with.
   final List<String> claims = [];
 
@@ -2244,6 +2247,7 @@ final class FakeHost implements TomSecretsServiceIdentityHost {
   @override
   Future<TomSecretsAttach> claim(String password, {Uint8List? keyFile}) async {
     if (untrusted != null) throw untrusted!;
+    if (claimRefused case final refused?) throw refused;
     claims.add(password);
     return TomSecretsAttached(service);
   }

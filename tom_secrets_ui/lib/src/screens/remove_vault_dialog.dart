@@ -18,6 +18,7 @@ import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 import '../state/session_state.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// Asks how to remove [vault] and removes it; answers whether it was.
 Future<bool> tomSecretsRemoveVaultDialog(
@@ -181,10 +182,9 @@ class _RemoveVaultState extends State<_RemoveVaultDialog> {
               ),
             if (_error != null) ...[
               const SizedBox(height: TomSecretsSpacing.s),
-              Text(
+              TomSecretsErrorText(
                 _error!,
-                key: const Key('tsm-remove-error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                textKey: const Key('tsm-remove-error'),
               ),
             ],
           ],

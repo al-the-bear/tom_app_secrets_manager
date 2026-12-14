@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- Every screen's text can be selected and copied (a long press), secrets
+  never; the setup's error has a Copy button.
 - The setup's and Settings' password and token fields have the reveal
   button (`TomSecretsPasswordInput`).
 - The tablet's three-pane vault browser has the draggable dividers.
