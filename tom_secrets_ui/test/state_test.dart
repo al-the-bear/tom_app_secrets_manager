@@ -17,6 +17,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 50));
 
@@ -57,12 +58,18 @@ void main() {
           '/Applications/Tom Secrets Manager.app/tsm/bin/tsm-browser-host',
     });
     expect(
-      grant.group,
+      inPackage(() => tomSecretsText(grant.groupText)),
       'Browser /Applications/Firefox.app/Contents/MacOS/firefox for the '
       'extension firefox:tom-secrets@enterprise-flutter.dev',
     );
     expect(
-      TomSecretsGrant.fromWire({'subject': 'exe-from-extension x'}).group,
+      inPackage(
+        () => tomSecretsText(
+          TomSecretsGrant.fromWire({
+            'subject': 'exe-from-extension x',
+          }).groupText,
+        ),
+      ),
       'exe-from-extension x',
     );
   });

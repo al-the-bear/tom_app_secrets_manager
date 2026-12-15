@@ -7,58 +7,69 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show ScopeCapture, TomTexts;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
-/// What relaxing [r] means, as the switches say it.
-String tomSecretsRelaxationLabel(TomSecretsDevelopmentRelaxation r) =>
+import 'actions.dart';
+
+/// The `Checkbox` element of relaxing [r] (its label says what it means).
+String tomSecretsRelaxationCheckboxId(TomSecretsDevelopmentRelaxation r) =>
     switch (r) {
       TomSecretsDevelopmentRelaxation.injectionVariables =>
-        'Serve programs started with injection variables (LD_PRELOAD, '
-            'PYTHONPATH, NODE_OPTIONS, ...)',
+        'developmentChecks.injectionVariablesCheckbox',
       TomSecretsDevelopmentRelaxation.folderPin =>
-        'Pin the program file only, not the other files of its folder',
-      TomSecretsDevelopmentRelaxation.pins =>
-        'Do not pin lasting answers unless you pin them',
+        'developmentChecks.folderPinCheckbox',
+      TomSecretsDevelopmentRelaxation.pins => 'developmentChecks.pinsCheckbox',
       TomSecretsDevelopmentRelaxation.tsmRunCommand =>
-        'Do not pin the command tsm run starts',
+        'developmentChecks.tsmRunCommandCheckbox',
       TomSecretsDevelopmentRelaxation.prompts =>
-        'Let prompts wait 10 minutes, without rate limits',
+        'developmentChecks.promptsCheckbox',
       TomSecretsDevelopmentRelaxation.folderDecision =>
-        'Preselect "Always for this folder" in the prompt',
+        'developmentChecks.folderDecisionCheckbox',
     };
 
-/// [r] in the prompt's line, short.
-String tomSecretsRelaxationShort(TomSecretsDevelopmentRelaxation r) =>
+/// The `Text` element of [r] in the prompt's line, short.
+String tomSecretsRelaxationShortId(TomSecretsDevelopmentRelaxation r) =>
     switch (r) {
       TomSecretsDevelopmentRelaxation.injectionVariables =>
-        'injection variables allowed',
-      TomSecretsDevelopmentRelaxation.folderPin => 'its folder not pinned',
-      TomSecretsDevelopmentRelaxation.pins => 'not pinned by default',
+        'developmentChecks.injectionVariablesText',
+      TomSecretsDevelopmentRelaxation.folderPin =>
+        'developmentChecks.folderPinText',
+      TomSecretsDevelopmentRelaxation.pins => 'developmentChecks.pinsText',
       TomSecretsDevelopmentRelaxation.tsmRunCommand =>
-        'the tsm run command not pinned',
-      TomSecretsDevelopmentRelaxation.prompts => 'no prompt limits',
+        'developmentChecks.tsmRunCommandText',
+      TomSecretsDevelopmentRelaxation.prompts =>
+        'developmentChecks.promptsText',
       TomSecretsDevelopmentRelaxation.folderDecision =>
-        'the folder preselected',
+        'developmentChecks.folderDecisionText',
     };
 
 /// The prompt's line for a request of development secrets relaxing
-/// [relaxations]: "Development secrets: injection variables allowed, ...".
+/// [relaxations]: "Development secrets, checked less strictly: injection
+/// variables allowed, ...", read under the current scope (a widget's
+/// `buildContent`).
 String tomSecretsDevelopmentLine(
   Set<TomSecretsDevelopmentRelaxation> relaxations,
-) =>
-    'Development secrets, checked less strictly: '
-    '${[for (final r in TomSecretsDevelopmentRelaxation.values)
-      if (relaxations.contains(r)) tomSecretsRelaxationShort(r)].join(', ')}.';
+) {
+  final texts = TomTexts();
+  return texts.text(
+    'developmentChecks.lineMessage.text',
+    params: {
+      'relaxations': [
+        for (final r in TomSecretsDevelopmentRelaxation.values)
+          if (relaxations.contains(r))
+            texts.text('${tomSecretsRelaxationShortId(r)}.label'),
+      ],
+    },
+  );
+}
 
 /// The switches of a development vault's relaxations, one per check.
-class TomSecretsDevelopmentChecks extends StatelessWidget {
+class TomSecretsDevelopmentChecks extends TomStatelessWidget {
   /// The switches of [value]; [onChanged] gets the new set (null: shown
   /// read-only).
-  const TomSecretsDevelopmentChecks({
-    super.key,
-    required this.value,
-    this.onChanged,
-  });
+  TomSecretsDevelopmentChecks({super.key, required this.value, this.onChanged});
 
   /// The relaxations switched on.
   final Set<TomSecretsDevelopmentRelaxation> value;
@@ -67,12 +78,13 @@ class TomSecretsDevelopmentChecks extends StatelessWidget {
   final ValueChanged<Set<TomSecretsDevelopmentRelaxation>>? onChanged;
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget buildContent(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       for (final r in TomSecretsDevelopmentRelaxation.values)
-        CheckboxListTile(
+        TomCheckboxListTile(
+          tomId: tomSecretsRelaxationCheckboxId(r),
           key: Key('tsm-dev-check-${r.id}'),
           dense: true,
           contentPadding: EdgeInsets.zero,
@@ -83,13 +95,9 @@ class TomSecretsDevelopmentChecks extends StatelessWidget {
               : (on) => onChanged!(
                   on == true ? ({...value, r}) : ({...value}..remove(r)),
                 ),
-          title: Text(tomSecretsRelaxationLabel(r)),
         ),
-      Text(
-        'Only a request whose every secret is in a development vault '
-        'relaxing a check is decided with it relaxed; one that also names '
-        'another secret is decided strictly. A server serves a development '
-        'vault only when its served vaults name it.',
+      TomText(
+        tomId: 'developmentChecks.strictText',
         style: Theme.of(context).textTheme.bodySmall,
       ),
     ],
@@ -103,34 +111,46 @@ tomSecretsShowDevelopmentChecksDialog(
   BuildContext context, {
   required String store,
   required Set<TomSecretsDevelopmentRelaxation> initial,
-}) => showDialog<Set<TomSecretsDevelopmentRelaxation>>(
+}) => TomDialogs.showDialog<Set<TomSecretsDevelopmentRelaxation>>(
   context: context,
   builder: (context) {
     var chosen = {...initial};
+    final actions = TomSecretsActions();
+    // The StatefulBuilder builds later, outside the dialog's scope.
+    final scope = ScopeCapture();
     return StatefulBuilder(
-      builder: (context, setState) => AlertDialog(
-        key: const Key('tsm-dev-checks-dialog'),
-        title: Text('Development checks of $store'),
-        content: SizedBox(
-          width: 520,
-          child: SingleChildScrollView(
-            child: TomSecretsDevelopmentChecks(
-              value: chosen,
-              onChanged: (v) => setState(() => chosen = v),
+      builder: scope.wrap2(
+        (context, setState) => TomAlertDialog(
+          tomId: 'developmentChecks.checksDialog',
+          params: {'store': store},
+          key: const Key('tsm-dev-checks-dialog'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: TomSecretsDevelopmentChecks(
+                value: chosen,
+                onChanged: (v) => setState(() => chosen = v),
+              ),
             ),
           ),
+          actions: [
+            TomTextButton(
+              tomId: 'common.cancelButton',
+              onPressed: actions.trigger(
+                'common.cancelButton',
+                () => Navigator.pop(context),
+              ),
+            ),
+            TomFilledButton(
+              tomId: 'developmentChecks.saveButton',
+              key: const Key('tsm-dev-checks-save'),
+              onPressed: actions.trigger(
+                'developmentChecks.saveButton',
+                () => Navigator.pop(context, chosen),
+              ),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('tsm-dev-checks-save'),
-            onPressed: () => Navigator.pop(context, chosen),
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
   },

@@ -812,9 +812,9 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                         TomSecretsDestination.conflicts =>
                           TomSecretsConflictsView(),
                         TomSecretsDestination.clients =>
-                          const TomSecretsClientsView(),
+                          TomSecretsClientsView(),
                         TomSecretsDestination.proposals =>
-                          const TomSecretsProposalsView(),
+                          TomSecretsProposalsView(),
                         TomSecretsDestination.health => TomSecretsHealthView(
                           onOpen: (ref) {
                             setState(

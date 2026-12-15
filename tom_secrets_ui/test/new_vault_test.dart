@@ -628,7 +628,7 @@ void main() {
       await tester.tap(find.byKey(const Key('tsm-newvault-done')));
       await tester.pumpAndSettle();
       expect(
-        tester.widget<DropdownButton<String>>(menu.first).value,
+        tester.widget<DropdownButton<String>>(inner<DropdownButton<String>>(menu.first)).value,
         'imported',
       );
       await tester.tap(find.byKey(const Key('tsm-import-preview')));

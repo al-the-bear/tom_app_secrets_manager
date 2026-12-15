@@ -2,6 +2,17 @@
 
 ## 0.1.0
 
+- Texts from resources, approvals and Clients (tsm_i18n6): the approval and
+  device-change prompts, Clients, Grants, Alerts, Proposals, Health and the
+  development checks read every text from the resources; every interactive
+  element is declared, buttons and chips run as Tom actions. A grant's
+  group and secret and the `tsm get` chain are text references
+  (`TomSecretsTextRef`, `tomSecretsText`; `TomSecretsGrant.groupText`,
+  `secretTextRef` replace `group`, `secretText`). API: `tomSecretsAskText`
+  takes element ids, `TomSecretsGrantGrouping` has no `label`,
+  `tomSecretsOldAfterChoices` is a list of durations,
+  `tomSecretsRelaxationLabel` / `Short` became `...CheckboxId` / `...ShortId`;
+  the moved widgets are no longer `const`.
 - Texts from resources, the vaults and entries (tsm_i18n5): the vault
   browser, the entry editor, the certificate and PGP sections, the
   attachment viewer, the protected field, the password generator, the

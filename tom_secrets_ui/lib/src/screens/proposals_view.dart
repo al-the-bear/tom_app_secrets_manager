@@ -10,10 +10,11 @@
 /// only; the lock forgets them.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart'
+    show ScopeCapture, TomTexts;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart' show TomSecretsPasskey;
 
@@ -22,6 +23,7 @@ import '../state/proposals.dart';
 import '../ports/desktop_ports.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
+import '../widgets/actions.dart';
 import '../widgets/passkey_vault_dialog.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
@@ -32,12 +34,12 @@ import '../widgets/selectable.dart' show TomSecretsErrorText;
 const double _proposalRowWidth = 560;
 
 /// The Proposals screen.
-class TomSecretsProposalsView extends StatelessWidget {
+class TomSecretsProposalsView extends TomStatelessWidget {
   /// The screen.
-  const TomSecretsProposalsView({super.key});
+  TomSecretsProposalsView({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final connection = context.watch<TomSecretsServiceConnection>();
     final proposals = connection.proposals.reversed.toList();
     final autofill = context.watch<TomSecretsAutofill?>();
@@ -57,12 +59,16 @@ class TomSecretsProposalsView extends StatelessWidget {
             children: [
               Icon(Icons.add_task_rounded, color: theme.colorScheme.primary),
               SizedBox(width: TomSecretsSpacing.s),
-              Text('Proposals', style: theme.textTheme.titleMedium),
+              TomText(
+                tomId: 'proposals.header.titleText',
+                style: theme.textTheme.titleMedium,
+              ),
               SizedBox(width: TomSecretsSpacing.s),
               Text(
-                proposals.isEmpty && waiting.isEmpty
-                    ? 'none'
-                    : '${proposals.length + waiting.length}',
+                TomTexts().count(
+                  'proposals.header.countMessage',
+                  proposals.length + waiting.length,
+                ),
                 style: theme.textTheme.bodySmall,
               ),
             ],
@@ -75,25 +81,24 @@ class TomSecretsProposalsView extends StatelessWidget {
             TomSecretsSpacing.l,
             TomSecretsSpacing.s,
           ),
-          child: Text(
-            context.read<TomSecretsHost>().handheld
-                ? 'Logins the Autofill service saw you sign in with that the '
-                      'vaults do not hold yet. Nothing is written until you '
-                      'save one; locking forgets them.'
-                : 'Logins the browser extension saw you sign in with, and '
-                      'credentials git saw work, that the vaults do not hold '
-                      'yet. Nothing is written until you save one; locking '
-                      'forgets them.',
-            key: const Key('tsm-proposals-intro'),
-            style: theme.textTheme.bodySmall,
-          ),
+          child: context.read<TomSecretsHost>().handheld
+              ? TomText(
+                  tomId: 'proposals.header.autofillIntroText',
+                  key: const Key('tsm-proposals-intro'),
+                  style: theme.textTheme.bodySmall,
+                )
+              : TomText(
+                  tomId: 'proposals.header.browserIntroText',
+                  key: const Key('tsm-proposals-intro'),
+                  style: theme.textTheme.bodySmall,
+                ),
         ),
         const Divider(height: 1),
         Expanded(
           child: proposals.isEmpty && waiting.isEmpty
-              ? const Center(
-                  key: Key('tsm-proposals-none'),
-                  child: Text('No proposals.'),
+              ? Center(
+                  key: const Key('tsm-proposals-none'),
+                  child: TomText(tomId: 'proposals.list.noneText'),
                 )
               : ListView(
                   key: const Key('tsm-proposal-list'),
@@ -118,8 +123,8 @@ class TomSecretsProposalsView extends StatelessWidget {
 /// **[C]** A passkey the macOS AutoFill provider made for a site no vault
 /// holds, among several vaults (tsm_ux1): it works through AutoFill
 /// already, and goes into a vault once the user chooses it.
-class _WaitingPasskeyCard extends StatelessWidget {
-  const _WaitingPasskeyCard({
+class _WaitingPasskeyCard extends TomStatelessWidget {
+  _WaitingPasskeyCard({
     required this.autofill,
     required this.waiting,
     super.key,
@@ -141,32 +146,34 @@ class _WaitingPasskeyCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
+    final actions = TomSecretsActions();
     final passkey = waiting.passkey;
+    final error = autofill.error;
     return Card(
-      child: ListTile(
+      child: TomListTile(
+        tomId: 'proposals.waitingPasskey.passkeyTile',
+        params: {'site': passkey.relyingParty, 'userName': passkey.userName},
         leading: const Icon(Icons.key_rounded),
-        title: Text(
-          'A passkey for ${passkey.relyingParty}'
-          '${(passkey.userName ?? '').isEmpty ? '' : ' (${passkey.userName})'}',
-        ),
-        subtitle: Text(
-          autofill.error ??
-              'Made through Password AutoFill. No vault holds a login of '
-                  'this site: choose the vault it goes into.',
-        ),
-        trailing: FilledButton.tonal(
+        // A message of the autofill state (data, tsm_i18n9); else the
+        // tile's subtitle.
+        subtitle: error == null ? null : Text(error),
+        trailing: TomFilledButton(
+          tomId: 'proposals.waitingPasskey.chooseVaultButton',
+          tonal: true,
           key: Key('tsm-waiting-passkey-choose-${waiting.id}'),
-          onPressed: () => unawaited(_choose(context)),
-          child: const Text('Choose its vault…'),
+          onPressed: actions.trigger(
+            'proposals.waitingPasskey.chooseVaultButton',
+            () => _choose(context),
+          ),
         ),
       ),
     );
   }
 }
 
-class _ProposalCard extends StatefulWidget {
-  const _ProposalCard(this.proposal, {super.key});
+class _ProposalCard extends TomStatefulWidget {
+  _ProposalCard(this.proposal, {super.key});
 
   final TomSecretsProposal proposal;
 
@@ -174,7 +181,8 @@ class _ProposalCard extends StatefulWidget {
   State<_ProposalCard> createState() => _ProposalCardState();
 }
 
-class _ProposalCardState extends State<_ProposalCard> {
+class _ProposalCardState extends TomState<_ProposalCard> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   late final TextEditingController _title = TextEditingController(
     text: widget.proposal.suggestedTitle,
   );
@@ -205,7 +213,7 @@ class _ProposalCardState extends State<_ProposalCard> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
     final connection = context.read<TomSecretsServiceConnection>();
     final p = widget.proposal;
@@ -219,6 +227,7 @@ class _ProposalCardState extends State<_ProposalCard> {
         : vaults.firstOrNull;
     final theme = Theme.of(context);
     final known = matches.where((m) => m.samePassword).toList();
+    final scope = ScopeCapture();
     return Card(
       child: Padding(
         padding: EdgeInsets.all(TomSecretsSpacing.m),
@@ -243,18 +252,29 @@ class _ProposalCardState extends State<_ProposalCard> {
               ],
             ),
             SizedBox(height: TomSecretsSpacing.xs),
-            SelectableText('User name: ${p.userName}'),
-            SelectableText('Page: ${p.url}', style: theme.textTheme.bodySmall),
-            Text(
-              'Password: ${'•' * p.password.length.clamp(4, 16)}',
+            TomSelectableText(
+              tomId: 'proposals.proposal.userNameText',
+              params: {'userName': p.userName},
+            ),
+            TomSelectableText(
+              tomId: 'proposals.proposal.pageText',
+              params: {'url': p.url},
+              style: theme.textTheme.bodySmall,
+            ),
+            TomText(
+              tomId: 'proposals.proposal.passwordText',
+              params: {'masked': '•' * p.password.length.clamp(4, 16)},
               style: theme.textTheme.bodySmall,
             ),
             if (known.isNotEmpty)
               Padding(
                 padding: EdgeInsets.only(top: TomSecretsSpacing.sm),
-                child: Text(
-                  '${known.first.title} (${known.first.store}) holds this '
-                  'password already.',
+                child: TomText(
+                  tomId: 'proposals.proposal.knownText',
+                  params: {
+                    'title': known.first.title,
+                    'store': known.first.store,
+                  },
                   key: const Key('tsm-proposal-known'),
                   style: theme.textTheme.bodySmall,
                 ),
@@ -271,15 +291,22 @@ class _ProposalCardState extends State<_ProposalCard> {
                       icon: Icons.inventory_2_outlined,
                     ),
                     SizedBox(width: TomSecretsSpacing.s),
-                    Expanded(child: Text('${m.title} · ${m.matchedUrl}')),
-                    FilledButton.tonalIcon(
+                    Expanded(
+                      child: TomText(
+                        tomId: 'proposals.proposal.matchText',
+                        params: {'title': m.title, 'url': m.matchedUrl},
+                      ),
+                    ),
+                    TomFilledButton(
+                      tomId: 'proposals.proposal.updateButton',
+                      tonal: true,
                       key: Key('tsm-proposal-update-${m.store}-${m.title}'),
                       icon: const Icon(Icons.update_rounded),
-                      label: const Text('Update the password'),
                       onPressed: _busy
                           ? null
-                          : () => unawaited(
-                              _run(
+                          : _actions.trigger(
+                              'proposals.proposal.updateButton',
+                              () => _run(
                                 () => session.applyProposal(
                                   p,
                                   TomSecretsEntryRef(m.store, m.uuid),
@@ -293,36 +320,37 @@ class _ProposalCardState extends State<_ProposalCard> {
             // Wide: one row. Narrow (a phone): the title on its own line,
             // the vault and the buttons wrapping below it.
             LayoutBuilder(
-              builder: (context, constraints) {
-                final title = TextField(
+              builder: scope.wrap2((context, constraints) {
+                final title = TomTextField(
+                  tomId: 'proposals.proposal.titleField',
                   key: const Key('tsm-proposal-title'),
                   controller: _title,
-                  decoration: const InputDecoration(
-                    labelText: 'Title',
-                    isDense: true,
-                  ),
+                  decoration: const InputDecoration(isDense: true),
                 );
                 final actions = <Widget>[
                   if (vaults.isEmpty)
-                    const Text('No vault to save into')
+                    TomText(tomId: 'proposals.proposal.noVaultText')
                   else
-                    DropdownButton<String>(
+                    TomDropdownButton<String>(
+                      tomId: 'proposals.proposal.vaultSelect',
                       key: const Key('tsm-proposal-vault'),
                       value: vault,
                       items: [
+                        // The vaults' names (data).
                         for (final v in vaults)
                           DropdownMenuItem(value: v, child: Text(v)),
                       ],
                       onChanged: (v) => setState(() => _vault = v),
                     ),
-                  FilledButton.icon(
+                  TomFilledButton(
+                    tomId: 'proposals.proposal.saveButton',
                     key: const Key('tsm-proposal-save'),
                     icon: const Icon(Icons.save_rounded),
-                    label: const Text('Save as a new login'),
                     onPressed: _busy || vault == null
                         ? null
-                        : () => unawaited(
-                            _run(
+                        : _actions.trigger(
+                            'proposals.proposal.saveButton',
+                            () => _run(
                               () => session.saveProposalAsNew(
                                 p,
                                 vault,
@@ -331,12 +359,15 @@ class _ProposalCardState extends State<_ProposalCard> {
                             ),
                           ),
                   ),
-                  TextButton(
+                  TomTextButton(
+                    tomId: 'proposals.proposal.dropButton',
                     key: const Key('tsm-proposal-drop'),
                     onPressed: _busy
                         ? null
-                        : () => connection.dropProposal(p.id),
-                    child: const Text('Drop'),
+                        : _actions.trigger(
+                            'proposals.proposal.dropButton',
+                            () => connection.dropProposal(p.id),
+                          ),
                   ),
                 ];
                 if (constraints.maxWidth >= _proposalRowWidth) {
@@ -363,7 +394,7 @@ class _ProposalCardState extends State<_ProposalCard> {
                     ),
                   ],
                 );
-              },
+              }),
             ),
             if (_error != null)
               Padding(

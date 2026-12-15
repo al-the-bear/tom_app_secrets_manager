@@ -15,6 +15,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
     show TomSecretsDeviceSettings, TomSecretsSshGrantSecret;
 
 import 'service_connection.dart';
+import 'text_ref.dart';
 
 /// A grant of the allow list (protocol.md 7.3).
 @immutable
@@ -47,23 +48,27 @@ final class TomSecretsGrant {
   /// grant.
   TomSecretsSshGrantSecret? get ssh => TomSecretsSshGrantSecret.parse(secret);
 
-  /// What it covers, in words: a value grant's secret as written; an agent
-  /// grant's keys, its hosts and whether it allows forwarding.
-  String get secretText {
+  /// What it covers, in words (`grantGroups.secretMessage`): a value
+  /// grant's secret as written; an agent grant's keys, its hosts and
+  /// whether it allows forwarding.
+  TomSecretsTextRef get secretTextRef {
     final s = ssh;
-    if (s == null) return secret;
-    final keys = switch (s.target) {
-      'all' => 'every SSH key',
-      final t when t.startsWith('store ') =>
-        'the SSH keys of ${t.substring(6)}',
-      final t => 'the SSH key $t',
-    };
-    return [
-      keys,
-      if (s.hosts.isNotEmpty)
-        'for ${s.hosts.length == 1 ? 'host ${s.hosts.single}' : '${s.hosts.length} hosts'}',
-      if (s.forward) 'also over a forwarded agent',
-    ].join(' · ');
+    if (s == null) {
+      return (id: 'grantGroups.secretMessage', params: {'secret': secret});
+    }
+    final target = s.target;
+    return (
+      id: 'grantGroups.secretMessage',
+      params: {
+        'ssh': true,
+        'allKeys': target == 'all',
+        'store': target.startsWith('store ') ? target.substring(6) : null,
+        'key': target,
+        'hostCount': s.hosts.isEmpty ? null : s.hosts.length,
+        'host': s.hosts.length == 1 ? s.hosts.single : null,
+        'forward': s.forward,
+      },
+    );
   }
 
   /// `allow`, `never` or `confirm` (allowed, each use confirmed).
@@ -95,67 +100,101 @@ final class TomSecretsGrant {
 
   /// A browser grant's group: the browser host started by its browser for
   /// its extension (`<family>:<id> <browser> => <host>`, protocol.md 5.5).
-  String _extensionGroup(String rest) {
+  TomSecretsTextRef _extensionGroup(String rest) {
     final space = rest.indexOf(' ');
     final cut = rest.indexOf(' => ');
-    if (space <= 0 || cut <= space) return subject;
-    final extension = rest.substring(0, space);
-    final browser = rest.substring(space + 1, cut);
-    return 'Browser $browser for the extension $extension';
+    if (space <= 0 || cut <= space) return _subjectGroup;
+    return (
+      id: 'grantGroups.extensionMessage',
+      params: {
+        'browser': rest.substring(space + 1, cut),
+        'extension': rest.substring(0, space),
+      },
+    );
   }
 
   /// A helper grant's group: `tsm` started by its tool, started by who
   /// (`<launcher> => <tool> => <exe>`, tsm_vuln6).
-  String _chainGroup(String rest) {
+  TomSecretsTextRef _chainGroup(String rest) {
     final parts = rest.split(' => ');
-    if (parts.length != 3) return subject;
-    return 'Executable ${parts[2]} started by ${parts[1]}, which '
-        '${parts[0]} started';
+    if (parts.length != 3) return _subjectGroup;
+    return (
+      id: 'grantGroups.chainMessage',
+      params: {'path': parts[2], 'tool': parts[1], 'launcher': parts[0]},
+    );
   }
 
-  /// The group the allow list shows it in (part-app, Clients): by
-  /// executable (a token grant under its executable), by interpreter and
-  /// script, by folder, by interpreter, by `tsm` command.
-  String get group {
+  /// The group of a subject no other group fits: the subject as written.
+  TomSecretsTextRef get _subjectGroup =>
+      (id: 'grantGroups.subjectMessage', params: {'subject': subject});
+
+  /// The group the allow list shows it in (part-app, Clients), as a text
+  /// (`grantGroups.<kind>Message`): by executable (a token grant under its
+  /// executable), by interpreter and script, by folder, by interpreter, by
+  /// `tsm` command. Grants of one group render the same text.
+  TomSecretsTextRef get groupText {
     final rest = subject.contains(' ')
         ? subject.substring(subject.indexOf(' ') + 1)
         : '';
+    TomSecretsTextRef executable(String path) =>
+        (id: 'grantGroups.executableMessage', params: {'path': path});
     return switch (subjectKind) {
-      'exe' => 'Executable $rest',
+      'exe' => executable(rest),
       'exe-from' =>
         rest.contains(' => ')
-            ? 'Executable ${rest.substring(rest.indexOf(' => ') + 4)} '
-                  'started by ${rest.substring(0, rest.indexOf(' => '))}'
-            : subject,
+            ? (
+                id: 'grantGroups.startedByMessage',
+                params: {
+                  'path': rest.substring(rest.indexOf(' => ') + 4),
+                  'launcher': rest.substring(0, rest.indexOf(' => ')),
+                },
+              )
+            : _subjectGroup,
       'exe-from-extension' => _extensionGroup(rest),
       'exe-from-chain' => _chainGroup(rest),
-      'exe-token' =>
-        'Executable ${rest.contains(' ') ? rest.substring(0, rest.lastIndexOf(' ')) : rest}',
-      'script' => 'Script $rest',
-      'folder' => 'Folder $rest',
-      'interpreter' => 'Interpreter $rest',
-      'tsm-command' => 'tsm command $rest',
+      'exe-token' => executable(
+        rest.contains(' ') ? rest.substring(0, rest.lastIndexOf(' ')) : rest,
+      ),
+      'script' => (id: 'grantGroups.scriptMessage', params: {'script': rest}),
+      'folder' => (id: 'grantGroups.folderMessage', params: {'folder': rest}),
+      'interpreter' => (
+        id: 'grantGroups.interpreterMessage',
+        params: {'interpreter': rest},
+      ),
+      'tsm-command' => (
+        id: 'grantGroups.tsmCommandMessage',
+        params: {'command': rest},
+      ),
       'tsm-get' => _tsmGetGroup(rest),
       'tsm-run' => _tsmRunGroup(rest),
-      _ => subject,
+      _ => _subjectGroup,
     };
   }
 
   /// A `tsm get` grant's group: the chain that called `tsm`
-  /// (`<launcher or -> => <caller> => <tsm>`, protocol.md 7.3).
-  String _tsmGetGroup(String rest) {
+  /// (`<launcher or -> => <caller> => <tsm>`, protocol.md 7.3); the text
+  /// imports `grantGroups.tsmGetChainMessage` with the same parameters.
+  TomSecretsTextRef _tsmGetGroup(String rest) {
     final parts = rest.split(' => ');
-    if (parts.length != 3) return subject;
-    return 'tsm get: ${tomSecretsTsmGetChain(caller: parts[1], launcher: parts[0])}';
+    if (parts.length != 3) return _subjectGroup;
+    final chain = tomSecretsTsmGetChain(caller: parts[1], launcher: parts[0]);
+    return (id: 'grantGroups.tsmGetMessage', params: chain.params);
   }
 
   /// A `tsm run` grant's group: the folder and the command it starts
   /// (`<tsm> => <folder> => <command> => <arguments>`).
-  String _tsmRunGroup(String rest) {
+  TomSecretsTextRef _tsmRunGroup(String rest) {
     final parts = rest.split(' => ');
-    if (parts.length != 4) return subject;
+    if (parts.length != 4) return _subjectGroup;
     final args = parts[3].trim();
-    return 'tsm run in ${parts[1]}: ${parts[2]}${args.isEmpty ? '' : ' $args'}';
+    return (
+      id: 'grantGroups.tsmRunMessage',
+      params: {
+        'folder': parts[1],
+        'command': parts[2],
+        'arguments': args.isEmpty ? null : args,
+      },
+    );
   }
 }
 
@@ -164,9 +203,13 @@ final class TomSecretsGrant {
 /// starts it), the caller (a script, or an executable), `tsm get`. The same
 /// script started another way (directly over SSH, inside `bash -c`) is
 /// another chain, so another grant: the prompt and Clients › Grants show it.
-String tomSecretsTsmGetChain({required String caller, String? launcher}) =>
-    '${launcher == null || launcher == '-' ? '(not readable)' : launcher} '
-    '→ $caller → tsm get';
+TomSecretsTextRef tomSecretsTsmGetChain({
+  required String caller,
+  String? launcher,
+}) => (
+  id: 'grantGroups.tsmGetChainMessage',
+  params: {'caller': caller, 'launcher': launcher == '-' ? null : launcher},
+);
 
 /// A host's audit chain as this device holds it (protocol.md 7.7).
 @immutable

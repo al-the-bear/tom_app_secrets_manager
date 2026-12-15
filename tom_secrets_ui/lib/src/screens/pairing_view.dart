@@ -727,7 +727,10 @@ class _PairingState extends State<TomSecretsPairingView> {
         appBar: AppBar(title: Text('Grants of ${d.device}')),
         body: ChangeNotifierProvider.value(
           value: _model.connection,
-          child: TomSecretsGrantsView(host: d.device),
+          child: tomSecretsInScopeOf(
+            context,
+            () => TomSecretsGrantsView(host: d.device),
+          ),
         ),
       ),
     ),
@@ -934,11 +937,11 @@ class _PairingState extends State<TomSecretsPairingView> {
   Future<void> _labels(TomSecretsDeviceRecord d) async {
     final text = await tomSecretsAskText(
       context,
-      title: 'Labels of ${d.device}',
-      label: 'Labels, comma-separated',
-      helper: 'prod, build-agents: grants are selected by them',
+      dialogId: 'pairing.labels.labelsDialog',
+      params: {'device': d.device},
+      fieldId: 'pairing.labels.labelsField',
+      goId: 'common.saveButton',
       value: d.labels.join(', '),
-      action: 'Save',
       dialogKey: const Key('tsm-paired-labels'),
       fieldKey: const Key('tsm-paired-labels-field'),
       goKey: const Key('tsm-paired-labels-save'),

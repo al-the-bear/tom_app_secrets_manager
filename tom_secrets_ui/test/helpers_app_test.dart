@@ -317,21 +317,21 @@ void main() {
       'tsm run grant by its folder and command (tsm_ux9)', () {
     TomSecretsGrant grant(String subject) =>
         TomSecretsGrant.fromWire({'id': 'g-1', 'subject': subject});
+    String group(String subject) =>
+        inPackage(() => tomSecretsText(grant(subject).groupText));
     expect(
-      grant('tsm-get - => /home/demo/bot.py => /usr/local/bin/tsm').group,
+      group('tsm-get - => /home/demo/bot.py => /usr/local/bin/tsm'),
       'tsm get: (not readable) → /home/demo/bot.py → tsm get',
     );
     expect(
-      grant(
-        'tsm-get /usr/bin/bash => /home/demo/bot.py => /usr/local/bin/tsm',
-      ).group,
+      group('tsm-get /usr/bin/bash => /home/demo/bot.py => /usr/local/bin/tsm'),
       'tsm get: /usr/bin/bash → /home/demo/bot.py → tsm get',
     );
     expect(
-      grant(
+      group(
         'tsm-run /usr/local/bin/tsm => /home/demo/work => '
         '/home/demo/work/deploy.sh => --prod',
-      ).group,
+      ),
       'tsm run in /home/demo/work: /home/demo/work/deploy.sh --prod',
     );
   });

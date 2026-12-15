@@ -31,13 +31,16 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show TomSecretsDevelopmentRelaxation;
 
 import '../state/clients.dart' show tomSecretsTsmGetChain;
+import '../state/text_ref.dart';
 import '../state/service_connection.dart';
+import '../widgets/actions.dart';
 import '../widgets/development_checks.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
@@ -50,7 +53,7 @@ Future<void> tomSecretsShowApprovalPrompt(
   String approvalId,
 ) {
   final connection = context.read<TomSecretsServiceConnection>();
-  return showDialog<void>(
+  return TomDialogs.showDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (_) => ChangeNotifierProvider.value(
@@ -61,9 +64,9 @@ Future<void> tomSecretsShowApprovalPrompt(
 }
 
 /// The dialog of one prompt.
-class TomSecretsApprovalPromptDialog extends StatefulWidget {
+class TomSecretsApprovalPromptDialog extends TomStatefulWidget {
   /// The dialog of [approvalId].
-  const TomSecretsApprovalPromptDialog({super.key, required this.approvalId});
+  TomSecretsApprovalPromptDialog({super.key, required this.approvalId});
 
   /// The prompt.
   final String approvalId;
@@ -72,7 +75,8 @@ class TomSecretsApprovalPromptDialog extends StatefulWidget {
   State<TomSecretsApprovalPromptDialog> createState() => _PromptState();
 }
 
-class _PromptState extends State<TomSecretsApprovalPromptDialog> {
+class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   String _decision = 'once';
   String _secret = 'ref';
   String _pin = 'hash';
@@ -86,7 +90,7 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
   // The vault a new passkey goes into, when no vault holds its site.
   String? _vault;
   bool _sending = false;
-  String? _error;
+  TomSecretsAdminException? _error;
   bool _closing = false;
   bool _browserDefaults = false;
   bool _developmentDefaults = false;
@@ -149,15 +153,13 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
       if (!mounted) return;
       setState(() {
         _sending = false;
-        _error = e.kind == 'not_found'
-            ? 'The request ended meanwhile.'
-            : tomSecretsDescribeAdminError(e);
+        _error = e;
       });
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final c = context.watch<TomSecretsServiceConnection>();
     final prompt = c.prompt(widget.approvalId);
     if (prompt == null) {
@@ -167,6 +169,8 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
       }
       return const SizedBox.shrink();
     }
+    String text(String id, String key, [Map<String, Object?>? params]) =>
+        TomCtr.text(TomCtr.resolvePath(id, TomScope.current), key, params);
     _folder ??= TextEditingController(text: prompt.suggestedFolder);
     final ssh = prompt.ssh;
     final confirmOnly = prompt.confirmOnly;
@@ -189,7 +193,6 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
     final passkeyCreate = prompt.passkeyCreate;
     // Windows' passkey dialog, asking through the passkey plugin.
     final windows = prompt.windowsPasskeyPlugin;
-    final startedBy = windows ? 'Started by' : 'Browser';
     if (browser && !_browserDefaults) {
       // DP-44: one grant per browser for its logins; the host is the
       // product's own executable, updated with it, so not pinned.
@@ -222,14 +225,19 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
     final label = theme.textTheme.labelMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    Widget line(String name, String? value) => value == null || value.isEmpty
+    // A line of a section: its name (the `Text` element [nameId]) and its
+    // value, data as the service measured it.
+    Widget line(String nameId, String? value) => value == null || value.isEmpty
         ? const SizedBox.shrink()
         : Padding(
             padding: const EdgeInsets.only(bottom: 3),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(width: 92, child: Text(name, style: label)),
+                SizedBox(
+                  width: 92,
+                  child: TomText(tomId: nameId, style: label),
+                ),
                 Expanded(
                   child: SelectableText(
                     value,
@@ -242,7 +250,56 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
               ],
             ),
           );
-    return AlertDialog(
+    // An SSH signature's destination: its names, else its host key.
+    final destination = ssh == null
+        ? null
+        : text('approval.ssh.destinationMessage', 'text', {
+            'names': ssh.hostNames,
+            'hostKey': ssh.hostKeyFingerprint,
+          });
+    final actions = [
+      TomTextButton(
+        tomId: 'approval.decision.laterButton',
+        key: const Key('tsm-approval-later'),
+        onPressed: _sending
+            ? null
+            : _actions.trigger(
+                'approval.decision.laterButton',
+                () => Navigator.of(context).pop(),
+              ),
+      ),
+      if (_decision == 'never')
+        TomFilledButton(
+          tomId: 'approval.decision.refuseButton',
+          key: const Key('tsm-approval-answer'),
+          style: FilledButton.styleFrom(
+            backgroundColor: theme.colorScheme.error,
+          ),
+          onPressed: _sending
+              ? null
+              : _actions.trigger(
+                  'approval.decision.refuseButton',
+                  () => _answer(c),
+                ),
+        )
+      else
+        TomFilledButton(
+          tomId: 'approval.decision.allowButton',
+          key: const Key('tsm-approval-answer'),
+          onPressed:
+              _sending ||
+                  (prompt.passkeyNeedsVault &&
+                      _decision == 'once' &&
+                      _vault == null)
+              ? null
+              : _actions.trigger(
+                  'approval.decision.allowButton',
+                  () => _answer(c),
+                ),
+        ),
+    ];
+    return TomAlertDialog(
+      tomId: 'approval.promptDialog',
       key: const Key('tsm-approval-prompt'),
       titlePadding: EdgeInsets.fromLTRB(
         TomSecretsSpacing.lx,
@@ -254,13 +311,7 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
         children: [
           Icon(Icons.how_to_reg_rounded, color: theme.colorScheme.primary),
           SizedBox(width: TomSecretsSpacing.s),
-          Expanded(
-            child: Text(
-              key: const Key('tsm-approval-title'),
-              _title(prompt),
-              style: theme.textTheme.titleMedium,
-            ),
-          ),
+          Expanded(child: _title(prompt, theme.textTheme.titleMedium)),
           TomSecretsChip(
             prompt.host,
             colour: tomSecretsVaultColour(prompt.host),
@@ -276,43 +327,50 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (prompt.linked)
-                Text(
-                  'The request waits on ${prompt.host}, another machine: '
-                  'your answer goes there over the approval link.',
+                TomText(
+                  tomId: 'approval.header.linkedText',
+                  params: {'host': prompt.host},
                   key: const Key('tsm-approval-remote-host'),
                   style: label,
                 ),
               TomSecretsSection(
-                title: 'Who asks',
+                title: text('approval.program.whoSection', 'title'),
                 icon: Icons.terminal_rounded,
                 children: [
                   line(
-                    prompt.script != null ? 'Interpreter' : 'Executable',
+                    prompt.script != null
+                        ? 'approval.lines.interpreterText'
+                        : 'approval.lines.executableText',
                     prompt.script != null
                         ? (prompt.interpreter ?? prompt.exe)
                         : prompt.exe,
                   ),
-                  line('Script', prompt.script),
-                  line('Arguments', prompt.args.join(' ')),
-                  line('Folder', prompt.cwd),
-                  line('Starts', prompt.command),
-                  line('Started by', prompt.parentExe),
-                  line('Which runs', prompt.parentScript),
-                  line('Which was started by', prompt.launcherExe),
+                  line('approval.lines.scriptText', prompt.script),
+                  line('approval.lines.argumentsText', prompt.args.join(' ')),
+                  line('approval.lines.folderText', prompt.cwd),
+                  line('approval.lines.startsText', prompt.command),
+                  line('approval.lines.startedByText', prompt.parentExe),
+                  line('approval.lines.whichRunsText', prompt.parentScript),
+                  line(
+                    'approval.lines.whichWasStartedByText',
+                    prompt.launcherExe,
+                  ),
                   if (ownTsm &&
                       prompt.args.firstOrNull != 'run' &&
                       _tsmReceiver(prompt) != null)
                     line(
-                      'Chain',
-                      tomSecretsTsmGetChain(
-                        caller: _tsmReceiver(prompt)!,
-                        launcher: prompt.launcherExe,
+                      'approval.lines.chainText',
+                      tomSecretsText(
+                        tomSecretsTsmGetChain(
+                          caller: _tsmReceiver(prompt)!,
+                          launcher: prompt.launcherExe,
+                        ),
                       ),
                     ),
-                  line('systemd unit', prompt.unit),
+                  line('approval.lines.systemdUnitText', prompt.unit),
                   if (prompt.remote)
-                    Text(
-                      'It connected from another machine.',
+                    TomText(
+                      tomId: 'approval.program.remoteText',
                       style: TextStyle(color: theme.colorScheme.error),
                     ),
                   if (development.isNotEmpty)
@@ -324,10 +382,9 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                   // The asking device's security profile (protocol.md
                   // 6.12): a development profile is named.
                   if (prompt.profile != 'production')
-                    Text(
-                      '${prompt.host} runs the ${prompt.profile} profile: '
-                      'its development secrets get relaxed checks, every '
-                      'other secret the full ones.',
+                    TomText(
+                      tomId: 'approval.program.profileText',
+                      params: {'host': prompt.host, 'profile': prompt.profile},
                       key: const Key('tsm-approval-profile'),
                       style: TextStyle(color: theme.colorScheme.tertiary),
                     ),
@@ -336,7 +393,9 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
               if (pick != null)
                 TomSecretsSection(
                   key: const Key('tsm-approval-pick'),
-                  title: 'Which login for ${prompt.url ?? 'this host'}',
+                  title: text('approval.pick.loginSection', 'title', {
+                    'url': prompt.url,
+                  }),
                   icon: Icons.person_search_rounded,
                   children: [
                     RadioGroup<String>(
@@ -345,13 +404,17 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                       child: Column(
                         children: [
                           for (final p in pick)
-                            RadioListTile<String>(
+                            TomRadioListTile<String>(
+                              tomId: 'approval.pick.loginRadio',
+                              params: {
+                                'title': p.title,
+                                'userName': p.userName,
+                                'url': p.matchedUrl,
+                              },
                               key: Key('tsm-approval-pick-${p.entryId}'),
                               dense: true,
                               contentPadding: EdgeInsets.zero,
                               value: p.entryId,
-                              title: Text(p.title),
-                              subtitle: Text('${p.userName} · ${p.matchedUrl}'),
                             ),
                         ],
                       ),
@@ -361,29 +424,35 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
               else if (passkeyCreate != null)
                 TomSecretsSection(
                   key: const Key('tsm-approval-passkey-create'),
-                  title: 'A new passkey',
+                  title: text('approval.passkey.newSection', 'title'),
                   icon: Icons.key_rounded,
                   children: [
-                    line('Site', passkeyCreate.rpId),
-                    line('User', passkeyCreate.userName),
-                    line('Page', passkeyCreate.url),
-                    line(startedBy, prompt.parentExe),
-                    Text(
-                      passkeyCreate.home != null
-                          ? 'It goes into ${passkeyCreate.home}, which holds '
-                                'this site: into the login of this user (a '
-                                'new login when there is none), and every '
-                                'device has it from there.'
-                          : !prompt.passkeyNeedsVault
-                          ? 'It goes into a new login in '
-                                '${passkeyCreate.vaults.firstOrNull ?? 'your '
-                                        'vault'}, and every device has it '
-                                'from there.'
-                          : 'No vault holds a login of this site yet: '
-                                'choose the vault it goes into, as a new '
-                                'login. Every device has it from there.',
-                      style: label,
+                    line('approval.lines.siteText', passkeyCreate.rpId),
+                    line('approval.lines.userText', passkeyCreate.userName),
+                    line('approval.lines.pageText', passkeyCreate.url),
+                    line(
+                      windows
+                          ? 'approval.lines.startedByText'
+                          : 'approval.lines.browserText',
+                      prompt.parentExe,
                     ),
+                    if (passkeyCreate.home case final home?)
+                      TomText(
+                        tomId: 'approval.passkey.intoHomeText',
+                        params: {'vault': home},
+                        style: label,
+                      )
+                    else if (!prompt.passkeyNeedsVault)
+                      TomText(
+                        tomId: 'approval.passkey.newLoginText',
+                        params: {'vault': passkeyCreate.vaults.firstOrNull},
+                        style: label,
+                      )
+                    else
+                      TomText(
+                        tomId: 'approval.passkey.chooseVaultText',
+                        style: label,
+                      ),
                     if (prompt.passkeyNeedsVault)
                       RadioGroup<String>(
                         groupValue: _vault,
@@ -393,11 +462,12 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             for (final v in passkeyCreate.vaults)
-                              RadioListTile<String>(
+                              TomRadioListTile<String>(
+                                tomId: 'approval.passkey.vaultRadio',
+                                params: {'vault': v},
                                 key: Key('tsm-approval-passkey-vault-$v'),
                                 dense: true,
                                 contentPadding: EdgeInsets.zero,
-                                title: Text(v),
                                 value: v,
                               ),
                           ],
@@ -409,192 +479,265 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                 TomSecretsSection(
                   key: const Key('tsm-approval-browser'),
                   title: prompt.passkey
-                      ? 'The passkeys of ${prompt.site}'
-                      : 'The logins of ${prompt.site}',
+                      ? text('approval.browser.passkeysSection', 'title', {
+                          'site': prompt.site,
+                        })
+                      : text('approval.browser.loginsSection', 'title', {
+                          'site': prompt.site,
+                        }),
                   icon: Icons.language_rounded,
                   children: [
-                    line('Page', prompt.url),
-                    line(startedBy, prompt.parentExe),
-                    line('Extension', prompt.browserExtension),
+                    line('approval.lines.pageText', prompt.url),
+                    line(
+                      windows
+                          ? 'approval.lines.startedByText'
+                          : 'approval.lines.browserText',
+                      prompt.parentExe,
+                    ),
+                    line(
+                      'approval.lines.extensionText',
+                      prompt.browserExtension,
+                    ),
                     for (final r in prompt.resolved)
                       line(
-                        prompt.passkey ? 'Passkey' : 'Login',
+                        prompt.passkey
+                            ? 'approval.lines.passkeyText'
+                            : 'approval.lines.loginText',
                         '${r.store}/${r.path}',
                       ),
                   ],
                 )
               else if (ssh == null)
                 TomSecretsSection(
-                  title: 'Which secrets',
+                  title: text('approval.secrets.whichSection', 'title'),
                   icon: Icons.key_rounded,
                   children: [
-                    for (final ref in prompt.refs) line('Reference', ref),
+                    for (final ref in prompt.refs)
+                      line('approval.lines.referenceText', ref),
                     for (final r in prompt.resolved)
-                      line('Entry', '${r.store}/${r.path} (${r.kind})'),
+                      line(
+                        'approval.lines.entryText',
+                        '${r.store}/${r.path} (${r.kind})',
+                      ),
                   ],
                 )
               else
                 TomSecretsSection(
                   key: const Key('tsm-approval-ssh'),
-                  title: 'Which SSH key, for what',
+                  title: text('approval.ssh.keySection', 'title'),
                   icon: Icons.vpn_key_rounded,
                   children: [
-                    line('Key', ssh.title ?? ssh.keyFingerprint),
+                    line(
+                      'approval.lines.keyText',
+                      ssh.title ?? ssh.keyFingerprint,
+                    ),
                     for (final r in prompt.resolved)
-                      line('Entry', '${r.store}/${r.path}'),
-                    line('Fingerprint', '${ssh.keyType} ${ssh.keyFingerprint}'),
-                    line('For host', ssh.destinationText),
+                      line('approval.lines.entryText', '${r.store}/${r.path}'),
+                    line(
+                      'approval.lines.fingerprintText',
+                      '${ssh.keyType} ${ssh.keyFingerprint}',
+                    ),
+                    line('approval.lines.forHostText', destination),
                     if (ssh.hostNames.isNotEmpty)
-                      line('Host key', ssh.hostKeyFingerprint),
-                    line('Purpose', ssh.purposeText),
+                      line(
+                        'approval.lines.hostKeyText',
+                        ssh.hostKeyFingerprint,
+                      ),
+                    line('approval.lines.purposeText', switch (ssh.purpose) {
+                      'userauth' => text('approval.ssh.logInMessage', 'text'),
+                      'sshsig' when ssh.namespace == 'git' => text(
+                        'approval.ssh.signGitMessage',
+                        'text',
+                      ),
+                      'sshsig' => text('approval.ssh.signMessage', 'text', {
+                        'namespace': ssh.namespace,
+                      }),
+                      _ => text('approval.ssh.signMessage', 'text'),
+                    }),
                     if (ssh.forwarded)
-                      Text(
-                        'It comes over a forwarded agent: a program on '
-                        'another machine asks to sign with your key.',
+                      TomText(
+                        tomId: 'approval.ssh.forwardedText',
                         key: const Key('tsm-approval-ssh-forwarded'),
                         style: TextStyle(color: theme.colorScheme.error),
                       ),
                   ],
                 ),
               TomSecretsSection(
-                title: 'Your answer',
+                title: text('approval.decision.answerSection', 'title'),
                 icon: Icons.rule_rounded,
                 children: [
                   Wrap(
                     spacing: TomSecretsSpacing.s,
                     runSpacing: TomSecretsSpacing.s,
                     children: [
-                      for (final (value, text)
+                      for (final (value, id)
                           in passkeyCreate != null
                               ? const [
-                                  ('once', 'Save in Tom Secrets Manager'),
-                                  ('never', 'Not now'),
+                                  ('once', 'approval.decision.saveChip'),
+                                  ('never', 'approval.decision.notNowChip'),
                                 ]
                               : browser && windows
                               ? const [
-                                  ('once', 'This time'),
-                                  ('always', 'Always'),
-                                  ('never', 'Never'),
+                                  ('once', 'approval.decision.thisTimeChip'),
+                                  ('always', 'approval.decision.alwaysChip'),
+                                  ('never', 'approval.decision.neverChip'),
                                 ]
                               : browser
                               ? const [
-                                  ('once', 'This time'),
-                                  ('always', 'Always in this browser'),
-                                  ('never', 'Never'),
+                                  ('once', 'approval.decision.thisTimeChip'),
+                                  (
+                                    'always',
+                                    'approval.decision.alwaysBrowserChip',
+                                  ),
+                                  ('never', 'approval.decision.neverChip'),
                                 ]
                               : pick != null
                               ? const [
-                                  ('once', 'This time'),
-                                  ('always', 'Always this login'),
-                                  ('confirm', 'Always, confirm each use'),
-                                  ('never', 'None'),
+                                  ('once', 'approval.decision.thisTimeChip'),
+                                  (
+                                    'always',
+                                    'approval.decision.alwaysLoginChip',
+                                  ),
+                                  (
+                                    'confirm',
+                                    'approval.decision.confirmEachUseChip',
+                                  ),
+                                  ('never', 'approval.decision.noneChip'),
                                 ]
                               : confirmOnly
                               ? ssh != null
                                     ? const [
-                                        ('once', 'Allow this signature'),
-                                        ('never', 'Refuse it'),
+                                        (
+                                          'once',
+                                          'approval.decision.allowSignatureChip',
+                                        ),
+                                        (
+                                          'never',
+                                          'approval.decision.refuseItChip',
+                                        ),
                                       ]
                                     : const [
-                                        ('once', 'Allow this use'),
-                                        ('never', 'Refuse it'),
+                                        (
+                                          'once',
+                                          'approval.decision.allowUseChip',
+                                        ),
+                                        (
+                                          'never',
+                                          'approval.decision.refuseItChip',
+                                        ),
                                       ]
                               : tsmUnbound
-                              ? const [('once', 'Once'), ('never', 'Never')]
+                              ? const [
+                                  ('once', 'approval.decision.onceChip'),
+                                  ('never', 'approval.decision.neverChip'),
+                                ]
                               : ownTsm
                               ? const [
-                                  ('once', 'Once'),
-                                  ('always', 'Always'),
-                                  ('confirm', 'Always, confirm each use'),
-                                  ('never', 'Never'),
+                                  ('once', 'approval.decision.onceChip'),
+                                  ('always', 'approval.decision.alwaysChip'),
+                                  (
+                                    'confirm',
+                                    'approval.decision.confirmEachUseChip',
+                                  ),
+                                  ('never', 'approval.decision.neverChip'),
                                 ]
                               : const [
-                                  ('once', 'Once'),
-                                  ('always', 'Always'),
-                                  ('confirm', 'Always, confirm each use'),
-                                  ('folder', 'Always for this folder'),
-                                  ('never', 'Never'),
+                                  ('once', 'approval.decision.onceChip'),
+                                  ('always', 'approval.decision.alwaysChip'),
+                                  (
+                                    'confirm',
+                                    'approval.decision.confirmEachUseChip',
+                                  ),
+                                  ('folder', 'approval.decision.folderChip'),
+                                  ('never', 'approval.decision.neverChip'),
                                 ])
-                        ChoiceChip(
+                        TomChoiceChip(
+                          tomId: id,
                           key: Key('tsm-approval-decision-$value'),
-                          label: Text(text),
                           selected: _decision == value,
                           onSelected: (_) => setState(() => _decision = value),
                         ),
                     ],
                   ),
                   if (_decision == 'folder')
-                    TextField(
+                    TomTextField(
+                      tomId: 'approval.decision.folderField',
                       key: const Key('tsm-approval-folder'),
                       controller: _folder,
-                      decoration: const InputDecoration(
-                        labelText: 'Everything below this folder',
-                        isDense: true,
-                      ),
+                      decoration: const InputDecoration(isDense: true),
                     ),
                   if (confirmOnly && passkeyCreate == null)
-                    Text(
-                      ssh == null
-                          ? 'A grant lets this program have this secret '
-                                'once you confirm each use.'
-                          : ssh.forwarded
-                          ? 'A grant lets this key be used over a forwarded '
-                                'agent; every such signature is confirmed.'
-                          : 'This key (or its vault) asks to confirm every '
-                                'signature.',
-                      key: const Key('tsm-approval-confirm-only'),
-                      style: label,
-                    ),
+                    ssh == null
+                        ? TomText(
+                            tomId: 'approval.notes.confirmSecretText',
+                            key: const Key('tsm-approval-confirm-only'),
+                            style: label,
+                          )
+                        : ssh.forwarded
+                        ? TomText(
+                            tomId: 'approval.notes.confirmForwardedText',
+                            key: const Key('tsm-approval-confirm-only'),
+                            style: label,
+                          )
+                        : TomText(
+                            tomId: 'approval.notes.confirmKeyText',
+                            key: const Key('tsm-approval-confirm-only'),
+                            style: label,
+                          ),
                   if (browser && _decision == 'once')
-                    Text(
-                      windows
-                          ? 'Windows may list these passkeys and sign in '
-                                'with them in the next ten minutes.'
-                          : prompt.passkey
-                          ? 'The extension may list these passkeys and sign '
-                                'in with them in the next ten minutes.'
-                          : 'The extension may list these logins and fill '
-                                'each once in the next ten minutes.',
-                      key: const Key('tsm-approval-browser-once'),
-                      style: label,
-                    ),
+                    windows
+                        ? TomText(
+                            tomId: 'approval.notes.windowsOnceText',
+                            key: const Key('tsm-approval-browser-once'),
+                            style: label,
+                          )
+                        : prompt.passkey
+                        ? TomText(
+                            tomId: 'approval.notes.passkeysOnceText',
+                            key: const Key('tsm-approval-browser-once'),
+                            style: label,
+                          )
+                        : TomText(
+                            tomId: 'approval.notes.loginsOnceText',
+                            key: const Key('tsm-approval-browser-once'),
+                            style: label,
+                          ),
                   if (browser && _decision != 'once')
-                    Text(
-                      windows
-                          ? "This holds for Windows' passkey dialog, in every "
-                                'browser and app. System vaults are never '
-                                'given to it.'
-                          : 'This holds for '
-                                '${prompt.parentExe ?? 'this browser'} and '
-                                'this extension only; another browser or '
-                                'extension asks on its own. System vaults '
-                                'are never given to a browser.',
-                      key: const Key('tsm-approval-browser-lasting'),
-                      style: label,
-                    ),
+                    windows
+                        ? TomText(
+                            tomId: 'approval.notes.windowsLastingText',
+                            key: const Key('tsm-approval-browser-lasting'),
+                            style: label,
+                          )
+                        : TomText(
+                            tomId: 'approval.notes.browserLastingText',
+                            params: {'browser': prompt.parentExe},
+                            key: const Key('tsm-approval-browser-lasting'),
+                            style: label,
+                          ),
                   if (pick != null && _decision == 'always')
-                    Text(
-                      'The next time this tool asks for this host, it gets '
-                      'the login picked without asking.',
+                    TomText(
+                      tomId: 'approval.notes.pickAlwaysText',
                       key: const Key('tsm-approval-pick-always'),
                       style: label,
                     ),
                   if (_decision == 'confirm')
-                    Text(
-                      pick != null
-                          ? 'The next time this tool asks for this host, the '
-                                'login picked is offered, and every use asks '
-                                'you to confirm it with one click.'
-                          : 'Remembered for this program, but every use asks '
-                                'you to confirm it with one click.',
-                      key: const Key('tsm-approval-confirm-each-use'),
-                      style: label,
-                    ),
+                    pick != null
+                        ? TomText(
+                            tomId: 'approval.notes.pickConfirmEachUseText',
+                            key: const Key('tsm-approval-confirm-each-use'),
+                            style: label,
+                          )
+                        : TomText(
+                            tomId: 'approval.notes.confirmEachUseText',
+                            key: const Key('tsm-approval-confirm-each-use'),
+                            style: label,
+                          ),
                   if (ownTsm &&
                       (tsmUnbound ||
                           _decision != 'once' && _decision != 'never'))
-                    Text(
-                      _tsmScope(prompt),
+                    _tsmScope(
+                      prompt,
                       key: const Key('tsm-approval-tsm-scope'),
                       style: label,
                     ),
@@ -602,10 +745,12 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                       prompt.launcherExe != null &&
                       _decision != 'once' &&
                       _decision != 'never')
-                    Text(
-                      'This holds only when ${prompt.parentExe} is started by '
-                      '${prompt.launcherExe}; started by another program, it '
-                      'asks again.',
+                    TomText(
+                      tomId: 'approval.notes.helperChainText',
+                      params: {
+                        'program': prompt.parentExe,
+                        'launcher': prompt.launcherExe,
+                      },
                       key: const Key('tsm-approval-chain'),
                       style: label,
                     ),
@@ -614,55 +759,82 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                     Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text('Covers ', style: label),
-                        SegmentedButton<String>(
+                        TomText(
+                          tomId: 'approval.decision.coversText',
+                          style: label,
+                        ),
+                        TomSegmentedButton<String>(
+                          tomId: 'approval.decision.coversSelect',
                           key: const Key('tsm-approval-secret'),
                           showSelectedIcon: false,
                           style: const ButtonStyle(
                             visualDensity: VisualDensity.compact,
                           ),
                           segments: browser
-                              ? const [
+                              ? [
                                   ButtonSegment(
                                     value: 'ref',
-                                    label: Text('These logins'),
+                                    label: TomText(
+                                      tomId:
+                                          'approval.decision.theseLoginsOption',
+                                    ),
                                   ),
                                   ButtonSegment(
                                     value: 'store',
-                                    label: Text('Their vaults'),
+                                    label: TomText(
+                                      tomId:
+                                          'approval.decision.theirVaultsOption',
+                                    ),
                                   ),
                                   ButtonSegment(
                                     value: 'all',
-                                    label: Text('All logins'),
+                                    label: TomText(
+                                      tomId:
+                                          'approval.decision.allLoginsOption',
+                                    ),
                                   ),
                                 ]
                               : ssh == null
-                              ? const [
+                              ? [
                                   ButtonSegment(
                                     value: 'ref',
-                                    label: Text('This reference'),
+                                    label: TomText(
+                                      tomId:
+                                          'approval.decision.thisReferenceOption',
+                                    ),
                                   ),
                                   ButtonSegment(
                                     value: 'store',
-                                    label: Text('Store'),
+                                    label: TomText(
+                                      tomId: 'approval.decision.storeOption',
+                                    ),
                                   ),
                                   ButtonSegment(
                                     value: 'all',
-                                    label: Text('All'),
+                                    label: TomText(
+                                      tomId: 'approval.decision.allOption',
+                                    ),
                                   ),
                                 ]
-                              : const [
+                              : [
                                   ButtonSegment(
                                     value: 'ref',
-                                    label: Text('This key'),
+                                    label: TomText(
+                                      tomId: 'approval.decision.thisKeyOption',
+                                    ),
                                   ),
                                   ButtonSegment(
                                     value: 'store',
-                                    label: Text("Its vault's keys"),
+                                    label: TomText(
+                                      tomId:
+                                          'approval.decision.vaultKeysOption',
+                                    ),
                                   ),
                                   ButtonSegment(
                                     value: 'all',
-                                    label: Text('All keys'),
+                                    label: TomText(
+                                      tomId: 'approval.decision.allKeysOption',
+                                    ),
                                   ),
                                 ],
                           selected: {_secret},
@@ -672,127 +844,146 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                       ],
                     ),
                     if (ssh?.hostKeyFingerprint != null)
-                      CheckboxListTile(
+                      TomCheckboxListTile(
+                        tomId: 'approval.decision.sshHostCheckbox',
+                        params: {'destination': destination},
                         key: const Key('tsm-approval-ssh-host'),
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         value: _sshHost,
                         onChanged: (v) => setState(() => _sshHost = v == true),
-                        title: Text(
-                          'Only for this host (${ssh!.destinationText})',
-                        ),
                       ),
                     if (canWithParent && _decision != 'folder' && !browser)
-                      CheckboxListTile(
+                      TomCheckboxListTile(
+                        tomId: 'approval.decision.withParentCheckbox',
+                        params: {'program': prompt.parentExe},
                         key: const Key('tsm-approval-with-parent'),
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         value: _withParent,
                         onChanged: (v) =>
                             setState(() => _withParent = v == true),
-                        title: Text('Only when started by ${prompt.parentExe}'),
                       ),
                     if (prompt.unit != null && _decision != 'never')
-                      CheckboxListTile(
+                      TomCheckboxListTile(
+                        tomId: 'approval.decision.unitCheckbox',
+                        params: {'unit': prompt.unit},
                         key: const Key('tsm-approval-unit'),
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         value: _unit,
                         onChanged: (v) => setState(() => _unit = v == true),
-                        title: Text('Only when started by ${prompt.unit}'),
                       ),
-                    CheckboxListTile(
+                    TomCheckboxListTile(
+                      tomId: 'approval.decision.pinCheckbox',
                       key: const Key('tsm-approval-pin'),
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       value: _pin == 'hash',
                       onChanged: (v) =>
                           setState(() => _pin = v == true ? 'hash' : 'off'),
-                      title: const Text(
-                        'Only while the program file is unchanged (pinned)',
-                      ),
                     ),
                     if (prompt.wantClientToken && _decision == 'always')
-                      Text(
-                        'The program asked for a client token: it gets one '
-                        'with this answer and is known by it from now on.',
+                      TomText(
+                        tomId: 'approval.notes.clientTokenText',
                         style: label,
                       ),
                   ],
                   if (prompt.approvalCode != null)
-                    Text(
-                      'The host also shows the approval code '
-                      '${prompt.approvalCode}.',
+                    TomText(
+                      tomId: 'approval.notes.approvalCodeText',
+                      params: {'code': prompt.approvalCode},
                       style: label,
                     ),
                 ],
               ),
-              if (_error != null) TomSecretsErrorText(_error!),
+              if (_error case final error?)
+                TomSecretsErrorText(
+                  error.kind == 'not_found'
+                      ? text('approval.endedMessage', 'text')
+                      : tomSecretsDescribeAdminError(error),
+                ),
             ],
           ),
         ),
       ),
-      actions: [
-        TextButton(
-          key: const Key('tsm-approval-later'),
-          onPressed: _sending ? null : () => Navigator.of(context).pop(),
-          child: const Text('Later'),
-        ),
-        FilledButton(
-          key: const Key('tsm-approval-answer'),
-          style: _decision == 'never'
-              ? FilledButton.styleFrom(backgroundColor: theme.colorScheme.error)
-              : null,
-          onPressed:
-              _sending ||
-                  (prompt.passkeyNeedsVault &&
-                      _decision == 'once' &&
-                      _vault == null)
-              ? null
-              : () => _answer(c),
-          child: Text(_decision == 'never' ? 'Refuse' : 'Allow'),
-        ),
-      ],
+      actions: actions,
     );
   }
 }
 
 /// The prompt's title: what is asked, and, for a request of another
 /// machine (answered over the approval link), that machine first.
-String _title(TomSecretsApprovalPrompt prompt) {
-  final host = prompt.host;
-  final remote = prompt.linked;
-  final create = prompt.passkeyCreate;
-  if (create != null) {
-    return remote
-        ? '$host asks to save a passkey for ${create.rpId}'
-        : 'Save a passkey for ${create.rpId}?';
+/// Constructed in a widget's `buildContent`.
+Widget _title(TomSecretsApprovalPrompt prompt, TextStyle? style) {
+  const key = Key('tsm-approval-title');
+  final host = prompt.linked ? prompt.host : null;
+  if (prompt.passkeyCreate case final create?) {
+    return TomText(
+      tomId: 'approval.header.savePasskeyText',
+      params: {'host': host, 'site': create.rpId},
+      key: key,
+      style: style,
+    );
   }
-  final what = prompt.browser && prompt.windowsPasskeyPlugin
-      ? 'Windows asks for passkeys'
-      : prompt.browser
-      ? prompt.passkey
-            ? 'The browser extension asks for passkeys'
-            : 'The browser extension asks for logins'
-      : prompt.pick != null
-      ? 'A tool asks for a login'
-      : prompt.ssh == null
-      ? null
-      : prompt.confirmOnly
-      ? 'Confirm an SSH signature'
-      : 'A program wants to use an SSH key';
-  if (what != null) return remote ? '$host: $what' : what;
+  final params = {'host': host};
+  if (prompt.browser && prompt.windowsPasskeyPlugin) {
+    return TomText(
+      tomId: 'approval.header.windowsPasskeysText',
+      params: params,
+      key: key,
+      style: style,
+    );
+  }
+  if (prompt.browser) {
+    return prompt.passkey
+        ? TomText(
+            tomId: 'approval.header.extensionPasskeysText',
+            params: params,
+            key: key,
+            style: style,
+          )
+        : TomText(
+            tomId: 'approval.header.extensionLoginsText',
+            params: params,
+            key: key,
+            style: style,
+          );
+  }
+  if (prompt.pick != null) {
+    return TomText(
+      tomId: 'approval.header.toolLoginText',
+      params: params,
+      key: key,
+      style: style,
+    );
+  }
+  if (prompt.ssh != null) {
+    return prompt.confirmOnly
+        ? TomText(
+            tomId: 'approval.header.confirmSshText',
+            params: params,
+            key: key,
+            style: style,
+          )
+        : TomText(
+            tomId: 'approval.header.useSshText',
+            params: params,
+            key: key,
+            style: style,
+          );
+  }
   // A value request: the secret it names.
-  final first = prompt.refs.firstOrNull;
-  final more = prompt.refs.length > 1
-      ? ' and ${prompt.refs.length - 1} more'
-      : '';
-  if (first == null) {
-    return remote ? '$host asks for secrets' : 'A program asks for secrets';
-  }
-  return remote
-      ? '$host asks for $first$more'
-      : 'A program asks for $first$more';
+  return TomText(
+    tomId: 'approval.header.secretsText',
+    params: {
+      'host': host,
+      'first': prompt.refs.firstOrNull,
+      'more': prompt.refs.length > 1 ? prompt.refs.length - 1 : null,
+    },
+    key: key,
+    style: style,
+  );
 }
 
 /// The program the service's own `tsm` hands the values to: the command
@@ -803,34 +994,48 @@ String? _tsmReceiver(TomSecretsApprovalPrompt prompt) =>
     : prompt.parentScript ?? prompt.parentExe;
 
 /// What a lasting grant of the service's own `tsm` holds for: the program
-/// it hands the values to (protocol.md 7.3).
-String _tsmScope(TomSecretsApprovalPrompt prompt) {
+/// it hands the values to (protocol.md 7.3). Constructed in a widget's
+/// `buildContent`.
+Widget _tsmScope(
+  TomSecretsApprovalPrompt prompt, {
+  Key? key,
+  TextStyle? style,
+}) {
   final receiver = _tsmReceiver(prompt);
+  final run = prompt.args.firstOrNull == 'run';
   if (receiver == null) {
-    return prompt.args.firstOrNull == 'run'
-        ? 'Only Once or Never: tsm run could not name the command it starts, '
-              'and a lasting answer always names who receives the values. To '
-              'approve it lastingly, give tsm run a command it finds (a path, '
-              'or a name on the PATH).'
-        : 'Only Once or Never: tsm could not name the program it hands the '
-              'values to. Its caller cannot be read (over SSH, sshd starts '
-              'it), and a lasting answer always names who receives the '
-              'values. To approve it lastingly, call tsm get from a script '
-              '(the script is named), or start the program with tsm run (the '
-              'command is named).';
+    return run
+        ? TomText(
+            tomId: 'approval.reasons.runUnnamedText',
+            key: key,
+            style: style,
+          )
+        : TomText(
+            tomId: 'approval.reasons.getUnnamedText',
+            key: key,
+            style: style,
+          );
   }
-  if (prompt.args.firstOrNull == 'run') {
-    return 'This holds only for tsm in ${prompt.cwd} starting $receiver '
-        'with these arguments.';
+  if (run) {
+    return TomText(
+      tomId: 'approval.notes.runHoldsText',
+      params: {'folder': prompt.cwd, 'command': receiver},
+      key: key,
+      style: style,
+    );
   }
-  final caller = receiver;
   final launcher = prompt.launcherExe;
   return launcher == null
-      ? 'This holds only when $caller calls tsm get started as now, where who '
-            'started it could not be read (as over SSH). Started by a program '
-            'that can be read (inside bash -c, a terminal), it is another '
-            'chain and asks again.'
-      : 'This holds only when $caller, started by $launcher, calls tsm get; '
-            'started another way (directly over SSH, by another program), it '
-            'is another chain and asks again.';
+      ? TomText(
+          tomId: 'approval.notes.getHoldsUnreadText',
+          params: {'caller': receiver},
+          key: key,
+          style: style,
+        )
+      : TomText(
+          tomId: 'approval.notes.getHoldsText',
+          params: {'caller': receiver, 'launcher': launcher},
+          key: key,
+          style: style,
+        );
 }

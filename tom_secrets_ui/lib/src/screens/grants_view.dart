@@ -17,12 +17,16 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart';
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../ports/desktop_ports.dart';
 import '../state/clients.dart';
 import '../state/service_connection.dart';
+import '../state/text_ref.dart';
+import '../widgets/actions.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'vault_browser.dart' show tomSecretsAge;
@@ -44,28 +48,23 @@ TomSecretsGrantFilter tomSecretsStaleGrantFilter(DateTime now) =>
 /// How the grants are grouped.
 enum TomSecretsGrantGrouping {
   /// By the program they name (the allow list's groups).
-  program('Program'),
+  program,
 
   /// By the device (host) they hold on.
-  device('Device'),
+  device,
 
   /// By their kind of client.
-  kind('Kind'),
+  kind,
 
   /// By the store their secret names.
-  store('Store');
-
-  const TomSecretsGrantGrouping(this.label);
-
-  /// The name shown.
-  final String label;
+  store,
 }
 
 /// The Grants view: every host's grants, or [host]'s alone, starting with
 /// [initialFilter].
-class TomSecretsGrantsView extends StatefulWidget {
+class TomSecretsGrantsView extends TomStatefulWidget {
   /// The view of [host] (null: every host), filtered by [initialFilter].
-  const TomSecretsGrantsView({
+  TomSecretsGrantsView({
     super.key,
     this.host,
     this.initialFilter = const TomSecretsGrantFilter(),
@@ -81,7 +80,8 @@ class TomSecretsGrantsView extends StatefulWidget {
   State<TomSecretsGrantsView> createState() => _GrantsState();
 }
 
-class _GrantsState extends State<TomSecretsGrantsView> {
+class _GrantsState extends TomState<TomSecretsGrantsView> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   List<TomSecretsGrant>? _grants;
   Map<String, TomSecretsGrantDevice> _devices = const {};
   String? _error;
@@ -202,29 +202,29 @@ class _GrantsState extends State<TomSecretsGrantsView> {
 
   void _set(TomSecretsGrantFilter f) => setState(() => _filter = f);
 
+  /// The group [g] is shown under, rendered (call it in `buildContent`):
+  /// grants of one group render the same text.
   String _groupOf(TomSecretsGrant g) => switch (_grouping) {
-    TomSecretsGrantGrouping.program => g.group,
+    TomSecretsGrantGrouping.program => tomSecretsText(g.groupText),
     TomSecretsGrantGrouping.device => g.host,
     TomSecretsGrantGrouping.kind => g.info.kind.label,
-    TomSecretsGrantGrouping.store => g.info.store ?? 'Every store',
+    TomSecretsGrantGrouping.store =>
+      g.info.store ??
+          TomCtr.text(
+            TomCtr.resolvePath('grants.list.everyStoreText', TomScope.current),
+            'label',
+          ),
   };
 
-  Future<String?> _askText(String title, String label, String? value) =>
-      tomSecretsAskText(
-        context,
-        title: title,
-        label: label,
-        value: value,
-        action: 'Filter',
-        fieldKey: const Key('tsm-grants-ask-field'),
-        goKey: const Key('tsm-grants-ask-go'),
-      );
-
   Future<void> _range() async {
-    final text = await _askText(
-      'Devices in an address range',
-      'A range: 10.8.0.0/24, fd00::/8',
-      _filter.hostsIn.firstOrNull,
+    final text = await tomSecretsAskText(
+      context,
+      dialogId: 'grants.range.rangeDialog',
+      fieldId: 'grants.range.rangeField',
+      goId: 'grants.range.filterButton',
+      value: _filter.hostsIn.firstOrNull,
+      fieldKey: const Key('tsm-grants-ask-field'),
+      goKey: const Key('tsm-grants-ask-go'),
     );
     if (text == null || !mounted) return;
     final range = text.trim();
@@ -243,10 +243,14 @@ class _GrantsState extends State<TomSecretsGrantsView> {
   }
 
   Future<void> _program() async {
-    final text = await _askText(
-      'Grants of a program',
-      'A path or path prefix: /home/demo/work/',
-      _filter.program,
+    final text = await tomSecretsAskText(
+      context,
+      dialogId: 'grants.program.programDialog',
+      fieldId: 'grants.program.pathField',
+      goId: 'grants.program.filterButton',
+      value: _filter.program,
+      fieldKey: const Key('tsm-grants-ask-field'),
+      goKey: const Key('tsm-grants-ask-go'),
     );
     if (text == null) return;
     _set(
@@ -256,40 +260,61 @@ class _GrantsState extends State<TomSecretsGrantsView> {
     );
   }
 
+  /// A filter chip that opens the menu [selectId] (its tooltip) of
+  /// [options] (value, name as shown, and the `Option` element of a fixed
+  /// choice or null for a choice from data); the chip [chipId] names the
+  /// chosen ones (`${names}`).
   Widget _menuChip<T>({
     required Key key,
-    required String label,
-    required List<(T, String)> options,
+    required String selectId,
+    required String chipId,
+    required List<(T, String, String?)> options,
     required Set<T> selected,
     required ValueChanged<Set<T>> onChanged,
   }) {
     final names = [
-      for (final (v, n) in options)
+      for (final (v, n, _) in options)
         if (selected.contains(v)) n,
     ];
-    return PopupMenuButton<T>(
+    return TomPopupMenuButton<T>(
+      tomId: selectId,
       key: key,
-      tooltip: label,
       onSelected: (v) => onChanged(
         selected.contains(v) ? ({...selected}..remove(v)) : {...selected, v},
       ),
       itemBuilder: (_) => [
-        for (final (v, n) in options)
-          CheckedPopupMenuItem<T>(
-            value: v,
-            checked: selected.contains(v),
-            child: Text(n),
-          ),
+        for (final (v, n, optionId) in options)
+          if (optionId == null)
+            CheckedPopupMenuItem<T>(
+              value: v,
+              checked: selected.contains(v),
+              child: Text(n),
+            )
+          else
+            TomCheckedPopupMenuItem<T>(
+              tomId: optionId,
+              value: v,
+              checked: selected.contains(v),
+              child: TomText(tomId: optionId),
+            ),
       ],
-      child: Chip(
+      child: TomChip(
+        tomId: chipId,
+        params: {'names': names},
         avatar: Icon(
           selected.isEmpty ? Icons.arrow_drop_down : Icons.filter_alt,
           size: 18,
         ),
-        label: Text(names.isEmpty ? label : '$label: ${names.join(', ')}'),
       ),
     );
   }
+
+  /// The `Option` element of the decision [d].
+  static String _decisionOptionId(String d) => switch (d) {
+    'allow' => 'grants.filters.allowOption',
+    'confirm' => 'grants.filters.confirmOption',
+    _ => 'grants.filters.neverOption',
+  };
 
   List<Widget> _chips(List<TomSecretsGrant> grants) {
     final f = _filter;
@@ -301,49 +326,58 @@ class _GrantsState extends State<TomSecretsGrantsView> {
     }.toList()..sort();
     final stores = {for (final g in grants) ?g.info.store, ?f.store}.toList()
       ..sort();
+    String optionName(String id) =>
+        TomCtr.text(TomCtr.resolvePath(id, TomScope.current), 'label');
     return [
       if (widget.host == null)
         _menuChip<String>(
           key: const Key('tsm-grants-chip-host'),
-          label: 'Device',
-          options: [for (final h in hosts) (h, h)],
+          selectId: 'grants.filters.deviceSelect',
+          chipId: 'grants.filters.deviceChip',
+          options: [for (final h in hosts) (h, h, null)],
           selected: f.hosts,
           onChanged: (v) => _set(_with(hosts: v)),
         ),
       if (labels.isNotEmpty || f.labels.isNotEmpty)
         _menuChip<String>(
           key: const Key('tsm-grants-chip-label'),
-          label: 'Label',
-          options: [for (final l in labels) (l, l)],
+          selectId: 'grants.filters.labelSelect',
+          chipId: 'grants.filters.labelChip',
+          options: [for (final l in labels) (l, l, null)],
           selected: f.labels,
           onChanged: (v) => _set(_with(labels: v)),
         ),
       if (widget.host == null)
-        InputChip(
+        TomInputChip(
+          tomId: 'grants.filters.rangeChip',
           key: const Key('tsm-grants-chip-range'),
-          label: Text(
-            f.hostsIn.isEmpty ? 'Address range…' : 'In ${f.hostsIn.join(', ')}',
-          ),
+          params: {'ranges': f.hostsIn},
           selected: f.hostsIn.isNotEmpty,
-          onPressed: () => unawaited(_range()),
+          onPressed: _actions.trigger('grants.filters.rangeChip', _range),
           onDeleted: f.hostsIn.isEmpty
               ? null
-              : () => _set(_with(hostsIn: const [])),
+              : _actions.trigger(
+                  'grants.filters.rangeChip',
+                  () => _set(_with(hostsIn: const [])),
+                ),
         ),
       _menuChip<TomSecretsGrantKind>(
         key: const Key('tsm-grants-chip-kind'),
-        label: 'Kind',
-        options: [for (final k in TomSecretsGrantKind.values) (k, k.label)],
+        selectId: 'grants.filters.kindSelect',
+        chipId: 'grants.filters.kindChip',
+        options: [
+          for (final k in TomSecretsGrantKind.values) (k, k.label, null),
+        ],
         selected: f.kinds,
         onChanged: (v) => _set(_with(kinds: v)),
       ),
       _menuChip<String>(
         key: const Key('tsm-grants-chip-decision'),
-        label: 'Decision',
-        options: const [
-          ('allow', 'Allow'),
-          ('confirm', 'Confirm each use'),
-          ('never', 'Never'),
+        selectId: 'grants.filters.decisionSelect',
+        chipId: 'grants.filters.decisionChip',
+        options: [
+          for (final d in const ['allow', 'confirm', 'never'])
+            (d, optionName(_decisionOptionId(d)), _decisionOptionId(d)),
         ],
         selected: f.decisions,
         onChanged: (v) => _set(_with(decisions: v)),
@@ -351,8 +385,9 @@ class _GrantsState extends State<TomSecretsGrantsView> {
       if (stores.isNotEmpty)
         _menuChip<String>(
           key: const Key('tsm-grants-chip-store'),
-          label: 'Store',
-          options: [for (final s in stores) (s, s)],
+          selectId: 'grants.filters.storeSelect',
+          chipId: 'grants.filters.storeChip',
+          options: [for (final s in stores) (s, s, null)],
           selected: {?f.store},
           onChanged: (v) {
             final next = v.difference({?f.store});
@@ -361,18 +396,22 @@ class _GrantsState extends State<TomSecretsGrantsView> {
             );
           },
         ),
-      InputChip(
+      TomInputChip(
+        tomId: 'grants.filters.programChip',
         key: const Key('tsm-grants-chip-program'),
-        label: Text(f.program == null ? 'Program…' : 'Under ${f.program}'),
+        params: {'program': f.program},
         selected: f.program != null,
-        onPressed: () => unawaited(_program()),
+        onPressed: _actions.trigger('grants.filters.programChip', _program),
         onDeleted: f.program == null
             ? null
-            : () => _set(_with(clearProgram: true)),
+            : _actions.trigger(
+                'grants.filters.programChip',
+                () => _set(_with(clearProgram: true)),
+              ),
       ),
-      FilterChip(
+      TomFilterChip(
+        tomId: 'grants.filters.unusedChip',
         key: const Key('tsm-grants-chip-stale'),
-        label: const Text('Unused for 6 months'),
         selected: f.unusedSince != null,
         onSelected: (on) => _set(
           on
@@ -380,15 +419,15 @@ class _GrantsState extends State<TomSecretsGrantsView> {
               : _with(clearUnused: true),
         ),
       ),
-      FilterChip(
+      TomFilterChip(
+        tomId: 'grants.filters.neverUsedChip',
         key: const Key('tsm-grants-chip-never-used'),
-        label: const Text('Never used'),
         selected: f.neverUsed,
         onSelected: (on) => _set(_with(neverUsed: on)),
       ),
-      FilterChip(
+      TomFilterChip(
+        tomId: 'grants.filters.endingChip',
         key: const Key('tsm-grants-chip-expiring'),
-        label: const Text('Ending within 30 days'),
         selected: f.expiringWithin != null,
         onSelected: (on) => _set(
           on
@@ -396,25 +435,28 @@ class _GrantsState extends State<TomSecretsGrantsView> {
               : _with(clearExpiring: true),
         ),
       ),
-      FilterChip(
+      TomFilterChip(
+        tomId: 'grants.filters.pinnedChip',
         key: const Key('tsm-grants-chip-pinned'),
-        label: const Text('Pinned'),
         selected: f.pinned == true,
         onSelected: (on) =>
             _set(on ? _with(pinned: true) : _with(clearPinned: true)),
       ),
-      FilterChip(
+      TomFilterChip(
+        tomId: 'grants.filters.pinBrokenChip',
         key: const Key('tsm-grants-chip-pin-broken'),
-        label: const Text('Pin no longer matches'),
         selected: f.pinBroken,
         onSelected: (on) => _set(_with(pinBroken: on)),
       ),
       if (!f.isEmpty)
-        ActionChip(
+        TomActionChip(
+          tomId: 'grants.filters.clearChip',
           key: const Key('tsm-grants-clear'),
           avatar: const Icon(Icons.clear, size: 18),
-          label: const Text('Clear filters'),
-          onPressed: () => _set(const TomSecretsGrantFilter()),
+          onPressed: _actions.trigger(
+            'grants.filters.clearChip',
+            () => _set(const TomSecretsGrantFilter()),
+          ),
         ),
     ];
   }
@@ -426,69 +468,76 @@ class _GrantsState extends State<TomSecretsGrantsView> {
 
   Future<void> _revoke() async {
     final picked = _picked;
-    final go = await showDialog<bool>(
+    final go = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        key: const Key('tsm-grants-revoke-confirm'),
-        title: Text(
-          'Revoke ${picked.length} grant${picked.length == 1 ? '' : 's'}?',
-        ),
-        content: SizedBox(
-          width: 560,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'These programs then ask again, or are refused where no one '
-                'approves. The revocations are written into the primary vault '
-                'in one change; each host takes them at once over its '
-                'approval link, else at its next refresh.',
-              ),
-              SizedBox(height: TomSecretsSpacing.s),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 320),
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final g in picked)
-                      ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          g.subject,
-                          style: TextStyle(
-                            fontFamily: tomSecretsMonospace().fontFamily,
-                            fontSize: 12,
+      builder: (context) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'grants.revoke.revokeDialog',
+          key: const Key('tsm-grants-revoke-confirm'),
+          params: {'count': picked.length},
+          content: SizedBox(
+            width: 560,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TomText(tomId: 'grants.revoke.explanationText'),
+                SizedBox(height: TomSecretsSpacing.s),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 320),
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final g in picked)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            g.subject,
+                            style: TextStyle(
+                              fontFamily: tomSecretsMonospace().fontFamily,
+                              fontSize: 12,
+                            ),
+                          ),
+                          subtitle: TomText(
+                            tomId: 'grants.revoke.grantText',
+                            params: {
+                              'host': g.host,
+                              'secret': tomSecretsText(g.secretTextRef),
+                              'decision': g.decision,
+                            },
                           ),
                         ),
-                        subtitle: Text(
-                          '${g.host} · ${g.secretText} · ${g.decision}',
-                        ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
+              ],
+            ),
+          ),
+          actions: [
+            TomTextButton(
+              tomId: 'common.cancelButton',
+              onPressed: actions.trigger(
+                'common.cancelButton',
+                () => Navigator.pop(context, false),
               ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('tsm-grants-revoke-go'),
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
             ),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(
-              'Revoke ${picked.length} grant${picked.length == 1 ? '' : 's'}',
+            TomFilledButton(
+              tomId: 'grants.revoke.revokeButton',
+              key: const Key('tsm-grants-revoke-go'),
+              params: {'count': picked.length},
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+              ),
+              onPressed: actions.trigger(
+                'grants.revoke.revokeButton',
+                () => Navigator.pop(context, true),
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
     if (go != true || !mounted) return;
     await _run(() async {
@@ -567,8 +616,16 @@ class _GrantsState extends State<TomSecretsGrantsView> {
     );
   }
 
+  /// The `Option` element of the grouping [g].
+  static String _groupingOptionId(TomSecretsGrantGrouping g) => switch (g) {
+    TomSecretsGrantGrouping.program => 'grants.toolbar.programOption',
+    TomSecretsGrantGrouping.device => 'grants.toolbar.deviceOption',
+    TomSecretsGrantGrouping.kind => 'grants.toolbar.kindOption',
+    TomSecretsGrantGrouping.store => 'grants.toolbar.storeOption',
+  };
+
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final grants = _grants;
     if (_error != null) return Center(child: TomSecretsErrorText(_error!));
     if (grants == null) return const Center(child: CircularProgressIndicator());
@@ -595,34 +652,42 @@ class _GrantsState extends State<TomSecretsGrantsView> {
           child: Row(
             children: [
               Expanded(
-                child: TextField(
+                child: TomTextField(
+                  tomId: 'grants.toolbar.grantsSearchField',
                   key: const Key('tsm-grants-search'),
                   controller: _search,
                   decoration: const InputDecoration(
                     isDense: true,
                     prefixIcon: Icon(Icons.search),
-                    hintText: 'Search a program, secret, host or id',
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
               ),
               SizedBox(width: TomSecretsSpacing.m),
-              const Text('Group by'),
+              TomText(tomId: 'grants.toolbar.groupByText'),
               SizedBox(width: TomSecretsSpacing.s),
-              DropdownButton<TomSecretsGrantGrouping>(
+              TomDropdownButton<TomSecretsGrantGrouping>(
+                tomId: 'grants.toolbar.groupSelect',
                 key: const Key('tsm-grants-group'),
                 value: _grouping,
                 isDense: true,
                 items: [
                   for (final g in TomSecretsGrantGrouping.values)
-                    DropdownMenuItem(value: g, child: Text(g.label)),
+                    TomDropdownMenuItem(
+                      tomId: _groupingOptionId(g),
+                      value: g,
+                      child: TomText(tomId: _groupingOptionId(g)),
+                    ),
                 ],
                 onChanged: (g) => setState(() => _grouping = g ?? _grouping),
               ),
-              IconButton(
-                tooltip: 'Read again',
+              TomIconButton(
+                tomId: 'grants.toolbar.reloadIconButton',
                 icon: const Icon(Icons.refresh),
-                onPressed: () => unawaited(_load()),
+                onPressed: _actions.trigger(
+                  'grants.toolbar.reloadIconButton',
+                  _load,
+                ),
               ),
             ],
           ),
@@ -647,7 +712,8 @@ class _GrantsState extends State<TomSecretsGrantsView> {
             spacing: TomSecretsSpacing.s,
             runSpacing: TomSecretsSpacing.s,
             children: [
-              Checkbox(
+              TomCheckbox(
+                tomId: 'grants.selection.allCheckbox',
                 key: const Key('tsm-grants-select-all'),
                 value: allShownPicked,
                 onChanged: keys.isEmpty
@@ -659,58 +725,80 @@ class _GrantsState extends State<TomSecretsGrantsView> {
                       ),
               ),
               Text(
-                '${shown.length} of ${grants.length} grants'
-                '${picked == 0 ? '' : ' · $picked picked'}',
+                TomTexts().count(
+                  'grants.selection.countMessage',
+                  grants.length,
+                  params: {
+                    'shown': shown.length,
+                    'picked': picked == 0 ? null : picked,
+                  },
+                ),
                 key: const Key('tsm-grants-count'),
               ),
               if (picked > 0) ...[
-                FilledButton.icon(
+                TomFilledButton(
+                  tomId: 'grants.selection.revokeButton',
                   key: const Key('tsm-grants-revoke'),
+                  params: {'count': picked},
                   style: FilledButton.styleFrom(
                     backgroundColor: theme.colorScheme.error,
                   ),
                   icon: const Icon(Icons.block, size: 18),
-                  label: Text('Revoke $picked grant${picked == 1 ? '' : 's'}'),
-                  onPressed: _busy ? null : () => unawaited(_revoke()),
+                  onPressed: _busy
+                      ? null
+                      : _actions.trigger(
+                          'grants.selection.revokeButton',
+                          _revoke,
+                        ),
                 ),
-                OutlinedButton(
+                TomOutlinedButton(
+                  tomId: 'grants.selection.confirmButton',
                   key: const Key('tsm-grants-confirm'),
                   onPressed: _busy
                       ? null
-                      : () => unawaited(_update(confirm: true)),
-                  child: const Text('Confirm each use'),
+                      : _actions.trigger(
+                          'grants.selection.confirmButton',
+                          () => _update(confirm: true),
+                        ),
                 ),
-                OutlinedButton(
+                TomOutlinedButton(
+                  tomId: 'grants.selection.renewButton',
                   key: const Key('tsm-grants-renew'),
                   onPressed: _busy
                       ? null
-                      : () => unawaited(
-                          _update(
+                      : _actions.trigger(
+                          'grants.selection.renewButton',
+                          () => _update(
                             expires: DateTime.now().toUtc().add(
                               const Duration(days: 365),
                             ),
                           ),
                         ),
-                  child: const Text('Renew for a year'),
                 ),
-                OutlinedButton(
+                TomOutlinedButton(
+                  tomId: 'grants.selection.shortenButton',
                   key: const Key('tsm-grants-shorten'),
                   onPressed: _busy
                       ? null
-                      : () => unawaited(
-                          _update(
+                      : _actions.trigger(
+                          'grants.selection.shortenButton',
+                          () => _update(
                             expires: DateTime.now().toUtc().add(
                               const Duration(days: 30),
                             ),
                           ),
                         ),
-                  child: const Text('End in 30 days'),
                 ),
-                TextButton.icon(
+                TomTextButton(
+                  tomId: 'grants.selection.exportButton',
                   key: const Key('tsm-grants-export'),
                   icon: const Icon(Icons.download, size: 18),
-                  label: const Text('Export JSON'),
-                  onPressed: _busy ? null : () => unawaited(_export()),
+                  onPressed: _busy
+                      ? null
+                      : _actions.trigger(
+                          'grants.selection.exportButton',
+                          _export,
+                        ),
                 ),
               ],
             ],
@@ -720,9 +808,9 @@ class _GrantsState extends State<TomSecretsGrantsView> {
         Expanded(
           child: groups.isEmpty
               ? Center(
-                  child: Text(
-                    grants.isEmpty ? 'No grants.' : 'No grant matches.',
-                  ),
+                  child: grants.isEmpty
+                      ? TomText(tomId: 'grants.list.noGrantsText')
+                      : TomText(tomId: 'grants.list.noMatchText'),
                 )
               : ListView(
                   key: const Key('tsm-grants-list'),
@@ -742,13 +830,15 @@ class _GrantsState extends State<TomSecretsGrantsView> {
     );
   }
 
+  /// A grant's row (call it in `buildContent`).
   Widget _row(TomSecretsGrant g, ThemeData theme) {
     final info = g.info;
     return ListTile(
       key: Key('tsm-grant-${g.id}'),
       dense: true,
       contentPadding: EdgeInsets.zero,
-      leading: Checkbox(
+      leading: TomCheckbox(
+        tomId: 'grants.list.pickCheckbox',
         key: Key('tsm-grant-pick-${g.id}'),
         value: _selected.contains(g.key),
         onChanged: (on) => setState(
@@ -770,39 +860,42 @@ class _GrantsState extends State<TomSecretsGrantsView> {
           ),
           SizedBox(width: TomSecretsSpacing.s),
           Expanded(
-            child: Text(g.secretText, style: tomSecretsMonospace(fontSize: 12)),
+            child: Text(
+              tomSecretsText(g.secretTextRef),
+              style: tomSecretsMonospace(fontSize: 12),
+            ),
           ),
         ],
       ),
-      subtitle: Text(
-        [
-          g.host,
-          info.kind.label,
-          if (_grouping != TomSecretsGrantGrouping.program) g.subject,
-          if (g.subjectKind == 'exe-token') 'with its client token',
-          if (g.decision == 'confirm') 'each use confirmed',
-          g.lastUsed == null
-              ? 'not used yet'
-              : 'last used ${tomSecretsAge(g.lastUsed!)}',
-          if (info.expires != null)
-            'ends ${info.expires!.toIso8601String().substring(0, 10)}',
-          if (info.pinHolds == false) 'the program changed since its pin',
-          if (!g.accepted) 'signature not accepted',
-        ].join(' · '),
+      subtitle: TomText(
+        tomId: 'grants.list.detailsText',
+        params: {
+          'host': g.host,
+          'kind': info.kind.label,
+          'subject': _grouping != TomSecretsGrantGrouping.program
+              ? g.subject
+              : null,
+          'token': g.subjectKind == 'exe-token',
+          'confirmed': g.decision == 'confirm',
+          'lastUsed': g.lastUsed == null ? null : tomSecretsAge(g.lastUsed!),
+          'ends': info.expires?.toIso8601String().substring(0, 10),
+          'pinChanged': info.pinHolds == false,
+          'notAccepted': !g.accepted,
+        },
       ),
-      trailing: TextButton(
+      trailing: TomTextButton(
+        tomId: 'grants.list.revokeButton',
         key: Key('tsm-grant-revoke-${g.id}'),
         onPressed: _busy
             ? null
-            : () {
+            : _actions.trigger('grants.list.revokeButton', () {
                 setState(() {
                   _selected
                     ..clear()
                     ..add(g.key);
                 });
-                unawaited(_revoke());
-              },
-        child: const Text('Revoke'),
+                return _revoke();
+              }),
       ),
     );
   }
@@ -811,9 +904,9 @@ class _GrantsState extends State<TomSecretsGrantsView> {
 /// The reminder of grants unused for six months: "34 grants unused for 6
 /// months" with Review, which [onReview] answers (opening the Grants view
 /// with that filter); nothing while none is.
-class TomSecretsStaleGrantsReminder extends StatefulWidget {
+class TomSecretsStaleGrantsReminder extends TomStatefulWidget {
   /// The reminder; [onReview] opens the review.
-  const TomSecretsStaleGrantsReminder({super.key, required this.onReview});
+  TomSecretsStaleGrantsReminder({super.key, required this.onReview});
 
   /// Opens the Grants view with the filter of the stale grants.
   final ValueChanged<TomSecretsGrantFilter> onReview;
@@ -822,7 +915,8 @@ class TomSecretsStaleGrantsReminder extends StatefulWidget {
   State<TomSecretsStaleGrantsReminder> createState() => _StaleState();
 }
 
-class _StaleState extends State<TomSecretsStaleGrantsReminder> {
+class _StaleState extends TomState<TomSecretsStaleGrantsReminder> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   int _stale = 0;
   bool _dismissed = false;
 
@@ -847,7 +941,7 @@ class _StaleState extends State<TomSecretsStaleGrantsReminder> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     if (_stale == 0 || _dismissed) return const SizedBox.shrink();
     final theme = Theme.of(context);
     return Material(
@@ -866,21 +960,26 @@ class _StaleState extends State<TomSecretsStaleGrantsReminder> {
             SizedBox(width: TomSecretsSpacing.m),
             Expanded(
               child: Text(
-                '$_stale grant${_stale == 1 ? '' : 's'} unused for 6 months: '
-                'review whether the programs still need them.',
+                TomTexts().count('grants.staleReminder.unusedMessage', _stale),
               ),
             ),
-            TextButton(
+            TomTextButton(
+              tomId: 'grants.staleReminder.reviewButton',
               key: const Key('tsm-grants-stale-review'),
-              onPressed: () => widget.onReview(
-                tomSecretsStaleGrantFilter(DateTime.now().toUtc()),
+              onPressed: _actions.trigger(
+                'grants.staleReminder.reviewButton',
+                () => widget.onReview(
+                  tomSecretsStaleGrantFilter(DateTime.now().toUtc()),
+                ),
               ),
-              child: const Text('Review'),
             ),
-            TextButton(
+            TomTextButton(
+              tomId: 'grants.staleReminder.notNowButton',
               key: const Key('tsm-grants-stale-dismiss'),
-              onPressed: () => setState(() => _dismissed = true),
-              child: const Text('Not now'),
+              onPressed: _actions.trigger(
+                'grants.staleReminder.notNowButton',
+                () => setState(() => _dismissed = true),
+              ),
             ),
           ],
         ),
@@ -889,50 +988,51 @@ class _StaleState extends State<TomSecretsStaleGrantsReminder> {
   }
 }
 
-/// Asks for one line of text in a dialog titled [title], the field labelled
-/// [label] (with [helper]) and holding [value]; answers it, or null when
-/// cancelled.
+/// Asks for one line of text in the dialog [dialogId] (its title, filled
+/// with [params]), the field [fieldId] (its label and helper) holding
+/// [value], confirmed with the button [goId]; answers it, or null when
+/// cancelled. The ids are elements of the caller.
 Future<String?> tomSecretsAskText(
   BuildContext context, {
-  required String title,
-  required String label,
+  required String dialogId,
+  Map<String, Object?>? params,
+  required String fieldId,
+  required String goId,
   String? value,
-  String? helper,
-  required String action,
   Key? dialogKey,
   Key? fieldKey,
   Key? goKey,
-}) => showDialog<String>(
+}) => TomDialogs.showDialog<String>(
   context: context,
   builder: (_) => _AskTextDialog(
     key: dialogKey,
-    title: title,
-    label: label,
+    dialogId: dialogId,
+    params: params,
+    fieldId: fieldId,
+    goId: goId,
     value: value,
-    helper: helper,
-    action: action,
     fieldKey: fieldKey,
     goKey: goKey,
   ),
 );
 
-class _AskTextDialog extends StatefulWidget {
-  const _AskTextDialog({
+class _AskTextDialog extends TomStatefulWidget {
+  _AskTextDialog({
     super.key,
-    required this.title,
-    required this.label,
+    required this.dialogId,
+    required this.params,
+    required this.fieldId,
+    required this.goId,
     required this.value,
-    required this.helper,
-    required this.action,
     required this.fieldKey,
     required this.goKey,
   });
 
-  final String title;
-  final String label;
+  final String dialogId;
+  final Map<String, Object?>? params;
+  final String fieldId;
+  final String goId;
   final String? value;
-  final String? helper;
-  final String action;
   final Key? fieldKey;
   final Key? goKey;
 
@@ -940,7 +1040,8 @@ class _AskTextDialog extends StatefulWidget {
   State<_AskTextDialog> createState() => _AskTextDialogState();
 }
 
-class _AskTextDialogState extends State<_AskTextDialog> {
+class _AskTextDialogState extends TomState<_AskTextDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   late final TextEditingController _field = TextEditingController(
     text: widget.value ?? '',
   );
@@ -952,31 +1053,35 @@ class _AskTextDialogState extends State<_AskTextDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
-    content: SizedBox(
-      width: 420,
-      child: TextField(
-        key: widget.fieldKey,
-        controller: _field,
-        autofocus: true,
-        decoration: InputDecoration(
-          labelText: widget.label,
-          helperText: widget.helper,
+  Widget buildContent(BuildContext context) {
+    final go = _actions.trigger(
+      widget.goId,
+      () => Navigator.pop(context, _field.text),
+    );
+    return TomAlertDialog(
+      tomId: widget.dialogId,
+      params: widget.params,
+      content: SizedBox(
+        width: 420,
+        child: TomTextField(
+          tomId: widget.fieldId,
+          key: widget.fieldKey,
+          controller: _field,
+          autofocus: true,
+          decoration: const InputDecoration(),
+          onSubmitted: (_) => go(),
         ),
-        onSubmitted: (v) => Navigator.pop(context, v),
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        key: widget.goKey,
-        onPressed: () => Navigator.pop(context, _field.text),
-        child: Text(widget.action),
-      ),
-    ],
-  );
+      actions: [
+        TomTextButton(
+          tomId: 'common.cancelButton',
+          onPressed: _actions.trigger(
+            'common.cancelButton',
+            () => Navigator.pop(context),
+          ),
+        ),
+        TomFilledButton(tomId: widget.goId, key: widget.goKey, onPressed: go),
+      ],
+    );
+  }
 }

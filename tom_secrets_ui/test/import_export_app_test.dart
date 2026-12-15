@@ -204,9 +204,7 @@ void main() {
     await pick(tester, '/demo/bitwarden.json');
     expect(
       tester
-          .widget<ChoiceChip>(
-            find.byKey(const Key('tsm-import-format-bitwardenJson')),
-          )
+          .widget<ChoiceChip>(inner<ChoiceChip>(find.byKey(const Key('tsm-import-format-bitwardenJson'))))
           .selected,
       isTrue,
     );
@@ -250,9 +248,7 @@ void main() {
     await pick(tester, '/demo/firefox.csv');
     expect(
       tester
-          .widget<ChoiceChip>(
-            find.byKey(const Key('tsm-import-format-firefoxCsv')),
-          )
+          .widget<ChoiceChip>(inner<ChoiceChip>(find.byKey(const Key('tsm-import-format-firefoxCsv'))))
           .selected,
       isTrue,
     );

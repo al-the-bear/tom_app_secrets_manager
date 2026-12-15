@@ -1008,7 +1008,7 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-paired-grants-laptop')));
     await wait(tester, 3);
     expect(find.text('Grants of laptop'), findsOneWidget);
-    expect(find.text('1 of 1 grants'), findsOneWidget);
+    expect(find.text('1 of 1 grant'), findsOneWidget);
     expect(find.text('Executable /usr/bin/laptop-tool'), findsOneWidget);
     expect(find.byKey(const Key('tsm-grants-chip-host')), findsNothing);
     await tester.pageBack();

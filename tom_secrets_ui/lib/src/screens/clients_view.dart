@@ -19,6 +19,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart'
+    show ScopeCapture, TomTexts;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart'
     show TomSecretsAdminException, TomSecretsGrantFilter;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
@@ -28,8 +31,10 @@ import '../ports/desktop_ports.dart' show TomSecretsHost;
 import '../state/approval_watch.dart';
 import '../state/clients.dart';
 import '../state/service_connection.dart';
+import '../state/text_ref.dart';
 import '../state/usage_alerts.dart';
 import 'alerts_view.dart';
+import '../widgets/actions.dart';
 import '../widgets/style.dart';
 import 'approval_prompt.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
@@ -38,121 +43,156 @@ import 'vault_browser.dart' show tomSecretsAge;
 import '../widgets/selectable.dart';
 
 /// The Clients screen.
-class TomSecretsClientsView extends StatefulWidget {
+class TomSecretsClientsView extends TomStatefulWidget {
   /// The screen.
-  const TomSecretsClientsView({super.key});
+  TomSecretsClientsView({super.key});
 
   @override
   State<TomSecretsClientsView> createState() => _ClientsViewState();
 }
 
-class _ClientsViewState extends State<TomSecretsClientsView> {
+class _ClientsViewState extends TomState<TomSecretsClientsView> {
   /// The filter the Grants tab opens with (the reminder's review).
   TomSecretsGrantFilter _grantsFilter = const TomSecretsGrantFilter();
   int _grantsOpened = 0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final c = context.watch<TomSecretsServiceConnection>();
     final watch = context.watch<TomSecretsApprovalWatch?>();
     final alerts = context.watch<TomSecretsUsageAlerts?>();
     final grantsTab = 1 + (watch == null ? 0 : 1) + (alerts == null ? 0 : 1);
+    final scope = ScopeCapture();
+    // The caption of a tab whose label sits in a badge (the `text` of the
+    // tab's element).
+    String tabText(String? path) => TomCtr.text(path, 'text');
     return DefaultTabController(
       length: grantsTab + 4,
       child: Builder(
-        builder: (context) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TomSecretsStaleGrantsReminder(
-              onReview: (filter) {
-                setState(() {
-                  _grantsFilter = filter;
-                  _grantsOpened++;
-                });
-                DefaultTabController.of(context).animateTo(grantsTab);
-              },
-            ),
-            Material(
-              color: Theme.of(context).colorScheme.surfaceContainerLow,
-              child: TabBar(
-                key: const Key('tsm-clients-tabs'),
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                tabs: [
-                  Tab(
-                    child: Badge.count(
-                      count: c.pendingApprovals,
-                      isLabelVisible: c.pendingApprovals > 0,
-                      child: Padding(
-                        padding: EdgeInsets.only(right: TomSecretsSpacing.s),
-                        child: Text('Approvals'),
-                      ),
-                    ),
-                  ),
-                  if (alerts != null)
-                    Tab(
-                      key: const Key('tsm-alerts-tab'),
+        builder: scope.wrap1(
+          (context) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TomSecretsStaleGrantsReminder(
+                onReview: (filter) {
+                  setState(() {
+                    _grantsFilter = filter;
+                    _grantsOpened++;
+                  });
+                  DefaultTabController.of(context).animateTo(grantsTab);
+                },
+              ),
+              Material(
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                child: TabBar(
+                  key: const Key('tsm-clients-tabs'),
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  tabs: [
+                    TomTab(
+                      tomId: 'clients.tabs.approvalsTab',
                       child: Badge.count(
-                        count: alerts.open.length,
-                        isLabelVisible: alerts.open.isNotEmpty,
+                        count: c.pendingApprovals,
+                        isLabelVisible: c.pendingApprovals > 0,
                         child: Padding(
                           padding: EdgeInsets.only(right: TomSecretsSpacing.s),
-                          child: Text('Alerts'),
+                          child: Text(
+                            tabText(
+                              TomCtr.resolvePath(
+                                'clients.tabs.approvalsTab',
+                                TomScope.current,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  if (watch != null)
-                    Tab(
-                      key: const Key('tsm-watch-tab'),
-                      child: Badge.count(
-                        count: watch.unseen,
-                        isLabelVisible: watch.unseen > 0,
-                        child: Padding(
-                          padding: EdgeInsets.only(right: TomSecretsSpacing.s),
-                          child: Text('Waiting on a server'),
+                    if (alerts != null)
+                      TomTab(
+                        tomId: 'clients.tabs.alertsTab',
+                        key: const Key('tsm-alerts-tab'),
+                        child: Badge.count(
+                          count: alerts.open.length,
+                          isLabelVisible: alerts.open.isNotEmpty,
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              right: TomSecretsSpacing.s,
+                            ),
+                            child: Text(
+                              tabText(
+                                TomCtr.resolvePath(
+                                  'clients.tabs.alertsTab',
+                                  TomScope.current,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
+                    if (watch != null)
+                      TomTab(
+                        tomId: 'clients.tabs.watchTab',
+                        key: const Key('tsm-watch-tab'),
+                        child: Badge.count(
+                          count: watch.unseen,
+                          isLabelVisible: watch.unseen > 0,
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              right: TomSecretsSpacing.s,
+                            ),
+                            child: Text(
+                              tabText(
+                                TomCtr.resolvePath(
+                                  'clients.tabs.watchTab',
+                                  TomScope.current,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    TomTab(tomId: 'clients.tabs.grantsTab'),
+                    TomTab(tomId: 'clients.tabs.preApproveTab'),
+                    TomTab(tomId: 'clients.tabs.codeTab'),
+                    TomTab(tomId: 'clients.tabs.auditTab'),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    _ApprovalsTab(),
+                    if (alerts != null) TomSecretsAlertsView(alerts),
+                    if (watch != null) _WatchTab(watch),
+                    TomSecretsGrantsView(
+                      key: ValueKey('grants-$_grantsOpened'),
+                      initialFilter: _grantsFilter,
                     ),
-                  const Tab(text: 'Grants'),
-                  const Tab(text: 'Pre-approve'),
-                  const Tab(text: 'Approval code'),
-                  const Tab(text: 'Audit log'),
-                ],
+                    _PreApproveTab(),
+                    _ApprovalCodeTab(),
+                    _AuditTab(),
+                  ],
+                ),
               ),
-            ),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  const _ApprovalsTab(),
-                  if (alerts != null) TomSecretsAlertsView(alerts),
-                  if (watch != null) _WatchTab(watch),
-                  TomSecretsGrantsView(
-                    key: ValueKey('grants-$_grantsOpened'),
-                    initialFilter: _grantsFilter,
-                  ),
-                  const _PreApproveTab(),
-                  const _ApprovalCodeTab(),
-                  const _AuditTab(),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _ApprovalsTab extends StatelessWidget {
-  const _ApprovalsTab();
+class _ApprovalsTab extends TomStatelessWidget {
+  _ApprovalsTab();
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final c = context.watch<TomSecretsServiceConnection>();
     final prompts = c.prompts;
     if (prompts.isEmpty) {
-      return const Center(child: Text('No request waits for an approval.'));
+      return Center(child: TomText(tomId: 'clients.waiting.emptyText'));
     }
+    final actions = TomSecretsActions();
     return ListView(
       key: const Key('tsm-approvals-list'),
       padding: EdgeInsets.all(TomSecretsSpacing.s),
@@ -172,12 +212,14 @@ class _ApprovalsTab extends StatelessWidget {
                 style: const TextStyle(fontWeight: FontWeight.w500),
               ),
               subtitle: Text(p.refs.join(', ')),
-              trailing: FilledButton.tonal(
+              trailing: TomFilledButton(
+                tomId: 'clients.waiting.answerButton',
+                tonal: true,
                 key: Key('tsm-approval-open-${p.approvalId}'),
-                onPressed: () => unawaited(
-                  tomSecretsShowApprovalPrompt(context, p.approvalId),
+                onPressed: actions.trigger(
+                  'clients.waiting.answerButton',
+                  () => tomSecretsShowApprovalPrompt(context, p.approvalId),
                 ),
-                child: const Text('Answer…'),
               ),
             ),
           ),
@@ -188,8 +230,8 @@ class _ApprovalsTab extends StatelessWidget {
 
 /// The approval watch: the requests the paired servers published while
 /// they wait with an approval code, polled while the switch is on.
-class _WatchTab extends StatefulWidget {
-  const _WatchTab(this.watch);
+class _WatchTab extends TomStatefulWidget {
+  _WatchTab(this.watch);
 
   final TomSecretsApprovalWatch watch;
 
@@ -197,9 +239,11 @@ class _WatchTab extends StatefulWidget {
   State<_WatchTab> createState() => _WatchTabState();
 }
 
-class _WatchTabState extends State<_WatchTab> {
+class _WatchTabState extends TomState<_WatchTab> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
+
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final watch = widget.watch;
     // Shown: what appeared is seen.
     if (watch.unseen > 0) {
@@ -211,28 +255,29 @@ class _WatchTabState extends State<_WatchTab> {
       padding: EdgeInsets.all(TomSecretsSpacing.m),
       children: [
         TomSecretsSection(
-          title: 'Requests waiting on your servers',
+          title: TomCtr.text(
+            TomCtr.resolvePath(
+              'clients.watch.requestsSection',
+              TomScope.current,
+            ),
+            'title',
+          ),
           copyable: true,
           icon: Icons.dns_rounded,
           children: [
-            const Text(
-              'A server that cannot reach this desktop publishes the '
-              'requests that wait on it beside the primary vault, signed '
-              'with its own key and readable only by its approvers. Your '
-              'answer reaches the server at its next fetch, within 20 '
-              'seconds; nothing is typed there.',
-            ),
-            SwitchListTile(
+            TomText(tomId: 'clients.watch.explanationText'),
+            TomSwitchListTile(
+              tomId: 'clients.watch.watchSwitch',
               key: const Key('tsm-watch-switch'),
               contentPadding: EdgeInsets.zero,
-              title: const Text('Watch my servers (every 15 seconds)'),
               value: watch.watching,
               onChanged: (on) => unawaited(watch.setWatching(on)),
             ),
             for (final MapEntry(key: host, value: error)
                 in watch.errors.entries)
-              Text(
-                '$host: its list could not be read ($error).',
+              TomText(
+                tomId: 'clients.watch.readErrorText',
+                params: {'host': host, 'error': error},
                 key: Key('tsm-watch-error-$host'),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
@@ -241,7 +286,7 @@ class _WatchTabState extends State<_WatchTab> {
         if (watch.watching && requests.isEmpty)
           Padding(
             padding: EdgeInsets.all(TomSecretsSpacing.l),
-            child: Center(child: Text('No request waits on a server.')),
+            child: Center(child: TomText(tomId: 'clients.watch.emptyText')),
           ),
         for (final MapEntry(key: host, value: list) in requests.entries)
           for (final MapEntry(key: program, value: items) in {
@@ -279,7 +324,10 @@ class _WatchTabState extends State<_WatchTab> {
                           top: TomSecretsSpacing.xs,
                           left: TomSecretsSpacing.xs,
                         ),
-                        child: Text('SHA-256 ${items.first.hash}…'),
+                        child: TomText(
+                          tomId: 'clients.watch.hashText',
+                          params: {'hash': items.first.hash},
+                        ),
                       ),
                     if (items.first.parent != null)
                       Padding(
@@ -287,22 +335,33 @@ class _WatchTabState extends State<_WatchTab> {
                           top: TomSecretsSpacing.xs,
                           left: TomSecretsSpacing.xs,
                         ),
-                        child: Text('Started by ${items.first.parent}'),
+                        child: TomText(
+                          tomId: 'clients.watch.startedByText',
+                          params: {'parent': items.first.parent},
+                        ),
                       ),
                     for (final r in items)
                       ListTile(
                         key: Key('tsm-watch-${r.host}-${r.approvalId}'),
                         dense: true,
                         title: Text(r.refs.join(', ')),
-                        subtitle: Text(
-                          'Code ${r.code}'
-                          '${r.expires == null ? '' : ', waits until ${_clock(r.expires!)}'}',
+                        subtitle: TomText(
+                          tomId: 'clients.watch.codeText',
+                          params: {
+                            'code': r.code,
+                            'until': r.expires == null
+                                ? null
+                                : _clock(r.expires!),
+                          },
                         ),
-                        trailing: FilledButton.tonal(
+                        trailing: TomFilledButton(
+                          tomId: 'clients.watch.answerButton',
+                          tonal: true,
                           key: Key('tsm-watch-answer-${r.approvalId}'),
-                          onPressed: () =>
-                              unawaited(_answer(context, watch, r)),
-                          child: const Text('Answer…'),
+                          onPressed: _actions.trigger(
+                            'clients.watch.answerButton',
+                            () => _answer(context, watch, r),
+                          ),
                         ),
                       ),
                   ],
@@ -322,7 +381,7 @@ class _WatchTabState extends State<_WatchTab> {
     TomSecretsApprovalWatch watch,
     TomSecretsWatchedRequest r,
   ) async {
-    final chosen = await showDialog<_WatchAnswer>(
+    final chosen = await TomDialogs.showDialog<_WatchAnswer>(
       context: context,
       builder: (_) => _WatchAnswerDialog(r),
     );
@@ -339,7 +398,7 @@ class _WatchTabState extends State<_WatchTab> {
     } on TomSecretsAdminException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tomSecretsDescribeAdminError(e))),
+          TomSnackBar(content: Text(tomSecretsDescribeAdminError(e))),
         );
       }
     }
@@ -356,8 +415,8 @@ typedef _WatchAnswer = ({
 
 /// The answer to a published request: once by default; a lasting answer
 /// covers this reference and is pinned unless chosen otherwise.
-class _WatchAnswerDialog extends StatefulWidget {
-  const _WatchAnswerDialog(this.request);
+class _WatchAnswerDialog extends TomStatefulWidget {
+  _WatchAnswerDialog(this.request);
 
   final TomSecretsWatchedRequest request;
 
@@ -365,7 +424,8 @@ class _WatchAnswerDialog extends StatefulWidget {
   State<_WatchAnswerDialog> createState() => _WatchAnswerDialogState();
 }
 
-class _WatchAnswerDialogState extends State<_WatchAnswerDialog> {
+class _WatchAnswerDialogState extends TomState<_WatchAnswerDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   String _decision = 'once';
   String _secret = 'ref';
   bool _pinned = true;
@@ -382,11 +442,12 @@ class _WatchAnswerDialogState extends State<_WatchAnswerDialog> {
   bool get _lasting => _decision != 'once' && _decision != 'never';
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final r = widget.request;
-    return AlertDialog(
+    return TomAlertDialog(
+      tomId: 'clients.watchAnswer.requestDialog',
+      params: {'host': r.host},
       key: const Key('tsm-watch-dialog'),
-      title: Text('A request on ${r.host}'),
       content: SizedBox(
         width: 520,
         child: Column(
@@ -397,72 +458,80 @@ class _WatchAnswerDialogState extends State<_WatchAnswerDialog> {
               r.program,
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
-            if (r.parent != null) Text('Started by ${r.parent}'),
-            if (r.unit != null) Text('In the systemd unit ${r.unit}'),
+            if (r.parent != null)
+              TomText(
+                tomId: 'clients.watch.startedByText',
+                params: {'parent': r.parent},
+              ),
+            if (r.unit != null)
+              TomText(
+                tomId: 'clients.watchAnswer.unitText',
+                params: {'unit': r.unit},
+              ),
             SizedBox(height: TomSecretsSpacing.s),
-            Text('Asks for ${r.refs.join(', ')}'),
+            TomText(
+              tomId: 'clients.watchAnswer.asksText',
+              params: {'refs': r.refs},
+            ),
             SizedBox(height: TomSecretsSpacing.m),
             Wrap(
               spacing: TomSecretsSpacing.s,
               runSpacing: TomSecretsSpacing.s,
               children: [
-                for (final (value, text) in const [
-                  ('once', 'Once'),
-                  ('always', 'Always'),
-                  ('confirm', 'Always, confirm each use'),
-                  ('folder', 'Always for a folder'),
-                  ('never', 'Never'),
+                for (final (value, id) in const [
+                  ('once', 'clients.watchAnswer.onceChip'),
+                  ('always', 'clients.watchAnswer.alwaysChip'),
+                  ('confirm', 'clients.watchAnswer.confirmChip'),
+                  ('folder', 'clients.watchAnswer.folderChip'),
+                  ('never', 'clients.watchAnswer.neverChip'),
                 ])
-                  ChoiceChip(
+                  TomChoiceChip(
+                    tomId: id,
                     key: Key('tsm-watch-decision-$value'),
-                    label: Text(text),
                     selected: _decision == value,
                     onSelected: (_) => setState(() => _decision = value),
                   ),
               ],
             ),
             if (_decision == 'folder')
-              TextField(
+              TomTextField(
+                tomId: 'clients.watchAnswer.folderField',
                 key: const Key('tsm-watch-folder'),
                 controller: _folder,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  labelText: 'The folder the grant covers',
-                  isDense: true,
-                ),
+                decoration: const InputDecoration(isDense: true),
               ),
             if (_lasting) ...[
               SizedBox(height: TomSecretsSpacing.s),
               Wrap(
                 spacing: TomSecretsSpacing.s,
                 children: [
-                  for (final (value, text) in const [
-                    ('ref', 'This secret'),
-                    ('store', 'Its whole vault'),
-                    ('all', 'Every secret'),
+                  for (final (value, id) in const [
+                    ('ref', 'clients.watchAnswer.thisSecretChip'),
+                    ('store', 'clients.watchAnswer.wholeVaultChip'),
+                    ('all', 'clients.watchAnswer.everySecretChip'),
                   ])
-                    ChoiceChip(
+                    TomChoiceChip(
+                      tomId: id,
                       key: Key('tsm-watch-secret-$value'),
-                      label: Text(text),
                       selected: _secret == value,
                       onSelected: (_) => setState(() => _secret = value),
                     ),
                 ],
               ),
-              SwitchListTile(
+              TomSwitchListTile(
+                tomId: 'clients.watchAnswer.pinSwitch',
                 key: const Key('tsm-watch-pin'),
                 contentPadding: EdgeInsets.zero,
-                title: const Text(
-                  'Only while the program file is unchanged (pinned)',
-                ),
                 value: _pinned,
                 onChanged: (v) => setState(() => _pinned = v),
               ),
               if (r.unit != null)
-                SwitchListTile(
+                TomSwitchListTile(
+                  tomId: 'clients.watchAnswer.unitSwitch',
+                  params: {'unit': r.unit},
                   key: const Key('tsm-watch-unit'),
                   contentPadding: EdgeInsets.zero,
-                  title: Text('Only when started by ${r.unit}'),
                   value: _unitPinned,
                   onChanged: (v) => setState(() => _unitPinned = v),
                 ),
@@ -471,41 +540,48 @@ class _WatchAnswerDialogState extends State<_WatchAnswerDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+        TomTextButton(
+          tomId: 'common.cancelButton',
+          onPressed: _actions.trigger(
+            'common.cancelButton',
+            () => Navigator.of(context).pop(),
+          ),
         ),
-        FilledButton(
+        TomFilledButton(
+          tomId: 'clients.watchAnswer.answerButton',
           key: const Key('tsm-watch-send'),
           onPressed: _decision == 'folder' && _folder.text.trim().isEmpty
               ? null
-              : () => Navigator.of(context).pop<_WatchAnswer>((
-                  decision: _decision,
-                  secret: _lasting ? _secret : 'ref',
-                  folder: _decision == 'folder' ? _folder.text.trim() : null,
-                  pinned: _pinned,
-                  unitPinned: _unitPinned && r.unit != null,
-                )),
-          child: const Text('Answer'),
+              : _actions.trigger(
+                  'clients.watchAnswer.answerButton',
+                  () => Navigator.of(context).pop<_WatchAnswer>((
+                    decision: _decision,
+                    secret: _lasting ? _secret : 'ref',
+                    folder: _decision == 'folder' ? _folder.text.trim() : null,
+                    pinned: _pinned,
+                    unitPinned: _unitPinned && r.unit != null,
+                  )),
+                ),
         ),
       ],
     );
   }
 }
 
-/// The subject kinds a pre-approval or a code's grant may name.
+/// The subject kinds a pre-approval or a code's grant may name, with the
+/// option that names each.
 const _subjectKinds = [
-  ('exe', 'Executable'),
-  ('exe-from', 'Executable started by a parent'),
-  ('script', 'Script (interpreter and script)'),
-  ('folder', 'Folder'),
-  ('interpreter', 'Interpreter'),
+  ('exe', 'clients.grantFields.exeOption'),
+  ('exe-from', 'clients.grantFields.exeFromOption'),
+  ('script', 'clients.grantFields.scriptOption'),
+  ('folder', 'clients.grantFields.folderOption'),
+  ('interpreter', 'clients.grantFields.interpreterOption'),
 ];
 
 /// Host, subject, secret and pin fields, shared by the pre-approval and the
 /// approval code's grant.
-class _GrantFields extends StatelessWidget {
-  const _GrantFields({
+class _GrantFields extends TomStatelessWidget {
+  _GrantFields({
     required this.kind,
     required this.onKind,
     required this.path,
@@ -514,10 +590,7 @@ class _GrantFields extends StatelessWidget {
     required this.secret,
     required this.pin,
     required this.onPin,
-    this.secretLabel = 'Secret',
-    this.secretHelp =
-        'a reference (e.g. telegram.bot_token), store <name>, '
-        'or all',
+    this.sshKeys = false,
   });
 
   final String kind;
@@ -525,79 +598,84 @@ class _GrantFields extends StatelessWidget {
   final TextEditingController path;
   final TextEditingController interpreter;
   final TextEditingController parent;
-  final String secretLabel;
-  final String secretHelp;
+
+  /// The secret names the ssh-agent's keys (the Keys field instead of the
+  /// Secret field).
+  final bool sshKeys;
   final TextEditingController secret;
   final bool pin;
   final ValueChanged<bool> onPin;
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget buildContent(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: TomSecretsSpacing.s,
     children: [
-      DropdownButtonFormField<String>(
+      TomDropdownButtonFormField<String>(
+        tomId: 'clients.grantFields.whoSelect',
         key: const Key('tsm-grant-kind'),
         isExpanded: true,
-        initialValue: kind,
-        decoration: const InputDecoration(labelText: 'Who', isDense: true),
+        value: kind,
+        decoration: InputDecoration(
+          labelText: TomCtr.text(
+            TomCtr.resolvePath(
+              'clients.grantFields.whoSelect',
+              TomScope.current,
+            ),
+            'label',
+          ),
+          isDense: true,
+        ),
         items: [
-          for (final (value, text) in _subjectKinds)
-            DropdownMenuItem(
+          for (final (value, id) in _subjectKinds)
+            TomDropdownMenuItem(
+              tomId: id,
               value: value,
-              child: Text(text, overflow: TextOverflow.ellipsis),
+              child: TomText(tomId: id, overflow: TextOverflow.ellipsis),
             ),
         ],
         onChanged: (v) => onKind(v ?? kind),
       ),
       if (kind == 'exe-from')
-        TextField(
+        TomTextField(
+          tomId: 'clients.grantFields.parentField',
           key: const Key('tsm-grant-parent'),
           controller: parent,
-          decoration: const InputDecoration(
-            labelText: 'Started by (the parent executable, path)',
-            helperText: 'e.g. /usr/bin/git for the ssh git starts',
-            isDense: true,
-          ),
+          decoration: const InputDecoration(isDense: true),
         ),
       if (kind == 'script')
-        TextField(
+        TomTextField(
+          tomId: 'clients.grantFields.interpreterField',
           key: const Key('tsm-grant-interpreter'),
           controller: interpreter,
-          decoration: const InputDecoration(
-            labelText: 'Interpreter (path)',
-            isDense: true,
-          ),
+          decoration: const InputDecoration(isDense: true),
         ),
-      TextField(
+      TomTextField(
+        tomId: switch (kind) {
+          'script' => 'clients.grantFields.scriptPathField',
+          'folder' => 'clients.grantFields.folderPathField',
+          'interpreter' => 'clients.grantFields.interpreterPathField',
+          _ => 'clients.grantFields.executablePathField',
+        },
         key: const Key('tsm-grant-path'),
         controller: path,
-        decoration: InputDecoration(
-          labelText: switch (kind) {
-            'script' => 'Script (path)',
-            'folder' => 'Folder (path)',
-            'interpreter' => 'Interpreter (path)',
-            _ => 'Executable (path)',
-          },
-          isDense: true,
-        ),
+        decoration: const InputDecoration(isDense: true),
       ),
-      TextField(
+      TomTextField(
+        tomId: sshKeys
+            ? 'clients.grantFields.keysField'
+            : 'clients.grantFields.secretField',
         key: const Key('tsm-grant-secret'),
         controller: secret,
-        decoration: InputDecoration(
-          labelText: secretLabel,
-          helperText: secretHelp,
-          isDense: true,
-        ),
+        decoration: const InputDecoration(isDense: true),
       ),
-      CheckboxListTile(
+      TomCheckboxListTile(
+        tomId: 'clients.grantFields.pinCheckbox',
         key: const Key('tsm-grant-pin'),
         dense: true,
         contentPadding: EdgeInsets.zero,
         value: pin,
         onChanged: (v) => onPin(v == true),
-        title: const Text('Only while the program file is unchanged (pinned)'),
       ),
     ],
   );
@@ -624,14 +702,15 @@ class _GrantFields extends StatelessWidget {
   }
 }
 
-class _PreApproveTab extends StatefulWidget {
-  const _PreApproveTab();
+class _PreApproveTab extends TomStatefulWidget {
+  _PreApproveTab();
 
   @override
   State<_PreApproveTab> createState() => _PreApproveState();
 }
 
-class _PreApproveState extends State<_PreApproveTab> {
+class _PreApproveState extends TomState<_PreApproveTab> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final _host = TextEditingController();
   final _path = TextEditingController();
   final _interpreter = TextEditingController();
@@ -643,7 +722,11 @@ class _PreApproveState extends State<_PreApproveTab> {
   bool _pin = true;
   bool _ssh = false;
   bool _forward = false;
-  String? _message;
+
+  /// The message under the button: a text of the screen, or the service's
+  /// refusal ([_failure]).
+  TomSecretsTextRef? _message;
+  TomSecretsAdminException? _failure;
 
   @override
   void dispose() {
@@ -652,6 +735,11 @@ class _PreApproveState extends State<_PreApproveTab> {
     }
     super.dispose();
   }
+
+  void _say(TomSecretsTextRef message) => setState(() {
+    _message = message;
+    _failure = null;
+  });
 
   /// The grant's secret: as typed, or for the ssh-agent the agent secret of
   /// the keys typed with the hosts and forwarding (protocol.md 7.6); null
@@ -668,10 +756,7 @@ class _PreApproveState extends State<_PreApproveTab> {
       forward: _forward,
     );
     if (!ssh.valid) {
-      setState(
-        () => _message =
-            'Forwarding is only for one key and named hosts (DP-49).',
-      );
+      _say((id: 'clients.preApprove.forwardingMessage', params: const {}));
       return null;
     }
     return ssh.text;
@@ -687,7 +772,7 @@ class _PreApproveState extends State<_PreApproveTab> {
     if (_host.text.trim().isEmpty ||
         subject == null ||
         _secret.text.trim().isEmpty) {
-      setState(() => _message = 'Host, who and secret are needed.');
+      _say((id: 'clients.preApprove.neededMessage', params: const {}));
       return;
     }
     final secret = _secretOf();
@@ -704,123 +789,141 @@ class _PreApproveState extends State<_PreApproveTab> {
         pin: _pin ? 'hash' : 'off',
       );
       if (mounted) {
-        setState(() => _message = 'Added for ${_host.text.trim()}.');
+        _say((
+          id: 'clients.preApprove.addedMessage',
+          params: {'host': _host.text.trim()},
+        ));
       }
     } on TomSecretsAdminException catch (e) {
-      if (mounted) setState(() => _message = tomSecretsDescribeAdminError(e));
+      if (mounted) {
+        setState(() {
+          _message = null;
+          _failure = e;
+        });
+      }
     }
   }
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: EdgeInsets.all(TomSecretsSpacing.m),
-    child: Align(
-      alignment: Alignment.topLeft,
-      child: SizedBox(
-        width: 560,
-        child: TomSecretsSection(
-          title: 'Pre-approve a client for a host',
-          icon: Icons.playlist_add_check_rounded,
-          children: [
-            TextField(
-              key: const Key('tsm-grant-host'),
-              controller: _host,
-              decoration: const InputDecoration(
-                labelText: 'Host',
-                isDense: true,
+  Widget buildContent(BuildContext context) {
+    final failure = _failure;
+    final message = failure != null
+        ? tomSecretsDescribeAdminError(failure)
+        : _message == null
+        ? null
+        : tomSecretsText(_message!);
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(TomSecretsSpacing.m),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: 560,
+          child: TomSecretsSection(
+            title: TomCtr.text(
+              TomCtr.resolvePath(
+                'clients.preApprove.preApproveSection',
+                TomScope.current,
               ),
+              'title',
             ),
-            CheckboxListTile(
-              key: const Key('tsm-grant-ssh'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              value: _ssh,
-              onChanged: (v) => setState(() => _ssh = v == true),
-              title: const Text('For the ssh-agent (SSH keys)'),
-            ),
-            _GrantFields(
-              kind: _kind,
-              onKind: (k) => setState(() => _kind = k),
-              path: _path,
-              interpreter: _interpreter,
-              parent: _parent,
-              secret: _secret,
-              pin: _pin,
-              onPin: (v) => setState(() => _pin = v),
-              secretLabel: _ssh ? 'Keys' : 'Secret',
-              secretHelp: _ssh
-                  ? "a key entry's reference (store/~uuid or store/path), "
-                        'store <name>, or all'
-                  : 'a reference (e.g. telegram.bot_token), store <name>, '
-                        'or all',
-            ),
-            if (_ssh) ...[
-              TextField(
-                key: const Key('tsm-grant-ssh-hosts'),
-                controller: _sshHosts,
-                decoration: const InputDecoration(
-                  labelText: 'Only for these hosts',
-                  helperText:
-                      'host key fingerprints (SHA256:…, ssh-keygen -lf), '
-                      'comma separated; empty: any host',
-                  isDense: true,
-                ),
+            icon: Icons.playlist_add_check_rounded,
+            children: [
+              TomTextField(
+                tomId: 'clients.preApprove.hostField',
+                key: const Key('tsm-grant-host'),
+                controller: _host,
+                decoration: const InputDecoration(isDense: true),
               ),
-              CheckboxListTile(
-                key: const Key('tsm-grant-ssh-forward'),
+              TomCheckboxListTile(
+                tomId: 'clients.preApprove.sshCheckbox',
+                key: const Key('tsm-grant-ssh'),
                 dense: true,
                 contentPadding: EdgeInsets.zero,
-                value: _forward,
-                onChanged: (v) => setState(() => _forward = v == true),
-                title: const Text(
-                  'Also over a forwarded agent (ssh -A); each signature is '
-                  'confirmed',
+                value: _ssh,
+                onChanged: (v) => setState(() => _ssh = v == true),
+              ),
+              _GrantFields(
+                kind: _kind,
+                onKind: (k) => setState(() => _kind = k),
+                path: _path,
+                interpreter: _interpreter,
+                parent: _parent,
+                secret: _secret,
+                pin: _pin,
+                onPin: (v) => setState(() => _pin = v),
+                sshKeys: _ssh,
+              ),
+              if (_ssh) ...[
+                TomTextField(
+                  tomId: 'clients.preApprove.sshHostsField',
+                  key: const Key('tsm-grant-ssh-hosts'),
+                  controller: _sshHosts,
+                  decoration: const InputDecoration(isDense: true),
                 ),
+                TomCheckboxListTile(
+                  tomId: 'clients.preApprove.forwardCheckbox',
+                  key: const Key('tsm-grant-ssh-forward'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: _forward,
+                  onChanged: (v) => setState(() => _forward = v == true),
+                ),
+              ],
+              TomSegmentedButton<String>(
+                tomId: 'clients.preApprove.decisionSelect',
+                key: const Key('tsm-grant-decision'),
+                segments: [
+                  ButtonSegment(
+                    value: 'allow',
+                    label: TomText(tomId: 'clients.preApprove.allowOption'),
+                  ),
+                  ButtonSegment(
+                    value: 'confirm',
+                    label: TomText(tomId: 'clients.preApprove.confirmOption'),
+                  ),
+                  ButtonSegment(
+                    value: 'never',
+                    label: TomText(tomId: 'clients.preApprove.neverOption'),
+                  ),
+                ],
+                selected: {_decision},
+                onSelectionChanged: (s) => setState(() => _decision = s.single),
+              ),
+              SizedBox(height: TomSecretsSpacing.s),
+              Row(
+                children: [
+                  TomFilledButton(
+                    tomId: 'clients.preApprove.addButton',
+                    key: const Key('tsm-grant-add'),
+                    onPressed: _actions.trigger(
+                      'clients.preApprove.addButton',
+                      _add,
+                    ),
+                  ),
+                  SizedBox(width: TomSecretsSpacing.m),
+                  if (message != null)
+                    Expanded(
+                      child: Text(message, key: const Key('tsm-grant-message')),
+                    ),
+                ],
               ),
             ],
-            SegmentedButton<String>(
-              key: const Key('tsm-grant-decision'),
-              segments: const [
-                ButtonSegment(value: 'allow', label: Text('Allow')),
-                ButtonSegment(
-                  value: 'confirm',
-                  label: Text('Allow, confirm each use'),
-                ),
-                ButtonSegment(value: 'never', label: Text('Never')),
-              ],
-              selected: {_decision},
-              onSelectionChanged: (s) => setState(() => _decision = s.single),
-            ),
-            SizedBox(height: TomSecretsSpacing.s),
-            Row(
-              children: [
-                FilledButton(
-                  key: const Key('tsm-grant-add'),
-                  onPressed: () => unawaited(_add()),
-                  child: const Text('Add the grant'),
-                ),
-                SizedBox(width: TomSecretsSpacing.m),
-                if (_message != null)
-                  Expanded(
-                    child: Text(_message!, key: const Key('tsm-grant-message')),
-                  ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-class _ApprovalCodeTab extends StatefulWidget {
-  const _ApprovalCodeTab();
+class _ApprovalCodeTab extends TomStatefulWidget {
+  _ApprovalCodeTab();
 
   @override
   State<_ApprovalCodeTab> createState() => _ApprovalCodeState();
 }
 
-class _ApprovalCodeState extends State<_ApprovalCodeTab> {
+class _ApprovalCodeState extends TomState<_ApprovalCodeTab> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final _host = TextEditingController();
   final _code = TextEditingController();
   final _path = TextEditingController();
@@ -831,7 +934,11 @@ class _ApprovalCodeState extends State<_ApprovalCodeTab> {
   String _decision = 'once';
   bool _pin = true;
   String? _token;
-  String? _message;
+
+  /// The message under the token: a text of the screen, or the service's
+  /// refusal ([_failure]).
+  TomSecretsTextRef? _message;
+  TomSecretsAdminException? _failure;
 
   @override
   void dispose() {
@@ -847,7 +954,10 @@ class _ApprovalCodeState extends State<_ApprovalCodeTab> {
     final host = _host.text.trim();
     final code = _code.text.trim();
     if (host.isEmpty || code.isEmpty) {
-      setState(() => _message = 'The host and its code are needed.');
+      setState(() {
+        _message = (id: 'clients.code.neededMessage', params: const {});
+        _failure = null;
+      });
       return;
     }
     // A lasting decision is applied from the signed grant only (protocol.md
@@ -862,11 +972,10 @@ class _ApprovalCodeState extends State<_ApprovalCodeTab> {
           )
         : null;
     if (_lasting && (subject == null || _secret.text.trim().isEmpty)) {
-      setState(
-        () => _message =
-            'A lasting answer needs who asks and the secret, as the host '
-            'shows them (tsm approvals).',
-      );
+      setState(() {
+        _message = (id: 'clients.code.lastingMessage', params: const {});
+        _failure = null;
+      });
       return;
     }
     final api = TomSecretsClientsApi(
@@ -890,140 +999,156 @@ class _ApprovalCodeState extends State<_ApprovalCodeTab> {
       if (mounted) {
         setState(() {
           _token = token;
+          _failure = null;
           _message = subject == null
               ? null
-              : 'The grant for $host is written; it applies once the host '
-                    'reads the vault again.';
+              : (id: 'clients.code.writtenMessage', params: {'host': host});
         });
       }
     } on TomSecretsAdminException catch (e) {
       if (mounted) {
         setState(() {
           _token = null;
-          _message = e.kind == 'not_found'
-              ? 'This device is not paired with $host.'
-              : tomSecretsDescribeAdminError(e);
+          if (e.kind == 'not_found') {
+            _message = (
+              id: 'clients.code.notPairedMessage',
+              params: {'host': host},
+            );
+            _failure = null;
+          } else {
+            _message = null;
+            _failure = e;
+          }
         });
       }
     }
   }
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: EdgeInsets.all(TomSecretsSpacing.m),
-    child: Align(
-      alignment: Alignment.topLeft,
-      child: SizedBox(
-        width: 560,
-        child: TomSecretsSection(
-          title: 'Answer an approval code',
-          icon: Icons.pin_rounded,
-          children: [
-            const Text(
-              'A request waiting on a machine without an attached app shows '
-              'a ten-character code. Enter it here and type the token into '
-              'that machine: tsm approve <token>.',
+  Widget buildContent(BuildContext context) {
+    final failure = _failure;
+    final message = failure != null
+        ? tomSecretsDescribeAdminError(failure)
+        : _message == null
+        ? null
+        : tomSecretsText(_message!);
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(TomSecretsSpacing.m),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: 560,
+          child: TomSecretsSection(
+            title: TomCtr.text(
+              TomCtr.resolvePath('clients.code.codeSection', TomScope.current),
+              'title',
             ),
-            TextField(
-              key: const Key('tsm-code-host'),
-              controller: _host,
-              decoration: const InputDecoration(
-                labelText: 'Host that shows the code',
-                isDense: true,
+            icon: Icons.pin_rounded,
+            children: [
+              TomText(tomId: 'clients.code.explanationText'),
+              TomTextField(
+                tomId: 'clients.code.hostField',
+                key: const Key('tsm-code-host'),
+                controller: _host,
+                decoration: const InputDecoration(isDense: true),
               ),
-            ),
-            TextField(
-              key: const Key('tsm-code-code'),
-              controller: _code,
-              textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(
-                labelText: 'Approval code',
-                isDense: true,
+              TomTextField(
+                tomId: 'clients.code.codeField',
+                key: const Key('tsm-code-code'),
+                controller: _code,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(isDense: true),
               ),
-            ),
-            SizedBox(height: TomSecretsSpacing.s),
-            Wrap(
-              spacing: TomSecretsSpacing.s,
-              runSpacing: TomSecretsSpacing.s,
-              children: [
-                for (final (value, text) in const [
-                  ('once', 'Once'),
-                  ('always', 'Always'),
-                  ('folder', 'Always for a folder'),
-                  ('never', 'Never'),
-                ])
-                  ChoiceChip(
-                    key: Key('tsm-code-decision-$value'),
-                    label: Text(text),
-                    selected: _decision == value,
-                    onSelected: (_) => setState(() => _decision = value),
-                  ),
-              ],
-            ),
-            if (_lasting)
-              _GrantFields(
-                kind: _decision == 'folder' ? 'folder' : _kind,
-                onKind: (k) => setState(() => _kind = k),
-                path: _path,
-                interpreter: _interpreter,
-                parent: _parent,
-                secret: _secret,
-                pin: _pin,
-                onPin: (v) => setState(() => _pin = v),
-              ),
-            SizedBox(height: TomSecretsSpacing.s),
-            FilledButton(
-              key: const Key('tsm-code-issue'),
-              onPressed: () => unawaited(_issue()),
-              child: const Text('Make the token'),
-            ),
-            if (_token != null)
-              Padding(
-                padding: EdgeInsets.only(top: TomSecretsSpacing.ms),
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: SelectableText(
-                        _token!,
-                        key: const Key('tsm-code-token'),
-                        style: TextStyle(
-                          fontFamily: tomSecretsMonospace().fontFamily,
-                          fontSize: 16,
-                          letterSpacing: 1,
-                        ),
-                      ),
+              SizedBox(height: TomSecretsSpacing.s),
+              Wrap(
+                spacing: TomSecretsSpacing.s,
+                runSpacing: TomSecretsSpacing.s,
+                children: [
+                  for (final (value, id) in const [
+                    ('once', 'clients.code.onceChip'),
+                    ('always', 'clients.code.alwaysChip'),
+                    ('folder', 'clients.code.folderChip'),
+                    ('never', 'clients.code.neverChip'),
+                  ])
+                    TomChoiceChip(
+                      tomId: id,
+                      key: Key('tsm-code-decision-$value'),
+                      selected: _decision == value,
+                      onSelected: (_) => setState(() => _decision = value),
                     ),
-                    IconButton(
-                      tooltip: 'Copy',
-                      icon: const Icon(Icons.copy),
-                      onPressed: () =>
-                          Clipboard.setData(ClipboardData(text: _token!)),
-                    ),
-                  ],
+                ],
+              ),
+              if (_lasting)
+                _GrantFields(
+                  kind: _decision == 'folder' ? 'folder' : _kind,
+                  onKind: (k) => setState(() => _kind = k),
+                  path: _path,
+                  interpreter: _interpreter,
+                  parent: _parent,
+                  secret: _secret,
+                  pin: _pin,
+                  onPin: (v) => setState(() => _pin = v),
+                ),
+              SizedBox(height: TomSecretsSpacing.s),
+              TomFilledButton(
+                tomId: 'clients.code.makeTokenButton',
+                key: const Key('tsm-code-issue'),
+                onPressed: _actions.trigger(
+                  'clients.code.makeTokenButton',
+                  _issue,
                 ),
               ),
-            if (_message != null)
-              Text(_message!, key: const Key('tsm-code-message')),
-          ],
+              if (_token != null)
+                Padding(
+                  padding: EdgeInsets.only(top: TomSecretsSpacing.ms),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: SelectableText(
+                          _token!,
+                          key: const Key('tsm-code-token'),
+                          style: TextStyle(
+                            fontFamily: tomSecretsMonospace().fontFamily,
+                            fontSize: 16,
+                            letterSpacing: 1,
+                          ),
+                        ),
+                      ),
+                      TomIconButton(
+                        tomId: 'common.copyIconButton',
+                        icon: const Icon(Icons.copy),
+                        onPressed: _actions.trigger(
+                          'common.copyIconButton',
+                          () => Clipboard.setData(ClipboardData(text: _token!)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (message != null)
+                Text(message, key: const Key('tsm-code-message')),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-class _AuditTab extends StatefulWidget {
-  const _AuditTab();
+class _AuditTab extends TomStatefulWidget {
+  _AuditTab();
 
   @override
   State<_AuditTab> createState() => _AuditState();
 }
 
-class _AuditState extends State<_AuditTab> {
+class _AuditState extends TomState<_AuditTab> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   static const _periods = [
-    ('1 h', Duration(hours: 1)),
-    ('24 h', Duration(hours: 24)),
-    ('7 days', Duration(days: 7)),
-    ('30 days', Duration(days: 30)),
+    ('clients.audit.lastHourOption', Duration(hours: 1)),
+    ('clients.audit.lastDayOption', Duration(hours: 24)),
+    ('clients.audit.lastWeekOption', Duration(days: 7)),
+    ('clients.audit.lastMonthOption', Duration(days: 30)),
   ];
   Duration _period = const Duration(hours: 24);
   final _client = TextEditingController();
@@ -1031,13 +1156,17 @@ class _AuditState extends State<_AuditTab> {
   String? _host;
   String? _outcome;
   List<TomSecretsAuditLine>? _records;
-  String? _error;
+  TomSecretsAdminException? _error;
 
   /// The device whose audit is shown: null for this one, else a host this
   /// device holds the shipped audit of (protocol.md 7.7).
   String? _device;
   List<TomSecretsAuditHost> _devices = const [];
-  String? _verified;
+
+  /// What the last "Verify the audit of" found: a text of the screen, or
+  /// the service's refusal ([_verifyFailure]).
+  TomSecretsTextRef? _verified;
+  TomSecretsAdminException? _verifyFailure;
 
   @override
   void initState() {
@@ -1082,7 +1211,7 @@ class _AuditState extends State<_AuditTab> {
         });
       }
     } on TomSecretsAdminException catch (e) {
-      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+      if (mounted) setState(() => _error = e);
     }
   }
 
@@ -1094,16 +1223,38 @@ class _AuditState extends State<_AuditTab> {
     try {
       final v = await api.verifyAudit(host);
       final from = (v['baseSeq'] as int? ?? 0) + 1;
-      final text = v['ok'] == true
-          ? 'The audit of $host is whole: records $from to ${v['seq']}, '
-                'signed up to ${v['signedSeq']}.'
-          : 'The audit of $host was changed or cut: '
-                '${v['brokenReason']} at record ${v['brokenSeq']} '
-                '(whole from $from to ${v['seq']}).';
-      if (mounted) setState(() => _verified = text);
+      final TomSecretsTextRef found = v['ok'] == true
+          ? (
+              id: 'clients.audit.wholeMessage',
+              params: {
+                'host': host,
+                'from': from,
+                'seq': v['seq'],
+                'signed': v['signedSeq'],
+              },
+            )
+          : (
+              id: 'clients.audit.brokenMessage',
+              params: {
+                'host': host,
+                'reason': v['brokenReason'],
+                'broken': v['brokenSeq'],
+                'from': from,
+                'seq': v['seq'],
+              },
+            );
+      if (mounted) {
+        setState(() {
+          _verified = found;
+          _verifyFailure = null;
+        });
+      }
     } on TomSecretsAdminException catch (e) {
       if (mounted) {
-        setState(() => _verified = tomSecretsDescribeAdminError(e));
+        setState(() {
+          _verified = null;
+          _verifyFailure = e;
+        });
       }
     }
   }
@@ -1123,15 +1274,31 @@ class _AuditState extends State<_AuditTab> {
     );
     final saved = await files?.save(name, bytes) ?? false;
     if (mounted && saved) {
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text('Saved ${shown.length} records')));
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        TomSnackBar(
+          content: Text(
+            TomTexts(
+              widget.constructionScope,
+            ).count('clients.audit.savedMessage', shown.length),
+          ),
+        ),
+      );
     }
   }
 
+  /// The parameters of [r]'s line: what it asked for (the ssh-agent's text
+  /// or the references), its outcome and grant.
+  static Map<String, Object?> _recordParams(TomSecretsAuditLine r) => {
+    'ssh': r.sshText,
+    'refs': r.refs,
+    'outcome': r.outcome,
+    'grant': r.grantId,
+  };
+
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final theme = Theme.of(context);
+    final scope = ScopeCapture();
     final records = _records;
     final client = _client.text.trim().toLowerCase();
     final device = _device;
@@ -1153,6 +1320,12 @@ class _AuditState extends State<_AuditTab> {
       for (final r in records ?? const <TomSecretsAuditLine>[]) r.outcome,
       ?_outcome,
     }.toList()..sort();
+    final verifyFailure = _verifyFailure;
+    final verified = verifyFailure != null
+        ? tomSecretsDescribeAdminError(verifyFailure)
+        : _verified == null
+        ? null
+        : tomSecretsText(_verified!);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1168,67 +1341,82 @@ class _AuditState extends State<_AuditTab> {
             runSpacing: TomSecretsSpacing.s,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              DropdownButton<String?>(
+              TomDropdownButton<String?>(
+                tomId: 'clients.audit.deviceSelect',
                 key: const Key('tsm-audit-device'),
                 value: _device,
                 isDense: true,
                 items: [
-                  const DropdownMenuItem(
+                  TomDropdownMenuItem<String?>(
+                    tomId: 'clients.audit.thisDeviceOption',
                     value: null,
-                    child: Text('This device'),
+                    child: TomText(tomId: 'clients.audit.thisDeviceOption'),
                   ),
                   for (final d in _devices)
                     DropdownMenuItem(
                       value: d.host,
-                      child: Text(
-                        d.alert == null ? d.host : '${d.host} (alert)',
-                      ),
+                      child: d.alert == null
+                          ? Text(d.host)
+                          : TomText(
+                              tomId: 'clients.audit.alertDeviceText',
+                              params: {'host': d.host},
+                            ),
                     ),
                 ],
                 onChanged: (d) {
                   setState(() {
                     _device = d;
                     _verified = null;
+                    _verifyFailure = null;
                     _records = null;
                   });
                   unawaited(_load());
                 },
               ),
-              DropdownButton<Duration>(
+              TomDropdownButton<Duration>(
+                tomId: 'clients.audit.periodSelect',
                 key: const Key('tsm-audit-period'),
                 value: _period,
                 isDense: true,
                 items: [
-                  for (final (label, d) in _periods)
-                    DropdownMenuItem(value: d, child: Text('Last $label')),
+                  for (final (id, d) in _periods)
+                    TomDropdownMenuItem(
+                      tomId: id,
+                      value: d,
+                      child: TomText(tomId: id),
+                    ),
                 ],
                 onChanged: (d) {
                   setState(() => _period = d ?? _period);
                   unawaited(_load());
                 },
               ),
-              DropdownButton<String?>(
+              TomDropdownButton<String?>(
+                tomId: 'clients.audit.hostSelect',
                 key: const Key('tsm-audit-host'),
                 value: _host,
                 isDense: true,
                 items: [
-                  const DropdownMenuItem(
+                  TomDropdownMenuItem<String?>(
+                    tomId: 'clients.audit.everyHostOption',
                     value: null,
-                    child: Text('Every host'),
+                    child: TomText(tomId: 'clients.audit.everyHostOption'),
                   ),
                   for (final h in hosts)
                     DropdownMenuItem(value: h, child: Text(h)),
                 ],
                 onChanged: (h) => setState(() => _host = h),
               ),
-              DropdownButton<String?>(
+              TomDropdownButton<String?>(
+                tomId: 'clients.audit.outcomeSelect',
                 key: const Key('tsm-audit-outcome'),
                 value: _outcome,
                 isDense: true,
                 items: [
-                  const DropdownMenuItem(
+                  TomDropdownMenuItem<String?>(
+                    tomId: 'clients.audit.everyOutcomeOption',
                     value: null,
-                    child: Text('Every outcome'),
+                    child: TomText(tomId: 'clients.audit.everyOutcomeOption'),
                   ),
                   for (final o in outcomes)
                     DropdownMenuItem(value: o, child: Text(o)),
@@ -1237,59 +1425,80 @@ class _AuditState extends State<_AuditTab> {
               ),
               SizedBox(
                 width: 200,
-                child: TextField(
+                child: TomTextField(
+                  tomId: 'clients.audit.clientSearchField',
                   key: const Key('tsm-audit-client'),
                   controller: _client,
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    hintText: 'Client',
-                  ),
+                  decoration: const InputDecoration(isDense: true),
                   onChanged: (_) => setState(() {}),
                 ),
               ),
               SizedBox(
                 width: 220,
-                child: TextField(
+                child: TomTextField(
+                  tomId: 'clients.audit.referenceSearchField',
                   key: const Key('tsm-audit-ref'),
                   controller: _ref,
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    hintText: 'Reference',
-                  ),
+                  decoration: const InputDecoration(isDense: true),
                   onSubmitted: (_) => unawaited(_load()),
                 ),
               ),
-              IconButton(
-                tooltip: 'Read again',
+              TomIconButton(
+                tomId: 'clients.audit.reloadIconButton',
                 icon: const Icon(Icons.refresh),
-                onPressed: () => unawaited(_load()),
+                onPressed: _actions.trigger(
+                  'clients.audit.reloadIconButton',
+                  _load,
+                ),
               ),
               // The records shown, as lines (tsm_ux15).
-              TomSecretsCopyButton(
-                key: const Key('tsm-audit-copy'),
-                tooltip: 'Copy the records shown',
-                text: [
-                  for (final r in shown)
-                    '${r.time.toLocal().toIso8601String()} ${r.host} '
-                        '${r.client}: ${r.sshText ?? r.refs.join(', ')} · '
-                        '${r.outcome}'
-                        '${r.grantId == null ? '' : ' · grant ${r.grantId}'}',
-                ].join('\n'),
+              tomSecretsGraded(
+                context,
+                'clients.audit.copyIconButton',
+                () => TomSecretsCopyButton(
+                  key: const Key('tsm-audit-copy'),
+                  tooltip: TomCtr.text(
+                    TomCtr.resolvePath(
+                      'clients.audit.copyIconButton',
+                      TomScope.current,
+                    ),
+                    'tooltip',
+                  ),
+                  text: [
+                    for (final r in shown)
+                      tomSecretsText((
+                        id: 'clients.audit.recordLineMessage',
+                        params: {
+                          ..._recordParams(r),
+                          'time': r.time.toLocal().toIso8601String(),
+                          'host': r.host,
+                          'client': r.client,
+                        },
+                      )),
+                  ].join('\n'),
+                ),
               ),
-              TextButton.icon(
+              TomTextButton(
+                tomId: 'clients.audit.exportButton',
                 key: const Key('tsm-audit-export'),
                 icon: const Icon(Icons.download_outlined),
-                label: const Text('Export as JSON'),
                 onPressed: shown.isEmpty
                     ? null
-                    : () => unawaited(_export(shown)),
+                    : _actions.trigger(
+                        'clients.audit.exportButton',
+                        () => _export(shown),
+                      ),
               ),
               if (device != null)
-                TextButton.icon(
+                TomTextButton(
+                  tomId: 'clients.audit.verifyButton',
+                  params: {'device': device},
                   key: const Key('tsm-audit-verify'),
                   icon: const Icon(Icons.verified_outlined),
-                  label: Text('Verify the audit of $device'),
-                  onPressed: () => unawaited(_verify(device)),
+                  onPressed: _actions.trigger(
+                    'clients.audit.verifyButton',
+                    () => _verify(device),
+                  ),
                 ),
             ],
           ),
@@ -1303,21 +1512,30 @@ class _AuditState extends State<_AuditTab> {
               TomSecretsSpacing.l,
               TomSecretsSpacing.sm,
             ),
-            child: Text(
-              held.alert ??
-                  'Shipped records ${held.baseSeq + 1} to ${held.seq}, '
-                      'signed up to ${held.signedSeq}'
-                      '${held.signedTime == null ? '' : ', last signed ${tomSecretsAge(held.signedTime!)}'}.',
-              key: const Key('tsm-audit-state'),
-              style: held.alert == null
-                  ? theme.textTheme.bodySmall
-                  : TextStyle(
+            child: held.alert != null
+                ? Text(
+                    held.alert!,
+                    key: const Key('tsm-audit-state'),
+                    style: TextStyle(
                       color: theme.colorScheme.error,
                       fontWeight: FontWeight.w600,
                     ),
-            ),
+                  )
+                : TomText(
+                    tomId: 'clients.audit.heldText',
+                    params: {
+                      'from': held.baseSeq + 1,
+                      'seq': held.seq,
+                      'signed': held.signedSeq,
+                      'lastSigned': held.signedTime == null
+                          ? null
+                          : tomSecretsAge(held.signedTime!),
+                    },
+                    key: const Key('tsm-audit-state'),
+                    style: theme.textTheme.bodySmall,
+                  ),
           ),
-        if (_verified case final verified?)
+        if (verified != null)
           Padding(
             padding: EdgeInsets.fromLTRB(
               TomSecretsSpacing.l,
@@ -1330,15 +1548,19 @@ class _AuditState extends State<_AuditTab> {
         const Divider(height: 1),
         Expanded(
           child: _error != null
-              ? Center(child: TomSecretsErrorText(_error!))
+              ? Center(
+                  child: TomSecretsErrorText(
+                    tomSecretsDescribeAdminError(_error!),
+                  ),
+                )
               : records == null
               ? const Center(child: CircularProgressIndicator())
               : shown.isEmpty
-              ? const Center(child: Text('No records.'))
+              ? Center(child: TomText(tomId: 'clients.audit.noRecordsText'))
               : ListView.builder(
                   key: const Key('tsm-audit-list'),
                   itemCount: shown.length,
-                  itemBuilder: (context, i) {
+                  itemBuilder: scope.wrap2((context, i) {
                     final r = shown[i];
                     final denied = r.outcome != 'allowed';
                     return ListTile(
@@ -1351,9 +1573,9 @@ class _AuditState extends State<_AuditTab> {
                             : theme.colorScheme.primary,
                       ),
                       title: Text(r.client),
-                      subtitle: Text(
-                        '${r.sshText ?? r.refs.join(', ')} · ${r.outcome}'
-                        '${r.grantId == null ? '' : ' · grant ${r.grantId}'}',
+                      subtitle: TomText(
+                        tomId: 'clients.audit.recordText',
+                        params: _recordParams(r),
                       ),
                       trailing: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -1370,7 +1592,7 @@ class _AuditState extends State<_AuditTab> {
                         ],
                       ),
                     );
-                  },
+                  }),
                 ),
         ),
       ],

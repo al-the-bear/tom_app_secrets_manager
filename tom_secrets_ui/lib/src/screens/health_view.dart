@@ -11,24 +11,58 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../state/health.dart';
 import '../state/session_state.dart';
+import '../widgets/actions.dart';
 import '../widgets/style.dart' show TomSecretsSpacing;
 
 /// The ages a password may count as old after.
-const List<(Duration, String)> tomSecretsOldAfterChoices = [
-  (Duration(days: 182), '6 months'),
-  (Duration(days: 365), '1 year'),
-  (Duration(days: 730), '2 years'),
-  (Duration(days: 1095), '3 years'),
+const List<Duration> tomSecretsOldAfterChoices = [
+  Duration(days: 182),
+  Duration(days: 365),
+  Duration(days: 730),
+  Duration(days: 1095),
 ];
 
+/// The option of the age [days] in the Old after select: one of
+/// [tomSecretsOldAfterChoices], else the number of days.
+TomDropdownMenuItem<int> _oldAfterOption(int days) => switch (days) {
+  182 => TomDropdownMenuItem(
+    tomId: 'health.filters.sixMonthsOption',
+    value: days,
+    child: TomText(tomId: 'health.filters.sixMonthsOption'),
+  ),
+  365 => TomDropdownMenuItem(
+    tomId: 'health.filters.oneYearOption',
+    value: days,
+    child: TomText(tomId: 'health.filters.oneYearOption'),
+  ),
+  730 => TomDropdownMenuItem(
+    tomId: 'health.filters.twoYearsOption',
+    value: days,
+    child: TomText(tomId: 'health.filters.twoYearsOption'),
+  ),
+  1095 => TomDropdownMenuItem(
+    tomId: 'health.filters.threeYearsOption',
+    value: days,
+    child: TomText(tomId: 'health.filters.threeYearsOption'),
+  ),
+  _ => TomDropdownMenuItem(
+    tomId: 'health.filters.daysOption',
+    params: {'days': days},
+    value: days,
+    child: TomText(tomId: 'health.filters.daysOption', params: {'days': days}),
+  ),
+};
+
 /// The Health screen; [onOpen] shows an entry (default: selects it).
-class TomSecretsHealthView extends StatefulWidget {
+class TomSecretsHealthView extends TomStatefulWidget {
   /// The screen.
-  const TomSecretsHealthView({super.key, this.onOpen});
+  TomSecretsHealthView({super.key, this.onOpen});
 
   /// Shows the entry [ref].
   final void Function(TomSecretsEntryRef ref)? onOpen;
@@ -37,11 +71,11 @@ class TomSecretsHealthView extends StatefulWidget {
   State<TomSecretsHealthView> createState() => _TomSecretsHealthViewState();
 }
 
-class _TomSecretsHealthViewState extends State<TomSecretsHealthView> {
+class _TomSecretsHealthViewState extends TomState<TomSecretsHealthView> {
   String? _store;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final health = context.watch<TomSecretsHealth>();
     final session = context.watch<TomSecretsSession>();
     final theme = Theme.of(context);
@@ -68,13 +102,17 @@ class _TomSecretsHealthViewState extends State<TomSecretsHealthView> {
               color: theme.colorScheme.primary,
             ),
             SizedBox(width: TomSecretsSpacing.s),
-            Text('Health', style: theme.textTheme.titleMedium),
+            TomText(
+              tomId: 'health.header.titleText',
+              style: theme.textTheme.titleMedium,
+            ),
             SizedBox(width: TomSecretsSpacing.s),
             Expanded(
               child: Text(
-                '${report.checkedPasswords} '
-                '${report.checkedPasswords == 1 ? 'password' : 'passwords'} '
-                'checked',
+                TomTexts().count(
+                  'health.header.checkedMessage',
+                  report.checkedPasswords,
+                ),
                 style: theme.textTheme.bodySmall,
               ),
             ),
@@ -89,33 +127,34 @@ class _TomSecretsHealthViewState extends State<TomSecretsHealthView> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (stores.length > 1)
-              DropdownButton<String?>(
+              TomDropdownButton<String?>(
+                tomId: 'health.filters.storeSelect',
                 key: const Key('tsm-health-store'),
                 value: store,
                 items: [
-                  const DropdownMenuItem(
+                  TomDropdownMenuItem(
+                    tomId: 'health.filters.allVaultsOption',
                     value: null,
-                    child: Text('All vaults'),
+                    child: TomText(tomId: 'health.filters.allVaultsOption'),
                   ),
+                  // The vaults' names (data).
                   for (final s in stores)
                     DropdownMenuItem(value: s, child: Text(s)),
                 ],
                 onChanged: (s) => setState(() => _store = s),
               ),
-            const Text('Old after'),
-            DropdownButton<int>(
+            TomText(tomId: 'health.filters.oldAfterText'),
+            TomDropdownButton<int>(
+              tomId: 'health.filters.oldAfterSelect',
               key: const Key('tsm-health-old-after'),
               value: health.oldAfter.inDays,
               items: [
-                for (final (age, label) in tomSecretsOldAfterChoices)
-                  DropdownMenuItem(value: age.inDays, child: Text(label)),
+                for (final age in tomSecretsOldAfterChoices)
+                  _oldAfterOption(age.inDays),
                 if (!tomSecretsOldAfterChoices.any(
-                  (c) => c.$1.inDays == health.oldAfter.inDays,
+                  (c) => c.inDays == health.oldAfter.inDays,
                 ))
-                  DropdownMenuItem(
-                    value: health.oldAfter.inDays,
-                    child: Text('${health.oldAfter.inDays} days'),
-                  ),
+                  _oldAfterOption(health.oldAfter.inDays),
               ],
               onChanged: (days) {
                 if (days != null) {
@@ -127,12 +166,21 @@ class _TomSecretsHealthViewState extends State<TomSecretsHealthView> {
         ),
         SizedBox(height: TomSecretsSpacing.s),
         if (session.vaults.isEmpty)
-          const _Message('No vault is open.')
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: TomSecretsSpacing.xl),
+            child: TomText(
+              tomId: 'health.list.noVaultText',
+              textAlign: TextAlign.center,
+            ),
+          )
         else if (findings.isEmpty)
-          const _Message(
-            'Nothing to fix: no weak, reused, old or breached password, no '
-            'entry about to expire and no short key.',
-            key: Key('tsm-health-healthy'),
+          Padding(
+            key: const Key('tsm-health-healthy'),
+            padding: EdgeInsets.symmetric(vertical: TomSecretsSpacing.xl),
+            child: TomText(
+              tomId: 'health.list.healthyText',
+              textAlign: TextAlign.center,
+            ),
           )
         else
           for (final issue in TomSecretsHealthIssue.values)
@@ -149,41 +197,38 @@ class _TomSecretsHealthViewState extends State<TomSecretsHealthView> {
   }
 }
 
-class _Message extends StatelessWidget {
-  const _Message(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.symmetric(vertical: TomSecretsSpacing.xl),
-    child: Text(text, textAlign: TextAlign.center),
-  );
-}
-
 /// The breach check's state, Check now and its switch.
-class _BreachCard extends StatelessWidget {
-  const _BreachCard({required this.health});
+class _BreachCard extends TomStatelessWidget {
+  _BreachCard({required this.health});
 
   final TomSecretsHealth health;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
+    final actions = TomSecretsActions();
     final theme = Theme.of(context);
     final last = health.lastFullRun;
     final run = health.lastRun;
-    final lines = <String>[
+    final style = theme.textTheme.bodySmall;
+    final lines = <Widget>[
       if (!health.breachEnabled)
-        'Off: passwords are not checked against known breaches.'
+        TomText(tomId: 'health.breach.offText', style: style)
       else ...[
-        'Have I Been Pwned is asked with the first five characters of each '
-            'password\'s SHA-1 hash; the password and its full hash never '
-            'leave this device. New and changed passwords are checked at '
-            'once, all of them once a week.',
+        TomText(tomId: 'health.breach.howText', style: style),
         if (last != null)
-          'All passwords checked on ${last.toLocal().toString().substring(0, 16)}.',
-        if (run != null) run.summary,
-        if (health.lastError case final error?) 'The last check failed: $error',
+          TomText(
+            tomId: 'health.breach.allCheckedText',
+            params: {'date': last.toLocal().toString().substring(0, 16)},
+            style: style,
+          ),
+        // What the last run found, as the state words it (tsm_i18n9).
+        if (run != null) Text(run.summary, style: style),
+        if (health.lastError case final error?)
+          TomText(
+            tomId: 'health.breach.failedText',
+            params: {'error': error},
+            style: style,
+          ),
       ],
     ];
     return Card(
@@ -196,8 +241,8 @@ class _BreachCard extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    'Breach check',
+                  child: TomText(
+                    tomId: 'health.breach.titleText',
                     style: theme.textTheme.titleSmall,
                   ),
                 ),
@@ -207,13 +252,17 @@ class _BreachCard extends StatelessWidget {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 else if (health.breachEnabled)
-                  TextButton(
+                  TomTextButton(
+                    tomId: 'health.breach.checkNowButton',
                     key: const Key('tsm-health-check-now'),
-                    onPressed: () => unawaited(health.runNow(full: true)),
-                    child: const Text('Check now'),
+                    onPressed: actions.trigger(
+                      'health.breach.checkNowButton',
+                      () => health.runNow(full: true),
+                    ),
                   ),
                 SizedBox(width: TomSecretsSpacing.s),
-                Switch(
+                TomSwitch(
+                  tomId: 'health.breach.breachSwitch',
                   key: const Key('tsm-health-breach-switch'),
                   value: health.breachEnabled,
                   onChanged: (on) => unawaited(health.setBreachEnabled(on)),
@@ -223,7 +272,7 @@ class _BreachCard extends StatelessWidget {
             for (final line in lines)
               Padding(
                 padding: EdgeInsets.only(top: TomSecretsSpacing.xs),
-                child: Text(line, style: theme.textTheme.bodySmall),
+                child: line,
               ),
           ],
         ),
@@ -232,8 +281,8 @@ class _BreachCard extends StatelessWidget {
   }
 }
 
-class _IssueSection extends StatelessWidget {
-  const _IssueSection({
+class _IssueSection extends TomStatelessWidget {
+  _IssueSection({
     required this.issue,
     required this.findings,
     required this.onOpen,
@@ -243,25 +292,88 @@ class _IssueSection extends StatelessWidget {
   final List<TomSecretsHealthFinding> findings;
   final void Function(TomSecretsEntryRef ref) onOpen;
 
-  static String _explain(TomSecretsHealthIssue issue) => switch (issue) {
-    TomSecretsHealthIssue.weak =>
-      'Guessed quickly: dictionary words, patterns or keyboard walks.',
-    TomSecretsHealthIssue.reused =>
-      'One leak opens every account sharing the password.',
-    TomSecretsHealthIssue.old => 'Not changed for a long time.',
-    TomSecretsHealthIssue.expiring => 'Expires within 30 days, or has expired.',
-    TomSecretsHealthIssue.maxAge =>
-      'A system secret within 30 days of its maximum age, or past it: '
-          'change it where it is issued, then in its entry.',
-    TomSecretsHealthIssue.shortKey =>
-      'Below today\'s guidance (RSA 3072 bits, curves 256 bits); still '
-          'served. Open the entry to generate an Ed25519 replacement.',
-    TomSecretsHealthIssue.breached =>
-      'Found in known data breaches: change it where it is used.',
-  };
+  /// The heading of the [issue]'s findings, [count] of them.
+  static Widget _title(
+    TomSecretsHealthIssue issue,
+    int count,
+    TextStyle? style,
+  ) {
+    final params = {'count': count};
+    return switch (issue) {
+      TomSecretsHealthIssue.weak => TomText(
+        tomId: 'health.issues.weakTitleText',
+        params: params,
+        style: style,
+      ),
+      TomSecretsHealthIssue.reused => TomText(
+        tomId: 'health.issues.reusedTitleText',
+        params: params,
+        style: style,
+      ),
+      TomSecretsHealthIssue.old => TomText(
+        tomId: 'health.issues.oldTitleText',
+        params: params,
+        style: style,
+      ),
+      TomSecretsHealthIssue.expiring => TomText(
+        tomId: 'health.issues.expiringTitleText',
+        params: params,
+        style: style,
+      ),
+      TomSecretsHealthIssue.maxAge => TomText(
+        tomId: 'health.issues.maxAgeTitleText',
+        params: params,
+        style: style,
+      ),
+      TomSecretsHealthIssue.shortKey => TomText(
+        tomId: 'health.issues.shortKeyTitleText',
+        params: params,
+        style: style,
+      ),
+      TomSecretsHealthIssue.breached => TomText(
+        tomId: 'health.issues.breachedTitleText',
+        params: params,
+        style: style,
+      ),
+    };
+  }
+
+  /// What the [issue] means.
+  static Widget _explain(TomSecretsHealthIssue issue, TextStyle? style) =>
+      switch (issue) {
+        TomSecretsHealthIssue.weak => TomText(
+          tomId: 'health.issues.weakExplanationText',
+          style: style,
+        ),
+        TomSecretsHealthIssue.reused => TomText(
+          tomId: 'health.issues.reusedExplanationText',
+          style: style,
+        ),
+        TomSecretsHealthIssue.old => TomText(
+          tomId: 'health.issues.oldExplanationText',
+          style: style,
+        ),
+        TomSecretsHealthIssue.expiring => TomText(
+          tomId: 'health.issues.expiringExplanationText',
+          style: style,
+        ),
+        TomSecretsHealthIssue.maxAge => TomText(
+          tomId: 'health.issues.maxAgeExplanationText',
+          style: style,
+        ),
+        TomSecretsHealthIssue.shortKey => TomText(
+          tomId: 'health.issues.shortKeyExplanationText',
+          style: style,
+        ),
+        TomSecretsHealthIssue.breached => TomText(
+          tomId: 'health.issues.breachedExplanationText',
+          style: style,
+        ),
+      };
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
+    final actions = TomSecretsActions();
     final theme = Theme.of(context);
     final health = context.read<TomSecretsHealth>();
     return Padding(
@@ -270,37 +382,41 @@ class _IssueSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            '${issue.label} (${findings.length})',
-            style: theme.textTheme.titleSmall,
-          ),
-          Text(_explain(issue), style: theme.textTheme.bodySmall),
+          _title(issue, findings.length, theme.textTheme.titleSmall),
+          _explain(issue, theme.textTheme.bodySmall),
           for (final f in findings)
-            ListTile(
+            TomListTile(
+              tomId: 'health.issues.entryTile',
+              params: {
+                'title': f.entry.label,
+                'store': f.store,
+                // Why it is flagged, as tom_secrets_core words it (data).
+                'detail': f.detail,
+              },
               key: Key(
                 'tsm-health-${issue.name}-${f.store}-${tomSecretsUuidHex(f.entry.uuid)}',
               ),
               dense: true,
               leading: const Icon(Icons.key_outlined),
-              title: Text(
-                (f.entry.label ?? '').isEmpty ? '(untitled)' : f.entry.label!,
-              ),
-              subtitle: Text('${f.store} · ${f.detail}'),
               trailing: issue == TomSecretsHealthIssue.breached
-                  ? TextButton(
+                  ? TomTextButton(
+                      tomId: 'health.issues.excludeButton',
                       key: Key(
                         'tsm-health-exclude-${tomSecretsUuidHex(f.entry.uuid)}',
                       ),
-                      onPressed: () => unawaited(
-                        health.setExcluded(
+                      onPressed: actions.trigger(
+                        'health.issues.excludeButton',
+                        () => health.setExcluded(
                           TomSecretsEntryRef(f.store, f.entry.uuid),
                           true,
                         ),
                       ),
-                      child: const Text('Exclude'),
                     )
                   : null,
-              onTap: () => onOpen(TomSecretsEntryRef(f.store, f.entry.uuid)),
+              onTap: actions.trigger(
+                'health.issues.entryTile',
+                () => onOpen(TomSecretsEntryRef(f.store, f.entry.uuid)),
+              ),
             ),
         ],
       ),

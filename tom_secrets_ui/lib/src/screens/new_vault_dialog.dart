@@ -613,12 +613,15 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
             'Checks relaxed for its secrets',
             style: theme.textTheme.titleSmall,
           ),
-          TomSecretsDevelopmentChecks(
-            key: const Key('tsm-newvault-dev-checks'),
-            value: _development,
-            onChanged: _running
-                ? null
-                : (v) => setState(() => _development = v),
+          tomSecretsInScopeOf(
+            context,
+            () => TomSecretsDevelopmentChecks(
+              key: const Key('tsm-newvault-dev-checks'),
+              value: _development,
+              onChanged: _running
+                  ? null
+                  : (v) => setState(() => _development = v),
+            ),
           ),
         ],
         if (_kind == TomSecretsVaultKind.system) ...[

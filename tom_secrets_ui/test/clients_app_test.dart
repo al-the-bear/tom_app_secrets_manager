@@ -18,6 +18,8 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
 import 'support/scope.dart';
+import 'support/texts.dart';
+import 'support/auth.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -164,11 +166,16 @@ void main() {
     }
   }
 
-  Future<void> unlocked(WidgetTester tester) async {
+  Future<void> unlocked(
+    WidgetTester tester, {
+    String scopePath = 'tom_secrets_ui',
+  }) async {
     tester.view.physicalSize = const Size(1700, 1100);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
+    await tester.pumpWidget(
+      inScopePath(scopePath, () => TomSecretsApp(host: host)),
+    );
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -314,7 +321,9 @@ void main() {
       expect(
         tester
             .widget<ChoiceChip>(
-              find.byKey(const Key('tsm-approval-decision-folder')),
+              inner<ChoiceChip>(
+                find.byKey(const Key('tsm-approval-decision-folder')),
+              ),
             )
             .selected,
         isTrue,
@@ -449,7 +458,9 @@ void main() {
       expect(find.text('2 of 4 grants'), findsOneWidget);
       expect(
         tester
-            .widget<FilterChip>(find.byKey(const Key('tsm-grants-chip-stale')))
+            .widget<FilterChip>(
+              inner<FilterChip>(find.byKey(const Key('tsm-grants-chip-stale'))),
+            )
             .selected,
         isTrue,
       );
@@ -1140,6 +1151,94 @@ void main() {
       );
       final config = TomSecretsMetadata.read(primary!).config!;
       expect(config.dimension('env')!.defaultValue, 'dev');
+    });
+  });
+
+  group('texts and grades (tsm_i18n6)', () {
+    testWidgets('the approval prompt mounted under another scope reads its '
+        'texts there', (tester) async {
+      installTexts(at: ['a.b']);
+      await unlocked(tester, scopePath: 'a.b');
+      service.ask(_prompt('a-1'));
+      await wait(tester);
+      expect(find.byKey(const Key('tsm-approval-prompt')), findsOneWidget);
+      for (final text in ['Once', 'Always', 'Never', 'Allow', 'Later']) {
+        expect(find.text(text), findsWidgets, reason: text);
+      }
+    });
+
+    testWidgets('a policy hides Never and Refuse, makes the folder read-only '
+        'and refuses the refusal', (tester) async {
+      await installPolicy({
+        'tom_secrets_ui.approval.decision.neverChip': 'none',
+        'tom_secrets_ui.approval.decision.refuseButton': 'none',
+        'tom_secrets_ui.approval.decision.folderField': 'read',
+      });
+      await unlocked(tester);
+      service.ask(_prompt('a-1'));
+      await wait(tester);
+      expect(find.text('Once'), findsWidgets);
+      expect(find.text('Never'), findsNothing);
+      await tester.tap(find.byKey(const Key('tsm-approval-decision-folder')));
+      await tester.pump();
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-approval-folder'))),
+        findsWidgets,
+      );
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('approval.decision.refuseButton', () => ran = true)();
+      expect(ran, isFalse);
+      expect(service.approvals, isEmpty);
+    });
+
+    testWidgets('the grants mounted under another scope read their texts '
+        'there', (tester) async {
+      installTexts(at: ['a.b']);
+      await unlocked(tester, scopePath: 'a.b');
+      await tester.tap(find.text('Clients'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Grants'));
+      await tester.pumpAndSettle();
+      await wait(tester);
+      expect(find.text('Executable /usr/bin/demo-app'), findsOneWidget);
+      expect(find.text('2 of 2 grants'), findsOneWidget);
+    });
+
+    testWidgets('a policy hides a grant\'s Revoke, makes the search read-only '
+        'and refuses revoking the selection', (tester) async {
+      await installPolicy({
+        'tom_secrets_ui.grants.list.revokeButton': 'none',
+        'tom_secrets_ui.grants.toolbar.grantsSearchField': 'read',
+      });
+      await unlocked(tester);
+      await tester.tap(find.text('Clients'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Grants'));
+      await tester.pumpAndSettle();
+      await wait(tester);
+      expect(find.text('2 of 2 grants'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('tsm-grant-revoke-g-2')),
+          matching: find.text('Revoke'),
+        ),
+        findsNothing,
+      );
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-grants-search'))),
+        findsWidgets,
+      );
+      await installPolicy({
+        'tom_secrets_ui.grants.selection.revokeButton': 'none',
+      });
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('grants.selection.revokeButton', () => ran = true)();
+      expect(ran, isFalse);
+      expect(service.grants, hasLength(2));
     });
   });
 }

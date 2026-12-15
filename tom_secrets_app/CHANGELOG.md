@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.64
+
+- The approval prompts, Clients, Grants, Alerts, Proposals and Health read
+  their texts from resources and check every button and field against the
+  UI authorization (no visible change; the all-full policy allows
+  everything). Counts of one read in the singular ("1 of 1 grant",
+  "Saved 1 record").
+
 ## 0.1.63
 
 - The vault browser, the entry editor, the password generator, overlays,

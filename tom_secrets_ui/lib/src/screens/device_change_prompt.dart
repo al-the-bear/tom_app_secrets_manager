@@ -12,9 +12,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../state/service_connection.dart';
+import '../widgets/actions.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
@@ -26,7 +28,7 @@ Future<void> tomSecretsShowDeviceChangePrompt(
   String approvalId,
 ) {
   final connection = context.read<TomSecretsServiceConnection>();
-  return showDialog<void>(
+  return TomDialogs.showDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (_) => ChangeNotifierProvider.value(
@@ -37,12 +39,9 @@ Future<void> tomSecretsShowDeviceChangePrompt(
 }
 
 /// The dialog of one device change to approve.
-class TomSecretsDeviceChangePromptDialog extends StatefulWidget {
+class TomSecretsDeviceChangePromptDialog extends TomStatefulWidget {
   /// The dialog of [approvalId].
-  const TomSecretsDeviceChangePromptDialog({
-    super.key,
-    required this.approvalId,
-  });
+  TomSecretsDeviceChangePromptDialog({super.key, required this.approvalId});
 
   /// The change's id.
   final String approvalId;
@@ -53,10 +52,11 @@ class TomSecretsDeviceChangePromptDialog extends StatefulWidget {
 }
 
 class _DeviceChangePromptState
-    extends State<TomSecretsDeviceChangePromptDialog> {
+    extends TomState<TomSecretsDeviceChangePromptDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   bool _sending = false;
   bool _closing = false;
-  String? _error;
+  TomSecretsAdminException? _error;
 
   Future<void> _answer(bool approve) async {
     final c = context.read<TomSecretsServiceConnection>();
@@ -71,15 +71,13 @@ class _DeviceChangePromptState
       if (!mounted) return;
       setState(() {
         _sending = false;
-        _error = e.kind == 'not_found'
-            ? 'The change ended meanwhile.'
-            : tomSecretsDescribeAdminError(e);
+        _error = e;
       });
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final c = context.watch<TomSecretsServiceConnection>();
     final prompt = c.deviceChangePrompt(widget.approvalId);
     if (prompt == null) {
@@ -92,19 +90,53 @@ class _DeviceChangePromptState
       return const SizedBox.shrink();
     }
     final theme = Theme.of(context);
-    return AlertDialog(
+    const whatKey = Key('tsm-devicechange-what');
+    final device = {'device': prompt.device};
+    return TomAlertDialog(
+      tomId: 'deviceChange.approveDialog',
+      params: {'host': prompt.host},
       key: const Key('tsm-devicechange-prompt'),
-      title: Text('${prompt.host} asks you to approve a device change'),
       content: SizedBox(
         width: 520,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(prompt.what, key: const Key('tsm-devicechange-what')),
+            switch (prompt.action) {
+              'revoke' => TomText(
+                tomId: 'deviceChange.revokeText',
+                params: device,
+                key: whatKey,
+              ),
+              'slot' => switch (prompt.deviceKeyId) {
+                final id? => TomText(
+                  tomId: 'deviceChange.slotText',
+                  params: {...device, 'keyId': id},
+                  key: whatKey,
+                ),
+                null => TomText(
+                  tomId: 'deviceChange.slotUnreadableText',
+                  params: device,
+                  key: whatKey,
+                ),
+              },
+              'forget' => TomText(
+                tomId: 'deviceChange.forgetText',
+                params: device,
+                key: whatKey,
+              ),
+              _ => TomText(
+                tomId: 'deviceChange.otherText',
+                params: {...device, 'action': prompt.action},
+                key: whatKey,
+              ),
+            },
             if (prompt.action == 'slot' && prompt.deviceKeyId != null) ...[
               SizedBox(height: TomSecretsSpacing.m),
-              Text('Device key id', style: theme.textTheme.labelMedium),
+              TomText(
+                tomId: 'deviceChange.deviceKeyIdText',
+                style: theme.textTheme.labelMedium,
+              ),
               SelectableText(
                 prompt.deviceKeyId!,
                 key: const Key('tsm-devicechange-key-id'),
@@ -113,25 +145,30 @@ class _DeviceChangePromptState
                     .copyWith(fontWeight: FontWeight.w600, letterSpacing: 1.2),
               ),
               SizedBox(height: TomSecretsSpacing.xs),
-              Text(
-                'Compare it with the id under Status › Device key on '
-                '${prompt.device} (or `tsm status` there). Approve only if '
-                'it is the same: another key would let whoever holds it '
-                'open every vault with per-device keys.',
+              TomText(
+                tomId: 'deviceChange.compareText',
+                params: device,
                 key: const Key('tsm-devicechange-compare'),
               ),
             ],
             SizedBox(height: TomSecretsSpacing.s),
-            Text(
-              'Prepared on ${prompt.preparedBy}. Approve it only if you, or '
-              'someone you trust, asked for it there: a device someone else '
-              'holds cannot do this without you.',
+            TomText(
+              tomId: 'deviceChange.preparedText',
+              params: {'preparedBy': prompt.preparedBy},
               style: TextStyle(color: theme.hintColor),
             ),
-            if (_error != null) ...[
+            if (_error case final error?) ...[
               SizedBox(height: TomSecretsSpacing.s),
               TomSecretsErrorText(
-                _error!,
+                error.kind == 'not_found'
+                    ? TomCtr.text(
+                        TomCtr.resolvePath(
+                          'deviceChange.endedMessage',
+                          TomScope.current,
+                        ),
+                        'text',
+                      )
+                    : tomSecretsDescribeAdminError(error),
                 textKey: const Key('tsm-devicechange-error'),
               ),
             ],
@@ -139,20 +176,28 @@ class _DeviceChangePromptState
         ),
       ),
       actions: [
-        TextButton(
+        TomTextButton(
+          tomId: 'deviceChange.refuseButton',
           key: const Key('tsm-devicechange-refuse'),
-          onPressed: _sending ? null : () => unawaited(_answer(false)),
-          child: const Text('Refuse'),
+          onPressed: _sending
+              ? null
+              : _actions.trigger(
+                  'deviceChange.refuseButton',
+                  () => _answer(false),
+                ),
         ),
-        FilledButton(
+        TomFilledButton(
+          tomId: 'deviceChange.approveButton',
           key: const Key('tsm-devicechange-approve'),
           // Why: a device key that cannot be read cannot be compared.
           onPressed:
               _sending ||
                   (prompt.action == 'slot' && prompt.deviceKeyId == null)
               ? null
-              : () => unawaited(_answer(true)),
-          child: const Text('Approve'),
+              : _actions.trigger(
+                  'deviceChange.approveButton',
+                  () => _answer(true),
+                ),
         ),
       ],
     );

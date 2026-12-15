@@ -116,27 +116,29 @@ class _ShellState extends State<TomSecretsMobileShell> {
         MaterialPageRoute<void>(
           builder: (context) => Scaffold(
             appBar: AppBar(title: const Text('Health')),
-            body: TomSecretsHealthView(
-              onOpen: (ref) {
-                final session = context.read<TomSecretsSession>();
-                session.selectedEntry = ref;
-                final title = session.entryOf(ref)?.label ?? '';
-                unawaited(
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => Scaffold(
-                        appBar: AppBar(title: Text(title)),
-                        body: tomSecretsUiScope.runInScope(
-                          () => TomSecretsEntryEditor(
-                            ref: ref,
-                            clipboard: widget.clipboard,
+            body: tomSecretsUiScope.runInScope(
+              () => TomSecretsHealthView(
+                onOpen: (ref) {
+                  final session = context.read<TomSecretsSession>();
+                  session.selectedEntry = ref;
+                  final title = session.entryOf(ref)?.label ?? '';
+                  unawaited(
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => Scaffold(
+                          appBar: AppBar(title: Text(title)),
+                          body: tomSecretsUiScope.runInScope(
+                            () => TomSecretsEntryEditor(
+                              ref: ref,
+                              clipboard: widget.clipboard,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -235,7 +237,9 @@ class _ShellState extends State<TomSecretsMobileShell> {
                     MaterialPageRoute<void>(
                       builder: (_) => Scaffold(
                         appBar: AppBar(title: const Text('Proposals')),
-                        body: const TomSecretsProposalsView(),
+                        body: tomSecretsUiScope.runInScope(
+                          TomSecretsProposalsView.new,
+                        ),
                       ),
                     ),
                   ),

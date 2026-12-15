@@ -16,6 +16,8 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
 import 'support/scope.dart';
+import 'support/texts.dart';
+import 'support/auth.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -42,12 +44,16 @@ void main() {
     }
   }
 
-  Future<void> unlocked(WidgetTester tester) async {
+  Future<void> unlocked(
+    WidgetTester tester, {
+    String scopePath = 'tom_secrets_ui',
+  }) async {
     tester.view.physicalSize = const Size(1700, 1100);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      inPackage(
+      inScopePath(
+        scopePath,
         () => TomSecretsApp(
           host: TomSecretsHost(
             service: FakeHost(service),
@@ -180,5 +186,53 @@ void main() {
     await wait(tester);
     expect(find.text('shop.example.org'), findsNothing);
     expect(find.byKey(const Key('tsm-proposals-none')), findsOneWidget);
+  });
+
+  group('texts and grades (tsm_i18n6)', () {
+    void propose() => service.emit({
+      'op': 'proposal',
+      'url': 'https://new.example/login',
+      'title': 'New sign-in',
+      'userName': 'demo-user',
+      'password': 'demo-new-pw',
+    });
+
+    testWidgets('mounted under another scope the proposals read their texts '
+        'there', (tester) async {
+      installTexts(at: ['a.b']);
+      await unlocked(tester, scopePath: 'a.b');
+      propose();
+      await wait(tester);
+      await tester.tap(find.text('Proposals'));
+      await wait(tester);
+      expect(find.text('User name: demo-user'), findsOneWidget);
+      expect(find.text('Save as a new login'), findsOneWidget);
+      expect(find.text('Drop'), findsOneWidget);
+    });
+
+    testWidgets('a policy hides Drop, makes the title read-only and refuses '
+        'dropping', (tester) async {
+      await installPolicy({
+        'tom_secrets_ui.proposals.proposal.dropButton': 'none',
+        'tom_secrets_ui.proposals.proposal.titleField': 'read',
+      });
+      await unlocked(tester);
+      propose();
+      await wait(tester);
+      await tester.tap(find.text('Proposals'));
+      await wait(tester);
+      expect(find.text('Save as a new login'), findsOneWidget);
+      expect(find.text('Drop'), findsNothing);
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-proposal-title'))),
+        findsWidgets,
+      );
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('proposals.proposal.dropButton', () => ran = true)();
+      expect(ran, isFalse);
+      expect(find.byKey(const Key('tsm-proposals-none')), findsNothing);
+    });
   });
 }

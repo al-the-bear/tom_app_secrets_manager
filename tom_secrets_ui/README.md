@@ -598,12 +598,19 @@ The screens are moving onto Tom Core's text resources and UI authorization
   emergency-sheet offer and the root (`TomSecretsApp`); the vault browser,
   the entry editor with its certificate and PGP sections, the attachment
   viewer, the protected field, the password generator, the overlay editor,
-  Environments, Conflicts and the quick-access popup. The entry types' names
+  Environments, Conflicts and the quick-access popup; the approval and
+  device-change prompts, Clients (approvals, allow list, pre-approval,
+  approval code, audit, waiting on a server), Grants, Alerts, Proposals,
+  Health and the development checks. The entry types' names
   and the standard field names are shared texts (`common.entryTypes`,
   `common.fields`; `tomSecretsTypeNameId`); the KDBX field keys written into
   vaults stay as they are. The other screens move
   in the following steps; until then a moved widget they construct is wrapped
   in `tomSecretsInScopeOf(context, ...)`, which finds the nearest Tom scope.
+- **Texts built in the state layer** (a grant's group, the `tsm get` chain)
+  are `TomSecretsTextRef`s (`lib/src/state/text_ref.dart`): a `Message`
+  element and its parameters, rendered with `tomSecretsText` where they are
+  shown.
 - **A screen's root** extends `TomStatelessWidget` or `TomStatefulWidget` and
   builds in `buildContent`, so the widgets it constructs read under its
   scope; a builder closure (a `LayoutBuilder`, a dialog's builder) captures

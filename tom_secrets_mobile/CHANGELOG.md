@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- Health and Proposals are constructed in tom_secrets_ui's mount
+  (tsm_i18n6).
 - The vault browser, the entry editor and Conflicts are constructed in
   tom_secrets_ui's mount (tsm_i18n5).
 - tom_secrets_ui's moved screens and banners are constructed in its mount

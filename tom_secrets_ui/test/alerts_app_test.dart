@@ -131,7 +131,7 @@ void main() {
   Future<void> openAlerts(WidgetTester tester) async {
     await tester.tap(find.text('Clients'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('tsm-alerts-tab')));
+    await tester.tap(find.byKey(const Key('tsm-alerts-tab')).first);
     await tester.pumpAndSettle();
   }
 
