@@ -16,7 +16,10 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
+import 'package:tom_core_kernel/tom_core_kernel.dart'
+    show ScopeCapture, TomTexts;
 import 'package:tom_core_sync/tom_core_sync.dart' show TomSyncState;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_sync_ui/tom_sync_ui.dart';
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
@@ -32,6 +35,7 @@ import '../state/reminders.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
 import '../state/settings_search.dart';
+import '../widgets/actions.dart';
 import '../widgets/demo_banner.dart';
 import '../widgets/waiting_save.dart';
 import '../widgets/style.dart';
@@ -94,9 +98,9 @@ enum TomSecretsDestination {
 }
 
 /// The shell.
-class TomSecretsMainShell extends StatefulWidget {
+class TomSecretsMainShell extends TomStatefulWidget {
   /// The shell; [clipboard] is the protected clipboard.
-  const TomSecretsMainShell({super.key, required this.clipboard});
+  TomSecretsMainShell({super.key, required this.clipboard});
 
   /// The protected clipboard.
   final TomProtectedClipboard clipboard;
@@ -105,7 +109,8 @@ class TomSecretsMainShell extends StatefulWidget {
   State<TomSecretsMainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<TomSecretsMainShell> {
+class _MainShellState extends TomState<TomSecretsMainShell> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final FocusNode _search = FocusNode(debugLabel: 'search');
   final TextEditingController _query = TextEditingController();
   // On Settings the top bar searches the settings (tsm_ux5).
@@ -328,29 +333,68 @@ class _MainShellState extends State<TomSecretsMainShell> {
   Map<ShortcutActivator, VoidCallback> get _shortcuts {
     final session = context.read<TomSecretsSession>();
     final bindings = <ShortcutActivator, VoidCallback>{};
+    final search = _actions.trigger('shell.shortcuts.searchAction', () {
+      // On Settings the field searches the settings; elsewhere the vaults.
+      if (!_onSettings) {
+        setState(() => _destination = TomSecretsDestination.vaults);
+      }
+      _search.requestFocus();
+    });
+    final lock = _actions.trigger('shell.shortcuts.lockAction', _lock);
+    final refresh = _actions.trigger(
+      'shell.shortcuts.refreshAction',
+      () => context.read<TomSecretsRefresher>().refresh(),
+    );
+    final newEntry = _actions.trigger(
+      'shell.shortcuts.newEntryAction',
+      () => tomSecretsNewEntry(context),
+    );
+    final treeView = _actions.trigger('shell.shortcuts.treeViewAction', () {
+      session.listView = false;
+    });
+    final listView = _actions.trigger('shell.shortcuts.listViewAction', () {
+      session.listView = true;
+    });
     for (final meta in [true, false]) {
       SingleActivator key(LogicalKeyboardKey k) =>
           SingleActivator(k, meta: meta, control: !meta);
-      bindings[key(LogicalKeyboardKey.keyF)] = () {
-        // On Settings the field searches the settings; elsewhere the vaults.
-        if (!_onSettings) {
-          setState(() => _destination = TomSecretsDestination.vaults);
-        }
-        _search.requestFocus();
-      };
-      bindings[key(LogicalKeyboardKey.keyL)] = _lock;
-      bindings[key(LogicalKeyboardKey.keyR)] = () =>
-          unawaited(context.read<TomSecretsRefresher>().refresh());
-      bindings[key(LogicalKeyboardKey.keyN)] = () =>
-          unawaited(tomSecretsNewEntry(context));
-      bindings[key(LogicalKeyboardKey.digit1)] = () => session.listView = false;
-      bindings[key(LogicalKeyboardKey.digit2)] = () => session.listView = true;
+      bindings[key(LogicalKeyboardKey.keyF)] = search;
+      bindings[key(LogicalKeyboardKey.keyL)] = lock;
+      bindings[key(LogicalKeyboardKey.keyR)] = refresh;
+      bindings[key(LogicalKeyboardKey.keyN)] = newEntry;
+      bindings[key(LogicalKeyboardKey.digit1)] = treeView;
+      bindings[key(LogicalKeyboardKey.digit2)] = listView;
     }
     return bindings;
   }
 
+  /// The `Text` element of [d]'s label on the rail.
+  static String _railTextId(TomSecretsDestination d) => switch (d) {
+    TomSecretsDestination.vaults => 'shell.rail.vaultsText',
+    TomSecretsDestination.environments => 'shell.rail.environmentsText',
+    TomSecretsDestination.conflicts => 'shell.rail.conflictsText',
+    TomSecretsDestination.clients => 'shell.rail.clientsText',
+    TomSecretsDestination.proposals => 'shell.rail.proposalsText',
+    TomSecretsDestination.health => 'shell.rail.healthText',
+    TomSecretsDestination.keys => 'shell.rail.keysText',
+    TomSecretsDestination.pairing => 'shell.rail.pairingText',
+    TomSecretsDestination.sharing => 'shell.rail.sharingText',
+    TomSecretsDestination.import => 'shell.rail.importText',
+    TomSecretsDestination.settings => 'shell.rail.settingsText',
+    TomSecretsDestination.status => 'shell.rail.statusText',
+  };
+
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
+    final scope = ScopeCapture();
+    final texts = TomTexts();
+    String text(String id, String key) =>
+        TomCtr.text(TomCtr.resolvePath(id, TomScope.current), key);
+    // The rail's labels, by destination.
+    final rail = {
+      for (final d in TomSecretsDestination.values)
+        d: text(_railTextId(d), 'label'),
+    };
     final c = context.watch<TomSecretsServiceConnection>();
     final session = context.watch<TomSecretsSession>();
     if (_query.text != session.query) _query.text = session.query;
@@ -391,121 +435,147 @@ class _MainShellState extends State<TomSecretsMainShell> {
               // Scrolls on a window too short for every destination
               // (tsm_ux6); fills the height otherwise.
               LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
-                    ),
-                    child: IntrinsicHeight(
-                      child: NavigationRail(
-                        key: const Key('tsm-rail'),
-                        selectedIndex: _destination.index,
-                        labelType: NavigationRailLabelType.all,
-                        leading: Padding(
-                          padding: EdgeInsets.only(
-                            top: TomSecretsSpacing.s,
-                            bottom: TomSecretsSpacing.m,
-                          ),
-                          child: Tooltip(
-                            message: 'Tom Secrets Manager',
-                            child: TomSecretsAvatar(
-                              icon: Icons.shield_rounded,
-                              colour: tomSecretsSeed,
-                              size: 38,
+                builder: scope.wrap2(
+                  (context, constraints) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: IntrinsicHeight(
+                        child: NavigationRail(
+                          key: const Key('tsm-rail'),
+                          selectedIndex: _destination.index,
+                          labelType: NavigationRailLabelType.all,
+                          leading: Padding(
+                            padding: EdgeInsets.only(
+                              top: TomSecretsSpacing.s,
+                              bottom: TomSecretsSpacing.m,
+                            ),
+                            child: TomTooltip(
+                              tomId: 'shell.rail.appTooltip',
+                              child: TomSecretsAvatar(
+                                icon: Icons.shield_rounded,
+                                colour: tomSecretsSeed,
+                                size: 38,
+                              ),
                             ),
                           ),
+                          onDestinationSelected: (i) => setState(
+                            () =>
+                                _destination = TomSecretsDestination.values[i],
+                          ),
+                          destinations: [
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.inventory_2_outlined),
+                              selectedIcon: const Icon(
+                                Icons.inventory_2_rounded,
+                              ),
+                              label: Text(rail[TomSecretsDestination.vaults]!),
+                            ),
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.view_column_outlined),
+                              selectedIcon: const Icon(
+                                Icons.view_column_rounded,
+                              ),
+                              label: Text(
+                                rail[TomSecretsDestination.environments]!,
+                              ),
+                            ),
+                            NavigationRailDestination(
+                              icon: Badge.count(
+                                key: const Key('tsm-conflicts-badge'),
+                                count: conflicts,
+                                isLabelVisible: conflicts > 0,
+                                child: const Icon(Icons.call_split_outlined),
+                              ),
+                              selectedIcon: const Icon(
+                                Icons.call_split_rounded,
+                              ),
+                              label: Text(
+                                rail[TomSecretsDestination.conflicts]!,
+                              ),
+                            ),
+                            NavigationRailDestination(
+                              icon: Badge.count(
+                                key: const Key('tsm-clients-badge'),
+                                count: c.pendingApprovals + watched,
+                                isLabelVisible:
+                                    c.pendingApprovals + watched > 0,
+                                child: const Icon(Icons.how_to_reg_outlined),
+                              ),
+                              selectedIcon: const Icon(
+                                Icons.how_to_reg_rounded,
+                              ),
+                              label: Text(rail[TomSecretsDestination.clients]!),
+                            ),
+                            NavigationRailDestination(
+                              icon: Badge.count(
+                                key: const Key('tsm-proposals-badge'),
+                                count: c.proposals.length + waitingPasskeys,
+                                isLabelVisible:
+                                    c.proposals.length + waitingPasskeys > 0,
+                                child: const Icon(Icons.add_task_outlined),
+                              ),
+                              selectedIcon: const Icon(Icons.add_task_rounded),
+                              label: Text(
+                                rail[TomSecretsDestination.proposals]!,
+                              ),
+                            ),
+                            NavigationRailDestination(
+                              icon: const Icon(
+                                Icons.health_and_safety_outlined,
+                              ),
+                              selectedIcon: const Icon(
+                                Icons.health_and_safety_rounded,
+                              ),
+                              label: Text(rail[TomSecretsDestination.health]!),
+                            ),
+                            NavigationRailDestination(
+                              icon: Badge.count(
+                                key: const Key('tsm-keys-rail-badge'),
+                                count: reminders.shown.length,
+                                isLabelVisible: reminders.shown.isNotEmpty,
+                                child: const Icon(Icons.key_outlined),
+                              ),
+                              selectedIcon: const Icon(Icons.key_rounded),
+                              label: Text(rail[TomSecretsDestination.keys]!),
+                            ),
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.devices_other_outlined),
+                              selectedIcon: const Icon(
+                                Icons.devices_other_rounded,
+                              ),
+                              label: Text(rail[TomSecretsDestination.pairing]!),
+                            ),
+                            NavigationRailDestination(
+                              icon: Badge.count(
+                                key: const Key('tsm-sharing-badge'),
+                                count: session.inbox.length,
+                                isLabelVisible: session.inbox.isNotEmpty,
+                                child: const Icon(Icons.group_outlined),
+                              ),
+                              selectedIcon: const Icon(Icons.group_rounded),
+                              label: Text(rail[TomSecretsDestination.sharing]!),
+                            ),
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.download_outlined),
+                              selectedIcon: const Icon(Icons.download_rounded),
+                              label: Text(rail[TomSecretsDestination.import]!),
+                            ),
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.settings_outlined),
+                              selectedIcon: const Icon(Icons.settings_rounded),
+                              label: Text(
+                                rail[TomSecretsDestination.settings]!,
+                              ),
+                            ),
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.monitor_heart_outlined),
+                              selectedIcon: const Icon(Icons.monitor_heart),
+                              label: Text(rail[TomSecretsDestination.status]!),
+                            ),
+                          ],
                         ),
-                        onDestinationSelected: (i) => setState(
-                          () => _destination = TomSecretsDestination.values[i],
-                        ),
-                        destinations: [
-                          const NavigationRailDestination(
-                            icon: Icon(Icons.inventory_2_outlined),
-                            selectedIcon: Icon(Icons.inventory_2_rounded),
-                            label: Text('Vaults'),
-                          ),
-                          const NavigationRailDestination(
-                            icon: Icon(Icons.view_column_outlined),
-                            selectedIcon: Icon(Icons.view_column_rounded),
-                            label: Text('Environments'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Badge.count(
-                              key: const Key('tsm-conflicts-badge'),
-                              count: conflicts,
-                              isLabelVisible: conflicts > 0,
-                              child: const Icon(Icons.call_split_outlined),
-                            ),
-                            selectedIcon: const Icon(Icons.call_split_rounded),
-                            label: const Text('Conflicts'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Badge.count(
-                              key: const Key('tsm-clients-badge'),
-                              count: c.pendingApprovals + watched,
-                              isLabelVisible: c.pendingApprovals + watched > 0,
-                              child: const Icon(Icons.how_to_reg_outlined),
-                            ),
-                            selectedIcon: const Icon(Icons.how_to_reg_rounded),
-                            label: const Text('Clients'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Badge.count(
-                              key: const Key('tsm-proposals-badge'),
-                              count: c.proposals.length + waitingPasskeys,
-                              isLabelVisible:
-                                  c.proposals.length + waitingPasskeys > 0,
-                              child: const Icon(Icons.add_task_outlined),
-                            ),
-                            selectedIcon: const Icon(Icons.add_task_rounded),
-                            label: const Text('Proposals'),
-                          ),
-                          const NavigationRailDestination(
-                            icon: Icon(Icons.health_and_safety_outlined),
-                            selectedIcon: Icon(Icons.health_and_safety_rounded),
-                            label: Text('Health'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Badge.count(
-                              key: const Key('tsm-keys-rail-badge'),
-                              count: reminders.shown.length,
-                              isLabelVisible: reminders.shown.isNotEmpty,
-                              child: const Icon(Icons.key_outlined),
-                            ),
-                            selectedIcon: const Icon(Icons.key_rounded),
-                            label: const Text('Keys'),
-                          ),
-                          const NavigationRailDestination(
-                            icon: Icon(Icons.devices_other_outlined),
-                            selectedIcon: Icon(Icons.devices_other_rounded),
-                            label: Text('Pairing'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Badge.count(
-                              key: const Key('tsm-sharing-badge'),
-                              count: session.inbox.length,
-                              isLabelVisible: session.inbox.isNotEmpty,
-                              child: const Icon(Icons.group_outlined),
-                            ),
-                            selectedIcon: const Icon(Icons.group_rounded),
-                            label: const Text('Sharing'),
-                          ),
-                          const NavigationRailDestination(
-                            icon: Icon(Icons.download_outlined),
-                            selectedIcon: Icon(Icons.download_rounded),
-                            label: Text('Import'),
-                          ),
-                          const NavigationRailDestination(
-                            icon: Icon(Icons.settings_outlined),
-                            selectedIcon: Icon(Icons.settings_rounded),
-                            label: Text('Settings'),
-                          ),
-                          const NavigationRailDestination(
-                            icon: Icon(Icons.monitor_heart_outlined),
-                            selectedIcon: Icon(Icons.monitor_heart),
-                            label: Text('Status'),
-                          ),
-                        ],
                       ),
                     ),
                   ),
@@ -528,11 +598,17 @@ class _MainShellState extends State<TomSecretsMainShell> {
                               bindings: {
                                 const SingleActivator(
                                   LogicalKeyboardKey.escape,
-                                ): () {
-                                  if (_onSettings) _clearSettingsSearch();
-                                },
+                                ): _actions.trigger(
+                                  'shell.shortcuts.clearSearchAction',
+                                  () {
+                                    if (_onSettings) _clearSettingsSearch();
+                                  },
+                                ),
                               },
-                              child: TextField(
+                              child: TomTextField(
+                                tomId: _onSettings
+                                    ? 'shell.topBar.settingsSearchField'
+                                    : 'shell.topBar.vaultsSearchField',
                                 key: const Key('tsm-search'),
                                 controller: _onSettings
                                     ? _settingsQuery
@@ -540,11 +616,14 @@ class _MainShellState extends State<TomSecretsMainShell> {
                                 focusNode: _search,
                                 decoration: InputDecoration(
                                   prefixIcon: const Icon(Icons.search),
+                                  // The short hint of a narrow window;
+                                  // else the field's own.
                                   hintText: narrowBar
-                                      ? 'Search'
-                                      : _onSettings
-                                      ? 'Search settings'
-                                      : 'Search every vault',
+                                      ? text(
+                                          'shell.topBar.shortSearchText',
+                                          'label',
+                                        )
+                                      : null,
                                   isDense: true,
                                 ),
                                 onSubmitted: (_) {
@@ -570,20 +649,31 @@ class _MainShellState extends State<TomSecretsMainShell> {
                             ),
                           ),
                           SizedBox(width: TomSecretsSpacing.m),
-                          SegmentedButton<bool>(
+                          TomSegmentedButton<bool>(
+                            tomId: 'shell.topBar.viewSelect',
                             key: const Key('tsm-view-switch'),
                             segments: [
                               ButtonSegment(
                                 value: false,
                                 icon: const Icon(Icons.account_tree_outlined),
-                                label: wideBar ? const Text('Tree') : null,
-                                tooltip: 'Tree',
+                                label: wideBar
+                                    ? TomText(tomId: 'shell.topBar.treeOption')
+                                    : null,
+                                tooltip: text(
+                                  'shell.topBar.treeOption',
+                                  'label',
+                                ),
                               ),
                               ButtonSegment(
                                 value: true,
                                 icon: const Icon(Icons.view_list_outlined),
-                                label: wideBar ? const Text('List') : null,
-                                tooltip: 'List',
+                                label: wideBar
+                                    ? TomText(tomId: 'shell.topBar.listOption')
+                                    : null,
+                                tooltip: text(
+                                  'shell.topBar.listOption',
+                                  'label',
+                                ),
                               ),
                             ],
                             selected: {session.listView},
@@ -591,25 +681,35 @@ class _MainShellState extends State<TomSecretsMainShell> {
                                 session.listView = s.single,
                           ),
                           SizedBox(width: TomSecretsSpacing.s),
-                          SegmentedButton<bool>(
+                          TomSegmentedButton<bool>(
+                            tomId: 'shell.topBar.columnsSelect',
                             key: const Key('tsm-vaults-switch'),
                             segments: [
                               ButtonSegment(
                                 value: true,
                                 icon: const Icon(Icons.dns_outlined),
                                 label: wideBar
-                                    ? const Text('Vault-aware')
+                                    ? TomText(
+                                        tomId: 'shell.topBar.vaultAwareOption',
+                                      )
                                     : null,
-                                tooltip:
-                                    'System vaults show keys, overlays, '
-                                    'bindings and readers; personal ones '
-                                    'logins, URLs and TOTP',
+                                tooltip: text(
+                                  'shell.topBar.vaultAwareTooltip',
+                                  'tooltip',
+                                ),
                               ),
                               ButtonSegment(
                                 value: false,
                                 icon: const Icon(Icons.table_rows_outlined),
-                                label: wideBar ? const Text('Uniform') : null,
-                                tooltip: 'One column set for every vault',
+                                label: wideBar
+                                    ? TomText(
+                                        tomId: 'shell.topBar.uniformOption',
+                                      )
+                                    : null,
+                                tooltip: text(
+                                  'shell.topBar.uniformTooltip',
+                                  'tooltip',
+                                ),
                               ),
                             ],
                             selected: {session.vaultAware},
@@ -632,8 +732,10 @@ class _MainShellState extends State<TomSecretsMainShell> {
                             ),
                           if (c.pendingApprovals > 0) ...[
                             Tooltip(
-                              message:
-                                  '${c.pendingApprovals} approvals waiting',
+                              message: texts.count(
+                                'shell.topBar.approvalsWaitingMessage',
+                                c.pendingApprovals,
+                              ),
                               child: Badge.count(
                                 key: const Key('tsm-approvals-badge'),
                                 count: c.pendingApprovals,
@@ -644,12 +746,15 @@ class _MainShellState extends State<TomSecretsMainShell> {
                             SizedBox(width: TomSecretsSpacing.m),
                           ],
                           if (c.expiringKeys.isNotEmpty)
-                            IconButton(
-                              tooltip:
-                                  '${c.expiringKeys.length} keys due: open '
-                                  'Keys',
-                              onPressed: () => setState(
-                                () => _destination = TomSecretsDestination.keys,
+                            TomIconButton(
+                              tomId: 'shell.topBar.keysDueIconButton',
+                              params: {'count': c.expiringKeys.length},
+                              onPressed: _actions.trigger(
+                                'shell.topBar.keysDueIconButton',
+                                () => setState(
+                                  () =>
+                                      _destination = TomSecretsDestination.keys,
+                                ),
                               ),
                               icon: Badge.count(
                                 key: const Key('tsm-keys-badge'),
@@ -658,28 +763,29 @@ class _MainShellState extends State<TomSecretsMainShell> {
                               ),
                             ),
                           if (session.saving.isNotEmpty) ...[
-                            const TomSecretsSavingIndicator(),
+                            TomSecretsSavingIndicator(),
                             SizedBox(width: TomSecretsSpacing.s),
                           ],
                           TomSecretsRefreshButton(showTime: !narrowBar),
-                          IconButton(
+                          TomIconButton(
+                            tomId: 'shell.topBar.lockIconButton',
                             key: const Key('tsm-lock'),
-                            tooltip: 'Lock',
                             icon: const Icon(Icons.lock_outline),
-                            onPressed: _lock,
+                            onPressed: _actions.trigger(
+                              'shell.topBar.lockIconButton',
+                              _lock,
+                            ),
                           ),
                         ],
                       ),
                     ),
                     const Divider(height: 1),
-                    const TomSecretsWaitingSaveBanner(),
+                    TomSecretsWaitingSaveBanner(),
                     if (tomSecretsShowsDemoVault(session))
                       TomSecretsDemoBanner(
-                        hint: tomSecretsMayLeaveDemo(context)
-                            ? 'To use your own vault instead: "Leave the demo '
-                                  'vault".'
-                            : 'To use your own vault instead, see "Leaving '
-                                  'the demo vault" in the user guide.',
+                        hintId: tomSecretsMayLeaveDemo(context)
+                            ? 'shell.demo.leaveHintText'
+                            : 'shell.demo.userGuideHintText',
                       ),
                     if (reminders.shown.isNotEmpty &&
                         _destination != TomSecretsDestination.keys)
@@ -693,7 +799,7 @@ class _MainShellState extends State<TomSecretsMainShell> {
                           if (mounted) setState(() {});
                         },
                       ),
-                    const TomSecretsStaleLoginItemsBanner(),
+                    TomSecretsStaleLoginItemsBanner(),
                     Expanded(
                       child: switch (_destination) {
                         TomSecretsDestination.vaults => TomSecretsVaultBrowser(
@@ -773,16 +879,16 @@ TomSyncSummary tomSecretsSyncSummary(TomSecretsStoreState s) => TomSyncSummary(
 );
 
 /// The banner of the keys due (part-key-rotation, Reminders): what is due,
-/// [openLabel] (the screen where the key is renewed), and Snooze until each
-/// key's next reminder step.
-class TomSecretsReminderBanner extends StatelessWidget {
+/// the button [openButtonId] (to the screen where the key is renewed), and
+/// Snooze until each key's next reminder step.
+class TomSecretsReminderBanner extends TomStatelessWidget {
   /// The banner of [keys].
-  const TomSecretsReminderBanner({
+  TomSecretsReminderBanner({
     super.key,
     required this.keys,
     required this.onOpen,
     required this.onSnooze,
-    this.openLabel = 'Open Keys',
+    this.openButtonId = 'shell.reminders.openKeysButton',
   });
 
   /// The keys due.
@@ -794,12 +900,14 @@ class TomSecretsReminderBanner extends StatelessWidget {
   /// Snoozes them until their next step.
   final Future<void> Function() onSnooze;
 
-  /// The open button's label.
-  final String openLabel;
+  /// The id of the open button's `Button` element (its `label`), in the
+  /// scope the banner is constructed in; it runs as the action of that id.
+  final String openButtonId;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final theme = Theme.of(context);
+    final actions = TomSecretsActions();
     final expired = keys.any((k) => k.daysLeft < 0);
     return MaterialBanner(
       key: const Key('tsm-reminder-banner'),
@@ -812,20 +920,26 @@ class TomSecretsReminderBanner extends StatelessWidget {
         color: expired ? theme.colorScheme.error : theme.colorScheme.tertiary,
       ),
       content: Text(
-        '${keys.length == 1 ? 'A key is due' : '${keys.length} keys are due'}: '
-        '${keys.take(3).map((k) => k.label).join(', ')}'
-        '${keys.length > 3 ? ', …' : ''}',
+        TomTexts().count(
+          'shell.reminders.dueMessage',
+          keys.length,
+          params: {
+            'keys': [for (final k in keys.take(3)) k.label],
+            'more': keys.length > 3,
+          },
+        ),
       ),
       actions: [
-        TextButton(
+        TomTextButton(
+          tomId: 'shell.reminders.snoozeButton',
           key: const Key('tsm-reminder-snooze'),
-          onPressed: () => unawaited(onSnooze()),
-          child: const Text('Snooze'),
+          onPressed: actions.trigger('shell.reminders.snoozeButton', onSnooze),
         ),
-        FilledButton.tonal(
+        TomFilledButton(
+          tomId: openButtonId,
           key: const Key('tsm-reminder-open'),
-          onPressed: onOpen,
-          child: Text(openLabel),
+          tonal: true,
+          onPressed: actions.trigger(openButtonId, onOpen),
         ),
       ],
     );
@@ -835,15 +949,16 @@ class TomSecretsReminderBanner extends StatelessWidget {
 /// "Saving…" with a small spinner, while a save goes to GitHub
 /// ([TomSecretsSession.saving]): the change is shown already, its commit
 /// takes seconds.
-class TomSecretsSavingIndicator extends StatelessWidget {
+class TomSecretsSavingIndicator extends TomStatelessWidget {
   /// The indicator.
-  const TomSecretsSavingIndicator({super.key});
+  TomSecretsSavingIndicator({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final stores = context.watch<TomSecretsSession>().saving;
-    return Tooltip(
-      message: 'Saving ${stores.join(', ')} to GitHub',
+    return TomTooltip(
+      tomId: 'shell.saving.savingTooltip',
+      params: {'stores': stores.toList()},
       child: Row(
         key: const Key('tsm-saving'),
         mainAxisSize: MainAxisSize.min,
@@ -854,7 +969,7 @@ class TomSecretsSavingIndicator extends StatelessWidget {
             child: CircularProgressIndicator(strokeWidth: 2),
           ),
           SizedBox(width: TomSecretsSpacing.s),
-          Text('Saving…'),
+          TomText(tomId: 'shell.saving.savingText'),
         ],
       ),
     );
@@ -863,37 +978,43 @@ class TomSecretsSavingIndicator extends StatelessWidget {
 
 /// The Refresh action (Cmd/Ctrl+R): fetches every vault now, with the time
 /// of the last fetch beside it and a spinner while it runs.
-class TomSecretsRefreshButton extends StatelessWidget {
+class TomSecretsRefreshButton extends TomStatelessWidget {
   /// The button; [showTime]: the last fetch's time beside it (else only in
   /// its tooltip; a failed fetch is said beside it always).
-  const TomSecretsRefreshButton({super.key, this.showTime = true});
+  TomSecretsRefreshButton({super.key, this.showTime = true});
 
   /// Whether "fetched hh:mm" stands beside the button.
   final bool showTime;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final refresher = context.watch<TomSecretsRefresher>();
+    final actions = TomSecretsActions();
     final last = refresher.lastFetch;
     final problem = refresher.problem;
     final shortcut = defaultTargetPlatform == TargetPlatform.macOS
         ? '⌘R'
         : 'Ctrl+R';
-    final fetched = last == null
-        ? 'not fetched yet'
-        : 'fetched ${tomSecretsClockTime(last)}';
+    final params = <String, Object?>{
+      'time': last == null ? null : tomSecretsClockTime(last),
+      'shortcut': shortcut,
+      'problem': problem,
+    };
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (showTime || problem != null)
-          Text(
-            problem == null
-                ? fetched
+          TomText(
+            tomId: problem == null
+                ? (last == null
+                      ? 'shell.refresh.notFetchedText'
+                      : 'shell.refresh.fetchedText')
                 : switch (refresher.problemKind) {
-                    'offline' => 'GitHub cannot be reached',
-                    'token_expired' => 'GitHub refused the token',
-                    _ => 'fetch failed',
+                    'offline' => 'shell.refresh.offlineText',
+                    'token_expired' => 'shell.refresh.tokenExpiredText',
+                    _ => 'shell.refresh.failedText',
                   },
+            params: params,
             key: const Key('tsm-last-fetch'),
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
               color: problem == null
@@ -901,14 +1022,16 @@ class TomSecretsRefreshButton extends StatelessWidget {
                   : Theme.of(context).colorScheme.error,
             ),
           ),
-        IconButton(
+        TomIconButton(
+          tomId: 'shell.refresh.refreshIconButton',
+          params: params,
           key: const Key('tsm-refresh'),
-          tooltip: problem == null
-              ? 'Refresh: fetch every vault now ($shortcut); $fetched'
-              : 'Refresh ($shortcut); the last fetch failed: $problem',
           onPressed: refresher.refreshing
               ? null
-              : () => unawaited(refresher.refresh()),
+              : actions.trigger(
+                  'shell.refresh.refreshIconButton',
+                  refresher.refresh,
+                ),
           icon: refresher.refreshing
               ? const SizedBox(
                   width: 18,

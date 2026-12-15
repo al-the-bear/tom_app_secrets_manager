@@ -15,6 +15,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -46,11 +47,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: FakeHost(service),
-          preferences: TomSecretsMemoryPreferences(),
-          clipboard: _Clipboard(),
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: FakeHost(service),
+            preferences: TomSecretsMemoryPreferences(),
+            clipboard: _Clipboard(),
+          ),
         ),
       ),
     );

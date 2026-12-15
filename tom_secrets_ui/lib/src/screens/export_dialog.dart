@@ -27,6 +27,7 @@ import '../ports/desktop_ports.dart';
 import '../state/session_state.dart';
 import '../widgets/style.dart' show TomSecretsSpacing;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
+import '../widgets/actions.dart' show tomSecretsInScopeOf;
 
 /// The export formats.
 enum TomSecretsExportFormat {
@@ -231,17 +232,23 @@ class _ExportDialogState extends State<_ExportDialog> {
                 'that read KDBX, under a new master password (not this '
                 'vault\'s).',
               ),
-              TomSecretsPasswordInput(
-                fieldKey: const Key('tsm-export-password'),
-                controller: _password,
-                decoration: const InputDecoration(
-                  labelText: 'The copy\'s master password',
+              tomSecretsInScopeOf(
+                context,
+                () => TomSecretsPasswordInput(
+                  fieldKey: const Key('tsm-export-password'),
+                  controller: _password,
+                  decoration: const InputDecoration(
+                    labelText: 'The copy\'s master password',
+                  ),
                 ),
               ),
-              TomSecretsPasswordInput(
-                fieldKey: const Key('tsm-export-repeat'),
-                controller: _repeat,
-                decoration: const InputDecoration(labelText: 'Again'),
+              tomSecretsInScopeOf(
+                context,
+                () => TomSecretsPasswordInput(
+                  fieldKey: const Key('tsm-export-repeat'),
+                  controller: _repeat,
+                  decoration: const InputDecoration(labelText: 'Again'),
+                ),
               ),
             ] else
               Container(

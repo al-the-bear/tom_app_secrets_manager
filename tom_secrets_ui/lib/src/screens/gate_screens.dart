@@ -12,7 +12,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart'
+    show ScopeCapture, TomTexts;
 import 'package:tom_credentials_ui/tom_credentials_ui.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart'
     show
         TomSecretsAdminException,
@@ -22,23 +25,29 @@ import 'package:tom_secrets_client/admin.dart'
 import '../ports/desktop_ports.dart';
 import '../state/os_unlock.dart';
 import '../state/service_connection.dart';
+import '../widgets/actions.dart';
 import '../widgets/service_back.dart';
 import '../widgets/set_up_again.dart';
 import '../widgets/style.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// A centred card with a title, text and actions.
-class TomSecretsGateCard extends StatelessWidget {
-  /// A card titled [title].
-  const TomSecretsGateCard({
+class TomSecretsGateCard extends TomStatelessWidget {
+  /// A card titled by the `Text` element [titleId] (its `label`, rendered
+  /// with [titleParams]), constructed in the caller's scope.
+  TomSecretsGateCard({
     super.key,
-    required this.title,
+    required this.titleId,
+    this.titleParams,
     this.icon = Icons.lock_outline,
     required this.children,
   });
 
-  /// The title.
-  final String title;
+  /// The id of the title's `Text` element.
+  final String titleId;
+
+  /// The parameters of the title.
+  final Map<String, Object?>? titleParams;
 
   /// The icon above it.
   final IconData icon;
@@ -47,7 +56,7 @@ class TomSecretsGateCard extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget buildContent(BuildContext context) => Scaffold(
     body: Center(
       child: SingleChildScrollView(
         padding: EdgeInsets.all(TomSecretsSpacing.xl),
@@ -68,8 +77,9 @@ class TomSecretsGateCard extends StatelessWidget {
                     ),
                   ),
                   SizedBox(height: TomSecretsSpacing.m),
-                  Text(
-                    title,
+                  TomText(
+                    tomId: titleId,
+                    params: titleParams,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
@@ -94,76 +104,89 @@ String _sentence(String text) {
 
 /// Attaching, no service, starting, a start that failed, a dropped
 /// connection, an endpoint that is not this user's service.
-class TomSecretsConnectionScreen extends StatelessWidget {
+class TomSecretsConnectionScreen extends TomStatelessWidget {
   /// The screen.
-  const TomSecretsConnectionScreen({super.key});
+  TomSecretsConnectionScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
+    final actions = TomSecretsActions();
     final c = context.watch<TomSecretsServiceConnection>();
     final unpinned =
         c.phase == TomSecretsConnectionPhase.untrusted &&
         c.untrustedReason == 'unpinned' &&
         c.untrustedWords != null &&
         c.canTrustService;
-    final (title, text, busy) = switch (c.phase) {
+    final (titleId, textId, textParams, busy) = switch (c.phase) {
       TomSecretsConnectionPhase.connecting => (
-        'Connecting',
-        'Looking for the secrets service…',
+        'gate.connection.connectingTitleText',
+        'gate.connection.connectingText',
+        null,
         true,
       ),
       TomSecretsConnectionPhase.starting => (
-        'Starting the service',
-        'The secrets service is starting…',
+        'gate.connection.startingTitleText',
+        'gate.connection.startingText',
+        null,
         true,
       ),
       TomSecretsConnectionPhase.noService => (
-        'The service is not running',
-        'The secrets service holds the unlocked secrets and answers the '
-            'programs on this machine. Start it to unlock.',
+        'gate.connection.noServiceTitleText',
+        'gate.connection.noServiceText',
+        null,
         false,
       ),
       TomSecretsConnectionPhase.dropped => (
-        'Service stopped',
-        'The connection to the secrets service ended: it was stopped or it '
-            'died. Start it again to go on.',
+        'gate.connection.droppedTitleText',
+        'gate.connection.droppedText',
+        null,
         false,
       ),
       TomSecretsConnectionPhase.cannotStart => (
-        'The service cannot be started',
-        c.message ?? '',
+        'gate.connection.cannotStartTitleText',
+        'gate.connection.cannotStartText',
+        <String, Object?>{'message': c.message ?? ''},
         false,
       ),
       TomSecretsConnectionPhase.startFailed => (
-        'The service did not start',
-        c.message ?? '',
+        'gate.connection.startFailedTitleText',
+        'gate.connection.startFailedText',
+        <String, Object?>{'message': c.message ?? ''},
         false,
       ),
       // A service this app has not met: its words, to compare.
       TomSecretsConnectionPhase.untrusted when unpinned => (
-        'Is this your secrets service?',
-        'A secrets service runs on this machine that this app did not '
-            'start and has not met before. Its identity is:',
+        'gate.connection.unpinnedTitleText',
+        'gate.connection.unpinnedText',
+        null,
         false,
       ),
       // What is wrong, then what to do; never a password field.
       TomSecretsConnectionPhase.untrusted => (
-        'This is not your secrets service',
-        '${_sentence(c.message ?? '')}\n\n'
-            '${tomSecretsUntrustedAdvice(c.untrustedReason)}\n\n'
-            'Nothing was sent to it.',
+        'gate.connection.untrustedTitleText',
+        'gate.connection.untrustedText',
+        <String, Object?>{
+          'message': _sentence(c.message ?? ''),
+          'advice': tomSecretsUntrustedAdvice(c.untrustedReason),
+        },
         false,
       ),
       TomSecretsConnectionPhase.keyChanged => (
-        'The service\'s identity changed',
-        'This app pinned the identity '
-            '${c.changedKey.pinned ?? '(unknown)'} for the secrets service '
-            'on this machine; what answers now presents '
-            '${c.changedKey.presented ?? 'another one'}.\n\n'
-            '$tomSecretsKeyChangedAdvice',
+        'gate.connection.keyChangedTitleText',
+        'gate.connection.keyChangedText',
+        <String, Object?>{
+          'pinned': c.changedKey.pinned,
+          'presented': c.changedKey.presented,
+          'advice': tomSecretsKeyChangedAdvice,
+        },
         false,
       ),
-      _ => ('', '', false),
+      _ => (
+        'gate.connection.otherTitleText',
+        'gate.connection.otherText',
+        null,
+        false,
+      ),
     };
     final refused =
         c.phase == TomSecretsConnectionPhase.untrusted ||
@@ -171,15 +194,16 @@ class TomSecretsConnectionScreen extends StatelessWidget {
     final startable =
         c.phase != TomSecretsConnectionPhase.cannotStart && !refused;
     return TomSecretsGateCard(
-      title: title,
+      titleId: titleId,
       icon: unpinned
           ? Icons.fingerprint
           : refused
           ? Icons.gpp_bad_outlined
           : Icons.dns_outlined,
       children: [
-        Text(
-          text,
+        TomText(
+          tomId: textId,
+          params: textParams,
           key: const Key('tsm-service-gate-text'),
           textAlign: TextAlign.center,
         ),
@@ -192,12 +216,8 @@ class TomSecretsConnectionScreen extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           SizedBox(height: TomSecretsSpacing.m),
-          const Text(
-            'Compare these words with the ones another of your devices '
-            'shows for this machine (Pairing, the device list), or with '
-            'what `tsm status` showed here. Trust it only when they are '
-            'the same: from then on this app talks to this service alone. '
-            'Nothing was sent to it yet.',
+          TomText(
+            tomId: 'gate.connection.compareWordsText',
             textAlign: TextAlign.center,
           ),
         ],
@@ -206,43 +226,53 @@ class TomSecretsConnectionScreen extends StatelessWidget {
           const Center(child: CircularProgressIndicator())
         else ...[
           if (unpinned)
-            FilledButton(
+            TomFilledButton(
+              tomId: 'gate.connection.trustButton',
               key: const Key('tsm-trust-service'),
-              onPressed: () => unawaited(c.trustService()),
-              child: const Text('The words are the same: trust it'),
+              onPressed: actions.trigger(
+                'gate.connection.trustButton',
+                c.trustService,
+              ),
             ),
           if (c.phase == TomSecretsConnectionPhase.keyChanged &&
               c.canTrustService)
-            OutlinedButton(
+            TomOutlinedButton(
+              tomId: 'gate.connection.forgetPinButton',
               key: const Key('tsm-forget-pin'),
-              onPressed: () => unawaited(c.forgetServicePin()),
-              child: const Text(
-                'I set this service up anew: compare the new identity',
+              onPressed: actions.trigger(
+                'gate.connection.forgetPinButton',
+                c.forgetServicePin,
               ),
             ),
           if (startable)
-            FilledButton(
+            TomFilledButton(
+              tomId: 'gate.connection.startButton',
               key: const Key('tsm-start-service'),
-              onPressed: () => unawaited(c.startService()),
-              child: const Text('Start the service'),
+              onPressed: actions.trigger(
+                'gate.connection.startButton',
+                c.startService,
+              ),
             ),
           SizedBox(height: TomSecretsSpacing.s),
-          OutlinedButton(
+          TomOutlinedButton(
+            tomId: 'gate.connection.retryButton',
             key: const Key('tsm-retry'),
-            onPressed: () => unawaited(c.connect()),
-            child: const Text('Look again'),
+            onPressed: actions.trigger(
+              'gate.connection.retryButton',
+              c.connect,
+            ),
           ),
         ],
-        const TomSecretsServiceBackActions(),
+        TomSecretsServiceBackActions(),
       ],
     );
   }
 }
 
 /// Taking over a service this app holds no key for (DP-16).
-class TomSecretsClaimScreen extends StatefulWidget {
+class TomSecretsClaimScreen extends TomStatefulWidget {
   /// The screen; [keyFiles] picks a key file.
-  const TomSecretsClaimScreen({super.key, this.keyFiles});
+  TomSecretsClaimScreen({super.key, this.keyFiles});
 
   /// The host's key-file picker.
   final TomKeyFilePicker? keyFiles;
@@ -251,9 +281,10 @@ class TomSecretsClaimScreen extends StatefulWidget {
   State<TomSecretsClaimScreen> createState() => _ClaimScreenState();
 }
 
-class _ClaimScreenState extends State<TomSecretsClaimScreen> {
+class _ClaimScreenState extends TomState<TomSecretsClaimScreen> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final TomKeyStepController _key = TomKeyStepController();
-  String? _error;
+  TomSecretsAdminException? _error;
   bool _busy = false;
 
   @override
@@ -281,7 +312,7 @@ class _ClaimScreenState extends State<TomSecretsClaimScreen> {
         await _unlockAfterClaim(c, os, password, material.keyFileBytes);
       }
     } on TomSecretsAdminException catch (e) {
-      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+      if (mounted) setState(() => _error = e);
     } finally {
       // Unmounted, the field went with this screen.
       if (mounted) {
@@ -318,17 +349,13 @@ class _ClaimScreenState extends State<TomSecretsClaimScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => TomSecretsGateCard(
-    title: 'Take over the service',
+  Widget buildContent(BuildContext context) => TomSecretsGateCard(
+    titleId: 'gate.claim.titleText',
     icon: Icons.admin_panel_settings_outlined,
     children: [
-      const Text(
-        'A secrets service runs that this app holds no key for: it was '
-        'started from the command line (tsm), or another admin took it over. '
-        'Taking it over sends your master password to the process that '
-        'answers as the service; the app cannot check beforehand that it is '
-        'the real one. Take it over only on a machine you trust.',
-        key: Key('tsm-claim-warning'),
+      TomText(
+        tomId: 'gate.claim.warningText',
+        key: const Key('tsm-claim-warning'),
       ),
       SizedBox(height: TomSecretsSpacing.l),
       TomKeyFields(
@@ -338,28 +365,33 @@ class _ClaimScreenState extends State<TomSecretsClaimScreen> {
         pickerContext: context,
         offersRemember: false,
         autofocus: true,
-        onSubmitted: _claim,
+        onSubmitted: _actions.trigger('gate.claim.claimButton', _claim),
       ),
-      if (_error != null) ...[
+      if (_error case final error?) ...[
         SizedBox(height: TomSecretsSpacing.s),
-        TomSecretsErrorText(_error!, textKey: const Key('tsm-claim-error')),
+        TomSecretsErrorText(
+          tomSecretsDescribeAdminError(error),
+          textKey: const Key('tsm-claim-error'),
+        ),
       ],
       SizedBox(height: TomSecretsSpacing.l),
-      FilledButton(
+      TomFilledButton(
+        tomId: 'gate.claim.claimButton',
         key: const Key('tsm-claim'),
-        onPressed: _busy || _key.material.passphrase == null ? null : _claim,
-        child: const Text('Take over'),
+        onPressed: _busy || _key.material.passphrase == null
+            ? null
+            : _actions.trigger('gate.claim.claimButton', _claim),
       ),
-      const TomSecretsServiceBackActions(),
+      TomSecretsServiceBackActions(),
     ],
   );
 }
 
 /// The Unlock screen: the master password and the key file (BP-8: each file
 /// with a password of its own is opened afterwards, on the vault browser).
-class TomSecretsUnlockScreen extends StatefulWidget {
+class TomSecretsUnlockScreen extends TomStatefulWidget {
   /// The screen; [keyFiles] picks a key file.
-  const TomSecretsUnlockScreen({super.key, this.keyFiles});
+  TomSecretsUnlockScreen({super.key, this.keyFiles});
 
   /// The host's key-file picker.
   final TomKeyFilePicker? keyFiles;
@@ -368,7 +400,8 @@ class TomSecretsUnlockScreen extends StatefulWidget {
   State<TomSecretsUnlockScreen> createState() => _UnlockScreenState();
 }
 
-class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
+class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final TomKeyStepController _key = TomKeyStepController();
   final TextEditingController _pin = TextEditingController();
 
@@ -377,7 +410,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
   /// keychain).
   final TextEditingController _repositoryKey = TextEditingController();
   bool _needsRepositoryKey = false;
-  String? _error;
+  TomSecretsAdminException? _error;
 
   /// The primary did not open with the keys this machine holds
   /// (`needs_key`, or a wrong key file it holds no other of): "Set this
@@ -465,7 +498,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
     } on TomSecretsAdminException catch (e) {
       if (mounted) {
         setState(() {
-          _error = tomSecretsDescribeAdminError(e);
+          _error = e;
           if (e.kind == 'denied' && e.details['reason'] == 'needs_key') {
             _needsRepositoryKey = true;
           }
@@ -496,12 +529,14 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
     if (repository == null) return;
     final c = context.read<TomSecretsServiceConnection>();
     final field = TextEditingController();
-    String? problem;
+    TomSecretsAdminException? problem;
     var sending = false;
-    final saved = await showDialog<bool>(
+    final scope = ScopeCapture(scope: widget.constructionScope);
+    final saved = await TomDialogs.showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialog) {
+        builder: scope.wrap2((BuildContext context, StateSetter setDialog) {
+          final actions = TomSecretsActions();
           Future<void> save() async {
             final token = field.text.trim();
             if (token.isEmpty || sending) return;
@@ -518,36 +553,35 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
             } on TomSecretsAdminException catch (e) {
               setDialog(() {
                 sending = false;
-                problem = tomSecretsDescribeAdminError(e);
+                problem = e;
               });
             }
           }
 
-          return AlertDialog(
+          return TomAlertDialog(
+            tomId: 'gate.newToken.tokenDialog',
             key: const Key('tsm-unlock-token-dialog'),
-            title: const Text('A new GitHub token'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'GitHub refuses this device\'s token for $repository, '
-                  'where the primary vault is. Paste a token that may read '
-                  'and write that repository; it is checked, kept in this '
-                  'device\'s keychain, and the unlock goes on.',
+                TomText(
+                  tomId: 'gate.newToken.explanationText',
+                  params: {'repository': repository},
                 ),
                 SizedBox(height: TomSecretsSpacing.m),
                 TomSecretsPasswordInput(
+                  tomId: 'gate.newToken.tokenField',
                   fieldKey: const Key('tsm-unlock-token-field'),
                   controller: field,
                   autofocus: true,
-                  decoration: const InputDecoration(labelText: 'GitHub token'),
-                  onSubmitted: (_) => unawaited(save()),
+                  onSubmitted: (_) =>
+                      actions.trigger('gate.newToken.saveButton', save)(),
                 ),
-                if (problem != null) ...[
+                if (problem case final p?) ...[
                   SizedBox(height: TomSecretsSpacing.s),
                   Text(
-                    problem!,
+                    tomSecretsDescribeAdminError(p),
                     key: const Key('tsm-unlock-token-error'),
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
@@ -557,20 +591,25 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
               ],
             ),
             actions: [
-              TextButton(
+              TomTextButton(
+                tomId: 'common.cancelButton',
                 onPressed: sending
                     ? null
-                    : () => Navigator.of(context).pop(false),
-                child: const Text('Cancel'),
+                    : actions.trigger(
+                        'common.cancelButton',
+                        () => Navigator.of(context).pop(false),
+                      ),
               ),
-              FilledButton(
+              TomFilledButton(
+                tomId: 'gate.newToken.saveButton',
                 key: const Key('tsm-unlock-token-save'),
-                onPressed: sending ? null : () => unawaited(save()),
-                child: const Text('Check and keep it'),
+                onPressed: sending
+                    ? null
+                    : actions.trigger('gate.newToken.saveButton', save),
               ),
             ],
           );
-        },
+        }),
       ),
     );
     field.dispose();
@@ -597,7 +636,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
       _pin.clear();
       if (mounted) {
         setState(() {
-          _error = tomSecretsDescribeAdminError(e);
+          _error = e;
           // Nothing left for the PIN to open: the master password.
           if (e.details['reason'] != 'bad_pin') _usePassword = true;
         });
@@ -617,7 +656,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final c = context.watch<TomSecretsServiceConnection>();
     final os = context.watch<TomSecretsOsUnlock>();
     final kept = os.offered && os.usable != null;
@@ -625,18 +664,21 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
     final withPin = quick.pinArmed && !_usePassword;
     if (withPin) return _pinCard(c, os, kept);
     return TomSecretsGateCard(
-      title: 'Unlock',
+      titleId: 'gate.unlock.titleText',
       children: [
         if (kept) ...[
-          FilledButton.icon(
+          TomFilledButton(
+            tomId: 'gate.unlock.osUnlockButton',
+            params: {'label': os.label},
             key: const Key('tsm-unlock-os'),
-            onPressed: _busy ? null : _osUnlock,
+            onPressed: _busy
+                ? null
+                : _actions.trigger('gate.unlock.osUnlockButton', _osUnlock),
             icon: Icon(tomSecretsOsUnlockIcon(os.label)),
-            label: Text('Unlock with ${os.label}'),
           ),
           SizedBox(height: TomSecretsSpacing.m),
-          const Text(
-            'or with the master password:',
+          TomText(
+            tomId: 'gate.unlock.orPasswordText',
             textAlign: TextAlign.center,
           ),
           SizedBox(height: TomSecretsSpacing.s),
@@ -663,9 +705,9 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
         if (c.unlockNeeded)
           Padding(
             padding: EdgeInsets.only(bottom: TomSecretsSpacing.m),
-            child: Text(
-              'A program on this machine waits for the unlock.',
-              key: Key('tsm-unlock-needed'),
+            child: TomText(
+              tomId: 'gate.unlock.unlockNeededText',
+              key: const Key('tsm-unlock-needed'),
               textAlign: TextAlign.center,
             ),
           ),
@@ -676,108 +718,116 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
           pickerContext: context,
           offersRemember: false,
           autofocus: !kept,
-          onSubmitted: _unlock,
+          onSubmitted: _actions.trigger('gate.unlock.unlockButton', _unlock),
         ),
         if (!quick.pinOn)
-          CheckboxListTile(
+          TomCheckboxListTile(
+            tomId: 'gate.unlock.pinNextCheckbox',
             key: const Key('tsm-unlock-pin-next'),
             contentPadding: EdgeInsets.zero,
             dense: true,
             value: _pinNext,
             onChanged: (v) => setState(() => _pinNext = v ?? false),
-            title: const Text('Use a PIN next time'),
-            subtitle: const Text(
-              'After this unlock: a PIN undoes the next idle or screen lock.',
-            ),
           ),
         if (os.offered && os.offersQuick)
-          CheckboxListTile(
+          TomCheckboxListTile(
+            tomId: 'gate.unlock.biometricCheckbox',
+            params: {'label': os.label},
             key: const Key('tsm-unlock-biometric'),
             contentPadding: EdgeInsets.zero,
             dense: true,
             value: os.quickOn,
             onChanged: (v) => unawaited(os.chooseQuick(v ?? false)),
-            title: Text('Unlock with ${os.label} after a lock'),
-            subtitle: const Text(
-              'Until the service restarts; nothing of the master password is '
-              'kept for it.',
-            ),
           ),
         if (os.offered && !os.saved)
-          CheckboxListTile(
+          TomCheckboxListTile(
+            tomId: 'gate.unlock.rememberCheckbox',
+            params: {'label': os.label},
             key: const Key('tsm-unlock-remember'),
             contentPadding: EdgeInsets.zero,
             dense: true,
             value: _remember,
             onChanged: (v) => setState(() => _remember = v ?? false),
-            title: Text('Remember the master password with ${os.label}'),
-            subtitle: Text(
-              '${tomSecretsRememberWarning(os.label, handheld: context.read<TomSecretsHost>().handheld)}'
-              '${os.gateOnly ? ' The weaker, gate-only form here (see Settings).' : ''}',
+            subtitle: TomText(
+              tomId: 'gate.unlock.rememberWarningText',
+              params: {
+                'label': os.label,
+                'handheld': context.read<TomSecretsHost>().handheld,
+                'gateOnly': os.gateOnly,
+              },
               key: const Key('tsm-unlock-remember-warning'),
             ),
           ),
         if (quick.pinArmed)
-          TextButton(
+          TomTextButton(
+            tomId: 'gate.unlock.usePinButton',
             key: const Key('tsm-unlock-use-pin'),
             onPressed: _busy
                 ? null
-                : () => setState(() => _usePassword = false),
-            child: const Text('Use the PIN'),
+                : _actions.trigger(
+                    'gate.unlock.usePinButton',
+                    () => setState(() => _usePassword = false),
+                  ),
           ),
         if (_needsRepositoryKey)
           TomSecretsPasswordInput(
+            tomId: 'gate.unlock.repositoryKeyField',
             fieldKey: const Key('tsm-unlock-repository-key'),
             controller: _repositoryKey,
-            decoration: const InputDecoration(
-              labelText: 'Repository key (or recovery key)',
-              helperText:
-                  'From the emergency sheet; kept in this device\'s keychain '
-                  'once it opens the vault (a recovery key is not kept).',
-              helperMaxLines: 3,
-            ),
-            onSubmitted: (_) => unawaited(_unlock()),
+            decoration: InputDecoration(helperMaxLines: 3),
+            onSubmitted: (_) =>
+                _actions.trigger('gate.unlock.unlockButton', _unlock)(),
           ),
-        if (_error != null) ...[
+        if (_error case final error?) ...[
           SizedBox(height: TomSecretsSpacing.s),
-          TomSecretsErrorText(_error!, textKey: const Key('tsm-unlock-error')),
+          TomSecretsErrorText(
+            tomSecretsDescribeAdminError(error),
+            textKey: const Key('tsm-unlock-error'),
+          ),
         ],
         if (_keysLost && tomSecretsMaySetUpAgain(context)) ...[
           SizedBox(height: TomSecretsSpacing.s),
-          Text(
-            'Lost this machine\'s keys? Set it up again by pairing with '
-            'another of your devices or from the emergency sheet.',
+          TomText(
+            tomId: 'gate.unlock.keysLostText',
             key: const Key('tsm-unlock-keys-lost'),
           ),
-          OutlinedButton(
+          TomOutlinedButton(
+            tomId: 'gate.unlock.setUpAgainButton',
             key: const Key('tsm-unlock-set-up-again'),
             onPressed: _busy
                 ? null
-                : () => unawaited(tomSecretsSetUpAgain(context)),
-            child: const Text('Set this machine up again…'),
+                : _actions.trigger(
+                    'gate.unlock.setUpAgainButton',
+                    () => tomSecretsSetUpAgain(context),
+                  ),
           ),
         ],
         if (_tokenRepository != null) ...[
           SizedBox(height: TomSecretsSpacing.s),
-          OutlinedButton(
+          TomOutlinedButton(
+            tomId: 'gate.unlock.newTokenButton',
             key: const Key('tsm-unlock-new-token'),
-            onPressed: _busy ? null : () => unawaited(_newToken()),
-            child: const Text('Enter a new GitHub token…'),
+            onPressed: _busy
+                ? null
+                : _actions.trigger('gate.unlock.newTokenButton', _newToken),
           ),
         ],
         SizedBox(height: TomSecretsSpacing.l),
-        FilledButton(
+        TomFilledButton(
+          tomId: 'gate.unlock.unlockButton',
           key: const Key('tsm-unlock'),
-          onPressed: _busy || _key.material.passphrase == null ? null : _unlock,
+          onPressed: _busy || _key.material.passphrase == null
+              ? null
+              : _actions.trigger('gate.unlock.unlockButton', _unlock),
           child: _busy
               ? const SizedBox.square(
                   dimension: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('Unlock'),
+              : null,
         ),
         ?context.read<TomSecretsHost>().unlockFooter?.call(context),
-        const TomSecretsServiceBackActions(),
+        TomSecretsServiceBackActions(),
       ],
     );
   }
@@ -791,17 +841,20 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
   ) {
     final quick = c.quickUnlock;
     return TomSecretsGateCard(
-      title: 'Unlock',
+      titleId: 'gate.unlock.titleText',
       children: [
         if (kept) ...[
-          FilledButton.icon(
+          TomFilledButton(
+            tomId: 'gate.unlock.osUnlockButton',
+            params: {'label': os.label},
             key: const Key('tsm-unlock-os'),
-            onPressed: _busy ? null : _osUnlock,
+            onPressed: _busy
+                ? null
+                : _actions.trigger('gate.unlock.osUnlockButton', _osUnlock),
             icon: Icon(tomSecretsOsUnlockIcon(os.label)),
-            label: Text('Unlock with ${os.label}'),
           ),
           SizedBox(height: TomSecretsSpacing.m),
-          const Text('or with the PIN:', textAlign: TextAlign.center),
+          TomText(tomId: 'gate.unlock.orPinText', textAlign: TextAlign.center),
           SizedBox(height: TomSecretsSpacing.s),
         ],
         if (os.note case final note? when os.offered)
@@ -826,53 +879,61 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
         if (c.unlockNeeded)
           Padding(
             padding: EdgeInsets.only(bottom: TomSecretsSpacing.m),
-            child: Text(
-              'A program on this machine waits for the unlock.',
-              key: Key('tsm-unlock-needed'),
+            child: TomText(
+              tomId: 'gate.unlock.unlockNeededText',
+              key: const Key('tsm-unlock-needed'),
               textAlign: TextAlign.center,
             ),
           ),
         TomSecretsPasswordInput(
+          tomId: 'gate.unlock.pinField',
           fieldKey: const Key('tsm-unlock-pin'),
           controller: _pin,
           autofocus: !kept,
-          decoration: const InputDecoration(labelText: 'PIN'),
           onChanged: (_) => setState(() {}),
-          onSubmitted: (_) => unawaited(_unlockWithPin()),
+          onSubmitted: (_) =>
+              _actions.trigger('gate.unlock.pinUnlockButton', _unlockWithPin)(),
         ),
         if (quick.attemptsLeft < 5)
           Padding(
             padding: EdgeInsets.only(top: TomSecretsSpacing.s),
             child: Text(
-              '${quick.attemptsLeft} attempts left before the master password '
-              'is needed.',
+              TomTexts(
+                widget.constructionScope,
+              ).count('gate.unlock.pinAttemptsMessage', quick.attemptsLeft),
               key: const Key('tsm-unlock-pin-attempts'),
             ),
           ),
-        if (_error != null) ...[
+        if (_error case final error?) ...[
           SizedBox(height: TomSecretsSpacing.s),
-          TomSecretsErrorText(_error!, textKey: const Key('tsm-unlock-error')),
+          TomSecretsErrorText(
+            tomSecretsDescribeAdminError(error),
+            textKey: const Key('tsm-unlock-error'),
+          ),
         ],
         SizedBox(height: TomSecretsSpacing.l),
-        FilledButton(
+        TomFilledButton(
+          tomId: 'gate.unlock.pinUnlockButton',
           key: const Key('tsm-unlock-with-pin'),
           onPressed: _busy || _pin.text.isEmpty
               ? null
-              : () => unawaited(_unlockWithPin()),
-          child: const Text('Unlock'),
+              : _actions.trigger('gate.unlock.pinUnlockButton', _unlockWithPin),
         ),
-        TextButton(
+        TomTextButton(
+          tomId: 'gate.unlock.usePasswordButton',
           key: const Key('tsm-unlock-use-password'),
           onPressed: _busy
               ? null
-              : () => setState(() {
-                  _usePassword = true;
-                  _error = null;
-                }),
-          child: const Text('Use the master password'),
+              : _actions.trigger(
+                  'gate.unlock.usePasswordButton',
+                  () => setState(() {
+                    _usePassword = true;
+                    _error = null;
+                  }),
+                ),
         ),
         ?context.read<TomSecretsHost>().unlockFooter?.call(context),
-        const TomSecretsServiceBackActions(),
+        TomSecretsServiceBackActions(),
       ],
     );
   }
@@ -903,7 +964,7 @@ Future<void> tomSecretsUnlockStoreDialog(
   BuildContext context,
   String store, {
   TomKeyFilePicker? keyFiles,
-}) => showDialog<void>(
+}) => TomDialogs.showDialog<void>(
   context: context,
   builder: (_) => _UnlockStoreDialog(
     store: store,
@@ -913,8 +974,8 @@ Future<void> tomSecretsUnlockStoreDialog(
   ),
 );
 
-class _UnlockStoreDialog extends StatefulWidget {
-  const _UnlockStoreDialog({
+class _UnlockStoreDialog extends TomStatefulWidget {
+  _UnlockStoreDialog({
     required this.store,
     required this.keyFiles,
     required this.connection,
@@ -930,9 +991,10 @@ class _UnlockStoreDialog extends StatefulWidget {
   State<_UnlockStoreDialog> createState() => _UnlockStoreDialogState();
 }
 
-class _UnlockStoreDialogState extends State<_UnlockStoreDialog> {
+class _UnlockStoreDialogState extends TomState<_UnlockStoreDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final TomKeyStepController _key = TomKeyStepController();
-  String? _error;
+  TomSecretsAdminException? _error;
 
   @override
   void initState() {
@@ -952,7 +1014,7 @@ class _UnlockStoreDialogState extends State<_UnlockStoreDialog> {
       );
       if (mounted) Navigator.of(context).pop();
     } on TomSecretsAdminException catch (e) {
-      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+      if (mounted) setState(() => _error = e);
     }
   }
 
@@ -963,15 +1025,19 @@ class _UnlockStoreDialogState extends State<_UnlockStoreDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text('Open ${widget.store}'),
+  Widget buildContent(BuildContext context) => TomAlertDialog(
+    tomId: 'gate.openStore.storeDialog',
+    params: {'store': widget.store},
     content: SizedBox(
       width: 400,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('${widget.store} has a password of its own.'),
+          TomText(
+            tomId: 'gate.openStore.ownPasswordText',
+            params: {'store': widget.store},
+          ),
           SizedBox(height: TomSecretsSpacing.m),
           TomKeyFields(
             controller: _key,
@@ -980,20 +1046,26 @@ class _UnlockStoreDialogState extends State<_UnlockStoreDialog> {
             pickerContext: widget.pickerContext,
             offersRemember: false,
             autofocus: true,
-            onSubmitted: _open,
+            onSubmitted: _actions.trigger('gate.openStore.openButton', _open),
           ),
-          if (_error != null) TomSecretsErrorText(_error!),
+          if (_error case final error?)
+            TomSecretsErrorText(tomSecretsDescribeAdminError(error)),
         ],
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+      TomTextButton(
+        tomId: 'common.cancelButton',
+        onPressed: _actions.trigger(
+          'common.cancelButton',
+          () => Navigator.of(context).pop(),
+        ),
       ),
-      FilledButton(
-        onPressed: _key.material.passphrase == null ? null : _open,
-        child: const Text('Open'),
+      TomFilledButton(
+        tomId: 'gate.openStore.openButton',
+        onPressed: _key.material.passphrase == null
+            ? null
+            : _actions.trigger('gate.openStore.openButton', _open),
       ),
     ],
   );

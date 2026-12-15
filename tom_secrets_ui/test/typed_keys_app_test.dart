@@ -19,6 +19,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -85,7 +86,7 @@ void main() {
     tester.view.physicalSize = const Size(1700, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -141,7 +142,9 @@ void main() {
     // The common name defaults to the title.
     expect(
       tester
-          .widget<TextField>(find.byKey(const Key('tsm-cert-name')))
+          .widget<TextField>(
+            inner<TextField>(find.byKey(const Key('tsm-cert-name'))),
+          )
           .controller!
           .text,
       'Web',
@@ -171,7 +174,11 @@ void main() {
     expect(find.byKey(const Key('tsm-cert-copy-csr')), findsOneWidget);
     expect(
       tester
-          .widget<SelectableText>(find.byKey(const Key('tsm-cert-fingerprint')))
+          .widget<SelectableText>(
+            inner<SelectableText>(
+              find.byKey(const Key('tsm-cert-fingerprint')),
+            ),
+          )
           .data,
       info.sha256Fingerprint,
     );
@@ -227,7 +234,9 @@ void main() {
     // The user id from the title and the mail address in the user name.
     expect(
       tester
-          .widget<TextField>(find.byKey(const Key('tsm-pgp-user-id')))
+          .widget<TextField>(
+            inner<TextField>(find.byKey(const Key('tsm-pgp-user-id'))),
+          )
           .controller!
           .text,
       'Signing <demo@example.com>',

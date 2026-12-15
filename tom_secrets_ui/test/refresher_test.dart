@@ -36,12 +36,11 @@ void main() {
     connection.dispose();
   });
 
-  TomSecretsRefresher make() =>
-      refresher = TomSecretsRefresher(
-        connection: connection,
-        preferences: prefs,
-        clock: () => now,
-      );
+  TomSecretsRefresher make() => refresher = TomSecretsRefresher(
+    connection: connection,
+    preferences: prefs,
+    clock: () => now,
+  );
 
   Future<void> unlocked() async {
     await connection.connect();

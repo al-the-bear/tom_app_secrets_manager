@@ -14,6 +14,7 @@ import 'package:tom_basics/utilities.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -63,11 +64,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: FakeHost(service),
-          preferences: TomSecretsMemoryPreferences(),
-          clipboard: _Clipboard(),
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: FakeHost(service),
+            preferences: TomSecretsMemoryPreferences(),
+            clipboard: _Clipboard(),
+          ),
         ),
       ),
     );
@@ -115,7 +118,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.pairRotations.single, {'approver': true, 'link': true});
     final message = tester
-        .widget<Text>(find.byKey(const Key('tsm-pairs-message')))
+        .widget<Text>(inner<Text>(find.byKey(const Key('tsm-pairs-message'))))
         .data!;
     expect(message, contains('Taken over the approval link by bigbeast'));
     expect(message, contains('Not reached: legiondary01'));

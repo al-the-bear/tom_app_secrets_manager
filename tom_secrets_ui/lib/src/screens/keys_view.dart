@@ -37,6 +37,7 @@ import 'device_keys_dialog.dart';
 import 'rotate_dialog.dart';
 import 'vault_browser.dart' show tomSecretsGuarded;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
+import '../widgets/actions.dart' show tomSecretsInScopeOf;
 
 /// The Keys screen.
 class TomSecretsKeysView extends StatefulWidget {
@@ -325,7 +326,10 @@ class _KeysState extends State<TomSecretsKeysView> {
                       ),
                     ),
                   ),
-                const TomSecretsGitHubSignInSection(),
+                tomSecretsInScopeOf(
+                  context,
+                  () => TomSecretsGitHubSignInSection(),
+                ),
                 TomSecretsSection(
                   title: 'Keys and their dates',
                   copyable: true,
@@ -846,7 +850,12 @@ class _KeysState extends State<TomSecretsKeysView> {
               const Text(
                 'Your emergency sheet names the old keys: replace it.',
               ),
-              TomSecretsEmergencySheetOffer(sheet: session.emergencySheet),
+              tomSecretsInScopeOf(
+                context,
+                () => TomSecretsEmergencySheetOffer(
+                  sheet: session.emergencySheet,
+                ),
+              ),
             ],
           ),
         ),

@@ -24,6 +24,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 const _argon2 = KdbxArgon2(
   type: KdbxArgon2Type.argon2id,
@@ -382,13 +383,15 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: host,
-          preferences: TomSecretsMemoryPreferences(),
-          firstRunActions: {
-            TomSecretsFirstRunActions.pair: tomSecretsShowPairing,
-          },
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: host,
+            preferences: TomSecretsMemoryPreferences(),
+            firstRunActions: {
+              TomSecretsFirstRunActions.pair: tomSecretsShowPairing,
+            },
+          ),
         ),
       ),
     );

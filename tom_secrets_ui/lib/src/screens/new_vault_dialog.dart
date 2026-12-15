@@ -37,6 +37,7 @@ import '../widgets/generator_dialog.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
+import '../widgets/actions.dart' show tomSecretsInScopeOf;
 
 /// Shows the New vault dialog, prefilled with [name], [kind] and
 /// [environment]; answers what it created, or null when cancelled.
@@ -399,12 +400,17 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
             key: Key('tsm-newvault-keys-kept'),
           )
         else ...[
-          TomSecretsPasswordInput(
-            fieldKey: const Key('tsm-newvault-existing-password'),
-            controller: _password,
-            enabled: !_running,
-            decoration: const InputDecoration(labelText: 'Its master password'),
-            onChanged: changed,
+          tomSecretsInScopeOf(
+            context,
+            () => TomSecretsPasswordInput(
+              fieldKey: const Key('tsm-newvault-existing-password'),
+              controller: _password,
+              enabled: !_running,
+              decoration: const InputDecoration(
+                labelText: 'Its master password',
+              ),
+              onChanged: changed,
+            ),
           ),
           Row(
             children: [
@@ -683,14 +689,17 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
             ),
             onChanged: changed,
           ),
-          TomSecretsPasswordInput(
-            fieldKey: const Key('tsm-newvault-token'),
-            controller: _token,
-            enabled: !_running,
-            decoration: const InputDecoration(
-              labelText:
-                  'Its GitHub token (when this machine\'s keychain has none)',
-              helperText: 'Kept with the vault\'s entry in the primary.',
+          tomSecretsInScopeOf(
+            context,
+            () => TomSecretsPasswordInput(
+              fieldKey: const Key('tsm-newvault-token'),
+              controller: _token,
+              enabled: !_running,
+              decoration: const InputDecoration(
+                labelText:
+                    'Its GitHub token (when this machine\'s keychain has none)',
+                helperText: 'Kept with the vault\'s entry in the primary.',
+              ),
             ),
           ),
         ],
@@ -728,22 +737,25 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
           onChanged: _running ? null : (v) => setState(() => _generate = v),
         ),
         if (!_generate)
-          TomSecretsPasswordInput(
-            fieldKey: const Key('tsm-newvault-password'),
-            controller: _password,
-            enabled: !_running,
-            onChanged: changed,
-            decoration: InputDecoration(
-              labelText: 'The master password',
-              suffixIcon: IconButton(
-                tooltip: 'Generate a password',
-                icon: const Icon(Icons.casino_outlined),
-                onPressed: () async {
-                  final generated = await tomSecretsShowGenerator(context);
-                  if (generated != null) {
-                    setState(() => _password.text = generated);
-                  }
-                },
+          tomSecretsInScopeOf(
+            context,
+            () => TomSecretsPasswordInput(
+              fieldKey: const Key('tsm-newvault-password'),
+              controller: _password,
+              enabled: !_running,
+              onChanged: changed,
+              decoration: InputDecoration(
+                labelText: 'The master password',
+                suffixIcon: IconButton(
+                  tooltip: 'Generate a password',
+                  icon: const Icon(Icons.casino_outlined),
+                  onPressed: () async {
+                    final generated = await tomSecretsShowGenerator(context);
+                    if (generated != null) {
+                      setState(() => _password.text = generated);
+                    }
+                  },
+                ),
               ),
             ),
           ),
@@ -920,7 +932,10 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
           'Your emergency sheet does not name this vault yet: replace it.',
           style: theme.textTheme.bodySmall,
         ),
-        TomSecretsEmergencySheetOffer(sheet: _session.emergencySheet),
+        tomSecretsInScopeOf(
+          context,
+          () => TomSecretsEmergencySheetOffer(sheet: _session.emergencySheet),
+        ),
       ],
     );
   }

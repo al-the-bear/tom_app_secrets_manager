@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_basics/utilities.dart';
 import 'package:tom_secrets_ui/src/widgets/protected_field.dart';
+import 'support/scope.dart';
 
 final class _Port implements TomClipboardPort {
   final List<String> placed = [];
@@ -65,16 +66,18 @@ void main() {
     addTearDown(controller.dispose);
     addTearDown(reveal.dispose);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Padding(
-            padding: const EdgeInsets.all(40),
-            child: TomSecretsProtectedField(
-              name: 'Password',
-              label: 'Password',
-              controller: controller,
-              reveal: reveal,
-              clipboard: TomProtectedClipboard(port: port),
+      inPackage(
+        () => MaterialApp(
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(40),
+              child: TomSecretsProtectedField(
+                name: 'Password',
+                label: 'Password',
+                controller: controller,
+                reveal: reveal,
+                clipboard: TomProtectedClipboard(port: port),
+              ),
             ),
           ),
         ),
@@ -85,7 +88,9 @@ void main() {
   }
 
   bool obscured(WidgetTester tester) => tester
-      .widget<TextField>(find.byKey(const Key('tsm-field-Password')))
+      .widget<TextField>(
+        inner<TextField>(find.byKey(const Key('tsm-field-Password'))),
+      )
       .obscureText;
 
   /// The platform's shortcut modifier: Command on macOS, else Control.

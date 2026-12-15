@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 /// A 1×1 PNG.
 final _png = base64.decode(
@@ -100,7 +101,7 @@ void main() {
     tester.view.physicalSize = const Size(1600, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );
@@ -147,7 +148,7 @@ void main() {
 
     await view('office.ovpn');
     final shown = tester.widget<SelectableText>(
-      find.byKey(const Key('tsm-attachment-text')),
+      inner<SelectableText>(find.byKey(const Key('tsm-attachment-text'))),
     );
     expect(shown.data, 'client\nremote vpn 1194\n');
     await tester.tap(find.byKey(const Key('tsm-attachment-close')));

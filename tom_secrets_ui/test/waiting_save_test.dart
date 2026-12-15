@@ -17,6 +17,7 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 void main() {
   late FakeService service;
@@ -41,10 +42,12 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: fake,
-          preferences: TomSecretsMemoryPreferences(),
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: fake,
+            preferences: TomSecretsMemoryPreferences(),
+          ),
         ),
       ),
     );

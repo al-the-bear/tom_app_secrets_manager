@@ -22,6 +22,9 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
 import 'support/qr_images.dart';
+import 'support/auth.dart';
+import 'support/scope.dart';
+import 'support/texts.dart';
 
 final class _Clipboard implements TomClipboardPort {
   final List<String> placed = [];
@@ -129,7 +132,7 @@ void main() {
     tester.view.physicalSize = const Size(1600, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );
@@ -197,7 +200,9 @@ void main() {
     expect(find.text('Is this your secrets service?'), findsOneWidget);
     expect(
       tester
-          .widget<SelectableText>(find.byKey(const Key('tsm-service-words')))
+          .widget<SelectableText>(
+            inner<SelectableText>(find.byKey(const Key('tsm-service-words'))),
+          )
           .data,
       words,
     );
@@ -233,7 +238,9 @@ void main() {
     await pumpApp(tester);
     expect(find.text('The service\'s identity changed'), findsOneWidget);
     final text = tester
-        .widget<Text>(find.byKey(const Key('tsm-service-gate-text')))
+        .widget<Text>(
+          inner<Text>(find.byKey(const Key('tsm-service-gate-text'))),
+        )
         .data!;
     expect(text, contains('harbor-violet-cedar'));
     expect(text, contains('walrus-dahlia-cherry'));
@@ -252,7 +259,9 @@ void main() {
     expect(find.text('Is this your secrets service?'), findsOneWidget);
     expect(
       tester
-          .widget<SelectableText>(find.byKey(const Key('tsm-service-words')))
+          .widget<SelectableText>(
+            inner<SelectableText>(find.byKey(const Key('tsm-service-words'))),
+          )
           .data,
       'walrus-dahlia-cherry-bronze-ladder-canyon-fountain-mint',
     );
@@ -276,7 +285,9 @@ void main() {
     await pumpApp(tester);
     expect(find.text('This is not your secrets service'), findsOneWidget);
     final text = tester
-        .widget<Text>(find.byKey(const Key('tsm-service-gate-text')))
+        .widget<Text>(
+          inner<Text>(find.byKey(const Key('tsm-service-gate-text'))),
+        )
         .data!;
     expect(text, contains('pid 4711'));
     expect(text, contains('Do not enter the master password'));
@@ -451,7 +462,9 @@ void main() {
     await run();
     expect(service.reloads, before + 1);
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-last-fetch'))).data,
+      tester
+          .widget<Text>(inner<Text>(find.byKey(const Key('tsm-last-fetch'))))
+          .data,
       startsWith('fetched '),
     );
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -488,14 +501,16 @@ void main() {
     await tester.tap(find.text('Main'));
     await tester.pump();
     final field = tester.widget<TextField>(
-      find.byKey(const Key('tsm-field-password')),
+      inner<TextField>(find.byKey(const Key('tsm-field-password'))),
     );
     expect(field.obscureText, isTrue);
     await tester.tap(find.byKey(const Key('tsm-reveal-password')));
     await tester.pump();
     expect(
       tester
-          .widget<TextField>(find.byKey(const Key('tsm-field-password')))
+          .widget<TextField>(
+            inner<TextField>(find.byKey(const Key('tsm-field-password'))),
+          )
           .obscureText,
       isFalse,
     );
@@ -503,7 +518,9 @@ void main() {
     await tester.pump(tomSecretsRevealFor + const Duration(seconds: 1));
     expect(
       tester
-          .widget<TextField>(find.byKey(const Key('tsm-field-password')))
+          .widget<TextField>(
+            inner<TextField>(find.byKey(const Key('tsm-field-password'))),
+          )
           .obscureText,
       isTrue,
     );
@@ -542,7 +559,9 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-generate')));
     await tester.pumpAndSettle();
     final generated = tester
-        .widget<SelectableText>(find.byKey(const Key('tsm-generated')))
+        .widget<SelectableText>(
+          inner<SelectableText>(find.byKey(const Key('tsm-generated'))),
+        )
         .data!;
     expect(generated, hasLength(20));
     await tester.tap(find.byKey(const Key('tsm-use-generated')));
@@ -605,7 +624,9 @@ void main() {
     expect(find.byKey(const Key('tsm-otp-error')), findsNothing);
     expect(
       tester
-          .widget<TextField>(find.byKey(const Key('tsm-field-otp')))
+          .widget<TextField>(
+            inner<TextField>(find.byKey(const Key('tsm-field-otp'))),
+          )
           .controller!
           .text,
       uri,
@@ -684,7 +705,9 @@ void main() {
     }
 
     String field(WidgetTester tester) => tester
-        .widget<TextField>(find.byKey(const Key('tsm-field-otp')))
+        .widget<TextField>(
+          inner<TextField>(find.byKey(const Key('tsm-field-otp'))),
+        )
         .controller!
         .text;
 
@@ -731,7 +754,9 @@ void main() {
       await openMain(tester);
       await choose(tester, 'tsm-otp-qr-clipboard');
       expect(
-        tester.widget<Text>(find.byKey(const Key('tsm-otp-error'))).data,
+        tester
+            .widget<Text>(inner<Text>(find.byKey(const Key('tsm-otp-error'))))
+            .data,
         'the clipboard holds no picture',
       );
       final code = qrPixels(uri);
@@ -755,7 +780,9 @@ void main() {
       sources.screen = TomSecretsQrImage.rgba(100, 100, blank);
       await choose(tester, 'tsm-otp-qr-screen');
       expect(
-        tester.widget<Text>(find.byKey(const Key('tsm-otp-error'))).data,
+        tester
+            .widget<Text>(inner<Text>(find.byKey(const Key('tsm-otp-error'))))
+            .data,
         'no QR code was found there',
       );
 
@@ -777,7 +804,9 @@ void main() {
       );
       await choose(tester, 'tsm-otp-qr-screen');
       expect(
-        tester.widget<Text>(find.byKey(const Key('tsm-otp-error'))).data,
+        tester
+            .widget<Text>(inner<Text>(find.byKey(const Key('tsm-otp-error'))))
+            .data,
         contains('2 accounts: export them one at a time'),
       );
 
@@ -854,12 +883,14 @@ void main() {
     final totp = TomSecretsTotp(secret);
     final at = DateTime.utc(2026, 11, 14, 12, 0, 10);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: TomSecretsTotpView(
-            totp: totp,
-            clipboard: TomProtectedClipboard(port: clipboard),
-            clock: () => at,
+      inPackage(
+        () => MaterialApp(
+          home: Scaffold(
+            body: TomSecretsTotpView(
+              totp: totp,
+              clipboard: TomProtectedClipboard(port: clipboard),
+              clock: () => at,
+            ),
           ),
         ),
       ),
@@ -880,12 +911,14 @@ void main() {
   testWidgets('the generator dialog: length and classes', (tester) async {
     String? chosen;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () async =>
-                chosen = await tomSecretsShowGenerator(context),
-            child: const Text('open'),
+      inPackage(
+        () => MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async =>
+                  chosen = await tomSecretsShowGenerator(context),
+              child: const Text('open'),
+            ),
           ),
         ),
       ),
@@ -900,7 +933,9 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-class-lower')));
     await tester.pump();
     final shown = tester
-        .widget<SelectableText>(find.byKey(const Key('tsm-generated')))
+        .widget<SelectableText>(
+          inner<SelectableText>(find.byKey(const Key('tsm-generated'))),
+        )
         .data!;
     expect(
       shown,
@@ -1021,11 +1056,71 @@ void main() {
     expect(requests.pending, isNull);
     expect(
       tester
-          .widget<TextField>(find.byKey(const Key('tsm-field-title')))
+          .widget<TextField>(
+            inner<TextField>(find.byKey(const Key('tsm-field-title'))),
+          )
           .controller!
           .text,
       'Main',
     );
+  });
+  group('texts and grades of the main shell (tsm_i18n4)', () {
+    Future<void> openIn(WidgetTester tester, String scopePath) async {
+      tester.view.physicalSize = const Size(1600, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        inScopePath(scopePath, () => TomSecretsApp(host: host)),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+      await unlock(tester);
+    }
+
+    testWidgets('the shell mounted under another scope reads its texts '
+        'there', (tester) async {
+      installTexts(at: ['a.b']);
+      await openIn(tester, 'a.b');
+      expect(find.byKey(const Key('tsm-rail')), findsOneWidget);
+      expect(find.text('Vaults'), findsWidgets);
+      expect(find.byTooltip('Lock'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(
+              inner<TextField>(find.byKey(const Key('tsm-search'))),
+            )
+            .decoration
+            ?.hintText,
+        'Search every vault',
+      );
+    });
+
+    testWidgets('a policy hides Lock, makes the search read-only and refuses '
+        'the lock shortcut', (tester) async {
+      await installPolicy({
+        'tom_secrets_ui.shell.topBar.lockIconButton': 'none',
+        'tom_secrets_ui.shell.topBar.vaultsSearchField': 'read',
+        'tom_secrets_ui.shell.shortcuts.lockAction': 'none',
+      });
+      await openIn(tester, 'tom_secrets_ui');
+      expect(find.byKey(const Key('tsm-rail')), findsOneWidget);
+      expect(find.byTooltip('Lock'), findsNothing);
+      expect(absorbedAt(find.byKey(const Key('tsm-search'))), findsWidgets);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const Key('tsm-rail')),
+        findsOneWidget,
+        reason: 'the refused shortcut leaves the vaults unlocked',
+      );
+    });
   });
 }
 

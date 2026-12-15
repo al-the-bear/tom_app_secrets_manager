@@ -11,16 +11,21 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 
 import '../ports/desktop_ports.dart';
 import '../state/emergency_sheet.dart';
+import 'actions.dart';
 import 'selectable.dart' show TomSecretsErrorText;
+
+/// What became of the sheet.
+enum _Done { printed, saved }
 
 /// "Print the emergency sheet…" and "Save it as a PDF…" for the sheet
 /// [sheet] makes when asked (it reads the keys as they are then).
-class TomSecretsEmergencySheetOffer extends StatefulWidget {
+class TomSecretsEmergencySheetOffer extends TomStatefulWidget {
   /// The offer of [sheet].
-  const TomSecretsEmergencySheetOffer({required this.sheet, super.key});
+  TomSecretsEmergencySheetOffer({required this.sheet, super.key});
 
   /// Makes the sheet.
   final Future<TomSecretsEmergencySheet> Function() sheet;
@@ -29,18 +34,19 @@ class TomSecretsEmergencySheetOffer extends StatefulWidget {
   State<TomSecretsEmergencySheetOffer> createState() => _OfferState();
 }
 
-class _OfferState extends State<TomSecretsEmergencySheetOffer> {
+class _OfferState extends TomState<TomSecretsEmergencySheetOffer> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   bool _busy = false;
-  String? _done;
-  String? _error;
+  _Done? _done;
+  Object? _failure;
 
   Future<void> _run(
     Future<bool> Function(String name, Uint8List pdf) out,
-    String done,
+    _Done done,
   ) async {
     setState(() {
       _busy = true;
-      _error = null;
+      _failure = null;
     });
     try {
       final sheet = await widget.sheet();
@@ -49,14 +55,14 @@ class _OfferState extends State<TomSecretsEmergencySheetOffer> {
         setState(() => _done = done);
       }
     } on Object catch (e) {
-      if (mounted) setState(() => _error = 'The sheet could not be made: $e');
+      if (mounted) setState(() => _failure = e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final host = context.read<TomSecretsHost>();
     final printer = host.printer;
     final files = host.files;
@@ -66,49 +72,64 @@ class _OfferState extends State<TomSecretsEmergencySheetOffer> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          'The emergency sheet lists the vaults, their repositories and '
-          'formats, and every key file and repository key as a QR code; the '
-          'master password is left blank for you to write in. Keep it '
-          'offline.',
+        TomText(
+          tomId: 'emergencySheetOffer.introText',
           style: theme.textTheme.bodySmall,
         ),
         Wrap(
           spacing: 8,
           children: [
             if (printer != null)
-              OutlinedButton.icon(
+              TomOutlinedButton(
+                tomId: 'emergencySheetOffer.printButton',
                 key: const Key('tsm-sheet-print'),
                 icon: const Icon(Icons.print_outlined),
-                label: const Text('Print the emergency sheet…'),
                 onPressed: _busy
                     ? null
-                    : () => unawaited(
-                        _run(
+                    : _actions.trigger(
+                        'emergencySheetOffer.printButton',
+                        () => _run(
                           (name, pdf) => printer.printPdf(name, pdf),
-                          'The emergency sheet was printed.',
+                          _Done.printed,
                         ),
                       ),
               ),
             if (files != null)
-              OutlinedButton.icon(
+              TomOutlinedButton(
+                tomId: 'emergencySheetOffer.saveButton',
                 key: const Key('tsm-sheet-save'),
                 icon: const Icon(Icons.picture_as_pdf_outlined),
-                label: const Text('Save it as a PDF…'),
                 onPressed: _busy
                     ? null
-                    : () => unawaited(
-                        _run(
+                    : _actions.trigger(
+                        'emergencySheetOffer.saveButton',
+                        () => _run(
                           (name, pdf) => files.save(name, pdf),
-                          'The emergency sheet was saved. Print it and '
-                          'delete the file.',
+                          _Done.saved,
                         ),
                       ),
               ),
           ],
         ),
-        if (_done != null) Text(_done!, key: const Key('tsm-sheet-done')),
-        if (_error != null) TomSecretsErrorText(_error!),
+        if (_done case final done?)
+          TomText(
+            tomId: switch (done) {
+              _Done.printed => 'emergencySheetOffer.printedText',
+              _Done.saved => 'emergencySheetOffer.savedText',
+            },
+            key: const Key('tsm-sheet-done'),
+          ),
+        if (_failure case final failure?)
+          TomSecretsErrorText(
+            TomCtr.text(
+              TomCtr.resolvePath(
+                'emergencySheetOffer.failedMessage',
+                widget.constructionScope,
+              ),
+              'text',
+              {'error': '$failure'},
+            ),
+          ),
       ],
     );
   }

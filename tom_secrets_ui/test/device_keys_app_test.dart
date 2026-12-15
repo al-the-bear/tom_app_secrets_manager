@@ -17,6 +17,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Files implements TomSecretsFiles {
   final Map<String, Uint8List> saved = {};
@@ -108,11 +109,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: FakeHost(service),
-          preferences: TomSecretsMemoryPreferences(),
-          files: files,
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: FakeHost(service),
+            preferences: TomSecretsMemoryPreferences(),
+            files: files,
+          ),
         ),
       ),
     );
@@ -189,13 +192,21 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-device-keys-secrets')));
     await tester.pumpAndSettle();
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-device-keys-text'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-device-keys-text'))),
+          )
+          .data,
       contains('recovery key is shown once'),
     );
     await tester.tap(find.byKey(const Key('tsm-device-keys-go')));
     await wait(tester, 15);
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-device-keys-done'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-device-keys-done'))),
+          )
+          .data,
       contains('uses per-device keys'),
     );
     expect(find.byKey(const Key('tsm-sheet-save')), findsOneWidget);
@@ -247,7 +258,11 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-device-keys-go')));
     await wait(tester, 15);
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-device-keys-done'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-device-keys-done'))),
+          )
+          .data,
       contains('The history of $_repo is cut'),
     );
     final down = secrets().stored;

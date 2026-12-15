@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
+import 'support/scope.dart';
 
 void main() {
   const mib = 1024 * 1024;
@@ -14,8 +15,10 @@ void main() {
   testWidgets('on its way: the share sent and the megabytes; sent: the '
       'service is writing', (tester) async {
     Future<void> show(TomSecretsSaveProgress progress) => tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: TomSecretsSaveProgressBar(progress: progress)),
+      inPackage(
+        () => MaterialApp(
+          home: Scaffold(body: TomSecretsSaveProgressBar(progress: progress)),
+        ),
       ),
     );
 

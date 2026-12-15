@@ -12,6 +12,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/auth.dart';
+import 'support/scope.dart';
+import 'support/texts.dart';
 
 const _old = TomSecretsStaleLoginItem(
   path: '/Users/demo/old-checkout/build/tom_secrets_app.app',
@@ -99,11 +102,13 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        TomSecretsApp(
-          host: TomSecretsHost(
-            service: FakeHost(service),
-            preferences: TomSecretsMemoryPreferences(),
-            staleLoginItems: items,
+        inPackage(
+          () => TomSecretsApp(
+            host: TomSecretsHost(
+              service: FakeHost(service),
+              preferences: TomSecretsMemoryPreferences(),
+              staleLoginItems: items,
+            ),
           ),
         ),
       );
@@ -206,7 +211,7 @@ void main() {
 
   group('another build running', () {
     Future<void> pump(WidgetTester tester, Widget screen) async {
-      await tester.pumpWidget(MaterialApp(home: screen));
+      await tester.pumpWidget(inPackage(() => MaterialApp(home: screen)));
       await tester.pump();
     }
 
@@ -217,20 +222,26 @@ void main() {
       var ends = true;
       await pump(
         tester,
-        TomSecretsOtherInstanceScreen(
-          path: '/Users/demo/old-checkout/build/tom_secrets_app.app',
-          version: '0.1.0',
-          onQuit: () async {
-            quits++;
-            return ends;
-          },
-          onStart: () => started++,
-          onCancel: () => fail('not cancelled'),
+        inPackage(
+          () => TomSecretsOtherInstanceScreen(
+            path: '/Users/demo/old-checkout/build/tom_secrets_app.app',
+            version: '0.1.0',
+            onQuit: () async {
+              quits++;
+              return ends;
+            },
+            onStart: () => started++,
+            onCancel: () => fail('not cancelled'),
+          ),
         ),
       );
       expect(
         tester
-            .widget<SelectableText>(find.byKey(const Key('tsm-other-instance')))
+            .widget<SelectableText>(
+              inner<SelectableText>(
+                find.byKey(const Key('tsm-other-instance')),
+              ),
+            )
             .data,
         'Another copy of Tom Secrets Manager is running: '
         '/Users/demo/old-checkout/build/tom_secrets_app.app, 0.1.0. '
@@ -257,18 +268,61 @@ void main() {
       var cancelled = 0;
       await pump(
         tester,
-        TomSecretsOtherInstanceScreen(
-          path: null,
-          version: null,
-          onQuit: () async => fail('not quit'),
-          onStart: () => fail('not started'),
-          onCancel: () => cancelled++,
+        inPackage(
+          () => TomSecretsOtherInstanceScreen(
+            path: null,
+            version: null,
+            onQuit: () async => fail('not quit'),
+            onStart: () => fail('not started'),
+            onCancel: () => cancelled++,
+          ),
         ),
       );
       expect(find.textContaining('an older build'), findsOneWidget);
       await tester.tap(find.byKey(const Key('tsm-other-instance-cancel')));
       await tester.pump();
       expect(cancelled, 1);
+    });
+  });
+
+  group('texts and grades (tsm_i18n4)', () {
+    Widget screen(void Function() onQuit) => TomSecretsOtherInstanceScreen(
+      path: '/Users/demo/old-checkout/build/tom_secrets_app.app',
+      version: '0.1.0',
+      onQuit: () async {
+        onQuit();
+        return true;
+      },
+      onStart: () {},
+      onCancel: () {},
+    );
+
+    testWidgets('the screen mounted under another scope reads its texts '
+        'there', (tester) async {
+      installTexts(at: ['a.b']);
+      await tester.pumpWidget(
+        inScopePath('a.b', () => MaterialApp(home: screen(() {}))),
+      );
+      expect(find.text('Another copy is running'), findsOneWidget);
+      expect(find.text('Quit it and start this one'), findsOneWidget);
+    });
+
+    testWidgets('a policy hides "Quit it", and its action is refused', (
+      tester,
+    ) async {
+      await installPolicy({
+        'tom_secrets_ui.otherBuilds.otherInstance.quitButton': 'none',
+      });
+      var quits = 0;
+      await tester.pumpWidget(
+        inPackage(() => MaterialApp(home: screen(() => quits++))),
+      );
+      expect(find.text('Another copy is running'), findsOneWidget);
+      expect(find.text('Quit it and start this one'), findsNothing);
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('otherBuilds.otherInstance.quitButton', () => quits++)();
+      expect(quits, 0);
     });
   });
 }

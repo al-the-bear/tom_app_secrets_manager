@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 void main() {
   late FakeService service;
@@ -41,12 +42,14 @@ void main() {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(inPackage(() => const SizedBox()));
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: FakeHost(service),
-          preferences: preferences,
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: FakeHost(service),
+            preferences: preferences,
+          ),
         ),
       ),
     );

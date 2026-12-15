@@ -15,10 +15,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../ports/desktop_ports.dart';
 import '../state/service_connection.dart';
+import '../widgets/actions.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
@@ -28,19 +30,35 @@ final Uri tomSecretsNewGitHubAppUrl = Uri.parse(
   'https://github.com/settings/apps/new',
 );
 
+/// What the section last reported under its buttons.
+enum _Note {
+  signedIn,
+  signedOut,
+  denied,
+  expired,
+  deviceFlowDisabled,
+  badClientId,
+  notFinished,
+  addressCopied,
+}
+
 /// The section of the Keys screen.
-class TomSecretsGitHubSignInSection extends StatefulWidget {
+class TomSecretsGitHubSignInSection extends TomStatefulWidget {
   /// The section.
-  const TomSecretsGitHubSignInSection({super.key});
+  TomSecretsGitHubSignInSection({super.key});
 
   @override
   State<TomSecretsGitHubSignInSection> createState() => _SignInState();
 }
 
-class _SignInState extends State<TomSecretsGitHubSignInSection> {
+class _SignInState extends TomState<TomSecretsGitHubSignInSection> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   Map<String, Object?>? _app;
   Map<String, Object?>? _code;
-  String? _message;
+  _Note? _note;
+
+  /// The login [_note] names (signed in), or null.
+  Object? _noteLogin;
   String? _error;
   bool _busy = false;
   final _clientId = TextEditingController();
@@ -57,17 +75,15 @@ class _SignInState extends State<TomSecretsGitHubSignInSection> {
       final outcome = e['outcome'];
       setState(() {
         _code = null;
-        _message = switch (outcome) {
-          'signed_in' =>
-            e['login'] == null ? 'Signed in.' : 'Signed in as ${e['login']}.',
-          'signed_out' => 'Signed out; the pasted tokens are used again.',
-          'denied' => 'The code was refused on GitHub.',
-          'expired' => 'The code ran out before it was entered.',
-          'device_flow_disabled' =>
-            'The App has the device flow switched off: switch on "Enable '
-                'Device Flow" in its settings on GitHub.',
-          'bad_client_id' => 'GitHub does not know this client id.',
-          _ => 'The sign-in did not finish.',
+        _noteLogin = e['login'];
+        _note = switch (outcome) {
+          'signed_in' => _Note.signedIn,
+          'signed_out' => _Note.signedOut,
+          'denied' => _Note.denied,
+          'expired' => _Note.expired,
+          'device_flow_disabled' => _Note.deviceFlowDisabled,
+          'bad_client_id' => _Note.badClientId,
+          _ => _Note.notFinished,
         };
       });
       unawaited(_load());
@@ -110,7 +126,7 @@ class _SignInState extends State<TomSecretsGitHubSignInSection> {
     if (open == null || !await open(url)) {
       await Clipboard.setData(ClipboardData(text: '$url'));
       if (mounted) {
-        setState(() => _message = 'The page\'s address is on the clipboard.');
+        setState(() => _note = _Note.addressCopied);
       }
     }
   }
@@ -128,7 +144,7 @@ class _SignInState extends State<TomSecretsGitHubSignInSection> {
     if (!mounted) return;
     setState(() {
       _code = code;
-      _message = null;
+      _note = null;
     });
     await Clipboard.setData(ClipboardData(text: '${code['userCode']}'));
     await _open(Uri.parse('${code['verificationUri']}'));
@@ -140,72 +156,67 @@ class _SignInState extends State<TomSecretsGitHubSignInSection> {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final theme = Theme.of(context);
     final app = _app;
     final state = app?['state'] as String?;
     final small = theme.textTheme.bodySmall;
     String? date(Object? iso) => iso is String ? iso.substring(0, 10) : null;
+    final section = TomCtr.resolvePath(
+      'gitHubSignIn.signInSection',
+      widget.constructionScope,
+    );
     return TomSecretsSection(
       key: const Key('tsm-github-sign-in'),
-      title: 'GitHub sign-in (this machine)',
+      title: TomCtr.text(section, 'title'),
       icon: Icons.login_rounded,
       children: [
         if (app == null && _error == null)
           const LinearProgressIndicator()
         else if (state == 'not_configured') ...[
-          Text(
-            'Register the GitHub App for your vault repositories once: on '
-            'GitHub, a new GitHub App with "Repository permissions › '
-            'Contents: Read and write", "Enable Device Flow" switched on and '
-            'no webhook, installed on the vault repositories only. Then '
-            'enter its client id here; it is kept in the primary vault, so '
-            'every device learns it.',
-            style: small,
-          ),
+          TomText(tomId: 'gitHubSignIn.registerText', style: small),
           Row(
             children: [
               Expanded(
-                child: TextField(
+                child: TomTextField(
+                  tomId: 'gitHubSignIn.clientIdField',
                   key: const Key('tsm-github-client-id'),
                   controller: _clientId,
-                  decoration: const InputDecoration(
-                    labelText: 'Client id',
-                    helperText: 'The App\'s client id, Iv23…',
-                    isDense: true,
-                  ),
+                  decoration: const InputDecoration(isDense: true),
                 ),
               ),
               SizedBox(width: TomSecretsSpacing.s),
-              TextButton(
-                onPressed: () => unawaited(_open(tomSecretsNewGitHubAppUrl)),
-                child: const Text('Register on GitHub…'),
+              TomTextButton(
+                tomId: 'gitHubSignIn.registerButton',
+                onPressed: _actions.trigger(
+                  'gitHubSignIn.registerButton',
+                  () => _open(tomSecretsNewGitHubAppUrl),
+                ),
               ),
               SizedBox(width: TomSecretsSpacing.s),
-              FilledButton(
+              TomFilledButton(
+                tomId: 'gitHubSignIn.saveButton',
                 key: const Key('tsm-github-configure'),
-                onPressed: _busy ? null : () => unawaited(_configure()),
-                child: const Text('Save'),
+                onPressed: _busy
+                    ? null
+                    : _actions.trigger('gitHubSignIn.saveButton', _configure),
               ),
             ],
           ),
         ] else ...[
-          Text(switch (state) {
-            'signed_in' =>
-              'Signed in with the GitHub App'
-                  '${app?['login'] == null ? '' : ' as ${app!['login']}'}. '
-                  'The service renews the tokens itself; unused for six '
-                  'months (until ${date(app?['refreshExpiresAt']) ?? '?'}) '
-                  'the device signs in again.',
-            'sign_in_again' =>
-              'GitHub no longer accepts this device\'s sign-in (unused '
-                  'for six months, or the App\'s authorization was '
-                  'revoked): sign in again.',
-            'pending' => 'Waiting for the code to be entered on GitHub…',
-            _ =>
-              'Not signed in: this machine reaches GitHub with the '
-                  'tokens pasted for the vault repositories.',
-          }, key: const Key('tsm-github-state')),
+          TomText(
+            tomId: switch (state) {
+              'signed_in' => 'gitHubSignIn.signedInText',
+              'sign_in_again' => 'gitHubSignIn.signInAgainText',
+              'pending' => 'gitHubSignIn.pendingText',
+              _ => 'gitHubSignIn.notSignedInText',
+            },
+            params: {
+              'login': app?['login'],
+              'until': date(app?['refreshExpiresAt']),
+            },
+            key: const Key('tsm-github-state'),
+          ),
           if (_code case final code?)
             Card(
               key: const Key('tsm-github-code'),
@@ -214,17 +225,16 @@ class _SignInState extends State<TomSecretsGitHubSignInSection> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Enter this code on GitHub:', style: small),
+                    TomText(tomId: 'gitHubSignIn.enterCodeText', style: small),
                     SelectableText(
                       '${code['userCode']}',
                       style: theme.textTheme.headlineSmall?.copyWith(
                         fontFamily: tomSecretsMonospace().fontFamily,
                       ),
                     ),
-                    Text(
-                      'at ${code['verificationUri']} (the code is on the '
-                      'clipboard; the page opened, or open it on any '
-                      'device).',
+                    TomText(
+                      tomId: 'gitHubSignIn.codePageText',
+                      params: {'page': '${code['verificationUri']}'},
                       style: small,
                     ),
                   ],
@@ -235,34 +245,52 @@ class _SignInState extends State<TomSecretsGitHubSignInSection> {
             spacing: 8,
             children: [
               if (state != 'signed_in')
-                FilledButton.icon(
+                TomFilledButton(
+                  tomId: state == 'sign_in_again'
+                      ? 'gitHubSignIn.signInAgainButton'
+                      : 'gitHubSignIn.signInButton',
                   key: const Key('tsm-github-sign-in-button'),
                   icon: const Icon(Icons.login_rounded),
-                  label: Text(
-                    state == 'sign_in_again'
-                        ? 'Sign in again'
-                        : 'Sign in with GitHub',
-                  ),
-                  onPressed: _busy ? null : () => unawaited(_signIn()),
+                  onPressed: _busy
+                      ? null
+                      : state == 'sign_in_again'
+                      ? _actions.trigger(
+                          'gitHubSignIn.signInAgainButton',
+                          _signIn,
+                        )
+                      : _actions.trigger('gitHubSignIn.signInButton', _signIn),
                 ),
               if (state == 'signed_in' || state == 'sign_in_again')
-                OutlinedButton(
+                TomOutlinedButton(
+                  tomId: 'gitHubSignIn.useTokenButton',
                   key: const Key('tsm-github-sign-out'),
-                  onPressed: _busy ? null : () => unawaited(_signOut()),
-                  child: const Text('Use a personal access token instead'),
+                  onPressed: _busy
+                      ? null
+                      : _actions.trigger(
+                          'gitHubSignIn.useTokenButton',
+                          _signOut,
+                        ),
                 ),
             ],
           ),
-          Text(
-            'A signed-in device is cut off by revoking the App\'s '
-            'authorization on GitHub, which signs out every device. A '
-            'pasted token is the way to cut off this one device alone: '
-            'keep one where that matters (a headless machine).',
-            style: small,
-          ),
+          TomText(tomId: 'gitHubSignIn.cutOffText', style: small),
         ],
-        if (_message != null)
-          Text(_message!, key: const Key('tsm-github-message')),
+        if (_note case final note?)
+          TomText(
+            tomId: switch (note) {
+              _Note.signedIn => 'gitHubSignIn.signedInNoteText',
+              _Note.signedOut => 'gitHubSignIn.signedOutNoteText',
+              _Note.denied => 'gitHubSignIn.deniedNoteText',
+              _Note.expired => 'gitHubSignIn.expiredNoteText',
+              _Note.deviceFlowDisabled =>
+                'gitHubSignIn.deviceFlowDisabledNoteText',
+              _Note.badClientId => 'gitHubSignIn.badClientIdNoteText',
+              _Note.notFinished => 'gitHubSignIn.notFinishedNoteText',
+              _Note.addressCopied => 'gitHubSignIn.addressCopiedNoteText',
+            },
+            params: {'login': _noteLogin},
+            key: const Key('tsm-github-message'),
+          ),
         if (_error != null)
           TomSecretsErrorText(_error!, textKey: const Key('tsm-github-error')),
       ],

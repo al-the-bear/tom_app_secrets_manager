@@ -19,6 +19,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -73,11 +74,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: fake,
-          preferences: TomSecretsMemoryPreferences(),
-          clipboard: _Clipboard(),
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: fake,
+            preferences: TomSecretsMemoryPreferences(),
+            clipboard: _Clipboard(),
+          ),
         ),
       ),
     );
@@ -127,7 +130,7 @@ void main() {
       await tester.tap(find.byKey(const Key('tsm-claim')));
       await wait(tester, 3);
       final error = find.byKey(const Key('tsm-claim-error'));
-      final message = tester.widget<Text>(error).data!;
+      final message = tester.widget<Text>(inner<Text>(error)).data!;
       expect(message, isNotEmpty);
 
       await selectAllAndCopy(tester, error);
@@ -214,18 +217,20 @@ void main() {
     );
     final at = DateTime.utc(2026, 12, 14, 12);
     await tester.pumpWidget(
-      MaterialApp(
-        builder: tomSecretsSelectableApp,
-        home: Scaffold(
-          body: Column(
-            children: [
-              const Text('One-time code'),
-              TomSecretsTotpView(
-                totp: totp,
-                clipboard: TomProtectedClipboard(port: _Clipboard()),
-                clock: () => at,
-              ),
-            ],
+      inPackage(
+        () => MaterialApp(
+          builder: tomSecretsSelectableApp,
+          home: Scaffold(
+            body: Column(
+              children: [
+                const Text('One-time code'),
+                TomSecretsTotpView(
+                  totp: totp,
+                  clipboard: TomProtectedClipboard(port: _Clipboard()),
+                  clock: () => at,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -234,6 +239,6 @@ void main() {
     final code = totp.code(at);
     expect(system, contains('One-time code'));
     expect(system, isNot(contains(code.substring(0, 3))));
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(inPackage(() => const SizedBox()));
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 }

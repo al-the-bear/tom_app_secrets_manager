@@ -13,6 +13,7 @@ import 'package:tom_basics/utilities.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -76,7 +77,7 @@ void main() {
     tester.view.physicalSize = const Size(1700, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -99,7 +100,10 @@ void main() {
     await tester.pump();
     expect(unitBox, findsOneWidget);
     expect(find.text('Only when started by deploy.service'), findsOneWidget);
-    expect(tester.widget<CheckboxListTile>(unitBox).value, isTrue);
+    expect(
+      tester.widget<CheckboxListTile>(inner<CheckboxListTile>(unitBox)).value,
+      isTrue,
+    );
     await tester.tap(find.byKey(const Key('tsm-approval-answer')));
     await wait(tester);
     expect(service.approvals.single, containsPair('unit', true));
@@ -116,7 +120,10 @@ void main() {
     await tester.pump();
     await tester.tap(unitBox);
     await tester.pump();
-    expect(tester.widget<CheckboxListTile>(unitBox).value, isFalse);
+    expect(
+      tester.widget<CheckboxListTile>(inner<CheckboxListTile>(unitBox)).value,
+      isFalse,
+    );
     await tester.tap(find.byKey(const Key('tsm-approval-answer')));
     await wait(tester);
     expect(service.approvals.last.containsKey('unit'), isFalse);

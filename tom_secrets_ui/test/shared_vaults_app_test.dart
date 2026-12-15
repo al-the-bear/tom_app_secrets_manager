@@ -20,6 +20,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -79,7 +80,7 @@ void main() {
     tester.view.physicalSize = const Size(1700, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -452,7 +453,9 @@ void main() {
     await tap(tester, find.byKey(const Key('tsm-shared-join-go')));
     await wait(tester, 10);
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-shared-error'))).data,
+      tester
+          .widget<Text>(inner<Text>(find.byKey(const Key('tsm-shared-error'))))
+          .data,
       'the vault is not shared with your member key',
     );
     expect(session.vaults.map((v) => v.store), isNot(contains('theirs')));

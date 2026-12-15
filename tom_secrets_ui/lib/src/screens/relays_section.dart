@@ -23,6 +23,7 @@ import '../state/relay_settings.dart';
 import '../state/service_connection.dart';
 import '../widgets/style.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
+import '../widgets/actions.dart' show tomSecretsInScopeOf;
 
 /// The Relays section.
 class TomSecretsRelaysSection extends StatefulWidget {
@@ -288,14 +289,17 @@ class _TokenDialogState extends State<_TokenDialog> {
     title: Text('Instance token of ${widget.relay.text}'),
     content: SizedBox(
       width: 420,
-      child: TomSecretsPasswordInput(
-        fieldKey: const Key('tsm-relay-token-text'),
-        controller: _text,
-        decoration: const InputDecoration(
-          labelText: 'The token the relay\'s operator gave your team',
-          helperText:
-              'Kept in this machine\'s keychain; the approval link through '
-              'this relay needs it when the relay runs in token mode.',
+      child: tomSecretsInScopeOf(
+        context,
+        () => TomSecretsPasswordInput(
+          fieldKey: const Key('tsm-relay-token-text'),
+          controller: _text,
+          decoration: const InputDecoration(
+            labelText: 'The token the relay\'s operator gave your team',
+            helperText:
+                'Kept in this machine\'s keychain; the approval link through '
+                'this relay needs it when the relay runs in token mode.',
+          ),
         ),
       ),
     ),

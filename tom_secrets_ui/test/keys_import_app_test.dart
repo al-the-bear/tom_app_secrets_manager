@@ -17,6 +17,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -124,7 +125,7 @@ void main() {
     tester.view.physicalSize = const Size(1700, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -157,7 +158,9 @@ void main() {
       expect(find.byKey(const Key('tsm-import-run')), findsOneWidget);
       expect(
         tester
-            .widget<FilledButton>(find.byKey(const Key('tsm-import-run')))
+            .widget<FilledButton>(
+              inner<FilledButton>(find.byKey(const Key('tsm-import-run'))),
+            )
             .onPressed,
         isNull,
         reason: 'only after a preview',
@@ -173,7 +176,11 @@ void main() {
       await wait(tester, 5);
       expect(service.saves.single['store'], 'primary');
       expect(
-        tester.widget<Text>(find.byKey(const Key('tsm-import-summary'))).data,
+        tester
+            .widget<Text>(
+              inner<Text>(find.byKey(const Key('tsm-import-summary'))),
+            )
+            .data,
         contains('2 added'),
       );
       final primary = await tester.runAsync(
@@ -225,7 +232,11 @@ void main() {
       await tester.tap(find.byKey(const Key('tsm-import-format-enpassJson')));
       await wait(tester);
       expect(
-        tester.widget<Text>(find.byKey(const Key('tsm-import-error'))).data,
+        tester
+            .widget<Text>(
+              inner<Text>(find.byKey(const Key('tsm-import-error'))),
+            )
+            .data,
         startsWith('Not a Enpass (JSON) export'),
       );
     });
@@ -239,8 +250,9 @@ void main() {
       await wait(tester);
     }
 
-    String state(WidgetTester tester) =>
-        tester.widget<Text>(find.byKey(const Key('tsm-github-state'))).data!;
+    String state(WidgetTester tester) => tester
+        .widget<Text>(inner<Text>(find.byKey(const Key('tsm-github-state'))))
+        .data!;
 
     testWidgets('the App named once; the code shown, signed in; using a '
         'pasted token instead signs out', (tester) async {

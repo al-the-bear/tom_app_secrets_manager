@@ -18,6 +18,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 /// A plugin port that records what the app does.
 final class _Port implements TomSecretsWindowsPasskeysPort {
@@ -134,11 +135,13 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        TomSecretsApp(
-          host: TomSecretsHost(
-            service: FakeHost(service),
-            preferences: TomSecretsMemoryPreferences(),
-            windowsPasskeys: port,
+        inPackage(
+          () => TomSecretsApp(
+            host: TomSecretsHost(
+              service: FakeHost(service),
+              preferences: TomSecretsMemoryPreferences(),
+              windowsPasskeys: port,
+            ),
           ),
         ),
       );
@@ -169,7 +172,9 @@ void main() {
       await settings(tester);
       expect(
         tester
-            .widget<Text>(find.byKey(const Key('tsm-windows-passkeys-state')))
+            .widget<Text>(
+              inner<Text>(find.byKey(const Key('tsm-windows-passkeys-state'))),
+            )
             .data,
         'Tom Secrets Manager is not added to Windows.',
       );
@@ -179,7 +184,9 @@ void main() {
       expect(port.synced, hasLength(1));
       expect(
         tester
-            .widget<Text>(find.byKey(const Key('tsm-windows-passkeys-state')))
+            .widget<Text>(
+              inner<Text>(find.byKey(const Key('tsm-windows-passkeys-state'))),
+            )
             .data,
         contains('Settings › Accounts › Passkeys › Advanced options'),
       );
@@ -220,7 +227,9 @@ void main() {
       await settings(tester);
       expect(
         tester
-            .widget<Text>(find.byKey(const Key('tsm-windows-passkeys-state')))
+            .widget<Text>(
+              inner<Text>(find.byKey(const Key('tsm-windows-passkeys-state'))),
+            )
             .data,
         'Added to Windows and turned on; 1 passkey listed.',
       );

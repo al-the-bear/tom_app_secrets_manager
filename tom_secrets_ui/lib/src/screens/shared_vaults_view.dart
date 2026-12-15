@@ -23,6 +23,7 @@ import '../state/session_state.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
+import '../widgets/actions.dart' show tomSecretsInScopeOf;
 
 String _describe(Object e) => switch (e) {
   TomSecretsAdminException(details: final d)
@@ -617,11 +618,14 @@ class _NewSharedState extends State<_NewSharedVaultDialog> {
                 ),
                 onChanged: (_) => setState(() {}),
               ),
-              TomSecretsPasswordInput(
-                fieldKey: const Key('tsm-shared-new-token'),
-                controller: _token,
-                decoration: const InputDecoration(
-                  labelText: 'GitHub token for that repository (optional)',
+              tomSecretsInScopeOf(
+                context,
+                () => TomSecretsPasswordInput(
+                  fieldKey: const Key('tsm-shared-new-token'),
+                  controller: _token,
+                  decoration: const InputDecoration(
+                    labelText: 'GitHub token for that repository (optional)',
+                  ),
                 ),
               ),
             ],
@@ -740,11 +744,14 @@ class _JoinState extends State<_JoinDialog> {
             ),
             onChanged: (_) => setState(() {}),
           ),
-          TomSecretsPasswordInput(
-            fieldKey: const Key('tsm-shared-join-token'),
-            controller: _token,
-            decoration: const InputDecoration(
-              labelText: 'GitHub token for that repository (optional)',
+          tomSecretsInScopeOf(
+            context,
+            () => TomSecretsPasswordInput(
+              fieldKey: const Key('tsm-shared-join-token'),
+              controller: _token,
+              decoration: const InputDecoration(
+                labelText: 'GitHub token for that repository (optional)',
+              ),
             ),
           ),
           TextField(

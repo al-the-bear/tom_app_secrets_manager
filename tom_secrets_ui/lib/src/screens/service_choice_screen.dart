@@ -12,17 +12,19 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 
 import '../ports/service_host.dart';
 import '../state/service_choice.dart';
 import '../state/service_connection.dart';
+import '../widgets/actions.dart';
 import 'gate_screens.dart';
 import '../widgets/style.dart' show TomSecretsSpacing;
 
 /// The choice of the service.
-class TomSecretsServiceChoiceScreen extends StatefulWidget {
+class TomSecretsServiceChoiceScreen extends TomStatefulWidget {
   /// The screen.
-  const TomSecretsServiceChoiceScreen({super.key});
+  TomSecretsServiceChoiceScreen({super.key});
 
   @override
   State<TomSecretsServiceChoiceScreen> createState() =>
@@ -30,7 +32,8 @@ class TomSecretsServiceChoiceScreen extends StatefulWidget {
 }
 
 class _TomSecretsServiceChoiceScreenState
-    extends State<TomSecretsServiceChoiceScreen> {
+    extends TomState<TomSecretsServiceChoiceScreen> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   late final TomSecretsServiceChoice _choice = context
       .read<TomSecretsServiceChoice>();
   late TomSecretsServiceKind _kind = _choice.preselected;
@@ -38,6 +41,8 @@ class _TomSecretsServiceChoiceScreenState
   // remembered by default, so the dialog does not come at every start.
   late bool _remember = _choice.remembered != null || _choice.history.isEmpty;
 
+  /// [d] as the screen shows a date (the local `yyyy-MM-dd`), a parameter
+  /// of its texts.
   static String _date(DateTime d) {
     final l = d.toLocal();
     String two(int v) => v.toString().padLeft(2, '0');
@@ -45,7 +50,7 @@ class _TomSecretsServiceChoiceScreenState
   }
 
   Future<void> _pair() async {
-    final paired = await showDialog<TomSecretsRemoteService>(
+    final paired = await TomDialogs.showDialog<TomSecretsRemoteService>(
       context: context,
       builder: (_) => TomSecretsRemotePairDialog(choice: _choice),
     );
@@ -53,24 +58,30 @@ class _TomSecretsServiceChoiceScreenState
   }
 
   Future<void> _forget(TomSecretsRemoteService remote) async {
-    final sure = await showDialog<bool>(
+    final sure = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Forget ${remote.service}?'),
-        content: Text(
-          'This app no longer offers the service at ${remote.address}, and '
-          'this device is revoked there if it can be reached now. To use it '
-          'again, pair again (tsm remote pair there).',
+      builder: (context) => TomAlertDialog(
+        tomId: 'serviceChoice.forget.forgetDialog',
+        params: {'service': remote.service},
+        content: TomText(
+          tomId: 'serviceChoice.forget.forgetText',
+          params: {'address': remote.address},
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+          TomTextButton(
+            tomId: 'common.cancelButton',
+            onPressed: _actions.trigger(
+              'common.cancelButton',
+              () => Navigator.pop(context, false),
+            ),
           ),
-          FilledButton(
+          TomFilledButton(
+            tomId: 'serviceChoice.forget.forgetButton',
             key: const Key('tsm-service-choice-forget-confirm'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Forget'),
+            onPressed: _actions.trigger(
+              'serviceChoice.forget.forgetButton',
+              () => Navigator.pop(context, true),
+            ),
           ),
         ],
       ),
@@ -83,7 +94,7 @@ class _TomSecretsServiceChoiceScreenState
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final choice = context.watch<TomSecretsServiceChoice>();
     final attached =
         context.watch<TomSecretsServiceConnection>().phase ==
@@ -100,12 +111,13 @@ class _TomSecretsServiceChoiceScreenState
         return ub.compareTo(ua);
       });
     return TomSecretsGateCard(
-      title: 'Which secrets service?',
+      titleId: 'serviceChoice.choice.titleText',
       icon: Icons.dns_outlined,
       children: [
         if (choice.reason case final reason?) ...[
-          Text(
-            'The service chosen before did not answer: $reason',
+          TomText(
+            tomId: 'serviceChoice.choice.reasonText',
+            params: {'reason': reason},
             key: const Key('tsm-service-choice-reason'),
             style: TextStyle(color: theme.colorScheme.error),
           ),
@@ -117,57 +129,49 @@ class _TomSecretsServiceChoiceScreenState
           child: Column(
             children: [
               if (choice.kinds.contains(TomSecretsServiceKind.inApp))
-                const RadioListTile<TomSecretsServiceKind>(
-                  key: Key('tsm-service-choice-in-app'),
+                TomRadioListTile<TomSecretsServiceKind>(
+                  tomId: 'serviceChoice.choice.inAppRadio',
+                  key: const Key('tsm-service-choice-in-app'),
                   value: TomSecretsServiceKind.inApp,
-                  title: Text('Run the service in this app'),
-                  subtitle: Text(
-                    'Connect directly. It ends with the app; programs on '
-                    'this machine (tsm get, ssh, git, the browser) need a '
-                    'service of its own (Settings › This machine).',
-                  ),
                 ),
               for (final s in used.values)
                 if (!s.kind.isRemote)
-                  RadioListTile<TomSecretsServiceKind>(
+                  TomRadioListTile<TomSecretsServiceKind>(
+                    tomId: 'serviceChoice.choice.usedRadio',
+                    params: {'words': s.words, 'lastUsed': _date(s.lastUsed)},
                     key: Key('tsm-service-choice-used-${s.kind.name}'),
                     value: s.kind,
-                    title: const Text('This machine\'s running service'),
-                    subtitle: Text(
-                      [?s.words, 'last used ${_date(s.lastUsed)}'].join(' · '),
-                    ),
                   ),
               if (choice.kinds.contains(TomSecretsServiceKind.local) &&
                   !used.containsKey(TomSecretsServiceKind.local))
-                const RadioListTile<TomSecretsServiceKind>(
-                  key: Key('tsm-service-choice-another'),
+                TomRadioListTile<TomSecretsServiceKind>(
+                  tomId: 'serviceChoice.choice.anotherRadio',
+                  key: const Key('tsm-service-choice-another'),
                   value: TomSecretsServiceKind.local,
-                  title: Text('Connect to another running service…'),
-                  subtitle: Text(
-                    'A service running on this machine on its own (tsm '
-                    'install, tsm start), which programs reach too. You '
-                    'compare its words before the app sends it anything.',
-                  ),
                 ),
               for (final r in remotes)
-                RadioListTile<TomSecretsServiceKind>(
+                TomRadioListTile<TomSecretsServiceKind>(
+                  tomId: 'serviceChoice.choice.remoteRadio',
+                  params: {
+                    'service': r.service,
+                    'address': r.address,
+                    'words': r.words,
+                    'lastUsed': switch (used[r.kind]) {
+                      final u? => _date(u.lastUsed),
+                      null => null,
+                    },
+                    'pairedAt': _date(r.pairedAt),
+                  },
                   key: Key('tsm-service-choice-remote-${r.id}'),
                   value: r.kind,
-                  title: Text('${r.service} (${r.address})'),
-                  subtitle: Text(
-                    [
-                      r.words,
-                      if (used[r.kind] case final u?)
-                        'last used ${_date(u.lastUsed)}'
-                      else
-                        'paired ${_date(r.pairedAt)}',
-                    ].join(' · '),
-                  ),
-                  secondary: IconButton(
+                  secondary: TomIconButton(
+                    tomId: 'serviceChoice.choice.forgetIconButton',
                     key: Key('tsm-service-choice-forget-${r.id}'),
-                    tooltip: 'Forget this service',
                     icon: const Icon(Icons.link_off),
-                    onPressed: () => unawaited(_forget(r)),
+                    onPressed: _actions.trigger(
+                      'serviceChoice.choice.forgetIconButton',
+                      () => _forget(r),
+                    ),
                   ),
                 ),
             ],
@@ -176,36 +180,41 @@ class _TomSecretsServiceChoiceScreenState
         if (choice.remotes != null)
           Align(
             alignment: Alignment.centerLeft,
-            child: TextButton.icon(
+            child: TomTextButton(
+              tomId: 'serviceChoice.choice.pairButton',
               key: const Key('tsm-service-choice-pair'),
               icon: const Icon(Icons.add_link),
-              label: const Text('Pair with a service…'),
-              onPressed: () => unawaited(_pair()),
+              onPressed: _actions.trigger(
+                'serviceChoice.choice.pairButton',
+                _pair,
+              ),
             ),
           ),
-        CheckboxListTile(
+        TomCheckboxListTile(
+          tomId: 'serviceChoice.choice.rememberCheckbox',
           key: const Key('tsm-service-choice-remember'),
           value: _remember,
           onChanged: (v) => setState(() => _remember = v ?? false),
           controlAffinity: ListTileControlAffinity.leading,
-          title: const Text('Remember my choice'),
-          subtitle: const Text(
-            'Change it in Settings › This machine, or hold Shift (Alt on '
-            'Windows) while the app starts.',
-          ),
         ),
         SizedBox(height: TomSecretsSpacing.m),
-        FilledButton(
+        TomFilledButton(
+          tomId: 'serviceChoice.choice.continueButton',
           key: const Key('tsm-service-choice-continue'),
-          onPressed: () => unawaited(choice.choose(_kind, remember: _remember)),
-          child: const Text('Continue'),
+          onPressed: _actions.trigger(
+            'serviceChoice.choice.continueButton',
+            () => choice.choose(_kind, remember: _remember),
+          ),
         ),
         if (attached) ...[
           SizedBox(height: TomSecretsSpacing.s),
-          OutlinedButton(
+          TomOutlinedButton(
+            tomId: 'serviceChoice.choice.keepButton',
             key: const Key('tsm-service-choice-cancel'),
-            onPressed: choice.cancel,
-            child: const Text('Keep the service in use'),
+            onPressed: _actions.trigger(
+              'serviceChoice.choice.keepButton',
+              choice.cancel,
+            ),
           ),
         ],
       ],
@@ -217,9 +226,9 @@ class _TomSecretsServiceChoiceScreenState
 /// code `tsm remote pair` printed on the service's machine; then the
 /// service's words, to compare with `tsm status` there. Pops the service
 /// paired, or null.
-class TomSecretsRemotePairDialog extends StatefulWidget {
+class TomSecretsRemotePairDialog extends TomStatefulWidget {
   /// The dialog pairing through [choice].
-  const TomSecretsRemotePairDialog({required this.choice, super.key});
+  TomSecretsRemotePairDialog({required this.choice, super.key});
 
   /// The choice that pairs.
   final TomSecretsServiceChoice choice;
@@ -230,7 +239,8 @@ class TomSecretsRemotePairDialog extends StatefulWidget {
 }
 
 class _TomSecretsRemotePairDialogState
-    extends State<TomSecretsRemotePairDialog> {
+    extends TomState<TomSecretsRemotePairDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final TextEditingController _address = TextEditingController();
   final TextEditingController _code = TextEditingController();
   bool _busy = false;
@@ -260,6 +270,7 @@ class _TomSecretsRemotePairDialogState
       );
       if (mounted) setState(() => _paired = paired);
     } on TomSecretsRemotePairingException catch (e) {
+      // The pairing's own message (data, not a text of these screens).
       if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -283,38 +294,37 @@ class _TomSecretsRemotePairDialogState
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final paired = _paired;
     if (paired != null && _rejected) {
-      return AlertDialog(
+      return TomAlertDialog(
+        tomId: 'serviceChoice.notPaired.notPairedDialog',
         key: const Key('tsm-remote-pair-rejected'),
-        title: const Text('Not paired'),
-        content: Text(
-          'The words differ, so ${paired.address} is not the service you '
-          'meant. This app forgot it and revoked this device there. Check '
-          'the address, then run tsm remote pair on the right machine and '
-          'pair again.',
+        content: TomText(
+          tomId: 'serviceChoice.notPaired.differText',
+          params: {'address': paired.address},
         ),
         actions: [
-          FilledButton(
+          TomFilledButton(
+            tomId: 'common.closeButton',
             key: const Key('tsm-remote-pair-close'),
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+            onPressed: _actions.trigger(
+              'common.closeButton',
+              () => Navigator.pop(context),
+            ),
           ),
         ],
       );
     }
     if (paired != null) {
-      return AlertDialog(
-        title: Text('Paired with ${paired.service}'),
+      return TomAlertDialog(
+        tomId: 'serviceChoice.paired.pairedDialog',
+        params: {'service': paired.service},
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Its words are below. Compare them with what tsm status shows '
-              'on that machine (identity): they must be the same.',
-            ),
+            TomText(tomId: 'serviceChoice.paired.compareText'),
             SizedBox(height: TomSecretsSpacing.s),
             SelectableText(
               paired.words,
@@ -328,49 +338,50 @@ class _TomSecretsRemotePairDialogState
           ],
         ),
         actions: [
-          TextButton(
+          TomTextButton(
+            tomId: 'serviceChoice.paired.notSameButton',
             key: const Key('tsm-remote-pair-not-same'),
-            onPressed: _busy ? null : () => unawaited(_notTheSame(paired)),
-            child: const Text('Not the same'),
+            onPressed: _busy
+                ? null
+                : _actions.trigger(
+                    'serviceChoice.paired.notSameButton',
+                    () => _notTheSame(paired),
+                  ),
           ),
-          FilledButton(
+          TomFilledButton(
+            tomId: 'serviceChoice.paired.sameButton',
             key: const Key('tsm-remote-pair-done'),
-            onPressed: _busy ? null : () => Navigator.pop(context, paired),
-            child: const Text('The same'),
+            onPressed: _busy
+                ? null
+                : _actions.trigger(
+                    'serviceChoice.paired.sameButton',
+                    () => Navigator.pop(context, paired),
+                  ),
           ),
         ],
       );
     }
-    return AlertDialog(
-      title: const Text('Pair with a service'),
+    return TomAlertDialog(
+      tomId: 'serviceChoice.pair.pairDialog',
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'On the machine the service runs on, run tsm remote pair and '
-            'enter what it prints. The code pairs one device within 5 '
-            'minutes.',
-          ),
+          TomText(tomId: 'serviceChoice.pair.introText'),
           SizedBox(height: TomSecretsSpacing.m),
-          TextField(
+          TomTextField(
+            tomId: 'serviceChoice.pair.addressField',
             key: const Key('tsm-remote-pair-address'),
             controller: _address,
             enabled: !_busy,
-            decoration: const InputDecoration(
-              labelText: 'Address',
-              hintText: '10.8.0.6:47740',
-            ),
           ),
-          TextField(
+          TomTextField(
+            tomId: 'serviceChoice.pair.codeField',
             key: const Key('tsm-remote-pair-code'),
             controller: _code,
             enabled: !_busy,
-            decoration: const InputDecoration(
-              labelText: 'Code',
-              hintText: '7-guitar-orbit',
-            ),
-            onSubmitted: (_) => unawaited(_go()),
+            onSubmitted: (_) =>
+                _actions.trigger('serviceChoice.pair.pairButton', _go)(),
           ),
           if (_error case final error?) ...[
             SizedBox(height: TomSecretsSpacing.m),
@@ -387,14 +398,21 @@ class _TomSecretsRemotePairDialogState
         ],
       ),
       actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Cancel'),
+        TomTextButton(
+          tomId: 'common.cancelButton',
+          onPressed: _busy
+              ? null
+              : _actions.trigger(
+                  'common.cancelButton',
+                  () => Navigator.pop(context),
+                ),
         ),
-        FilledButton(
+        TomFilledButton(
+          tomId: 'serviceChoice.pair.pairButton',
           key: const Key('tsm-remote-pair-go'),
-          onPressed: _busy ? null : () => unawaited(_go()),
-          child: const Text('Pair'),
+          onPressed: _busy
+              ? null
+              : _actions.trigger('serviceChoice.pair.pairButton', _go),
         ),
       ],
     );

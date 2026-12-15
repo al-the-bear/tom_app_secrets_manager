@@ -7,42 +7,52 @@
 /// Settings › Unlock sets and changes it with.
 library;
 
-import '../widgets/password_input.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
-import '../widgets/style.dart' show TomSecretsSpacing;
 import '../state/service_connection.dart';
+import '../widgets/actions.dart';
+import '../widgets/password_input.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
+import '../widgets/style.dart' show TomSecretsSpacing;
 import 'gate_screens.dart'
     show TomSecretsGateCard, tomSecretsDescribeAdminError;
 
 /// The fewest characters of a PIN (the service checks it too).
 const int tomSecretsPinMinLength = 6;
 
+/// Why a PIN is not taken as a new PIN.
+enum TomSecretsPinProblem {
+  /// Shorter than [tomSecretsPinMinLength] characters.
+  tooShort,
+
+  /// Typed twice, differently.
+  differ,
+}
+
 /// Why [pin] is not taken as a new PIN ([confirm]: typed again), or null.
-String? tomSecretsPinProblem(String pin, {String? confirm}) {
+TomSecretsPinProblem? tomSecretsPinProblem(String pin, {String? confirm}) {
   if (pin.runes.length < tomSecretsPinMinLength) {
-    return 'At least $tomSecretsPinMinLength characters (letters allowed).';
+    return TomSecretsPinProblem.tooShort;
   }
-  if (confirm != null && confirm != pin) return 'The two PINs differ.';
+  if (confirm != null && confirm != pin) return TomSecretsPinProblem.differ;
   return null;
 }
 
 /// A PIN field, with a second one to type it again when [confirm].
-class TomSecretsPinFields extends StatefulWidget {
+class TomSecretsPinFields extends TomStatefulWidget {
   /// Fields keyed `<keyPrefix>` and `<keyPrefix>-confirm`; [onSubmit] gets
   /// a PIN that passed [tomSecretsPinProblem].
-  const TomSecretsPinFields({
+  TomSecretsPinFields({
     super.key,
     required this.keyPrefix,
     required this.onSubmit,
     this.confirm = true,
-    this.label = 'PIN',
-    this.submitLabel = 'Save the PIN',
+    this.again = false,
     this.busy = false,
   });
 
@@ -55,11 +65,10 @@ class TomSecretsPinFields extends StatefulWidget {
   /// Whether the PIN is typed twice.
   final bool confirm;
 
-  /// The first field's label.
-  final String label;
-
-  /// The button's label.
-  final String submitLabel;
+  /// Whether the PIN is typed once more to unlock with it again (after a
+  /// restart): the field is "Your PIN", the button "Unlock with the PIN
+  /// again"; else "PIN" and "Save the PIN".
+  final bool again;
 
   /// Whether a save runs.
   final bool busy;
@@ -68,10 +77,11 @@ class TomSecretsPinFields extends StatefulWidget {
   State<TomSecretsPinFields> createState() => _PinFieldsState();
 }
 
-class _PinFieldsState extends State<TomSecretsPinFields> {
+class _PinFieldsState extends TomState<TomSecretsPinFields> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final _pin = TextEditingController();
   final _again = TextEditingController();
-  String? _problem;
+  TomSecretsPinProblem? _problem;
 
   @override
   void dispose() {
@@ -93,44 +103,71 @@ class _PinFieldsState extends State<TomSecretsPinFields> {
     widget.onSubmit(pin);
   }
 
+  /// The button's action, running [_submit].
+  VoidCallback _submitAction() => widget.again
+      ? _actions.trigger('pin.fields.unlockAgainButton', _submit)
+      : _actions.trigger('pin.fields.saveButton', _submit);
+
   @override
-  Widget build(BuildContext context) => Column(
+  Widget buildContent(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: TomSecretsSpacing.s,
     children: [
       TomSecretsPasswordInput(
+        tomId: widget.again ? 'pin.fields.yourPinField' : 'pin.fields.pinField',
         fieldKey: Key(widget.keyPrefix),
         controller: _pin,
         autofocus: true,
-        decoration: InputDecoration(labelText: widget.label),
-        onSubmitted: (_) => widget.confirm ? null : _submit(),
+        onSubmitted: (_) => widget.confirm ? null : _submitAction()(),
       ),
       if (widget.confirm)
         TomSecretsPasswordInput(
+          tomId: 'pin.fields.confirmField',
           fieldKey: Key('${widget.keyPrefix}-confirm'),
           controller: _again,
-          decoration: const InputDecoration(labelText: 'The PIN again'),
-          onSubmitted: (_) => _submit(),
+          onSubmitted: (_) => _submitAction()(),
         ),
-      if (_problem != null)
+      if (_problem case final problem?)
         Padding(
           padding: EdgeInsets.only(top: TomSecretsSpacing.s),
-          child: TomSecretsErrorText(
-            _problem!,
-            textKey: Key('${widget.keyPrefix}-problem'),
-          ),
+          child: TomSecretsErrorText(switch (problem) {
+            TomSecretsPinProblem.tooShort => TomCtr.text(
+              TomCtr.resolvePath(
+                'pin.fields.tooShortMessage',
+                widget.constructionScope,
+              ),
+              'text',
+              {'min': tomSecretsPinMinLength},
+            ),
+            TomSecretsPinProblem.differ => TomCtr.text(
+              TomCtr.resolvePath(
+                'pin.fields.differMessage',
+                widget.constructionScope,
+              ),
+              'text',
+            ),
+          }, textKey: Key('${widget.keyPrefix}-problem')),
         ),
       SizedBox(height: TomSecretsSpacing.m),
-      FilledButton(
-        key: Key('${widget.keyPrefix}-save'),
-        onPressed: widget.busy ? null : _submit,
-        child: Text(widget.submitLabel),
-      ),
+      if (widget.again)
+        TomFilledButton(
+          tomId: 'pin.fields.unlockAgainButton',
+          key: Key('${widget.keyPrefix}-save'),
+          onPressed: widget.busy ? null : _submitAction(),
+        )
+      else
+        TomFilledButton(
+          tomId: 'pin.fields.saveButton',
+          key: Key('${widget.keyPrefix}-save'),
+          onPressed: widget.busy ? null : _submitAction(),
+        ),
     ],
   );
 }
 
-/// What a PIN does and does not survive, for the user.
+/// What a PIN does and does not survive, for the user, in English: the
+/// wording of the element `pin.step.survivesMessage`, kept for the screens
+/// not yet reading their texts from the resources (Settings › Unlock).
 const String tomSecretsPinSurvives =
     'The PIN undoes an idle or screen lock. A restart (of the service; on a '
     'phone, of the app), "Lock completely", 5 wrong PINs and 7 days after '
@@ -141,15 +178,16 @@ const String tomSecretsPinSurvives =
 /// The PIN step the gate shows after an unlock with the master password
 /// ([TomSecretsServiceConnection.pinStep]): a new PIN, or the PIN once
 /// more after a restart.
-class TomSecretsPinStepScreen extends StatefulWidget {
+class TomSecretsPinStepScreen extends TomStatefulWidget {
   /// The step.
-  const TomSecretsPinStepScreen({super.key});
+  TomSecretsPinStepScreen({super.key});
 
   @override
   State<TomSecretsPinStepScreen> createState() => _PinStepState();
 }
 
-class _PinStepState extends State<TomSecretsPinStepScreen> {
+class _PinStepState extends TomState<TomSecretsPinStepScreen> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   bool _busy = false;
   String? _error;
 
@@ -170,26 +208,21 @@ class _PinStepState extends State<TomSecretsPinStepScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final c = context.watch<TomSecretsServiceConnection>();
     final rearm = c.pinStep == TomSecretsPinStep.rearm;
     return TomSecretsGateCard(
-      title: rearm ? 'Your PIN' : 'Choose a PIN',
+      titleId: rearm ? 'pin.step.yourPinText' : 'pin.step.choosePinText',
       children: [
-        Text(
-          rearm
-              ? 'Your PIN, to unlock with it again. No PIN is kept anywhere, '
-                    'so after a restart it is typed once after the master '
-                    'password.'
-              : 'At least 6 characters, letters allowed. $tomSecretsPinSurvives',
+        TomText(
+          tomId: rearm ? 'pin.step.rearmText' : 'pin.step.chooseText',
           key: const Key('tsm-pin-step-text'),
         ),
         SizedBox(height: TomSecretsSpacing.m),
         TomSecretsPinFields(
           keyPrefix: 'tsm-pin-step',
           confirm: !rearm,
-          label: rearm ? 'Your PIN' : 'PIN',
-          submitLabel: rearm ? 'Unlock with the PIN again' : 'Save the PIN',
+          again: rearm,
           busy: _busy,
           onSubmit: (pin) => unawaited(_save(pin)),
         ),
@@ -201,10 +234,12 @@ class _PinStepState extends State<TomSecretsPinStepScreen> {
               textKey: const Key('tsm-pin-step-error'),
             ),
           ),
-        TextButton(
+        TomTextButton(
+          tomId: 'pin.step.notNowButton',
           key: const Key('tsm-pin-step-skip'),
-          onPressed: _busy ? null : () => c.askPin(null),
-          child: const Text('Not now'),
+          onPressed: _busy
+              ? null
+              : _actions.trigger('pin.step.notNowButton', () => c.askPin(null)),
         ),
       ],
     );
@@ -215,15 +250,15 @@ class _PinStepState extends State<TomSecretsPinStepScreen> {
 /// whether it was set.
 Future<bool> tomSecretsSetPinDialog(BuildContext context) async {
   final c = context.read<TomSecretsServiceConnection>();
-  final set = await showDialog<bool>(
+  final set = await TomDialogs.showDialog<bool>(
     context: context,
     builder: (dialog) => _SetPinDialog(connection: c),
   );
   return set ?? false;
 }
 
-class _SetPinDialog extends StatefulWidget {
-  const _SetPinDialog({required this.connection});
+class _SetPinDialog extends TomStatefulWidget {
+  _SetPinDialog({required this.connection});
 
   final TomSecretsServiceConnection connection;
 
@@ -231,7 +266,8 @@ class _SetPinDialog extends StatefulWidget {
   State<_SetPinDialog> createState() => _SetPinDialogState();
 }
 
-class _SetPinDialogState extends State<_SetPinDialog> {
+class _SetPinDialogState extends TomState<_SetPinDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   bool _busy = false;
   String? _error;
 
@@ -254,8 +290,8 @@ class _SetPinDialogState extends State<_SetPinDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Set the PIN'),
+  Widget buildContent(BuildContext context) => TomAlertDialog(
+    tomId: 'pin.setPin.setPinDialog',
     content: SizedBox(
       width: 360,
       child: Column(
@@ -263,7 +299,7 @@ class _SetPinDialogState extends State<_SetPinDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: TomSecretsSpacing.s,
         children: [
-          const Text('At least 6 characters, letters allowed.'),
+          TomText(tomId: 'pin.setPin.lengthText'),
           TomSecretsPinFields(
             keyPrefix: 'tsm-pin-dialog',
             busy: _busy,
@@ -281,9 +317,14 @@ class _SetPinDialogState extends State<_SetPinDialog> {
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: _busy ? null : () => Navigator.of(context).pop(false),
-        child: const Text('Cancel'),
+      TomTextButton(
+        tomId: 'common.cancelButton',
+        onPressed: _busy
+            ? null
+            : _actions.trigger(
+                'common.cancelButton',
+                () => Navigator.of(context).pop(false),
+              ),
       ),
     ],
   );

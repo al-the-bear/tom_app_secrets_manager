@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- tom_secrets_ui's moved screens and banners are constructed in its mount
+  (`tomSecretsUiScope`), and the tests install the app's assembled texts
+  (tsm_i18n4).
+
 - The theme resource (tsm_i18n3): installed at start
   (`tomSecretsLoadTheme`), and in every test (`test/flutter_test_config.dart`).
 

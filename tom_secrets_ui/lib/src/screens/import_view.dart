@@ -33,6 +33,7 @@ import '../widgets/save_progress.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
+import '../widgets/actions.dart' show tomSecretsInScopeOf;
 
 /// Opens the Import screen on its own route (the First run wizard's last
 /// step offers it).
@@ -444,16 +445,21 @@ class _ImportState extends State<TomSecretsImportView> {
                       Row(
                         children: [
                           Expanded(
-                            child: TomSecretsPasswordInput(
-                              fieldKey: const Key('tsm-import-export-password'),
-                              controller: _exportPassword,
-                              decoration: const InputDecoration(
-                                isDense: true,
-                                labelText:
-                                    'The password this export was protected '
-                                    'with',
+                            child: tomSecretsInScopeOf(
+                              context,
+                              () => TomSecretsPasswordInput(
+                                fieldKey: const Key(
+                                  'tsm-import-export-password',
+                                ),
+                                controller: _exportPassword,
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  labelText:
+                                      'The password this export was protected '
+                                      'with',
+                                ),
+                                onSubmitted: (_) => unawaited(_read()),
                               ),
-                              onSubmitted: (_) => unawaited(_read()),
                             ),
                           ),
                           SizedBox(width: TomSecretsSpacing.s),
@@ -617,12 +623,15 @@ class _ImportState extends State<TomSecretsImportView> {
         Row(
           children: [
             Expanded(
-              child: TomSecretsPasswordInput(
-                fieldKey: const Key('tsm-import-kdbx-password'),
-                controller: _kdbxPassword,
-                decoration: const InputDecoration(
-                  isDense: true,
-                  labelText: 'Its master password',
+              child: tomSecretsInScopeOf(
+                context,
+                () => TomSecretsPasswordInput(
+                  fieldKey: const Key('tsm-import-kdbx-password'),
+                  controller: _kdbxPassword,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    labelText: 'Its master password',
+                  ),
                 ),
               ),
             ),

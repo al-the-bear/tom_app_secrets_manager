@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show TomSecretsBreachCheck;
@@ -55,9 +56,12 @@ bool tomSecretsChecksWhileOpen(
 };
 
 /// The Tom Secrets Manager app over [host].
-class TomSecretsApp extends StatefulWidget {
+///
+/// Its screens read their texts and grades under the scope it is
+/// constructed in (the apps construct it in `tomSecretsUiScope`).
+class TomSecretsApp extends TomStatefulWidget {
   /// The app; a test passes a [connection] it controls.
-  const TomSecretsApp({super.key, required this.host, this.connection});
+  TomSecretsApp({super.key, required this.host, this.connection});
 
   /// The host's capabilities.
   final TomSecretsHost host;
@@ -70,7 +74,7 @@ class TomSecretsApp extends StatefulWidget {
   State<TomSecretsApp> createState() => _TomSecretsAppState();
 }
 
-class _TomSecretsAppState extends State<TomSecretsApp>
+class _TomSecretsAppState extends TomState<TomSecretsApp>
     with WidgetsBindingObserver {
   // The host of the kind chosen at start-up, where the app chooses.
   late final TomSecretsSwitchingServiceHost? _switching =
@@ -221,7 +225,7 @@ class _TomSecretsAppState extends State<TomSecretsApp>
   }
 
   @override
-  Widget build(BuildContext context) => MultiProvider(
+  Widget buildContent(BuildContext context) => MultiProvider(
     providers: [
       Provider<TomSecretsHost>.value(value: widget.host),
       ChangeNotifierProvider.value(value: _connection),
@@ -257,21 +261,21 @@ class _TomSecretsAppState extends State<TomSecretsApp>
   );
 }
 
-class _Gate extends StatelessWidget {
-  const _Gate({required this.clipboard});
+class _Gate extends TomStatelessWidget {
+  _Gate({required this.clipboard});
 
   final TomProtectedClipboard clipboard;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final c = context.watch<TomSecretsServiceConnection>();
     final keyFiles = context.read<TomSecretsHost>().keyFiles;
-    if (c.firstRunOpen) return const _FirstRunGate();
+    if (c.firstRunOpen) return _FirstRunGate();
     final choice = context.watch<TomSecretsServiceChoice?>();
     if (choice != null && choice.asking) {
       return ChangeNotifierProvider<TomSecretsServiceChoice>.value(
         value: choice,
-        child: const TomSecretsServiceChoiceScreen(),
+        child: TomSecretsServiceChoiceScreen(),
       );
     }
     return switch (c.phase) {
@@ -279,26 +283,26 @@ class _Gate extends StatelessWidget {
         c.locked
             ? TomSecretsUnlockScreen(keyFiles: keyFiles)
             : c.pinStep != null
-            ? const TomSecretsPinStepScreen()
+            ? TomSecretsPinStepScreen()
             : (context.read<TomSecretsHost>().shell?.call(context, clipboard) ??
                   TomSecretsMainShell(clipboard: clipboard)),
       TomSecretsConnectionPhase.claimNeeded => TomSecretsClaimScreen(
         keyFiles: keyFiles,
       ),
-      _ => const TomSecretsConnectionScreen(),
+      _ => TomSecretsConnectionScreen(),
     };
   }
 }
 
 /// The First run wizard, once the host handed over where it writes.
-class _FirstRunGate extends StatefulWidget {
-  const _FirstRunGate();
+class _FirstRunGate extends TomStatefulWidget {
+  _FirstRunGate();
 
   @override
   State<_FirstRunGate> createState() => _FirstRunGateState();
 }
 
-class _FirstRunGateState extends State<_FirstRunGate> {
+class _FirstRunGateState extends TomState<_FirstRunGate> {
   TomSecretsFirstRunModel? _model;
   Object? _failure;
 
@@ -334,17 +338,20 @@ class _FirstRunGateState extends State<_FirstRunGate> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final model = _model;
     if (model != null) return TomSecretsFirstRunWizard(model: model);
     return TomSecretsGateCard(
-      title: 'Set up Tom Secrets Manager',
+      titleId: 'app.firstRunGate.titleText',
       icon: Icons.key_rounded,
       children: [
         if (_failure == null)
           const Center(child: CircularProgressIndicator())
         else
-          Text('The first run cannot start: $_failure'),
+          TomText(
+            tomId: 'app.firstRunGate.failedText',
+            params: {'failure': _failure},
+          ),
       ],
     );
   }

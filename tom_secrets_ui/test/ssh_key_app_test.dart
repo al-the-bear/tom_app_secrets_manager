@@ -17,6 +17,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -92,7 +93,7 @@ void main() {
     tester.view.physicalSize = const Size(1700, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -158,13 +159,17 @@ void main() {
     expect(key.info.comment, 'Box');
     expect(
       tester
-          .widget<SelectableText>(find.byKey(const Key('tsm-ssh-public')))
+          .widget<SelectableText>(
+            inner<SelectableText>(find.byKey(const Key('tsm-ssh-public'))),
+          )
           .data,
       key.info.publicKey,
     );
     expect(
       tester
-          .widget<SelectableText>(find.byKey(const Key('tsm-ssh-fingerprint')))
+          .widget<SelectableText>(
+            inner<SelectableText>(find.byKey(const Key('tsm-ssh-fingerprint'))),
+          )
           .data,
       startsWith('SHA256:'),
     );
@@ -211,7 +216,11 @@ void main() {
     await tester.tap(find.byKey(Key('tsm-entry-${key.ref}')));
     await tester.pump();
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-ssh-agent-state'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-ssh-agent-state'))),
+          )
+          .data,
       'Served by the ssh-agent.',
     );
     final saved = service.saves.length;

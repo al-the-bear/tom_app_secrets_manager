@@ -587,7 +587,25 @@ The screens are moving onto Tom Core's text resources and UI authorization
   `TomSecretsAppResourcesRoot`). Its `auth_policy.yaml` lets everyone do
   everything; it is the place to narrow a role later.
 - **Tests** run with the package's English texts installed
-  (`test/flutter_test_config.dart`, `test/support/texts.dart`).
+  (`test/flutter_test_config.dart`, `test/support/texts.dart`) and construct
+  the widgets in the scope `tom_secrets_ui` (`inPackage` in
+  `test/support/scope.dart`; `inScopePath('a.b', ...)` for another mount).
+  `test/support/auth.dart`'s `installPolicy` puts a narrowing policy over the
+  package's own declarations, as an application would.
+- **Moved so far:** the gate screens, the First run, the service choice, the
+  PIN fields, the GitHub sign-in, the rewritten-branch questions, the other
+  builds, the main shell and its banners, the password field, the
+  emergency-sheet offer and the root (`TomSecretsApp`). The other screens move
+  in the following steps; until then a moved widget they construct is wrapped
+  in `tomSecretsInScopeOf(context, ...)`, which finds the nearest Tom scope.
+- **A screen's root** extends `TomStatelessWidget` or `TomStatefulWidget` and
+  builds in `buildContent`, so the widgets it constructs read under its
+  scope; a builder closure (a `LayoutBuilder`, a dialog's builder) captures
+  the scope (`ScopeCapture`, `TomDialogs.showDialog`).
+- **Buttons, menu items and shortcuts** run through `TomSecretsActions`
+  (`lib/src/widgets/actions.dart`): `actions.trigger('<the element's id>',
+  run)` registers a Tom action at the element's path, so its grade is checked
+  when it is shown and again when it runs.
 
 ## The theme
 

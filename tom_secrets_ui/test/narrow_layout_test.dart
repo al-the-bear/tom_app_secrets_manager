@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 void main() {
   late FakeService service;
@@ -34,10 +35,12 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: FakeHost(service),
-          preferences: TomSecretsMemoryPreferences(),
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: FakeHost(service),
+            preferences: TomSecretsMemoryPreferences(),
+          ),
         ),
       ),
     );

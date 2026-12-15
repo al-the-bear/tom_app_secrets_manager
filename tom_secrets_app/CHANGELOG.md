@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.62
+
+- The gate screens, the First run, the service choice and the main window
+  read their texts from resources and check every button and field against
+  the UI authorization (no visible change; the all-full policy allows
+  everything). A few counts now read in the singular for one ("1 approval
+  waiting", "1 key due", "1 attempt left").
+
 ## 0.1.61
 
 - The look comes from a theme resource (no visible change): colours, text

@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../ports/desktop_ports.dart';
@@ -16,6 +17,7 @@ import '../ports/service_host.dart';
 import '../state/demo_vault.dart';
 import '../state/service_choice.dart';
 import '../state/session_state.dart';
+import 'actions.dart';
 import 'set_up_again.dart' show tomSecretsMoveSetupAside;
 
 /// The open vaults of [session] that are demo vaults.
@@ -49,30 +51,35 @@ Future<void> tomSecretsLeaveDemo(BuildContext context) async {
   final standalone =
       context.read<TomSecretsServiceChoice?>()?.current ==
       TomSecretsServiceKind.local;
-  final sure = await showDialog<bool>(
+  final sure = await TomDialogs.showDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Leave the demo vault?'),
-      content: Text(
-        'This machine goes back to the First run, where you set up your own '
-        'vault. The demo vault stays on GitHub; this machine\'s demo setup '
-        'is moved aside to a folder next to the app\'s data folder, and '
-        'nothing is deleted.'
-        '${standalone ? '\n\nThe service runs on its own on this machine '
-                  '(tsm install or tsm start): it is stopped.' : ''}',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
+    builder: (context) {
+      final actions = TomSecretsActions();
+      return TomAlertDialog(
+        tomId: 'demoBanner.leaveDialog',
+        content: TomText(
+          tomId: 'demoBanner.leaveText',
+          params: {'standalone': standalone},
         ),
-        FilledButton(
-          key: const Key('tsm-demo-leave-confirm'),
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Leave the demo vault'),
-        ),
-      ],
-    ),
+        actions: [
+          TomTextButton(
+            tomId: 'common.cancelButton',
+            onPressed: actions.trigger(
+              'common.cancelButton',
+              () => Navigator.pop(context, false),
+            ),
+          ),
+          TomFilledButton(
+            tomId: 'demoBanner.leaveConfirmButton',
+            key: const Key('tsm-demo-leave-confirm'),
+            onPressed: actions.trigger(
+              'demoBanner.leaveConfirmButton',
+              () => Navigator.pop(context, true),
+            ),
+          ),
+        ],
+      );
+    },
   );
   if (sure != true || !context.mounted) return;
   await tomSecretsMoveSetupAside(
@@ -86,43 +93,48 @@ Future<void> tomSecretsLeaveDemo(BuildContext context) async {
   );
 }
 
-/// "Demo vault: anything you store here is public." [hint] says how to
+/// "Demo vault: anything you store here is public." [hintId] says how to
 /// leave it on this device; "Reset the demo vault" puts its demo entries
 /// back, after asking.
-class TomSecretsDemoBanner extends StatefulWidget {
-  /// The banner, with [hint] after the warning.
-  const TomSecretsDemoBanner({super.key, this.hint});
+class TomSecretsDemoBanner extends TomStatefulWidget {
+  /// The banner, with the text [hintId] after the warning.
+  TomSecretsDemoBanner({super.key, this.hintId});
 
-  /// How to leave the demo here, or null.
-  final String? hint;
+  /// The id of the `Text` element (its `label`) that says how to leave the
+  /// demo here, in the scope the banner is constructed in; or null.
+  final String? hintId;
 
   @override
   State<TomSecretsDemoBanner> createState() => _DemoBannerState();
 }
 
-class _DemoBannerState extends State<TomSecretsDemoBanner> {
+class _DemoBannerState extends TomState<TomSecretsDemoBanner> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   bool _resetting = false;
 
   Future<void> _reset() async {
     final session = context.read<TomSecretsSession>();
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final sure = await showDialog<bool>(
+    final sure = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Reset the demo vault?'),
-        content: const Text(
-          'Every entry goes back to the demo entries: what you added, '
-          'changed or deleted is gone, on every device using this demo vault.',
-        ),
+      builder: (context) => TomAlertDialog(
+        tomId: 'demoBanner.resetDialog',
+        content: TomText(tomId: 'demoBanner.resetText'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+          TomTextButton(
+            tomId: 'common.cancelButton',
+            onPressed: _actions.trigger(
+              'common.cancelButton',
+              () => Navigator.pop(context, false),
+            ),
           ),
-          FilledButton(
+          TomFilledButton(
+            tomId: 'demoBanner.resetConfirmButton',
             key: const Key('tsm-demo-reset-confirm'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Reset'),
+            onPressed: _actions.trigger(
+              'demoBanner.resetConfirmButton',
+              () => Navigator.pop(context, true),
+            ),
           ),
         ],
       ),
@@ -150,31 +162,40 @@ class _DemoBannerState extends State<TomSecretsDemoBanner> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final hint = widget.hint;
+    final hintId = widget.hintId;
+    final hint = hintId == null
+        ? null
+        : TomCtr.text(TomCtr.resolvePath(hintId, TomScope.current), 'label');
     return MaterialBanner(
       key: const Key('tsm-demo-banner'),
       dividerColor: Colors.transparent,
       backgroundColor: scheme.errorContainer,
       leading: Icon(Icons.public_rounded, color: scheme.error),
-      content: Text(
-        hint == null
-            ? tomSecretsDemoVaultWarning
-            : '$tomSecretsDemoVaultWarning $hint',
+      content: TomText(
+        tomId: 'demoBanner.warningText',
+        params: {'hint': hint},
         style: TextStyle(color: scheme.onErrorContainer),
       ),
       actions: [
-        TextButton(
+        TomTextButton(
+          tomId: 'demoBanner.resetButton',
           key: const Key('tsm-demo-reset'),
-          onPressed: _resetting ? null : _reset,
-          child: const Text('Reset the demo vault'),
+          onPressed: _resetting
+              ? null
+              : _actions.trigger('demoBanner.resetButton', _reset),
         ),
         if (tomSecretsMayLeaveDemo(context))
-          TextButton(
+          TomTextButton(
+            tomId: 'demoBanner.leaveButton',
             key: const Key('tsm-demo-leave'),
-            onPressed: _resetting ? null : () => tomSecretsLeaveDemo(context),
-            child: const Text('Leave the demo vault'),
+            onPressed: _resetting
+                ? null
+                : _actions.trigger(
+                    'demoBanner.leaveButton',
+                    () => tomSecretsLeaveDemo(context),
+                  ),
           ),
       ],
     );

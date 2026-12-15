@@ -8,26 +8,28 @@
 /// phone).
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 
 import '../state/service_choice.dart';
+import 'actions.dart';
 import 'style.dart' show TomSecretsSpacing;
 
 /// "Use the app's own service" and "Use another service…" under a start-up
 /// gate.
-class TomSecretsServiceBackActions extends StatefulWidget {
+class TomSecretsServiceBackActions extends TomStatefulWidget {
   /// The actions.
-  const TomSecretsServiceBackActions({super.key});
+  TomSecretsServiceBackActions({super.key});
 
   @override
   State<TomSecretsServiceBackActions> createState() =>
       _ServiceBackActionsState();
 }
 
-class _ServiceBackActionsState extends State<TomSecretsServiceBackActions> {
+class _ServiceBackActionsState extends TomState<TomSecretsServiceBackActions> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
+
   // Stop remembering the choice that led here (offered, on by default).
   bool _forget = true;
   bool _busy = false;
@@ -42,7 +44,7 @@ class _ServiceBackActionsState extends State<TomSecretsServiceBackActions> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final choice = context.watch<TomSecretsServiceChoice?>();
     if (choice == null) return const SizedBox.shrink();
     final own = choice.ownKind;
@@ -55,37 +57,41 @@ class _ServiceBackActionsState extends State<TomSecretsServiceBackActions> {
         SizedBox(height: TomSecretsSpacing.m),
         const Divider(),
         if (offerOwn) ...[
-          OutlinedButton(
+          TomOutlinedButton(
+            tomId: 'serviceBack.useOwnButton',
             key: const Key('tsm-gate-use-own'),
             onPressed: _busy
                 ? null
-                : () => unawaited(
-                    _run(
+                : _actions.trigger(
+                    'serviceBack.useOwnButton',
+                    () => _run(
                       () => choice.useOwn(
                         forgetRemembered: remembered && _forget,
                       ),
                     ),
                   ),
-            child: const Text('Use the app\'s own service'),
           ),
           if (remembered)
-            CheckboxListTile(
+            TomCheckboxListTile(
+              tomId: 'serviceBack.forgetRememberedCheckbox',
+              params: {'service': choice.nameOf(choice.current)},
               key: const Key('tsm-gate-forget-remembered'),
               dense: true,
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
               value: _forget,
               onChanged: (v) => setState(() => _forget = v ?? true),
-              title: Text(
-                'Stop starting with ${choice.nameOf(choice.current)} '
-                '(it was remembered)',
-              ),
             ),
         ],
-        TextButton(
+        TomTextButton(
+          tomId: 'serviceBack.otherServiceButton',
           key: const Key('tsm-gate-other-service'),
-          onPressed: _busy ? null : () => unawaited(_run(choice.back)),
-          child: const Text('Use another service…'),
+          onPressed: _busy
+              ? null
+              : _actions.trigger(
+                  'serviceBack.otherServiceButton',
+                  () => _run(choice.back),
+                ),
         ),
       ],
     );

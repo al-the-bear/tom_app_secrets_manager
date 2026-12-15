@@ -13,6 +13,7 @@ import 'package:tom_core_storage/settings.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 const _pin = 'tiger7';
 
@@ -39,13 +40,15 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: FakeHost(service),
-          preferences: TomSecretsMemoryPreferences(),
-          osUnlock: osUnlock
-              ? TomSecretsOsUnlockHost(store: gated, label: 'Touch ID')
-              : null,
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: FakeHost(service),
+            preferences: TomSecretsMemoryPreferences(),
+            osUnlock: osUnlock
+                ? TomSecretsOsUnlockHost(store: gated, label: 'Touch ID')
+                : null,
+          ),
         ),
       ),
     );
@@ -170,7 +173,11 @@ void main() {
     await tester.ensureVisible(rearm);
     await tester.pumpAndSettle();
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-settings-pin-state'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-settings-pin-state'))),
+          )
+          .data,
       contains('typed once more'),
     );
     await tester.tap(rearm);
@@ -198,7 +205,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<Text>(find.byKey(const Key('tsm-settings-unlock-survives')))
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-settings-unlock-survives'))),
+          )
           .data,
       allOf(contains('idle or screen lock'), contains('restart')),
     );
@@ -228,7 +237,11 @@ void main() {
     await wait(tester, 6);
     expect(service.quickPin, 'lion88');
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-settings-pin-state'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-settings-pin-state'))),
+          )
+          .data,
       contains('5 attempts left'),
     );
     await tester.tap(find.byKey(const Key('tsm-settings-pin-remove')));
@@ -239,7 +252,7 @@ void main() {
     final warning = find.byKey(const Key('tsm-settings-remember-warning'));
     await tester.ensureVisible(warning);
     expect(
-      tester.widget<Text>(warning).data,
+      tester.widget<Text>(inner<Text>(warning)).data,
       contains('skips the one master-password unlock after a restart'),
     );
   });
@@ -248,7 +261,9 @@ void main() {
     await start(tester, osUnlock: true);
     expect(
       tester
-          .widget<Text>(find.byKey(const Key('tsm-unlock-remember-warning')))
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-unlock-remember-warning'))),
+          )
           .data,
       contains('you may forget it'),
     );

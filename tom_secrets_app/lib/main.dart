@@ -104,7 +104,8 @@ Future<void> main(List<String> args) async {
     final start = Completer<bool>();
     runApp(
       TomSecretsAppResourcesRoot(
-        scope: tomSecretsDesktopScope,
+        // The screen is tom_secrets_ui's: constructed in its mount.
+        scope: tomSecretsUiScope,
         app: () => MaterialApp(
           title: appName,
           debugShowCheckedModeBanner: false,

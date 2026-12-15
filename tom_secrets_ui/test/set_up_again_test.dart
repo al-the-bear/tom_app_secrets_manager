@@ -20,7 +20,10 @@ import 'package:tom_core_storage/settings.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
+import 'support/auth.dart';
 import 'support/fake_service.dart';
+import 'support/scope.dart';
+import 'support/texts.dart';
 
 const _relay = 'tsm:https://relay.example.test';
 
@@ -73,11 +76,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: host,
-          preferences: preferences,
-          setUpAgain: port ? setUpAgain : null,
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: host,
+            preferences: preferences,
+            setUpAgain: port ? setUpAgain : null,
+          ),
         ),
       ),
     );
@@ -201,5 +206,60 @@ void main() {
     }
     expect(find.text('This machine'), findsWidgets);
     expect(find.byKey(const Key('tsm-settings-set-up-again')), findsNothing);
+  });
+
+  group('texts and grades (tsm_i18n4)', () {
+    Future<void> needsKey(WidgetTester tester, String scopePath) async {
+      tester.view.physicalSize = const Size(1500, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        inScopePath(
+          scopePath,
+          () => TomSecretsApp(
+            host: TomSecretsHost(
+              service: host,
+              preferences: preferences,
+              setUpAgain: setUpAgain,
+            ),
+          ),
+        ),
+      );
+      service.missingRepositoryKey = 'demo-repository-key';
+      await unlock(tester, demoPassword);
+    }
+
+    testWidgets('the unlock screen mounted under another scope reads its '
+        'texts there', (tester) async {
+      await tester.runAsync(prepare);
+      installTexts(at: ['a.b']);
+      await needsKey(tester, 'a.b');
+      expect(find.text('Unlock'), findsWidgets);
+      expect(find.text('Repository key (or recovery key)'), findsOneWidget);
+      expect(find.text('Set this machine up again…'), findsOneWidget);
+    });
+
+    testWidgets('a policy hides "Set this machine up again", makes the '
+        'repository key read-only and refuses the action', (tester) async {
+      await tester.runAsync(prepare);
+      await installPolicy({
+        'tom_secrets_ui.gate.unlock.setUpAgainButton': 'none',
+        'tom_secrets_ui.gate.unlock.repositoryKeyField': 'read',
+      });
+      await needsKey(tester, 'tom_secrets_ui');
+      expect(find.byKey(const Key('tsm-unlock-keys-lost')), findsOneWidget);
+      // `none`: the element builds nothing.
+      expect(find.text('Set this machine up again\u2026'), findsNothing);
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-unlock-repository-key'))),
+        findsWidgets,
+      );
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('gate.unlock.setUpAgainButton', () => ran = true)();
+      expect(ran, isFalse);
+      expect(calls, isEmpty);
+    });
   });
 }

@@ -14,17 +14,23 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 
+import 'actions.dart';
 import 'protected_field.dart'
     show TomSecretsMaskGuard, tomSecretsMaskedContextMenu;
 
 /// A masked text field for a secret the user types, with a reveal button.
-class TomSecretsPasswordInput extends StatefulWidget {
+class TomSecretsPasswordInput extends TomStatefulWidget {
   /// A field editing [controller]; [fieldKey] is the `TextField`'s key (the
   /// reveal button's is [revealKey], by default `<fieldKey>-reveal` for a
-  /// string key). The other arguments are `TextField`'s.
-  const TomSecretsPasswordInput({
+  /// string key). [tomId], when given, is the field's `Field` element: its
+  /// label, hint and helper are read from it (where [decoration] does not
+  /// carry them) and its grade applies. The other arguments are
+  /// `TextField`'s.
+  TomSecretsPasswordInput({
     super.key,
+    this.tomId,
     this.fieldKey,
     this.revealKey,
     this.controller,
@@ -42,6 +48,10 @@ class TomSecretsPasswordInput extends StatefulWidget {
     this.style,
     this.autofillHints,
   });
+
+  /// The field's `Field` element (`<section>.<name>Field`), or null for a
+  /// field whose texts the caller passes in [decoration].
+  final String? tomId;
 
   /// The `TextField`'s key.
   final Key? fieldKey;
@@ -96,8 +106,9 @@ class TomSecretsPasswordInput extends StatefulWidget {
   State<TomSecretsPasswordInput> createState() => _PasswordInputState();
 }
 
-class _PasswordInputState extends State<TomSecretsPasswordInput>
+class _PasswordInputState extends TomState<TomSecretsPasswordInput>
     with WidgetsBindingObserver {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   bool _shown = false;
 
   @override
@@ -128,45 +139,81 @@ class _PasswordInputState extends State<TomSecretsPasswordInput>
     return null;
   }
 
+  void _toggle() => setState(() => _shown = !_shown);
+
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final masked = !_shown;
     final own = widget.decoration.suffixIcon;
-    final reveal = IconButton(
-      key: _revealKey,
-      tooltip: masked ? 'Show' : 'Hide',
-      icon: Icon(masked ? Icons.visibility : Icons.visibility_off),
-      onPressed: widget.enabled == false
-          ? null
-          : () => setState(() => _shown = !_shown),
+    final reveal = masked
+        ? TomIconButton(
+            tomId: 'passwordInput.showIconButton',
+            key: _revealKey,
+            icon: const Icon(Icons.visibility),
+            onPressed: widget.enabled == false
+                ? null
+                : _actions.trigger('passwordInput.showIconButton', _toggle),
+          )
+        : TomIconButton(
+            tomId: 'passwordInput.hideIconButton',
+            key: _revealKey,
+            icon: const Icon(Icons.visibility_off),
+            onPressed: widget.enabled == false
+                ? null
+                : _actions.trigger('passwordInput.hideIconButton', _toggle),
+          );
+    final decoration = widget.decoration.copyWith(
+      suffixIcon: own == null
+          ? reveal
+          : Row(mainAxisSize: MainAxisSize.min, children: [reveal, own]),
     );
     return TomSecretsMaskGuard(
       masked: masked,
-      child: TextField(
-        key: widget.fieldKey,
-        controller: widget.controller,
-        focusNode: widget.focusNode,
-        obscureText: masked,
-        contextMenuBuilder: tomSecretsMaskedContextMenu(masked: masked),
-        autocorrect: false,
-        enableSuggestions: false,
-        autofocus: widget.autofocus,
-        enabled: widget.enabled,
-        readOnly: widget.readOnly,
-        keyboardType: widget.keyboardType,
-        textInputAction: widget.textInputAction,
-        inputFormatters: widget.inputFormatters,
-        maxLength: widget.maxLength,
-        style: widget.style,
-        autofillHints: widget.autofillHints,
-        onChanged: widget.onChanged,
-        onSubmitted: widget.onSubmitted,
-        decoration: widget.decoration.copyWith(
-          suffixIcon: own == null
-              ? reveal
-              : Row(mainAxisSize: MainAxisSize.min, children: [reveal, own]),
+      child: switch (widget.tomId) {
+        final String id => TomTextField(
+          tomId: id,
+          key: widget.fieldKey,
+          controller: widget.controller,
+          focusNode: widget.focusNode,
+          obscureText: masked,
+          contextMenuBuilder: tomSecretsMaskedContextMenu(masked: masked),
+          autocorrect: false,
+          enableSuggestions: false,
+          autofocus: widget.autofocus,
+          enabled: widget.enabled ?? decoration.enabled,
+          readOnly: widget.readOnly,
+          keyboardType: widget.keyboardType,
+          textInputAction: widget.textInputAction,
+          inputFormatters: widget.inputFormatters,
+          maxLength: widget.maxLength,
+          style: widget.style,
+          autofillHints: widget.autofillHints,
+          onChanged: widget.onChanged,
+          onSubmitted: widget.onSubmitted,
+          decoration: decoration,
         ),
-      ),
+        null => TextField(
+          key: widget.fieldKey,
+          controller: widget.controller,
+          focusNode: widget.focusNode,
+          obscureText: masked,
+          contextMenuBuilder: tomSecretsMaskedContextMenu(masked: masked),
+          autocorrect: false,
+          enableSuggestions: false,
+          autofocus: widget.autofocus,
+          enabled: widget.enabled,
+          readOnly: widget.readOnly,
+          keyboardType: widget.keyboardType,
+          textInputAction: widget.textInputAction,
+          inputFormatters: widget.inputFormatters,
+          maxLength: widget.maxLength,
+          style: widget.style,
+          autofillHints: widget.autofillHints,
+          onChanged: widget.onChanged,
+          onSubmitted: widget.onSubmitted,
+          decoration: decoration,
+        ),
+      },
     );
   }
 }

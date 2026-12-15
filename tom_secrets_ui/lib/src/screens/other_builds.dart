@@ -10,22 +10,27 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 
 import '../ports/desktop_ports.dart';
 import '../state/stale_login_items.dart';
+import '../widgets/actions.dart';
 import '../widgets/style.dart' show TomSecretsSpacing;
 
-/// [path] and [version] as the screens name a build.
-String tomSecretsBuildName(String path, String? version) =>
-    version == null ? path : '$path, $version';
+/// [path] and [version] as the screens' texts name a build (the parameters
+/// of a build's name, `\${build.path}` and `\${build.version}`).
+Map<String, Object?> tomSecretsBuildParams(String path, String? version) => {
+  'path': path,
+  'version': version,
+};
 
 /// A launch found another build running: it names it and offers to quit it
 /// and start this one, or to leave it (this launch ends).
-class TomSecretsOtherInstanceScreen extends StatefulWidget {
+class TomSecretsOtherInstanceScreen extends TomStatefulWidget {
   /// The screen for the build at [path] of [version] (both null: a build
   /// that does not say which it is); [onQuit] ends it and answers whether
   /// it ended, [onStart] starts this one then, [onCancel] ends this launch.
-  const TomSecretsOtherInstanceScreen({
+  TomSecretsOtherInstanceScreen({
     super.key,
     required this.path,
     required this.version,
@@ -53,14 +58,15 @@ class TomSecretsOtherInstanceScreen extends StatefulWidget {
   State<TomSecretsOtherInstanceScreen> createState() => _OtherInstanceState();
 }
 
-class _OtherInstanceState extends State<TomSecretsOtherInstanceScreen> {
+class _OtherInstanceState extends TomState<TomSecretsOtherInstanceScreen> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   bool _busy = false;
-  String? _problem;
+  bool _notEnded = false;
 
   Future<void> _quit() async {
     setState(() {
       _busy = true;
-      _problem = null;
+      _notEnded = false;
     });
     final ended = await widget.onQuit();
     if (!mounted) return;
@@ -70,18 +76,13 @@ class _OtherInstanceState extends State<TomSecretsOtherInstanceScreen> {
     }
     setState(() {
       _busy = false;
-      _problem =
-          'It did not end. Quit it from its icon in the menu bar or tray '
-          '(Quit), then start this one again.';
+      _notEnded = true;
     });
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final path = widget.path;
-    final running = path == null
-        ? 'an older build that does not say where it is'
-        : tomSecretsBuildName(path, widget.version);
     return Scaffold(
       body: Center(
         child: ConstrainedBox(
@@ -92,25 +93,26 @@ class _OtherInstanceState extends State<TomSecretsOtherInstanceScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Another copy is running',
+                TomText(
+                  tomId: 'otherBuilds.otherInstance.titleText',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 SizedBox(height: TomSecretsSpacing.m),
-                SelectableText(
-                  'Another copy of Tom Secrets Manager is running: '
-                  '$running. Quit it?',
+                TomSelectableText(
+                  tomId: 'otherBuilds.otherInstance.runningText',
                   key: const Key('tsm-other-instance'),
+                  params: {
+                    'build': path == null
+                        ? null
+                        : tomSecretsBuildParams(path, widget.version),
+                  },
                 ),
                 SizedBox(height: TomSecretsSpacing.s),
-                const Text(
-                  'Only one copy runs at a time. This one is not started '
-                  'while the other runs.',
-                ),
-                if (_problem case final p?) ...[
+                TomText(tomId: 'otherBuilds.otherInstance.oneCopyText'),
+                if (_notEnded) ...[
                   SizedBox(height: TomSecretsSpacing.m),
-                  Text(
-                    p,
+                  TomText(
+                    tomId: 'otherBuilds.otherInstance.notEndedText',
                     key: const Key('tsm-other-instance-problem'),
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
@@ -122,15 +124,25 @@ class _OtherInstanceState extends State<TomSecretsOtherInstanceScreen> {
                   spacing: 12,
                   runSpacing: 8,
                   children: [
-                    FilledButton(
+                    TomFilledButton(
+                      tomId: 'otherBuilds.otherInstance.quitButton',
                       key: const Key('tsm-other-instance-quit'),
-                      onPressed: _busy ? null : () => unawaited(_quit()),
-                      child: const Text('Quit it and start this one'),
+                      onPressed: _busy
+                          ? null
+                          : _actions.trigger(
+                              'otherBuilds.otherInstance.quitButton',
+                              _quit,
+                            ),
                     ),
-                    TextButton(
+                    TomTextButton(
+                      tomId: 'otherBuilds.otherInstance.keepButton',
                       key: const Key('tsm-other-instance-cancel'),
-                      onPressed: _busy ? null : widget.onCancel,
-                      child: const Text('Keep it running'),
+                      onPressed: _busy
+                          ? null
+                          : _actions.trigger(
+                              'otherBuilds.otherInstance.keepButton',
+                              widget.onCancel,
+                            ),
                     ),
                   ],
                 ),
@@ -150,36 +162,45 @@ class _OtherInstanceState extends State<TomSecretsOtherInstanceScreen> {
 
 /// The banner of the other builds' login items: "Remove them", "Keep them";
 /// then, for what the app cannot remove, where to switch it off.
-class TomSecretsStaleLoginItemsBanner extends StatelessWidget {
+class TomSecretsStaleLoginItemsBanner extends TomStatelessWidget {
   /// The banner.
-  const TomSecretsStaleLoginItemsBanner({super.key});
+  TomSecretsStaleLoginItemsBanner({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final model = context.watch<TomSecretsStaleLoginItemsModel?>();
     if (model == null) return const SizedBox.shrink();
-    String names(List<TomSecretsStaleLoginItem> items) => [
-      for (final i in items) tomSecretsBuildName(i.path, i.version),
-    ].join('; ');
+    final actions = TomSecretsActions();
+    List<Map<String, Object?>> builds(List<TomSecretsStaleLoginItem> items) =>
+        [for (final i in items) tomSecretsBuildParams(i.path, i.version)];
     if (model.items.isNotEmpty) {
       return MaterialBanner(
         key: const Key('tsm-stale-login-items'),
         leading: const Icon(Icons.login_rounded),
-        content: Text(
-          'Other builds of Tom Secrets Manager start at login: '
-          '${names(model.items)}. Remove them? They start next to this one, '
-          'or instead of it.',
+        content: TomText(
+          tomId: 'otherBuilds.staleLoginItems.removeText',
+          params: {'builds': builds(model.items)},
         ),
         actions: [
-          TextButton(
+          TomTextButton(
+            tomId: 'otherBuilds.staleLoginItems.keepButton',
             key: const Key('tsm-stale-login-items-keep'),
-            onPressed: model.busy ? null : () => unawaited(model.keep()),
-            child: const Text('Keep them'),
+            onPressed: model.busy
+                ? null
+                : actions.trigger(
+                    'otherBuilds.staleLoginItems.keepButton',
+                    model.keep,
+                  ),
           ),
-          FilledButton(
+          TomFilledButton(
+            tomId: 'otherBuilds.staleLoginItems.removeButton',
             key: const Key('tsm-stale-login-items-remove'),
-            onPressed: model.busy ? null : () => unawaited(model.removeAll()),
-            child: const Text('Remove them'),
+            onPressed: model.busy
+                ? null
+                : actions.trigger(
+                    'otherBuilds.staleLoginItems.removeButton',
+                    model.removeAll,
+                  ),
           ),
         ],
       );
@@ -188,21 +209,26 @@ class TomSecretsStaleLoginItemsBanner extends StatelessWidget {
       return MaterialBanner(
         key: const Key('tsm-stale-login-items-settings'),
         leading: const Icon(Icons.settings_rounded),
-        content: Text(
-          'Switch these off in System Settings › General › Login Items '
-          '(an older build removes its own item only): '
-          '${names(model.forSettings)}.',
+        content: TomText(
+          tomId: 'otherBuilds.staleLoginItems.settingsText',
+          params: {'builds': builds(model.forSettings)},
         ),
         actions: [
-          TextButton(
+          TomTextButton(
+            tomId: 'otherBuilds.staleLoginItems.doneButton',
             key: const Key('tsm-stale-login-items-done'),
-            onPressed: model.settingsDone,
-            child: const Text('Done'),
+            onPressed: actions.trigger(
+              'otherBuilds.staleLoginItems.doneButton',
+              model.settingsDone,
+            ),
           ),
-          FilledButton(
+          TomFilledButton(
+            tomId: 'otherBuilds.staleLoginItems.openButton',
             key: const Key('tsm-stale-login-items-open'),
-            onPressed: () => unawaited(model.openSettings()),
-            child: const Text('Open Login Items'),
+            onPressed: actions.trigger(
+              'otherBuilds.staleLoginItems.openButton',
+              model.openSettings,
+            ),
           ),
         ],
       );

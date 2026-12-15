@@ -20,6 +20,7 @@ import 'package:tom_secrets_client/admin.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -90,7 +91,7 @@ void main() {
     tester.view.physicalSize = const Size(1700, 1100);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host()));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host())));
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -241,13 +242,16 @@ void main() {
       ],
     });
     await wait(tester);
-    String title() =>
-        tester.widget<Text>(find.byKey(const Key('tsm-approval-title'))).data!;
+    String title() => tester
+        .widget<Text>(inner<Text>(find.byKey(const Key('tsm-approval-title'))))
+        .data!;
     expect(title(), 'bigbeast asks for telegram.bot_token');
     expect(find.byKey(const Key('tsm-approval-remote-host')), findsOneWidget);
     expect(find.byKey(const Key('tsm-approval-decision-always')), findsNothing);
     final why = tester
-        .widget<Text>(find.byKey(const Key('tsm-approval-tsm-scope')))
+        .widget<Text>(
+          inner<Text>(find.byKey(const Key('tsm-approval-tsm-scope'))),
+        )
         .data!;
     expect(why, contains('Only Once or Never'));
     expect(why, contains('over SSH'));
@@ -287,7 +291,9 @@ void main() {
     await tester.pump();
     expect(
       tester
-          .widget<Text>(find.byKey(const Key('tsm-approval-tsm-scope')))
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-approval-tsm-scope'))),
+          )
           .data!,
       contains('another chain'),
     );
@@ -627,7 +633,7 @@ void main() {
     );
     expect(find.textContaining('No vault holds a login of'), findsOneWidget);
     FilledButton save() => tester.widget<FilledButton>(
-      find.byKey(const Key('tsm-approval-answer')),
+      inner<FilledButton>(find.byKey(const Key('tsm-approval-answer'))),
     );
     expect(save().onPressed, isNull, reason: 'no vault chosen yet');
     // Not now needs no vault.

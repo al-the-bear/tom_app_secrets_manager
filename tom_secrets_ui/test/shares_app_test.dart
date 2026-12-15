@@ -23,6 +23,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -130,7 +131,7 @@ void main() {
     tester.view.physicalSize = const Size(1700, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -195,7 +196,9 @@ void main() {
     expect(find.byKey(const Key('tsm-share-dialog')), findsOneWidget);
     expect(
       tester
-          .widget<FilledButton>(find.byKey(const Key('tsm-share-make')))
+          .widget<FilledButton>(
+            inner<FilledButton>(find.byKey(const Key('tsm-share-make'))),
+          )
           .onPressed,
       isNull,
     );
@@ -208,7 +211,9 @@ void main() {
     await wait(tester, 15);
 
     final text = tester
-        .widget<SelectableText>(find.byKey(const Key('tsm-share-text')))
+        .widget<SelectableText>(
+          inner<SelectableText>(find.byKey(const Key('tsm-share-text'))),
+        )
         .data!;
     expect(text, startsWith('-----BEGIN AGE ENCRYPTED FILE-----'));
     // The QR code carries the share unsigned: a signature does not fit.
@@ -319,7 +324,11 @@ void main() {
     await tap(tester, find.byKey(const Key('tsm-import-share-unlock')));
     await wait(tester, 10);
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-import-share-error'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-import-share-error'))),
+          )
+          .data,
       contains('passphrase is wrong'),
     );
     await tester.enterText(
@@ -329,7 +338,11 @@ void main() {
     await tap(tester, find.byKey(const Key('tsm-import-share-unlock')));
     await wait(tester, 10);
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-import-share-from'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-import-share-from'))),
+          )
+          .data,
       'From Bob, signed with the key you have for them.',
     );
     expect(find.text('Office Wi-Fi'), findsOneWidget);
@@ -627,12 +640,18 @@ void main() {
     await tap(tester, find.byKey(Key('tsm-inbox-open-$unsigned')));
     await wait(tester, 2);
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-import-share-from'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-import-share-from'))),
+          )
+          .data,
       startsWith('It says it is from Bob, but it is not signed'),
     );
     expect(
       tester
-          .widget<FilledButton>(find.byKey(const Key('tsm-import-share-go')))
+          .widget<FilledButton>(
+            inner<FilledButton>(find.byKey(const Key('tsm-import-share-go'))),
+          )
           .onPressed,
       isNotNull,
     );
@@ -643,7 +662,11 @@ void main() {
     await tap(tester, find.byKey(Key('tsm-inbox-open-$signedByMallory')));
     await wait(tester, 2);
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-import-share-from'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-import-share-from'))),
+          )
+          .data,
       startsWith(
         'Refused: it says it is from Bob, but it is signed by '
         'another key',
@@ -651,7 +674,9 @@ void main() {
     );
     expect(
       tester
-          .widget<FilledButton>(find.byKey(const Key('tsm-import-share-go')))
+          .widget<FilledButton>(
+            inner<FilledButton>(find.byKey(const Key('tsm-import-share-go'))),
+          )
           .onPressed,
       isNull,
     );

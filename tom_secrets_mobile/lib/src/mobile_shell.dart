@@ -190,11 +190,12 @@ class _ShellState extends State<TomSecretsMobileShell> {
       final banners = <Widget>[
         // A change saved on this phone that waits for GitHub (tsm_ux17);
         // always in the tree, so the notice of its write comes.
-        const TomSecretsWaitingSaveBanner(),
+        // tom_secrets_ui's banners are constructed in its mount (`ui`).
+        tomSecretsUiScope.runInScope(TomSecretsWaitingSaveBanner.new),
         // The public demo vault (store publishing, D8).
         if (tomSecretsShowsDemoVault(context.watch<TomSecretsSession>()))
-          const TomSecretsDemoBanner(
-            hint: 'To use your own vault: Settings › Set this device up again.',
+          tomSecretsUiScope.runInScope(
+            () => TomSecretsDemoBanner(hintId: 'shell.demo.phoneHintText'),
           ),
         // Shares in the user's inbox folders (part-sharing).
         if (inbox.isNotEmpty)
@@ -251,14 +252,16 @@ class _ShellState extends State<TomSecretsMobileShell> {
             actions: const [SizedBox.shrink()],
           ),
         if (reminders.shown.isNotEmpty && _tab != _Tab.settings)
-          TomSecretsReminderBanner(
-            keys: reminders.shown,
-            openLabel: 'Settings',
-            onOpen: () => setState(() => _tab = _Tab.settings),
-            onSnooze: () async {
-              await reminders.snooze(reminders.shown);
-              if (mounted) setState(() {});
-            },
+          tomSecretsUiScope.runInScope(
+            () => TomSecretsReminderBanner(
+              keys: reminders.shown,
+              openButtonId: 'shell.reminders.openSettingsButton',
+              onOpen: () => setState(() => _tab = _Tab.settings),
+              onSnooze: () async {
+                await reminders.snooze(reminders.shown);
+                if (mounted) setState(() {});
+              },
+            ),
           ),
       ];
       final content = banners.isEmpty
@@ -276,7 +279,9 @@ class _ShellState extends State<TomSecretsMobileShell> {
             if (context.watch<TomSecretsSession>().saving.isNotEmpty)
               Padding(
                 padding: EdgeInsets.only(right: TomSecretsSpacing.xs),
-                child: TomSecretsSavingIndicator(),
+                child: tomSecretsUiScope.runInScope(
+                  TomSecretsSavingIndicator.new,
+                ),
               ),
             Builder(
               builder: (context) {

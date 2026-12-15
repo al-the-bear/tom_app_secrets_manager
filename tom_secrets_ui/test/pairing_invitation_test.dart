@@ -14,6 +14,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 void main() {
   final code = TomSecretsPairingCode(
@@ -98,9 +99,11 @@ void main() {
 
   testWidgets('the QR code is drawn, dark on white', (tester) async {
     await tester.pumpWidget(
-      const Directionality(
-        textDirection: TextDirection.ltr,
-        child: Center(child: TomSecretsQrCode(data: 'tsm-pair:x', size: 120)),
+      inPackage(
+        () => const Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(child: TomSecretsQrCode(data: 'tsm-pair:x', size: 120)),
+        ),
       ),
     );
     expect(find.bySemanticsLabel('QR code'), findsOneWidget);

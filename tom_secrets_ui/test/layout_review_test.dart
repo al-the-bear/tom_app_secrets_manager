@@ -19,6 +19,7 @@ import 'package:tom_secrets_ui/src/screens/remove_vault_dialog.dart'
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -91,17 +92,19 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: FakeHost(service),
-          preferences: TomSecretsMemoryPreferences(),
-          clipboard: _Clipboard(),
-          loginItem: _Login(),
-          captureGuard: _Capture(),
-          integrationPaths: (
-            home: home.path,
-            tsmExecutable: '${home.path}/bin/tsm',
-            browserHostExecutable: '${home.path}/bin/tsm-browser-host',
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: FakeHost(service),
+            preferences: TomSecretsMemoryPreferences(),
+            clipboard: _Clipboard(),
+            loginItem: _Login(),
+            captureGuard: _Capture(),
+            integrationPaths: (
+              home: home.path,
+              tsmExecutable: '${home.path}/bin/tsm',
+              browserHostExecutable: '${home.path}/bin/tsm-browser-host',
+            ),
           ),
         ),
       ),
@@ -230,13 +233,15 @@ void main() {
       addTearDown(tester.view.reset);
       final found = <String>[];
       Future<void> gate(String label, FakeHost host) async {
-        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(inPackage(() => const SizedBox()));
         await tester.pumpWidget(
-          TomSecretsApp(
-            host: TomSecretsHost(
-              service: host,
-              preferences: TomSecretsMemoryPreferences(),
-              clipboard: _Clipboard(),
+          inPackage(
+            () => TomSecretsApp(
+              host: TomSecretsHost(
+                service: host,
+                preferences: TomSecretsMemoryPreferences(),
+                clipboard: _Clipboard(),
+              ),
             ),
           ),
         );

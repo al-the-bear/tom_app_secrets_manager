@@ -22,6 +22,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -115,7 +116,7 @@ void main() {
         return null;
       },
     );
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -163,14 +164,18 @@ void main() {
     expect(
       tester
           .widget<SelectableText>(
-            find.byKey(const Key('tsm-member-key-fingerprint')),
+            inner<SelectableText>(
+              find.byKey(const Key('tsm-member-key-fingerprint')),
+            ),
           )
           .data,
       tomSecretsShortFingerprint(tomSecretsMemberCardFingerprint(key, signing)),
     );
     expect(
       tester
-          .widget<SelectableText>(find.byKey(const Key('tsm-member-key-text')))
+          .widget<SelectableText>(
+            inner<SelectableText>(find.byKey(const Key('tsm-member-key-text'))),
+          )
           .data,
       session.memberCard,
     );
@@ -227,7 +232,9 @@ void main() {
     expect(
       tester
           .widget<SelectableText>(
-            find.byKey(const Key('tsm-add-member-fingerprint')),
+            inner<SelectableText>(
+              find.byKey(const Key('tsm-add-member-fingerprint')),
+            ),
           )
           .data,
       tomSecretsShortFingerprint(
@@ -280,12 +287,15 @@ void main() {
         'Again',
       );
       await tester.pump();
-      if (tester.widget<FilledButton>(go).onPressed != null) {
+      if (tester.widget<FilledButton>(inner<FilledButton>(go)).onPressed !=
+          null) {
         await tester.tap(go);
         await wait(tester, 5);
       }
       final problem = tester
-          .widget<Text>(find.byKey(const Key('tsm-add-member-problem')))
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-add-member-problem'))),
+          )
           .data!;
       await tester.tap(find.text('Cancel'));
       await wait(tester, 2);
@@ -307,7 +317,9 @@ void main() {
     expect(
       tester
           .widget<SelectableText>(
-            find.byKey(const Key('tsm-check-fingerprint')),
+            inner<SelectableText>(
+              find.byKey(const Key('tsm-check-fingerprint')),
+            ),
           )
           .data,
       carol.recipient.shortFingerprint,

@@ -23,6 +23,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 const _slug = '$tomSecretsDemoVaultOwner/$tomSecretsDemoVaultRepository';
 const _own = 'github:$_slug/demos/demo-0a1b2c3d.kdbx';
@@ -339,12 +340,14 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        TomSecretsApp(
-          host: TomSecretsHost(
-            service: host,
-            preferences: TomSecretsMemoryPreferences(),
-            demoToken: () async => 'demo-vault-token',
-            createDemo: create,
+        inPackage(
+          () => TomSecretsApp(
+            host: TomSecretsHost(
+              service: host,
+              preferences: TomSecretsMemoryPreferences(),
+              demoToken: () async => 'demo-vault-token',
+              createDemo: create,
+            ),
           ),
         ),
       );
@@ -399,21 +402,23 @@ void main() {
       addTearDown(tester.view.reset);
       final asides = <String>[];
       await tester.pumpWidget(
-        TomSecretsApp(
-          host: TomSecretsHost(
-            service: host,
-            preferences: TomSecretsMemoryPreferences(),
-            demoToken: () async => 'demo-vault-token',
-            createDemo: create,
-            // What the desktop does: the data folder moved aside.
-            leaveDemo: () async {
-              final data = File(firstRun.bootstrapPath).parent.path;
-              final aside = '$data.demo-20261209';
-              Directory(data).renameSync(aside);
-              host.running = false;
-              asides.add(aside);
-              return aside;
-            },
+        inPackage(
+          () => TomSecretsApp(
+            host: TomSecretsHost(
+              service: host,
+              preferences: TomSecretsMemoryPreferences(),
+              demoToken: () async => 'demo-vault-token',
+              createDemo: create,
+              // What the desktop does: the data folder moved aside.
+              leaveDemo: () async {
+                final data = File(firstRun.bootstrapPath).parent.path;
+                final aside = '$data.demo-20261209';
+                Directory(data).renameSync(aside);
+                host.running = false;
+                asides.add(aside);
+                return aside;
+              },
+            ),
           ),
         ),
       );
@@ -433,8 +438,10 @@ void main() {
       await settle(find.byKey(const Key('tsm-demo-leave')));
       expect(find.byKey(const Key('tsm-demo-leave')), findsOneWidget);
       expect(
-        find.textContaining('To use your own vault instead: "Leave the demo '
-            'vault".'),
+        find.textContaining(
+          'To use your own vault instead: "Leave the demo '
+          'vault".',
+        ),
         findsOneWidget,
       );
 
@@ -481,7 +488,7 @@ void main() {
         findsNothing,
         reason: error.evaluate().isEmpty
             ? ''
-            : tester.widget<Text>(error.first).data,
+            : tester.widget<Text>(inner<Text>(error.first)).data,
       );
       expect(File(firstRun.bootstrapPath).existsSync(), isTrue);
     });
@@ -494,11 +501,13 @@ void main() {
     addTearDown(tester.view.reset);
     final service = FakeService(await tester.runAsync(demoStores) ?? []);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: FakeHost(service),
-          preferences: TomSecretsMemoryPreferences(),
-          leaveDemo: () async => fail('not a demo vault'),
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: FakeHost(service),
+            preferences: TomSecretsMemoryPreferences(),
+            leaveDemo: () async => fail('not a demo vault'),
+          ),
         ),
       ),
     );

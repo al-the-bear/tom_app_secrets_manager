@@ -34,6 +34,7 @@ import 'host_settings_dialog.dart';
 import 'main_shell.dart' show tomSecretsClockTime;
 import 'vault_browser.dart' show tomSecretsAge;
 import '../widgets/selectable.dart';
+import '../widgets/actions.dart' show tomSecretsInScopeOf;
 
 /// Opens the Pairing screen on its own page: the First run wizard's offer
 /// to pair another desktop (`TomSecretsFirstRunActions.pair`).
@@ -445,10 +446,13 @@ class _PairingState extends State<TomSecretsPairingView> {
             style: theme.textTheme.bodySmall,
           ),
           for (final r in m.repositories)
-            TomSecretsPasswordInput(
-              fieldKey: Key('tsm-pair-token-$r'),
-              decoration: InputDecoration(labelText: 'Token for $r'),
-              onChanged: (v) => m.tokens[r] = v,
+            tomSecretsInScopeOf(
+              context,
+              () => TomSecretsPasswordInput(
+                fieldKey: Key('tsm-pair-token-$r'),
+                decoration: InputDecoration(labelText: 'Token for $r'),
+                onChanged: (v) => m.tokens[r] = v,
+              ),
             ),
         ],
         SizedBox(height: TomSecretsSpacing.m),
@@ -1121,12 +1125,17 @@ class _PairingState extends State<TomSecretsPairingView> {
                     key: const Key('tsm-paired-revoke-password-key-id'),
                   ),
                 ],
-              TomSecretsPasswordInput(
-                fieldKey: const Key('tsm-paired-revoke-password-field'),
-                controller: password,
-                autofocus: true,
-                decoration: const InputDecoration(labelText: 'Master password'),
-                onSubmitted: (_) => Navigator.pop(context, true),
+              tomSecretsInScopeOf(
+                context,
+                () => TomSecretsPasswordInput(
+                  fieldKey: const Key('tsm-paired-revoke-password-field'),
+                  controller: password,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Master password',
+                  ),
+                  onSubmitted: (_) => Navigator.pop(context, true),
+                ),
               ),
             ],
           ),
@@ -1450,10 +1459,13 @@ class _SecurityProfileDialogState extends State<_SecurityProfileDialog> {
               'secrets on that device. Type the master password to '
               'confirm.',
             ),
-            TomSecretsPasswordInput(
-              fieldKey: const Key('tsm-security-profile-password'),
-              controller: _password,
-              decoration: const InputDecoration(labelText: 'Master password'),
+            tomSecretsInScopeOf(
+              context,
+              () => TomSecretsPasswordInput(
+                fieldKey: const Key('tsm-security-profile-password'),
+                controller: _password,
+                decoration: const InputDecoration(labelText: 'Master password'),
+              ),
             ),
           ],
         ],
@@ -1549,12 +1561,15 @@ class _CompromiseDialogState extends State<_CompromiseDialog> {
               'to rotate at their provider.',
             ),
           ),
-          TomSecretsPasswordInput(
-            fieldKey: const Key('tsm-compromise-password'),
-            controller: _password,
-            autofocus: true,
-            decoration: const InputDecoration(labelText: 'Master password'),
-            onSubmitted: (_) => _go(),
+          tomSecretsInScopeOf(
+            context,
+            () => TomSecretsPasswordInput(
+              fieldKey: const Key('tsm-compromise-password'),
+              controller: _password,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Master password'),
+              onSubmitted: (_) => _go(),
+            ),
           ),
         ],
       ),

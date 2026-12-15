@@ -37,6 +37,7 @@ import 'package:tom_secrets_ui/src/screens/remove_vault_dialog.dart'
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import '../support/fake_service.dart';
+import '../support/scope.dart';
 
 /// Where the desktop app's guide keeps its images, from this file.
 const _images = '../../../tom_secrets_app/doc/images';
@@ -629,9 +630,11 @@ void main() {
   ]) async {
     desktop(tester, theme);
     await tester.pumpWidget(
-      RepaintBoundary(
-        key: const Key('tsm-screenshot'),
-        child: TomSecretsApp(host: host),
+      inPackage(
+        () => RepaintBoundary(
+          key: const Key('tsm-screenshot'),
+          child: TomSecretsApp(host: host),
+        ),
       ),
     );
     await wait(tester, 1);
@@ -2597,23 +2600,25 @@ void main() {
         ..createSync(recursive: true)
         ..writeAsStringSync('demo');
       File(browserHost).writeAsStringSync('demo');
-      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(inPackage(() => const SizedBox()));
       await tester.pumpWidget(
-        RepaintBoundary(
-          key: const Key('tsm-screenshot'),
-          child: TomSecretsApp(
-            host: TomSecretsHost(
-              service: host,
-              preferences: TomSecretsMemoryPreferences(),
-              breachCheck: _quietBreachCheck(),
-              qrSources: const _QrSources(),
-              window: _Window(),
-              captureGuard: _CaptureGuard(),
-              windowsPasskeys: _WindowsPasskeys(),
-              integrationPaths: (
-                home: _demoHome,
-                tsmExecutable: tsm,
-                browserHostExecutable: browserHost,
+        inPackage(
+          () => RepaintBoundary(
+            key: const Key('tsm-screenshot'),
+            child: TomSecretsApp(
+              host: TomSecretsHost(
+                service: host,
+                preferences: TomSecretsMemoryPreferences(),
+                breachCheck: _quietBreachCheck(),
+                qrSources: const _QrSources(),
+                window: _Window(),
+                captureGuard: _CaptureGuard(),
+                windowsPasskeys: _WindowsPasskeys(),
+                integrationPaths: (
+                  home: _demoHome,
+                  tsmExecutable: tsm,
+                  browserHostExecutable: browserHost,
+                ),
               ),
             ),
           ),

@@ -14,6 +14,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../state/session_state.dart';
@@ -38,15 +39,15 @@ String _clock(DateTime at) {
 /// The vaults with a change that waits for GitHub, one line each, until
 /// the service wrote it; then a notice says when it was written. Nothing
 /// is shown while no change waits; keep it in the tree so the notice comes.
-class TomSecretsWaitingSaveBanner extends StatefulWidget {
+class TomSecretsWaitingSaveBanner extends TomStatefulWidget {
   /// The banner.
-  const TomSecretsWaitingSaveBanner({super.key});
+  TomSecretsWaitingSaveBanner({super.key});
 
   @override
   State<TomSecretsWaitingSaveBanner> createState() => _WaitingState();
 }
 
-class _WaitingState extends State<TomSecretsWaitingSaveBanner> {
+class _WaitingState extends TomState<TomSecretsWaitingSaveBanner> {
   StreamSubscription<({String store, DateTime since, DateTime at})>? _sub;
   TomSecretsSession? _session;
 
@@ -77,7 +78,7 @@ class _WaitingState extends State<TomSecretsWaitingSaveBanner> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final waiting = context.watch<TomSecretsSession>().waitingSince;
     if (waiting.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
@@ -98,11 +99,14 @@ class _WaitingState extends State<TomSecretsWaitingSaveBanner> {
             ),
             SizedBox(width: TomSecretsSpacing.m),
             Expanded(
-              child: Text(
-                '${[for (final s in stores) '$s (since ${_clock(waiting[s]!)})'].join(', ')}: '
-                'saved on this device, not yet on GitHub. It is written there '
-                'when GitHub answers; until then keep this device unlocked, '
-                'as a lock loses it.',
+              child: TomText(
+                tomId: 'waitingSave.waitingText',
+                params: {
+                  'stores': [
+                    for (final s in stores)
+                      {'name': s, 'since': _clock(waiting[s]!)},
+                  ],
+                },
                 style: TextStyle(color: scheme.onTertiaryContainer),
               ),
             ),

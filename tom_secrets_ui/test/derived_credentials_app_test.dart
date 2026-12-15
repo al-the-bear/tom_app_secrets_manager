@@ -21,6 +21,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -118,7 +119,7 @@ void main() {
     tester.view.physicalSize = const Size(1700, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -247,7 +248,9 @@ void main() {
       () => find.byKey(const Key('tsm-derive-status')).evaluate().isNotEmpty,
     );
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-derive-status'))).data,
+      tester
+          .widget<Text>(inner<Text>(find.byKey(const Key('tsm-derive-status'))))
+          .data,
       startsWith('Works: a temporary AWS key valid until 2026-12-05'),
     );
     expect(service.requests.last['op'], 'derive.test');
@@ -257,7 +260,9 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-derive-test')));
     await wait(tester);
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-derive-status'))).data,
+      tester
+          .widget<Text>(inner<Text>(find.byKey(const Key('tsm-derive-status'))))
+          .data,
       'Failed: STS refused: AccessDenied',
     );
 

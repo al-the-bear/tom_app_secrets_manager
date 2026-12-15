@@ -18,6 +18,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -70,7 +71,7 @@ void main() {
     tester.view.physicalSize = const Size(1700, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -170,7 +171,11 @@ void main() {
     // Finish is for after the period; Finish now ends it early.
     expect(
       tester
-          .widget<FilledButton>(find.byKey(const Key('tsm-shared-finish-crew')))
+          .widget<FilledButton>(
+            inner<FilledButton>(
+              find.byKey(const Key('tsm-shared-finish-crew')),
+            ),
+          )
           .onPressed,
       isNull,
     );

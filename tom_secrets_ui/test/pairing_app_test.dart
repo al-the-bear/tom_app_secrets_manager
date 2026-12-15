@@ -26,6 +26,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -94,7 +95,7 @@ void main() {
     tester.view.physicalSize = const Size(1700, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -114,11 +115,13 @@ void main() {
     await wait(tester, 5);
     final code = TomSecretsPairingCode.parse(
       tester
-          .widget<SelectableText>(find.byKey(const Key('tsm-pair-code')))
+          .widget<SelectableText>(
+            inner<SelectableText>(find.byKey(const Key('tsm-pair-code'))),
+          )
           .data!,
     );
     final addresses = tester
-        .widget<Text>(find.byKey(const Key('tsm-pair-addresses')))
+        .widget<Text>(inner<Text>(find.byKey(const Key('tsm-pair-addresses'))))
         .data!;
     final port = int.parse(
       RegExp(r'127\.0\.0\.1:(\d+)').firstMatch(addresses)!.group(1)!,
@@ -275,7 +278,7 @@ void main() {
     expect(find.textContaining('This is a server'), findsOneWidget);
     expect(find.byKey(const Key('tsm-pair-config')), findsNothing);
     final primaryBox = tester.widget<CheckboxListTile>(
-      find.byKey(const Key('tsm-pair-vault-primary')),
+      inner<CheckboxListTile>(find.byKey(const Key('tsm-pair-vault-primary'))),
     );
     expect(primaryBox.value, isFalse);
     expect(primaryBox.onChanged, isNull, reason: 'never a server\'s');
@@ -389,7 +392,9 @@ void main() {
     // The master password has its reveal button (tsm_ux14).
     bool masked() => tester
         .widget<TextField>(
-          find.byKey(const Key('tsm-paired-revoke-password-field')),
+          inner<TextField>(
+            find.byKey(const Key('tsm-paired-revoke-password-field')),
+          ),
         )
         .obscureText;
     expect(masked(), isTrue);
@@ -461,8 +466,9 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-paired-compromised-laptop')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('tsm-compromise')), findsOneWidget);
-    CheckboxListTile box(String key) =>
-        tester.widget<CheckboxListTile>(find.byKey(Key(key)));
+    CheckboxListTile box(String key) => tester.widget<CheckboxListTile>(
+      inner<CheckboxListTile>(find.byKey(Key(key))),
+    );
     expect(box('tsm-compromise-rotate').value, isTrue);
     expect(box('tsm-compromise-mark').value, isTrue);
     await tester.enterText(
@@ -496,7 +502,9 @@ void main() {
     expect(find.byKey(const Key('tsm-compromise-report')), findsOneWidget);
     final text = tester
         .widget<SelectableText>(
-          find.byKey(const Key('tsm-compromise-report-text')),
+          inner<SelectableText>(
+            find.byKey(const Key('tsm-compromise-report-text')),
+          ),
         )
         .data!;
     expect(text, contains('## Served (certain)'));
@@ -543,7 +551,9 @@ void main() {
     expect(
       tester
           .widget<TextField>(
-            find.byKey(const Key('tsm-host-setting-refreshMinutes')),
+            inner<TextField>(
+              find.byKey(const Key('tsm-host-setting-refreshMinutes')),
+            ),
           )
           .controller!
           .text,
@@ -588,7 +598,9 @@ void main() {
     await wait(tester, 3);
     expect(
       tester
-          .widget<Text>(find.byKey(const Key('tsm-host-settings-error')))
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-host-settings-error'))),
+          )
           .data,
       contains('nowhere'),
     );
@@ -607,7 +619,9 @@ void main() {
     await tester.pump();
     expect(
       tester
-          .widget<Text>(find.byKey(const Key('tsm-host-settings-error')))
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-host-settings-error'))),
+          )
           .data,
       'Minutes between pulls of the GitHub vaults: takes 0 to 1440',
       reason: 'the refusal names the setting by its label (tsm_ux12)',
@@ -713,7 +727,11 @@ void main() {
     await tester.pump();
     // The pasted key's id, to compare with laptop's Status.
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-paired-slot-key-id'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-paired-slot-key-id'))),
+          )
+          .data,
       startsWith('Device key id ${key.keyIdHex}: compare it'),
     );
     await tester.tap(find.byKey(const Key('tsm-paired-slot-go')));
@@ -762,7 +780,9 @@ void main() {
     expect(
       tester
           .widget<Text>(
-            find.byKey(const Key('tsm-paired-revoke-password-key-id')),
+            inner<Text>(
+              find.byKey(const Key('tsm-paired-revoke-password-key-id')),
+            ),
           )
           .data,
       startsWith('Device key id ${key.keyIdHex}: compare it'),
@@ -849,7 +869,11 @@ void main() {
     await wait(tester, 3);
     expect(find.byKey(const Key('tsm-devicechange-prompt')), findsOneWidget);
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-devicechange-what'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-devicechange-what'))),
+          )
+          .data,
       startsWith('Revoke laptop'),
     );
     expect(find.text('bigbeast asks you to approve a device change'), findsOne);
@@ -904,7 +928,11 @@ void main() {
     service.emit(asked('dc-1', key.toBase64()));
     await wait(tester, 3);
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-devicechange-what'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-devicechange-what'))),
+          )
+          .data,
       'Set the device key of laptop by hand to the key with the id '
       '${key.keyIdHex}: every vault with per-device keys is written again '
       'with a slot for it.',
@@ -912,7 +940,9 @@ void main() {
     expect(
       tester
           .widget<SelectableText>(
-            find.byKey(const Key('tsm-devicechange-key-id')),
+            inner<SelectableText>(
+              find.byKey(const Key('tsm-devicechange-key-id')),
+            ),
           )
           .data,
       key.keyIdHex,
@@ -932,14 +962,20 @@ void main() {
     service.emit(asked('dc-2', 'not a key'));
     await wait(tester, 3);
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-devicechange-what'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-devicechange-what'))),
+          )
+          .data,
       'Set the device key of laptop by hand: the key cannot be read.',
     );
     expect(find.byKey(const Key('tsm-devicechange-key-id')), findsNothing);
     expect(
       tester
           .widget<FilledButton>(
-            find.byKey(const Key('tsm-devicechange-approve')),
+            inner<FilledButton>(
+              find.byKey(const Key('tsm-devicechange-approve')),
+            ),
           )
           .onPressed,
       isNull,
@@ -1128,8 +1164,9 @@ void main() {
     };
     await pairingScreen(tester);
     final at = tomSecretsClockTime(copy);
-    Text line(String host) =>
-        tester.widget<Text>(find.byKey(Key('tsm-paired-state-$host')));
+    Text line(String host) => tester.widget<Text>(
+      inner<Text>(find.byKey(Key('tsm-paired-state-$host'))),
+    );
     expect(
       line('bigbeast').data,
       'Key file offline, the cached copy from $at (7 min ago); '
@@ -1227,7 +1264,11 @@ void main() {
     };
     await pairingScreen(tester);
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-paired-audit-srv'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-paired-audit-srv'))),
+          )
+          .data,
       'the audit of srv is 30 hours behind',
     );
     expect(find.byKey(const Key('tsm-paired-audit-ok1')), findsNothing);

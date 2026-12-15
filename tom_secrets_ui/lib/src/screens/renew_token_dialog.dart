@@ -22,6 +22,7 @@ import '../state/token_renewal.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
+import '../widgets/actions.dart' show tomSecretsInScopeOf;
 
 /// Shows the renewal of [repository]'s token (`owner/name`); answers the
 /// result, or null when cancelled.
@@ -198,13 +199,16 @@ class _RenewState extends State<TomSecretsRenewTokenDialog> {
         'was.',
       ),
       SizedBox(height: TomSecretsSpacing.s),
-      TomSecretsPasswordInput(
-        fieldKey: const Key('tsm-renew-token'),
-        controller: _token,
-        onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(
-          labelText: 'The new token',
-          helperText: _opened ? null : 'github_pat_…',
+      tomSecretsInScopeOf(
+        context,
+        () => TomSecretsPasswordInput(
+          fieldKey: const Key('tsm-renew-token'),
+          controller: _token,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: 'The new token',
+            helperText: _opened ? null : 'github_pat_…',
+          ),
         ),
       ),
       if (_error != null) ...[

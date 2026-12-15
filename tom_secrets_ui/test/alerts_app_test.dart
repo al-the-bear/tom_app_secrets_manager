@@ -17,6 +17,7 @@ import 'package:tom_secrets_client/admin.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Notifier implements TomSecretsNotifier {
   final List<(String, String)> shown = [];
@@ -94,12 +95,14 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: FakeHost(service),
-          preferences: TomSecretsMemoryPreferences(),
-          notifier: notifier,
-          alertState: TomSecretsAlertState(stateFile),
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: FakeHost(service),
+            preferences: TomSecretsMemoryPreferences(),
+            notifier: notifier,
+            alertState: TomSecretsAlertState(stateFile),
+          ),
         ),
       ),
     );
@@ -189,7 +192,9 @@ void main() {
     expect(
       tester
           .widget<Text>(
-            find.byKey(const Key('tsm-alert-decision-srv:firstUse:1')),
+            inner<Text>(
+              find.byKey(const Key('tsm-alert-decision-srv:firstUse:1')),
+            ),
           )
           .data,
       'Expected',
@@ -197,7 +202,9 @@ void main() {
     expect(
       tester
           .widget<Text>(
-            find.byKey(const Key('tsm-alert-decision-srv:firstUse:2')),
+            inner<Text>(
+              find.byKey(const Key('tsm-alert-decision-srv:firstUse:2')),
+            ),
           )
           .data,
       'Grant revoked',

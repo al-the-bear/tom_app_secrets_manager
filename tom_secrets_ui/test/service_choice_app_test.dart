@@ -20,6 +20,9 @@ import 'package:tom_secrets_core/tom_secrets_core.dart' show TomSecretsFirstRun;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/auth.dart';
+import 'support/scope.dart';
+import 'support/texts.dart';
 
 final class _Remotes implements TomSecretsRemoteServices {
   _Remotes(this.hostOf);
@@ -119,12 +122,14 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: hosts.inApp,
-          serviceHosts: hosts,
-          askServiceAtStart: ask,
-          preferences: preferences,
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: hosts.inApp,
+            serviceHosts: hosts,
+            askServiceAtStart: ask,
+            preferences: preferences,
+          ),
         ),
       ),
     );
@@ -142,7 +147,9 @@ void main() {
     expect(
       tester
           .widget<CheckboxListTile>(
-            find.byKey(const Key('tsm-service-choice-remember')),
+            inner<CheckboxListTile>(
+              find.byKey(const Key('tsm-service-choice-remember')),
+            ),
           )
           .value,
       isTrue,
@@ -167,7 +174,7 @@ void main() {
     expect(find.byKey(const Key('tsm-unlock-passphrase')), findsOneWidget);
     expect(hosts.local.starts + (hosts.local.running ? 1 : 0), greaterThan(0));
 
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(inPackage(() => const SizedBox()));
     await pumpApp(tester, ask: true);
     expect(find.text('Which secrets service?'), findsOneWidget);
     // Used before: listed with the date it was last used, in place of
@@ -220,7 +227,9 @@ void main() {
     expect(
       tester
           .widget<CheckboxListTile>(
-            find.byKey(const Key('tsm-gate-forget-remembered')),
+            inner<CheckboxListTile>(
+              find.byKey(const Key('tsm-gate-forget-remembered')),
+            ),
           )
           .value,
       isTrue,
@@ -235,7 +244,7 @@ void main() {
     expect(find.byKey(const Key('tsm-gate-other-service')), findsOneWidget);
 
     // Again, the remembered choice kept this time.
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(inPackage(() => const SizedBox()));
     await preferences.write(TomSecretsServiceChoice.rememberedKey, 'local');
     await pumpApp(tester);
     await tester.tap(find.byKey(const Key('tsm-gate-forget-remembered')));
@@ -356,7 +365,9 @@ void main() {
     expect(
       tester
           .widget<SelectableText>(
-            find.byKey(const Key('tsm-remote-pair-words')),
+            inner<SelectableText>(
+              find.byKey(const Key('tsm-remote-pair-words')),
+            ),
           )
           .data,
       'bigbeast-harbor-violet',
@@ -490,7 +501,7 @@ void main() {
     await tester.ensureVisible(state);
     await tester.pumpAndSettle();
     expect(
-      tester.widget<Text>(state).data,
+      tester.widget<Text>(inner<Text>(state)).data,
       contains('This app uses the app\'s own service'),
     );
     await tester.tap(
@@ -506,5 +517,57 @@ void main() {
     expect(inAppService.closed, isTrue);
     expect(find.byKey(const Key('tsm-unlock-passphrase')), findsOneWidget);
     expect(preferences.read(TomSecretsServiceChoice.rememberedKey), 'local');
+  });
+
+  group('texts and grades (tsm_i18n4)', () {
+    Future<void> pumpIn(WidgetTester tester, String scopePath) async {
+      tester.view.physicalSize = const Size(1600, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      hosts.remotes.add('nas');
+      await tester.pumpWidget(
+        inScopePath(
+          scopePath,
+          () => TomSecretsApp(
+            host: TomSecretsHost(
+              service: hosts.inApp,
+              serviceHosts: hosts,
+              preferences: preferences,
+            ),
+          ),
+        ),
+      );
+      await wait(tester);
+    }
+
+    testWidgets('the choice mounted under another scope reads its texts '
+        'there', (tester) async {
+      installTexts(at: ['a.b']);
+      await pumpIn(tester, 'a.b');
+      expect(find.text('Which secrets service?'), findsOneWidget);
+      expect(find.text('Remember my choice'), findsOneWidget);
+      expect(find.byTooltip('Forget this service'), findsOneWidget);
+    });
+
+    testWidgets('a policy hides Forget, makes "Remember my choice" read-only '
+        'and refuses the action', (tester) async {
+      await installPolicy({
+        'tom_secrets_ui.serviceChoice.choice.forgetIconButton': 'none',
+        'tom_secrets_ui.serviceChoice.choice.rememberCheckbox': 'read',
+      });
+      await pumpIn(tester, 'tom_secrets_ui');
+      expect(find.text('nas (10.8.0.6:47740)'), findsOneWidget);
+      expect(find.byTooltip('Forget this service'), findsNothing);
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-service-choice-remember'))),
+        findsWidgets,
+      );
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('serviceChoice.choice.forgetIconButton', () => ran = true)();
+      expect(ran, isFalse);
+      expect(hosts.remotes.forgotten, isEmpty);
+    });
   });
 }

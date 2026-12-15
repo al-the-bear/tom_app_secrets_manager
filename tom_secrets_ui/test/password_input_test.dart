@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
+import 'support/scope.dart';
 
 void main() {
   // The system clipboard, as the text field reaches it.
@@ -50,14 +51,16 @@ void main() {
     controller = TextEditingController(text: text);
     addTearDown(controller.dispose);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Padding(
-            padding: const EdgeInsets.all(40),
-            child: TomSecretsPasswordInput(
-              fieldKey: const Key('tsm-demo-password'),
-              controller: controller,
-              decoration: const InputDecoration(labelText: 'Master password'),
+      inPackage(
+        () => MaterialApp(
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(40),
+              child: TomSecretsPasswordInput(
+                fieldKey: const Key('tsm-demo-password'),
+                controller: controller,
+                decoration: const InputDecoration(labelText: 'Master password'),
+              ),
             ),
           ),
         ),
@@ -67,8 +70,9 @@ void main() {
     await tester.pump();
   }
 
-  TextField field(WidgetTester tester) =>
-      tester.widget<TextField>(find.byKey(const Key('tsm-demo-password')));
+  TextField field(WidgetTester tester) => tester.widget<TextField>(
+    inner<TextField>(find.byKey(const Key('tsm-demo-password'))),
+  );
 
   final reveal = find.byKey(const Key('tsm-demo-password-reveal'));
 
@@ -121,19 +125,21 @@ void main() {
     controller = TextEditingController(text: 'demo-master-pw');
     addTearDown(controller.dispose);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) => AlertDialog(
-                content: TomSecretsPasswordInput(
-                  fieldKey: const Key('tsm-demo-password'),
-                  controller: controller,
+      inPackage(
+        () => MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => AlertDialog(
+                  content: TomSecretsPasswordInput(
+                    fieldKey: const Key('tsm-demo-password'),
+                    controller: controller,
+                  ),
                 ),
               ),
+              child: const Text('open'),
             ),
-            child: const Text('open'),
           ),
         ),
       ),

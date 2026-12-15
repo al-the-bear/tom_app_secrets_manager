@@ -21,6 +21,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -113,7 +114,7 @@ void main() {
     tester.view.physicalSize = const Size(1700, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -177,7 +178,9 @@ void main() {
     expect(find.byKey(const Key('tsm-guided-running-team')), findsOneWidget);
     expect(
       tester
-          .widget<Text>(find.byKey(const Key('tsm-guided-missing-team')))
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-guided-missing-team'))),
+          )
           .data,
       'Still without the new key: bomber.',
     );
@@ -199,7 +202,9 @@ void main() {
     await bomberTakes(tester, session);
     expect(
       tester
-          .widget<Text>(find.byKey(const Key('tsm-guided-missing-team')))
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-guided-missing-team'))),
+          )
           .data,
       'Every paired device holds the new key.',
     );
@@ -231,7 +236,11 @@ void main() {
     );
     expect(
       tester
-          .widget<FilledButton>(find.byKey(const Key('tsm-guided-finish-team')))
+          .widget<FilledButton>(
+            inner<FilledButton>(
+              find.byKey(const Key('tsm-guided-finish-team')),
+            ),
+          )
           .onPressed,
       isNull,
     );
@@ -241,7 +250,9 @@ void main() {
     expect(find.byKey(const Key('tsm-guided-finished')), findsOneWidget);
     expect(
       tester
-          .widget<Text>(find.byKey(const Key('tsm-guided-finished-missing')))
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-guided-finished-missing'))),
+          )
           .data,
       'Every paired device took the new key.',
     );

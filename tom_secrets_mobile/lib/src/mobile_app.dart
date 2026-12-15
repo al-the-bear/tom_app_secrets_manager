@@ -378,68 +378,71 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
     return TomSecretsMobileLifecycle(
       key: ObjectKey(engine),
       engine: engine,
-      child: TomSecretsApp(
-        host: TomSecretsHost(
-          service: TomSecretsMobileServiceHost(engine),
-          preferences: widget.preferences,
-          clipboard:
-              widget.clipboard ??
-              TomSecretsMobileClipboardPort(clearAfter: clearAfter),
-          clipboardClearAfter: clearAfter,
-          systemVaultsReadOnly: true,
-          sendsShares: false,
-          handheld: true,
-          scanner: widget.scanner,
-          files: widget.documents == null
-              ? null
-              : TomSecretsMobileFiles(widget.documents!),
-          attachmentsShare: true,
-          breachCheck: _breachCheck,
-          unlockFooter: (context) => endUnlock != null
-              ? Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    key: const Key('tsm-autofill-unlock-cancel'),
-                    onPressed: () => unawaited(endUnlock()),
-                    child: const Text('Cancel'),
+      // tom_secrets_ui's screens are constructed in its mount (`ui`).
+      child: tomSecretsUiScope.runInScope(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: TomSecretsMobileServiceHost(engine),
+            preferences: widget.preferences,
+            clipboard:
+                widget.clipboard ??
+                TomSecretsMobileClipboardPort(clearAfter: clearAfter),
+            clipboardClearAfter: clearAfter,
+            systemVaultsReadOnly: true,
+            sendsShares: false,
+            handheld: true,
+            scanner: widget.scanner,
+            files: widget.documents == null
+                ? null
+                : TomSecretsMobileFiles(widget.documents!),
+            attachmentsShare: true,
+            breachCheck: _breachCheck,
+            unlockFooter: (context) => endUnlock != null
+                ? Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      key: const Key('tsm-autofill-unlock-cancel'),
+                      onPressed: () => unawaited(endUnlock()),
+                      child: const Text('Cancel'),
+                    ),
+                  )
+                : Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: const Key('tsm-mobile-unlock-setup-again'),
+                      icon: const Icon(Icons.restart_alt_rounded),
+                      label: const Text('Set this device up again'),
+                      onPressed: () => unawaited(_forgetAsked(context)),
+                    ),
                   ),
-                )
-              : Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    key: const Key('tsm-mobile-unlock-setup-again'),
-                    icon: const Icon(Icons.restart_alt_rounded),
-                    label: const Text('Set this device up again'),
-                    onPressed: () => unawaited(_forgetAsked(context)),
+            osUnlock: gated == null
+                ? null
+                : TomSecretsOsUnlockHost(
+                    store: gated,
+                    label: widget.biometricLabel,
+                    keepSaved: () => settings.biometric,
                   ),
-                ),
-          osUnlock: gated == null
-              ? null
-              : TomSecretsOsUnlockHost(
-                  store: gated,
-                  label: widget.biometricLabel,
-                  keepSaved: () => settings.biometric,
-                ),
-          shell: (context, clipboard) => autofillUnlock != null
-              ? TomSecretsAutofillAnswer(
-                  engine: engine,
-                  platform: autofillUnlock,
-                  links: _links,
-                )
-              : passkeyUnlock != null
-              ? TomSecretsPasskeyAnswer(
-                  engine: engine,
-                  platform: passkeyUnlock,
-                  answerer: TomSecretsPasskeyAnswerer(links: _links),
-                )
-              : TomSecretsMobileShell(
-                  key: _shellKey,
-                  engine: engine,
-                  clipboard: clipboard,
-                  onForget: _forget,
-                  profileExpiry: _expiry,
-                  autofill: widget.autofill,
-                ),
+            shell: (context, clipboard) => autofillUnlock != null
+                ? TomSecretsAutofillAnswer(
+                    engine: engine,
+                    platform: autofillUnlock,
+                    links: _links,
+                  )
+                : passkeyUnlock != null
+                ? TomSecretsPasskeyAnswer(
+                    engine: engine,
+                    platform: passkeyUnlock,
+                    answerer: TomSecretsPasskeyAnswerer(links: _links),
+                  )
+                : TomSecretsMobileShell(
+                    key: _shellKey,
+                    engine: engine,
+                    clipboard: clipboard,
+                    onForget: _forget,
+                    profileExpiry: _expiry,
+                    autofill: widget.autofill,
+                  ),
+          ),
         ),
       ),
     );

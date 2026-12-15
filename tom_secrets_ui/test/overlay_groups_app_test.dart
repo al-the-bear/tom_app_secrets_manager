@@ -16,6 +16,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 void main() {
   late FakeService service;
@@ -46,10 +47,12 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: FakeHost(service),
-          preferences: TomSecretsMemoryPreferences(),
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: FakeHost(service),
+            preferences: TomSecretsMemoryPreferences(),
+          ),
         ),
       ),
     );
@@ -80,12 +83,14 @@ void main() {
 
   String notice(WidgetTester tester) => tester
       .widget<Text>(
-        find
-            .descendant(
-              of: find.byKey(const Key('tsm-overlay-group-notice')),
-              matching: find.byType(Text),
-            )
-            .first,
+        inner<Text>(
+          find
+              .descendant(
+                of: find.byKey(const Key('tsm-overlay-group-notice')),
+                matching: find.byType(Text),
+              )
+              .first,
+        ),
       )
       .data!;
 

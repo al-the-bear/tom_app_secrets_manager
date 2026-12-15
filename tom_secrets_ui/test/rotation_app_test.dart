@@ -21,6 +21,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -172,7 +173,7 @@ void main() {
     tester.view.physicalSize = const Size(1700, 1300);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -517,7 +518,7 @@ void main() {
       await keysScreen(tester);
       await openRotate(tester, 'certs');
       final remove = tester.widget<TextButton>(
-        find.byKey(const Key('tsm-rotate-outer-remove')),
+        inner<TextButton>(find.byKey(const Key('tsm-rotate-outer-remove'))),
       );
       expect(remove.onPressed, isNull);
       expect(find.textContaining('Only a machine that serves'), findsOneWidget);

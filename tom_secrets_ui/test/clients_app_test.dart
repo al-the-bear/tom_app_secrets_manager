@@ -17,6 +17,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -167,7 +168,7 @@ void main() {
     tester.view.physicalSize = const Size(1700, 1100);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -226,7 +227,9 @@ void main() {
       await tester.pump();
       expect(
         tester
-            .widget<TextField>(find.byKey(const Key('tsm-approval-folder')))
+            .widget<TextField>(
+              inner<TextField>(find.byKey(const Key('tsm-approval-folder'))),
+            )
             .controller!
             .text,
         '/usr/local/bin',
@@ -293,13 +296,19 @@ void main() {
       await wait(tester);
       expect(
         tester
-            .widget<Text>(find.byKey(const Key('tsm-approval-development')))
+            .widget<Text>(
+              inner<Text>(find.byKey(const Key('tsm-approval-development'))),
+            )
             .data,
         'Development secrets, checked less strictly: injection variables '
         'allowed, not pinned by default, the folder preselected.',
       );
       expect(
-        tester.widget<Text>(find.byKey(const Key('tsm-approval-profile'))).data,
+        tester
+            .widget<Text>(
+              inner<Text>(find.byKey(const Key('tsm-approval-profile'))),
+            )
+            .data,
         contains('demo-host runs the dev-workstation profile'),
       );
       expect(
@@ -624,7 +633,9 @@ void main() {
       await tester.pump();
       expect(
         tester
-            .widget<FilledButton>(find.byKey(const Key('tsm-watch-send')))
+            .widget<FilledButton>(
+              inner<FilledButton>(find.byKey(const Key('tsm-watch-send'))),
+            )
             .onPressed,
         isNull,
       );
@@ -797,7 +808,9 @@ void main() {
       expect(find.text('/usr/bin/deploy'), findsOneWidget);
       expect(find.text('/usr/bin/curl'), findsOneWidget);
       expect(
-        tester.widget<Text>(find.byKey(const Key('tsm-audit-state'))).data,
+        tester
+            .widget<Text>(inner<Text>(find.byKey(const Key('tsm-audit-state'))))
+            .data,
         startsWith('Shipped records 1 to 2, signed up to 2'),
       );
       // Filtered by program.
@@ -814,7 +827,11 @@ void main() {
       await tester.tap(find.byKey(const Key('tsm-audit-verify')));
       await wait(tester);
       expect(
-        tester.widget<Text>(find.byKey(const Key('tsm-audit-verified'))).data,
+        tester
+            .widget<Text>(
+              inner<Text>(find.byKey(const Key('tsm-audit-verified'))),
+            )
+            .data,
         'The audit of srv is whole: records 1 to 2, signed up to 2.',
       );
       // An alert while the window is closed: a notification.
@@ -841,7 +858,9 @@ void main() {
     }
 
     String message(WidgetTester tester) => tester
-        .widget<Text>(find.byKey(const Key('tsm-settings-message')))
+        .widget<Text>(
+          inner<Text>(find.byKey(const Key('tsm-settings-message'))),
+        )
         .data!;
 
     testWidgets('the device settings apply as they change, with no Save: a '
@@ -855,14 +874,20 @@ void main() {
       await wait(tester);
       expect(
         tester
-            .widget<Text>(find.byKey(const Key('tsm-settings-apply-note')))
+            .widget<Text>(
+              inner<Text>(find.byKey(const Key('tsm-settings-apply-note'))),
+            )
             .data,
         tomSecretsSettingsApplyNote,
       );
       expect(find.byKey(const Key('tsm-settings-save')), findsNothing);
       expect(message(tester), 'What this section shows is in effect.');
       expect(
-        tester.widget<Text>(find.byKey(const Key('tsm-settings-refresh'))).data,
+        tester
+            .widget<Text>(
+              inner<Text>(find.byKey(const Key('tsm-settings-refresh'))),
+            )
+            .data,
         '5',
       );
       final writes = service.requests
@@ -904,7 +929,9 @@ void main() {
       expect(
         tester
             .widget<SwitchListTile>(
-              find.byKey(const Key('tsm-settings-serve-all')),
+              inner<SwitchListTile>(
+                find.byKey(const Key('tsm-settings-serve-all')),
+              ),
             )
             .value,
         isTrue,
@@ -917,7 +944,11 @@ void main() {
       await applied(tester);
       expect(service.device['refreshMinutes'], 7);
       expect(
-        tester.widget<Text>(find.byKey(const Key('tsm-settings-refresh'))).data,
+        tester
+            .widget<Text>(
+              inner<Text>(find.byKey(const Key('tsm-settings-refresh'))),
+            )
+            .data,
         '7',
       );
       expect(message(tester), startsWith('Not changed: '));
@@ -1028,7 +1059,9 @@ void main() {
       expect(
         tester
             .widget<Text>(
-              find.byKey(const Key('tsm-settings-service-install-state')),
+              inner<Text>(
+                find.byKey(const Key('tsm-settings-service-install-state')),
+              ),
             )
             .data,
         contains('/demo/install (0.2.18)'),
@@ -1044,7 +1077,9 @@ void main() {
       expect(
         tester
             .widget<Text>(
-              find.byKey(const Key('tsm-settings-service-install-message')),
+              inner<Text>(
+                find.byKey(const Key('tsm-settings-service-install-message')),
+              ),
             )
             .data,
         'the installed service runs: stop it first',
@@ -1064,13 +1099,17 @@ void main() {
       await wait(tester);
       await tester.ensureVisible(find.byKey(const Key('tsm-settings-config')));
       String state() => tester
-          .widget<Text>(find.byKey(const Key('tsm-settings-config-state')))
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-settings-config-state'))),
+          )
           .data!;
       expect(state(), 'Saved: this is what every device reads.');
       expect(
         tester
             .widget<FilledButton>(
-              find.byKey(const Key('tsm-settings-config-save')),
+              inner<FilledButton>(
+                find.byKey(const Key('tsm-settings-config-save')),
+              ),
             )
             .onPressed,
         isNull,

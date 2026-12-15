@@ -17,6 +17,7 @@ import 'package:tom_secrets_ui/screenshots.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 void main() {
   setUpAll(tomSecretsLoadScreenshotFonts);
@@ -36,14 +37,17 @@ void main() {
       tester.view.physicalSize = TomSecretsScreenshotSizes.desktop;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
+      final stores = await demoStores();
       await tester.pumpWidget(
-        TomSecretsApp(
-          host: TomSecretsHost(
-            service: FakeHost(FakeService(await demoStores())),
-            preferences: TomSecretsMemoryPreferences(),
-            osUnlock: TomSecretsOsUnlockHost(
-              store: TomInMemoryGatedSecretStore(),
-              label: unlock,
+        inPackage(
+          () => TomSecretsApp(
+            host: TomSecretsHost(
+              service: FakeHost(FakeService(stores)),
+              preferences: TomSecretsMemoryPreferences(),
+              osUnlock: TomSecretsOsUnlockHost(
+                store: TomInMemoryGatedSecretStore(),
+                label: unlock,
+              ),
             ),
           ),
         ),

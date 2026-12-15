@@ -18,6 +18,7 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
 import 'package:tom_secrets_ui/settings_index_check.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -67,17 +68,19 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: FakeHost(service),
-          preferences: TomSecretsMemoryPreferences(),
-          clipboard: _Clipboard(),
-          loginItem: _Login(),
-          captureGuard: _Capture(),
-          openUrl: (url) async {
-            opened.add(url);
-            return true;
-          },
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: FakeHost(service),
+            preferences: TomSecretsMemoryPreferences(),
+            clipboard: _Clipboard(),
+            loginItem: _Login(),
+            captureGuard: _Capture(),
+            openUrl: (url) async {
+              opened.add(url);
+              return true;
+            },
+          ),
         ),
       ),
     );
@@ -121,7 +124,7 @@ void main() {
   }
 
   String hint(WidgetTester tester) => tester
-      .widget<TextField>(find.byKey(const Key('tsm-search')))
+      .widget<TextField>(inner<TextField>(find.byKey(const Key('tsm-search'))))
       .decoration!
       .hintText!;
 
@@ -165,7 +168,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<TextField>(find.byKey(const Key('tsm-search')))
+          .widget<TextField>(
+            inner<TextField>(find.byKey(const Key('tsm-search'))),
+          )
           .controller!
           .text,
       isEmpty,
@@ -211,7 +216,9 @@ void main() {
     expect(hint(tester), 'Search every vault');
     expect(
       tester
-          .widget<TextField>(find.byKey(const Key('tsm-search')))
+          .widget<TextField>(
+            inner<TextField>(find.byKey(const Key('tsm-search'))),
+          )
           .controller!
           .text,
       isEmpty,

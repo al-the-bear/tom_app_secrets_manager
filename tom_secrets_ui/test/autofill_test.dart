@@ -23,6 +23,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 /// The vector the Swift package's tests open
 /// (`tom_secrets_app/macos/TomSecretsAutofillKit/Tests/...`).
@@ -461,12 +462,14 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        TomSecretsApp(
-          host: TomSecretsHost(
-            service: FakeHost(service),
-            preferences: TomSecretsMemoryPreferences(),
-            clipboard: _Clipboard(),
-            autofill: port,
+        inPackage(
+          () => TomSecretsApp(
+            host: TomSecretsHost(
+              service: FakeHost(service),
+              preferences: TomSecretsMemoryPreferences(),
+              clipboard: _Clipboard(),
+              autofill: port,
+            ),
           ),
         ),
       );
@@ -632,7 +635,10 @@ void main() {
       await wait(tester);
       expect(find.byKey(const Key('tsm-passkey-vault-dialog')), findsOneWidget);
       final save = find.byKey(const Key('tsm-passkey-vault-save'));
-      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      expect(
+        tester.widget<FilledButton>(inner<FilledButton>(save)).onPressed,
+        isNull,
+      );
       await tester.tap(find.byKey(const Key('tsm-passkey-vault-team')));
       await tester.pump();
       await tester.tap(save);
@@ -683,7 +689,11 @@ void main() {
       await wait(tester);
       await tester.ensureVisible(find.byKey(const Key('tsm-autofill-system')));
       expect(
-        tester.widget<Text>(find.byKey(const Key('tsm-autofill-system'))).data,
+        tester
+            .widget<Text>(
+              inner<Text>(find.byKey(const Key('tsm-autofill-system'))),
+            )
+            .data,
         contains('Turn on Tom Secrets Manager'),
       );
       port.current = const TomSecretsAutofillState(

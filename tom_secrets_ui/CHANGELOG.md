@@ -2,6 +2,21 @@
 
 ## 0.1.0
 
+- Texts from resources, first screens (tsm_i18n4): the gate screens, the
+  First run, the service choice, the PIN fields, the GitHub sign-in, the
+  rewritten-branch questions, the other builds, the main shell and its
+  banners, the password field and the emergency-sheet offer read every text
+  from `lib/resources/tom_secrets_ui_en.json` through Tom components, and
+  every interactive element is declared in `tom_secrets_ui_auth.json`;
+  buttons and shortcuts run as Tom actions (`TomSecretsActions`);
+  `TomSecretsApp` and the screens are Tom widgets that carry their scope;
+  `tomSecretsInScopeOf` for the screens not moved yet. API: `TomSecretsGateCard`
+  takes `titleId`, `TomSecretsDemoBanner` `hintId`, `TomSecretsReminderBanner`
+  `openButtonId`, `TomSecretsPinFields` `again`, `tomSecretsPinProblem`
+  answers `TomSecretsPinProblem`, `TomSecretsPasswordInput` an optional
+  `tomId`; the moved widgets' constructors are no longer `const`;
+  `tomSecretsBuildName` became `tomSecretsBuildParams`;
+  `tomSecretsSetUpAgainRecordNote` is gone (its text is in the resources).
 - The theme as a resource (tsm_i18n3): `lib/resources/tom_secrets_ui_theme.json`
   (an asset), read with `tomSecretsLoadTheme`, installed with
   `tomSecretsInstallTheme`; `tomSecretsTheme`, `TomSecretsSpacing` (now

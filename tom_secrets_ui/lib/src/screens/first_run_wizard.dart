@@ -14,19 +14,21 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_credentials_ui/tom_credentials_ui.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../ports/desktop_ports.dart';
 import '../state/first_run_model.dart';
 import '../state/os_unlock.dart';
 import '../state/service_connection.dart';
+import '../widgets/actions.dart';
 import '../widgets/emergency_sheet_offer.dart';
 import '../widgets/style.dart';
 
 /// The wizard.
-class TomSecretsFirstRunWizard extends StatefulWidget {
+class TomSecretsFirstRunWizard extends TomStatefulWidget {
   /// The wizard over [model].
-  const TomSecretsFirstRunWizard({super.key, required this.model});
+  TomSecretsFirstRunWizard({super.key, required this.model});
 
   /// Its state.
   final TomSecretsFirstRunModel model;
@@ -35,8 +37,10 @@ class TomSecretsFirstRunWizard extends StatefulWidget {
   State<TomSecretsFirstRunWizard> createState() => _WizardState();
 }
 
-class _WizardState extends State<TomSecretsFirstRunWizard> {
+class _WizardState extends TomState<TomSecretsFirstRunWizard> {
   TomSecretsFirstRunModel get m => widget.model;
+
+  late final _actions = TomSecretsActions(widget.constructionScope);
 
   late final _path = TextEditingController(text: m.localPath);
   late final _owner = TextEditingController(text: m.owner);
@@ -100,14 +104,25 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
 
   TomSecretsHost get _host0 => context.read<TomSecretsHost>();
 
+  /// The chip's caption of step [step] (numbered [number]).
+  String _stepLabel(TomSecretsFirstRunStep step, int number) {
+    final path = TomCtr.resolvePath(switch (step) {
+      TomSecretsFirstRunStep.primary => 'firstRun.steps.vaultText',
+      TomSecretsFirstRunStep.protection => 'firstRun.steps.protectionText',
+      TomSecretsFirstRunStep.machine => 'firstRun.steps.machineText',
+      TomSecretsFirstRunStep.done => 'firstRun.steps.doneText',
+    }, widget.constructionScope);
+    return TomCtr.text(path, 'label', {'number': number});
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final theme = Theme.of(context);
     final steps = [
-      ('The vault', Icons.inventory_2_outlined),
-      ('Protection', Icons.shield_outlined),
-      ('This machine', Icons.computer_outlined),
-      ('Done', Icons.check_circle_outline),
+      (TomSecretsFirstRunStep.primary, Icons.inventory_2_outlined),
+      (TomSecretsFirstRunStep.protection, Icons.shield_outlined),
+      (TomSecretsFirstRunStep.machine, Icons.computer_outlined),
+      (TomSecretsFirstRunStep.done, Icons.check_circle_outline),
     ];
     return Scaffold(
       body: Center(
@@ -131,8 +146,8 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
                         ),
                         SizedBox(width: TomSecretsSpacing.m),
                         Expanded(
-                          child: Text(
-                            'Set up Tom Secrets Manager',
+                          child: TomText(
+                            tomId: 'firstRun.titleText',
                             style: theme.textTheme.titleLarge,
                           ),
                         ),
@@ -141,7 +156,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
                     SizedBox(height: TomSecretsSpacing.l),
                     Row(
                       children: [
-                        for (final (i, (label, icon)) in steps.indexed) ...[
+                        for (final (i, (step, icon)) in steps.indexed) ...[
                           if (i > 0)
                             Expanded(
                               child: Divider(
@@ -153,7 +168,9 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
                               ),
                             ),
                           TomSecretsChip(
-                            i == m.step.index ? '${i + 1}  $label' : '${i + 1}',
+                            i == m.step.index
+                                ? _stepLabel(step, i + 1)
+                                : '${i + 1}',
                             icon: icon,
                             colour: i == m.step.index
                                 ? theme.colorScheme.primary
@@ -233,15 +250,15 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
   Widget _buttons() {
     final c = context.read<TomSecretsServiceConnection>();
     if (m.step == TomSecretsFirstRunStep.done) {
-      return FilledButton.icon(
+      return TomFilledButton(
+        tomId: 'firstRun.navigation.finishButton',
         key: const Key('tsm-fr-finish'),
-        onPressed: () => unawaited(_finish(c)),
-        icon: const Icon(Icons.arrow_forward),
-        label: Text(
-          c.phase == TomSecretsConnectionPhase.attached
-              ? 'Open my vaults'
-              : 'Continue',
+        params: {'attached': c.phase == TomSecretsConnectionPhase.attached},
+        onPressed: _actions.trigger(
+          'firstRun.navigation.finishButton',
+          () => _finish(c),
         ),
+        icon: const Icon(Icons.arrow_forward),
       );
     }
     final blocker = m.blocker;
@@ -249,10 +266,12 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
     return Row(
       children: [
         if (m.step != TomSecretsFirstRunStep.primary)
-          TextButton(
+          TomTextButton(
+            tomId: 'firstRun.navigation.backButton',
             key: const Key('tsm-fr-back'),
-            onPressed: m.busy ? null : m.back,
-            child: const Text('Back'),
+            onPressed: m.busy
+                ? null
+                : _actions.trigger('firstRun.navigation.backButton', m.back),
           ),
         const Spacer(),
         if (blocker != null)
@@ -274,14 +293,16 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
             child: CircularProgressIndicator(strokeWidth: 2),
           )
         else
-          FilledButton(
+          TomFilledButton(
+            tomId: last
+                ? 'firstRun.navigation.setupButton'
+                : 'firstRun.navigation.nextButton',
             key: Key(last ? 'tsm-fr-setup' : 'tsm-fr-next'),
             onPressed: blocker != null
                 ? null
                 : last
-                ? () => unawaited(m.setUp())
-                : m.next,
-            child: Text(last ? 'Set up this machine' : 'Next'),
+                ? _actions.trigger('firstRun.navigation.setupButton', m.setUp)
+                : _actions.trigger('firstRun.navigation.nextButton', m.next),
           ),
       ],
     );
@@ -294,17 +315,24 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
     children: [
       _demoCard(),
       SizedBox(height: TomSecretsSpacing.l),
-      SegmentedButton<bool>(
-        segments: const [
+      TomSegmentedButton<bool>(
+        tomId: 'firstRun.primary.sourceSelect',
+        segments: [
           ButtonSegment(
             value: false,
-            icon: Icon(Icons.inventory_2_outlined),
-            label: Text('Set up the vault here', key: Key('tsm-fr-here')),
+            icon: const Icon(Icons.inventory_2_outlined),
+            label: TomText(
+              tomId: 'firstRun.primary.hereOption',
+              key: const Key('tsm-fr-here'),
+            ),
           ),
           ButtonSegment(
             value: true,
-            icon: Icon(Icons.devices_outlined),
-            label: Text('Pair with another desktop', key: Key('tsm-fr-pair')),
+            icon: const Icon(Icons.devices_outlined),
+            label: TomText(
+              tomId: 'firstRun.primary.pairOption',
+              key: const Key('tsm-fr-pair'),
+            ),
           ),
         ],
         selected: {m.byPairing},
@@ -331,21 +359,16 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           children: [
             Icon(Icons.science_outlined, color: theme.colorScheme.primary),
             SizedBox(width: TomSecretsSpacing.m),
-            const Expanded(
-              child: Text(
-                'Just looking? One click gives you a demo vault of your own on '
-                'GitHub: demo entries to browse, edit and add to. Anything '
-                'stored there is public.',
-              ),
-            ),
+            Expanded(child: TomText(tomId: 'firstRun.primary.demoText')),
             SizedBox(width: TomSecretsSpacing.m),
-            FilledButton.tonalIcon(
+            TomFilledButton(
+              tomId: 'firstRun.primary.demoButton',
               key: const Key('tsm-fr-demo'),
+              tonal: true,
               onPressed: m.busy || m.receiving
                   ? null
-                  : () => unawaited(m.tryDemo()),
+                  : _actions.trigger('firstRun.primary.demoButton', m.tryDemo),
               icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text('Try the demo vault'),
             ),
           ],
         ),
@@ -359,24 +382,19 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'On a desktop that is set up, open Pairing and choose "Pair a '
-          'device": it shows an address and a code. This machine gets the '
-          'vaults and keys you choose there; you only type the master '
-          'password here.',
+        TomText(
+          tomId: 'firstRun.pairing.introText',
           style: theme.textTheme.bodyMedium,
         ),
         SizedBox(height: TomSecretsSpacing.m),
-        TextField(
+        TomTextField(
+          tomId: 'firstRun.pairing.addressField',
           key: const Key('tsm-fr-pair-address'),
+          params: {'canFind': m.canFind},
           controller: _pairAddress,
           enabled: receipt == null && !m.receiving,
-          decoration: InputDecoration(
-            labelText: m.canFind
-                ? 'Its address (as shown; leave it empty on the same '
-                      'network)'
-                : 'Its address (as shown, e.g. 192.168.1.20:47900)',
-            prefixIcon: const Icon(Icons.lan_outlined),
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.lan_outlined),
           ),
           onChanged: (v) {
             m.pairAddress = v;
@@ -384,13 +402,13 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           },
         ),
         SizedBox(height: TomSecretsSpacing.s),
-        TextField(
+        TomTextField(
+          tomId: 'firstRun.pairing.codeField',
           key: const Key('tsm-fr-pair-code'),
           controller: _pairCode,
           enabled: receipt == null && !m.receiving,
           autocorrect: false,
           decoration: const InputDecoration(
-            labelText: 'The code (e.g. 7-guitar-orbit)',
             prefixIcon: Icon(Icons.password_outlined),
           ),
           onChanged: (v) {
@@ -399,19 +417,13 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           },
         ),
         SizedBox(height: TomSecretsSpacing.s),
-        TextField(
+        TomTextField(
+          tomId: 'firstRun.pairing.relayField',
           key: const Key('tsm-fr-pair-relay'),
           controller: _pairRelay,
           enabled: receipt == null && !m.receiving,
           autocorrect: false,
           decoration: const InputDecoration(
-            labelText:
-                'The relay it names (optional, e.g. tsm:https://relay.example '
-                'or github:owner/repo)',
-            helperText:
-                'When the other machine is not on this network or the VPN: '
-                'the pairing goes through that relay server or GitHub '
-                'repository instead (tried after the address).',
             prefixIcon: Icon(Icons.hub_outlined),
           ),
           onChanged: (v) {
@@ -422,16 +434,12 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
         if (_pairRelay.text.trim().startsWith('github:')) ...[
           SizedBox(height: TomSecretsSpacing.s),
           TomSecretsPasswordInput(
+            tomId: 'firstRun.pairing.relayTokenField',
             fieldKey: const Key('tsm-fr-pair-relay-token'),
             controller: _pairRelayToken,
             enabled: receipt == null && !m.receiving,
-            decoration: const InputDecoration(
-              labelText: 'This machine\'s GitHub token for that repository',
-              helperText:
-                  'A fine-grained token with contents read and write: the '
-                  'pairing needs the repository before it starts. It also '
-                  'opens the primary when that lives there.',
-              prefixIcon: Icon(Icons.key_outlined),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.key_outlined),
             ),
             onChanged: (v) {
               m.pairRelayToken = v;
@@ -440,30 +448,24 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           ),
         ],
         SizedBox(height: TomSecretsSpacing.s),
-        TextField(
+        TomTextField(
+          tomId: 'firstRun.pairing.linkField',
           key: const Key('tsm-fr-pair-link'),
           controller: _pairLink,
           enabled: receipt == null && !m.receiving,
-          decoration: const InputDecoration(
-            labelText: 'This machine\'s approval link (optional)',
-            helperText:
-                'A VPN or LAN address of this machine and a port, e.g. '
-                '10.8.0.6:47731: the other machine then answers this one\'s '
-                'prompts. Empty: no link.',
-            prefixIcon: Icon(Icons.link),
-          ),
+          decoration: const InputDecoration(prefixIcon: Icon(Icons.link)),
           onChanged: (v) {
             m.pairLink = v;
             m.changed();
           },
         ),
         SizedBox(height: TomSecretsSpacing.s),
-        TextField(
+        TomTextField(
+          tomId: 'firstRun.pairing.hostField',
           key: const Key('tsm-fr-pair-host'),
           controller: _host,
           enabled: receipt == null && !m.receiving,
           decoration: const InputDecoration(
-            labelText: 'This machine\'s name',
             prefixIcon: Icon(Icons.computer_outlined),
           ),
           onChanged: (v) {
@@ -478,13 +480,17 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
             child: m.receiving
                 ? Padding(
                     padding: EdgeInsets.all(TomSecretsSpacing.s),
-                    child: Text('Waiting for the other machine…'),
+                    child: TomText(tomId: 'firstRun.pairing.waitingText'),
                   )
-                : FilledButton.tonalIcon(
+                : TomFilledButton(
+                    tomId: 'firstRun.pairing.pairButton',
                     key: const Key('tsm-fr-pair-receive'),
+                    tonal: true,
                     icon: const Icon(Icons.download_outlined),
-                    label: const Text('Pair'),
-                    onPressed: () => unawaited(m.receive()),
+                    onPressed: _actions.trigger(
+                      'firstRun.pairing.pairButton',
+                      m.receive,
+                    ),
                   ),
           )
         else ...[
@@ -498,22 +504,33 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Paired with ${receipt.giver} '
-                  '(${m.pairedThrough ?? m.pairAddress}). It gave:',
+                TomText(
+                  tomId: 'firstRun.pairing.pairedText',
+                  params: {
+                    'giver': receipt.giver,
+                    'through': m.pairedThrough ?? m.pairAddress,
+                  },
                   style: theme.textTheme.titleSmall,
                 ),
                 for (final v in receipt.bundle.vaults)
-                  Text(
-                    '${v.name}${v.primary ? ' (primary)' : ''} — ${v.locator}',
+                  TomText(
+                    tomId: 'firstRun.pairing.vaultText',
+                    params: {
+                      'name': v.name,
+                      'primary': v.primary,
+                      'locator': v.locator,
+                    },
                   ),
                 if (receipt.bundle.configYaml != null)
-                  const Text('the shared configuration'),
+                  TomText(tomId: 'firstRun.pairing.configText'),
                 for (final t in receipt.bundle.tokens)
-                  Text('a GitHub token for ${t.repository}'),
+                  TomText(
+                    tomId: 'firstRun.pairing.tokenText',
+                    params: {'repository': t.repository},
+                  ),
                 SizedBox(height: TomSecretsSpacing.xs),
-                Text(
-                  'Nothing is stored before "Set up this machine".',
+                TomText(
+                  tomId: 'firstRun.pairing.nothingStoredText',
                   style: theme.textTheme.bodySmall,
                 ),
               ],
@@ -521,11 +538,11 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           ),
           SizedBox(height: TomSecretsSpacing.m),
           TomSecretsPasswordInput(
+            tomId: 'firstRun.pairing.passwordField',
             fieldKey: const Key('tsm-fr-pair-password'),
             controller: _pairPassword,
-            decoration: const InputDecoration(
-              labelText: 'Master password of the primary vault',
-              prefixIcon: Icon(Icons.lock_outline),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.lock_outline),
             ),
             onChanged: (v) {
               m.password = v;
@@ -542,40 +559,53 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'The primary vault holds your secrets and the keys of every other '
-          'vault: unlocking it opens them all.',
+        TomText(
+          tomId: 'firstRun.vault.introText',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         SizedBox(height: TomSecretsSpacing.m),
-        SegmentedButton<bool>(
-          segments: const [
+        TomSegmentedButton<bool>(
+          tomId: 'firstRun.vault.createSelect',
+          segments: [
             ButtonSegment(
               value: true,
-              icon: Icon(Icons.add_circle_outline),
-              label: Text('Create a new vault', key: Key('tsm-fr-create')),
+              icon: const Icon(Icons.add_circle_outline),
+              label: TomText(
+                tomId: 'firstRun.vault.createOption',
+                key: const Key('tsm-fr-create'),
+              ),
             ),
             ButtonSegment(
               value: false,
-              icon: Icon(Icons.folder_open_outlined),
-              label: Text('Open an existing one', key: Key('tsm-fr-open')),
+              icon: const Icon(Icons.folder_open_outlined),
+              label: TomText(
+                tomId: 'firstRun.vault.openOption',
+                key: const Key('tsm-fr-open'),
+              ),
             ),
           ],
           selected: {m.create},
           onSelectionChanged: (s) => m.create = s.single,
         ),
         SizedBox(height: TomSecretsSpacing.s),
-        SegmentedButton<bool>(
-          segments: const [
+        TomSegmentedButton<bool>(
+          tomId: 'firstRun.vault.placeSelect',
+          segments: [
             ButtonSegment(
               value: false,
-              icon: Icon(Icons.computer_outlined),
-              label: Text('On this computer', key: Key('tsm-fr-local')),
+              icon: const Icon(Icons.computer_outlined),
+              label: TomText(
+                tomId: 'firstRun.vault.localOption',
+                key: const Key('tsm-fr-local'),
+              ),
             ),
             ButtonSegment(
               value: true,
-              icon: Icon(Icons.cloud_outlined),
-              label: Text('In a GitHub repository', key: Key('tsm-fr-github')),
+              icon: const Icon(Icons.cloud_outlined),
+              label: TomText(
+                tomId: 'firstRun.vault.gitHubOption',
+                key: const Key('tsm-fr-github'),
+              ),
             ),
           ],
           selected: {m.onGitHub},
@@ -586,11 +616,11 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           Row(
             children: [
               Expanded(
-                child: TextField(
+                child: TomTextField(
+                  tomId: 'firstRun.vault.pathField',
                   key: const Key('tsm-fr-path'),
                   controller: _path,
                   decoration: const InputDecoration(
-                    labelText: 'Vault file',
                     prefixIcon: Icon(Icons.description_outlined),
                   ),
                   onChanged: (v) {
@@ -601,20 +631,23 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
               ),
               if (files != null) ...[
                 SizedBox(width: TomSecretsSpacing.s),
-                IconButton(
+                TomIconButton(
+                  tomId: 'firstRun.vault.chooseIconButton',
                   key: const Key('tsm-fr-choose'),
-                  tooltip: 'Choose…',
                   icon: const Icon(Icons.folder_outlined),
-                  onPressed: () async {
-                    final path = await files.choosePath(
-                      save: m.create,
-                      suggestedName: 'primary.kdbx',
-                    );
-                    if (path == null) return;
-                    _path.text = path;
-                    m.localPath = path;
-                    m.changed();
-                  },
+                  onPressed: _actions.trigger(
+                    'firstRun.vault.chooseIconButton',
+                    () async {
+                      final path = await files.choosePath(
+                        save: m.create,
+                        suggestedName: 'primary.kdbx',
+                      );
+                      if (path == null) return;
+                      _path.text = path;
+                      m.localPath = path;
+                      m.changed();
+                    },
+                  ),
                 ),
               ],
             ],
@@ -622,16 +655,17 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
         else
           ..._gitHubFields(),
         SizedBox(height: TomSecretsSpacing.l),
-        Text('Master password', style: Theme.of(context).textTheme.titleSmall),
+        TomText(
+          tomId: 'firstRun.vault.passwordText',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
         SizedBox(height: TomSecretsSpacing.s),
         if (m.create) ...[
           TomSecretsPasswordInput(
+            tomId: 'firstRun.vault.passwordField',
             fieldKey: const Key('tsm-fr-password'),
             controller: _password,
-            decoration: const InputDecoration(
-              labelText: 'Master password',
-              prefixIcon: Icon(Icons.password),
-            ),
+            decoration: InputDecoration(prefixIcon: const Icon(Icons.password)),
             onChanged: (v) {
               m.password = v;
               m.changed();
@@ -639,21 +673,18 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           ),
           SizedBox(height: TomSecretsSpacing.s),
           TomSecretsPasswordInput(
+            tomId: 'firstRun.vault.repeatField',
             fieldKey: const Key('tsm-fr-repeat'),
             controller: _repeat,
-            decoration: const InputDecoration(
-              labelText: 'The same again',
-              prefixIcon: Icon(Icons.password),
-            ),
+            decoration: InputDecoration(prefixIcon: const Icon(Icons.password)),
             onChanged: (v) {
               m.repeat = v;
               m.changed();
             },
           ),
           SizedBox(height: TomSecretsSpacing.s),
-          Text(
-            'Nobody can recover it for you: keep it where you keep your '
-            'other recovery codes.',
+          TomText(
+            tomId: 'firstRun.vault.recoveryText',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ] else
@@ -679,10 +710,10 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
       Row(
         children: [
           Expanded(
-            child: TextField(
+            child: TomTextField(
+              tomId: 'firstRun.vault.ownerField',
               key: const Key('tsm-fr-owner'),
               controller: _owner,
-              decoration: const InputDecoration(labelText: 'Owner'),
               onChanged: (v) => repositoryEdited(() => m.owner = v),
             ),
           ),
@@ -691,21 +722,21 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
             child: Text('/'),
           ),
           Expanded(
-            child: TextField(
+            child: TomTextField(
+              tomId: 'firstRun.vault.repositoryField',
               key: const Key('tsm-fr-repository'),
               controller: _repository,
-              decoration: const InputDecoration(labelText: 'Repository'),
               onChanged: (v) => repositoryEdited(() => m.repository = v),
             ),
           ),
         ],
       ),
       SizedBox(height: TomSecretsSpacing.s),
-      TextField(
+      TomTextField(
+        tomId: 'firstRun.vault.repositoryPathField',
         key: const Key('tsm-fr-repo-path'),
         controller: _repositoryPath,
         decoration: const InputDecoration(
-          labelText: 'File in the repository',
           prefixIcon: Icon(Icons.description_outlined),
         ),
         onChanged: (v) {
@@ -714,11 +745,8 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
         },
       ),
       SizedBox(height: TomSecretsSpacing.s),
-      Text(
-        'The repository is private and has a first commit (create it with a '
-        'README). The token is a fine-grained personal access token for this '
-        'repository with read and write access to its contents; it is kept '
-        'in this machine\'s keychain.',
+      TomText(
+        tomId: 'firstRun.vault.gitHubText',
         style: Theme.of(context).textTheme.bodySmall,
       ),
       SizedBox(height: TomSecretsSpacing.s),
@@ -727,25 +755,27 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
         runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          OutlinedButton.icon(
+          TomOutlinedButton(
+            tomId: 'firstRun.vault.tokenButton',
             key: const Key('tsm-fr-token'),
+            params: {'hasToken': m.hasToken},
             icon: const Icon(Icons.vpn_key_outlined),
-            label: Text(m.hasToken ? 'Replace the token…' : 'Enter a token…'),
-            onPressed: () async {
+            onPressed: _actions.trigger('firstRun.vault.tokenButton', () async {
               final token = await showTomTokenDialog(
                 context,
                 host: tomSecretsGitHubHost,
               );
               if (token != null) await m.storeToken(token);
-            },
+            }),
           ),
-          FilledButton.tonalIcon(
+          TomFilledButton(
+            tomId: 'firstRun.vault.checkButton',
             key: const Key('tsm-fr-check'),
+            tonal: true,
             icon: const Icon(Icons.verified_outlined),
-            label: const Text('Check the repository'),
             onPressed: m.owner.trim().isEmpty || m.repository.trim().isEmpty
                 ? null
-                : () async {
+                : _actions.trigger('firstRun.vault.checkButton', () async {
                     try {
                       await withTomTokenFlow(
                         context,
@@ -755,7 +785,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
                     } on TomSecretsFirstRunException catch (e) {
                       m.fail(e.message);
                     }
-                  },
+                  }),
           ),
         ],
       ),
@@ -771,33 +801,41 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
             ),
             SizedBox(width: TomSecretsSpacing.s),
             Expanded(
-              child: Text(
-                'The token sees ${m.owner.trim()}/${m.repository.trim()} '
-                '(branch ${check.defaultBranch}). '
-                '${m.tokenExpires == null ? 'GitHub reports no expiry.' : 'It expires on ${date(m.tokenExpires!)}.'}',
+              child: TomText(
+                tomId: 'firstRun.vault.checkedText',
+                params: {
+                  'owner': m.owner.trim(),
+                  'repository': m.repository.trim(),
+                  'branch': check.defaultBranch,
+                  'expires': m.tokenExpires == null
+                      ? null
+                      : date(m.tokenExpires!),
+                },
               ),
             ),
             if (check.expires == null)
-              TextButton(
+              TomTextButton(
+                tomId: 'firstRun.vault.expiryButton',
                 key: const Key('tsm-fr-expiry'),
-                child: Text(
-                  m.tokenExpires == null ? 'Set its expiry…' : 'Change…',
+                params: {'hasExpiry': m.tokenExpires != null},
+                onPressed: _actions.trigger(
+                  'firstRun.vault.expiryButton',
+                  () async {
+                    final now = DateTime.now();
+                    final picked = await showDatePicker(
+                      context: context,
+                      firstDate: now,
+                      lastDate: now.add(const Duration(days: 366 * 2)),
+                      initialDate:
+                          m.tokenExpires?.toLocal() ??
+                          now.add(const Duration(days: 90)),
+                    );
+                    if (picked != null) {
+                      m.tokenExpires = picked.toUtc();
+                      m.changed();
+                    }
+                  },
                 ),
-                onPressed: () async {
-                  final now = DateTime.now();
-                  final picked = await showDatePicker(
-                    context: context,
-                    firstDate: now,
-                    lastDate: now.add(const Duration(days: 366 * 2)),
-                    initialDate:
-                        m.tokenExpires?.toLocal() ??
-                        now.add(const Duration(days: 90)),
-                  );
-                  if (picked != null) {
-                    m.tokenExpires = picked.toUtc();
-                    m.changed();
-                  }
-                },
               ),
           ],
         ),
@@ -828,20 +866,22 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (m.openIsOuter) ...[
-            Text(
-              '${m.fileName} is outer encrypted. Give its repository key: '
-              'it is kept in this machine\'s keychain.',
+            TomText(
+              tomId: 'firstRun.protection.outerText',
+              params: {'fileName': m.fileName},
             ),
             SizedBox(height: TomSecretsSpacing.s),
             Row(
               children: [
                 Expanded(
                   child: TomSecretsPasswordInput(
+                    tomId: 'firstRun.protection.repositoryKeyField',
                     fieldKey: const Key('tsm-fr-repokey'),
                     controller: _repositoryKey,
-                    decoration: const InputDecoration(
-                      labelText: 'Repository key (base64)',
-                      prefixIcon: Icon(Icons.enhanced_encryption_outlined),
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(
+                        Icons.enhanced_encryption_outlined,
+                      ),
                     ),
                     onChanged: (v) {
                       m.openRepositoryKey = v;
@@ -851,60 +891,73 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
                 ),
                 if (files != null) ...[
                   SizedBox(width: TomSecretsSpacing.s),
-                  OutlinedButton(
+                  TomOutlinedButton(
+                    tomId: 'firstRun.protection.loadButton',
                     key: const Key('tsm-fr-repokey-load'),
-                    onPressed: () async {
-                      final picked = await files.pick();
-                      if (picked == null) return;
-                      final text = utf8
-                          .decode(picked.bytes, allowMalformed: true)
-                          .trim();
-                      _repositoryKey.text = text;
-                      m.openRepositoryKey = text;
-                      m.changed();
-                    },
-                    child: const Text('From a file…'),
+                    onPressed: _actions.trigger(
+                      'firstRun.protection.loadButton',
+                      () async {
+                        final picked = await files.pick();
+                        if (picked == null) return;
+                        final text = utf8
+                            .decode(picked.bytes, allowMalformed: true)
+                            .trim();
+                        _repositoryKey.text = text;
+                        m.openRepositoryKey = text;
+                        m.changed();
+                      },
+                    ),
                   ),
                 ],
               ],
             ),
           ] else
-            Text(
-              '${m.fileName} has no outer encryption. '
-              '${m.openKeyFile == null ? 'No key file was chosen with the password.' : 'The key file ${m.openKeyFile!.name} is kept in this machine\'s keychain.'}',
+            TomText(
+              tomId: 'firstRun.protection.plainText',
+              params: {'fileName': m.fileName, 'keyFile': m.openKeyFile?.name},
             ),
         ],
       );
     }
+    final keyFileSection = TomCtr.resolvePath(
+      'firstRun.protection.keyFileSection',
+      TomScope.current,
+    );
+    final outerSection = TomCtr.resolvePath(
+      'firstRun.protection.outerSection',
+      TomScope.current,
+    );
+    final emergencySheetSection = TomCtr.resolvePath(
+      'firstRun.protection.emergencySheetSection',
+      TomScope.current,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Both layers are optional. Each adds a key you must not lose: '
-          'without it the vault cannot be opened on another machine.',
+        TomText(
+          tomId: 'firstRun.protection.introText',
           style: theme.textTheme.bodyMedium,
         ),
         SizedBox(height: TomSecretsSpacing.s),
         TomSecretsSection(
-          title: 'Key file',
+          title: TomCtr.text(keyFileSection, 'title'),
           icon: Icons.key_outlined,
-          trailing: Switch(
+          trailing: TomSwitch(
+            tomId: 'firstRun.protection.keyFileSwitch',
             key: const Key('tsm-fr-keyfile-switch'),
             value: m.useKeyFile,
             onChanged: (v) => m.useKeyFile = v,
           ),
           children: [
-            const Text(
-              'A KeePass key file joins the master password: the vault opens '
-              'only with both. It never goes to GitHub; this machine keeps it '
-              'in its keychain.',
-            ),
+            TomText(tomId: 'firstRun.protection.keyFileText'),
             if (m.useKeyFile) ...[
               SizedBox(height: TomSecretsSpacing.s),
               _copyRow(
                 key: const Key('tsm-fr-keyfile-save'),
                 saved: m.keyFileSaved,
-                what: 'the key file',
+                savedId: 'firstRun.protection.keyFileSavedText',
+                unsavedId: 'firstRun.protection.keyFileUnsavedText',
+                buttonId: 'firstRun.protection.keyFileSaveButton',
                 onSave: files == null
                     ? null
                     : () => _saveCopy(
@@ -917,34 +970,37 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           ],
         ),
         TomSecretsSection(
-          title: 'Outer encryption',
+          title: TomCtr.text(outerSection, 'title'),
           icon: Icons.enhanced_encryption_outlined,
-          trailing: Switch(
+          trailing: TomSwitch(
+            tomId: 'firstRun.protection.outerEncryptionSwitch',
             key: const Key('tsm-fr-outer-switch'),
             value: m.useOuter,
             onChanged: (v) => m.useOuter = v,
           ),
           children: [
-            Text(
-              'The file is encrypted once more under a repository key '
-              '(${m.useOuter ? m.fileName : 'primary.kdbx.tsmx'}), so the '
-              'repository holds nothing other KeePass apps or GitHub can '
-              'read without it.',
+            TomText(
+              tomId: 'firstRun.protection.outerEncryptionText',
+              params: {
+                'fileName': m.useOuter ? m.fileName : 'primary.kdbx.tsmx',
+              },
             ),
             if (m.useOuter) ...[
               SizedBox(height: TomSecretsSpacing.s),
-              DropdownButtonFormField<TomSecretsOuterCipher>(
+              TomDropdownButtonFormField<TomSecretsOuterCipher>(
+                tomId: 'firstRun.protection.cipherSelect',
                 key: const Key('tsm-fr-cipher'),
-                initialValue: m.cipher,
-                decoration: const InputDecoration(labelText: 'Cipher'),
-                items: const [
-                  DropdownMenuItem(
+                value: m.cipher,
+                items: [
+                  TomDropdownMenuItem(
+                    tomId: 'firstRun.protection.xchachaOption',
                     value: TomSecretsOuterCipher.xchacha20Poly1305,
-                    child: Text('XChaCha20-Poly1305 (recommended)'),
+                    child: TomText(tomId: 'firstRun.protection.xchachaOption'),
                   ),
-                  DropdownMenuItem(
+                  TomDropdownMenuItem(
+                    tomId: 'firstRun.protection.aesOption',
                     value: TomSecretsOuterCipher.aes256Gcm,
-                    child: Text('AES-256-GCM'),
+                    child: TomText(tomId: 'firstRun.protection.aesOption'),
                   ),
                 ],
                 onChanged: (v) {
@@ -956,7 +1012,9 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
               _copyRow(
                 key: const Key('tsm-fr-repokey-save'),
                 saved: m.repositoryKeySaved,
-                what: 'the repository key',
+                savedId: 'firstRun.protection.repositoryKeySavedText',
+                unsavedId: 'firstRun.protection.repositoryKeyUnsavedText',
+                buttonId: 'firstRun.protection.repositoryKeySaveButton',
                 onSave: files == null
                     ? null
                     : () => _saveCopy(
@@ -969,14 +1027,14 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           ],
         ),
         if (m.useKeyFile || m.useOuter)
-          Text(
-            'They are due for rotation in $tomSecretsPrimaryKeyMonths months; '
-            'the app reminds you.',
+          TomText(
+            tomId: 'firstRun.protection.rotationText',
+            params: {'months': tomSecretsPrimaryKeyMonths},
             style: theme.textTheme.bodySmall,
           ),
         if (m.locator != null)
           TomSecretsSection(
-            title: 'Emergency sheet',
+            title: TomCtr.text(emergencySheetSection, 'title'),
             icon: Icons.print_outlined,
             children: [
               TomSecretsEmergencySheetOffer(
@@ -988,10 +1046,14 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
     );
   }
 
+  /// A copy's state ([savedId] once [saved], else [unsavedId]) and its
+  /// "Save a copy…" button [buttonId].
   Widget _copyRow({
     required Key key,
     required bool saved,
-    required String what,
+    required String savedId,
+    required String unsavedId,
+    required String buttonId,
     required Future<void> Function()? onSave,
   }) => Row(
     children: [
@@ -1003,18 +1065,12 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
         ),
       ),
       SizedBox(width: TomSecretsSpacing.s),
-      Expanded(
-        child: Text(
-          saved
-              ? 'A copy of $what is saved. Keep it offline.'
-              : 'Save a copy of $what where you keep your recovery codes.',
-        ),
-      ),
+      Expanded(child: TomText(tomId: saved ? savedId : unsavedId)),
       if (onSave != null)
-        OutlinedButton(
+        TomOutlinedButton(
+          tomId: buttonId,
           key: key,
-          onPressed: () => unawaited(onSave()),
-          child: const Text('Save a copy…'),
+          onPressed: _actions.trigger(buttonId, onSave),
         ),
     ],
   );
@@ -1026,27 +1082,27 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
   List<Widget> _quickUnlockChoices() {
     final os = context.watch<TomSecretsOsUnlock>();
     return [
-      Text('After a lock', style: Theme.of(context).textTheme.titleSmall),
+      TomText(
+        tomId: 'firstRun.machine.afterLockText',
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
       if (os.offered && os.offersQuick)
-        CheckboxListTile(
+        TomCheckboxListTile(
+          tomId: 'firstRun.machine.biometricCheckbox',
           key: const Key('tsm-fr-quick-biometric'),
+          params: {'method': os.label},
           contentPadding: EdgeInsets.zero,
           dense: true,
           value: os.quickOn,
           onChanged: (v) => unawaited(os.chooseQuick(v ?? false)),
-          title: Text('Unlock with ${os.label} after a lock'),
         ),
-      CheckboxListTile(
+      TomCheckboxListTile(
+        tomId: 'firstRun.machine.pinCheckbox',
         key: const Key('tsm-fr-pin'),
         contentPadding: EdgeInsets.zero,
         dense: true,
         value: _pinAfter,
         onChanged: (v) => setState(() => _pinAfter = v ?? false),
-        title: const Text('Use a PIN after a lock'),
-        subtitle: const Text(
-          'Asked when the vaults open. After a restart the master password '
-          'is typed once, then the PIN again.',
-        ),
       ),
     ];
   }
@@ -1054,13 +1110,13 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
   Widget _machineStep() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      TextField(
+      TomTextField(
+        tomId: 'firstRun.machine.hostField',
         key: const Key('tsm-fr-host'),
         controller: _host,
         // A paired machine keeps the name the other machine recorded.
         enabled: m.receipt == null,
         decoration: const InputDecoration(
-          labelText: 'This machine\'s name',
           prefixIcon: Icon(Icons.computer_outlined),
         ),
         onChanged: (v) {
@@ -1069,22 +1125,19 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
         },
       ),
       SizedBox(height: TomSecretsSpacing.s),
-      TextField(
+      TomTextField(
+        tomId: 'firstRun.machine.environmentField',
         key: const Key('tsm-fr-env'),
         controller: _environment,
         decoration: const InputDecoration(
-          labelText: 'Default environment (optional, e.g. prod)',
           prefixIcon: Icon(Icons.layers_outlined),
         ),
         onChanged: (v) => m.defaultEnvironment = v,
       ),
-      SwitchListTile(
+      TomSwitchListTile(
+        tomId: 'firstRun.machine.servedSwitch',
         key: const Key('tsm-fr-served'),
         contentPadding: EdgeInsets.zero,
-        title: const Text('Serve only the primary vault'),
-        subtitle: const Text(
-          'Off: this machine serves every vault the primary lists.',
-        ),
         value: m.servesPrimaryOnly,
         onChanged: (v) {
           m.servesPrimaryOnly = v;
@@ -1092,22 +1145,32 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
         },
       ),
       SizedBox(height: TomSecretsSpacing.xs),
-      Text('Lock', style: Theme.of(context).textTheme.titleSmall),
+      TomText(
+        tomId: 'firstRun.machine.lockText',
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
       SizedBox(height: TomSecretsSpacing.s),
       Wrap(
         spacing: 12,
         runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          SegmentedButton<TomSecretsFirstRunLock>(
-            segments: const [
+          TomSegmentedButton<TomSecretsFirstRunLock>(
+            tomId: 'firstRun.machine.lockSelect',
+            segments: [
               ButtonSegment(
                 value: TomSecretsFirstRunLock.idle,
-                label: Text('When idle', key: Key('tsm-fr-lock-idle')),
+                label: TomText(
+                  tomId: 'firstRun.machine.idleOption',
+                  key: const Key('tsm-fr-lock-idle'),
+                ),
               ),
               ButtonSegment(
                 value: TomSecretsFirstRunLock.never,
-                label: Text('Never on its own', key: Key('tsm-fr-lock-never')),
+                label: TomText(
+                  tomId: 'firstRun.machine.neverOption',
+                  key: const Key('tsm-fr-lock-never'),
+                ),
               ),
             ],
             selected: {m.lock},
@@ -1119,11 +1182,11 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           if (m.lock == TomSecretsFirstRunLock.idle)
             SizedBox(
               width: 140,
-              child: TextField(
+              child: TomTextField(
+                tomId: 'firstRun.machine.idleField',
                 key: const Key('tsm-fr-idle'),
                 controller: _idle,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Minutes'),
                 onChanged: (v) {
                   m.idleMinutes = int.tryParse(v.trim()) ?? 0;
                   m.changed();
@@ -1134,33 +1197,37 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
       ),
       SizedBox(height: TomSecretsSpacing.s),
       ..._quickUnlockChoices(),
-      ExpansionTile(
+      TomExpansionTile(
+        tomId: 'firstRun.machine.advancedTile',
+        // The theme's dense list tiles, as ExpansionTile took them.
+        dense: true,
         key: const Key('tsm-fr-advanced'),
         tilePadding: EdgeInsets.zero,
-        title: const Text('Advanced'),
         children: [
-          DropdownButtonFormField<TomSecretsDeviceKeyMode>(
+          TomDropdownButtonFormField<TomSecretsDeviceKeyMode>(
+            tomId: 'firstRun.machine.deviceKeySelect',
             key: const Key('tsm-fr-device-key'),
-            initialValue: m.deviceKey,
-            decoration: const InputDecoration(
-              labelText: 'Where the device settings\' key is kept',
-            ),
-            items: const [
-              DropdownMenuItem(
+            value: m.deviceKey,
+            items: [
+              TomDropdownMenuItem(
+                tomId: 'firstRun.machine.autoOption',
                 value: TomSecretsDeviceKeyMode.auto,
-                child: Text('The keychain where there is one, else the vault'),
+                child: TomText(tomId: 'firstRun.machine.autoOption'),
               ),
-              DropdownMenuItem(
+              TomDropdownMenuItem(
+                tomId: 'firstRun.machine.keychainOption',
                 value: TomSecretsDeviceKeyMode.keychain,
-                child: Text('The keychain'),
+                child: TomText(tomId: 'firstRun.machine.keychainOption'),
               ),
-              DropdownMenuItem(
+              TomDropdownMenuItem(
+                tomId: 'firstRun.machine.vaultOption',
                 value: TomSecretsDeviceKeyMode.vault,
-                child: Text('The primary vault'),
+                child: TomText(tomId: 'firstRun.machine.vaultOption'),
               ),
-              DropdownMenuItem(
+              TomDropdownMenuItem(
+                tomId: 'firstRun.machine.keyfileOption',
                 value: TomSecretsDeviceKeyMode.keyfile,
-                child: Text('A key file beside the settings'),
+                child: TomText(tomId: 'firstRun.machine.keyfileOption'),
               ),
             ],
             onChanged: (v) {
@@ -1180,22 +1247,24 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
     final actions = _host0.firstRunActions;
     final theme = Theme.of(context);
     String date(DateTime d) => d.toLocal().toString().split(' ').first;
-    Widget offer(String id, String title, String text, IconData icon) {
+    Widget offer(String id, String tileId, IconData icon) {
       final action = actions[id];
       return Card(
-        child: ListTile(
+        child: TomListTile(
+          tomId: tileId,
           key: Key('tsm-fr-offer-$id'),
           enabled: action != null,
           leading: TomSecretsAvatar(
             icon: icon,
             colour: tomSecretsVaultColour(id),
           ),
-          title: Text(title),
-          subtitle: Text(
-            action == null ? 'Not available in this version yet.' : text,
-          ),
+          subtitle: action == null
+              ? TomText(tomId: 'firstRun.done.unavailableText')
+              : null,
           trailing: const Icon(Icons.chevron_right),
-          onTap: action == null ? null : () => unawaited(action(context)),
+          onTap: action == null
+              ? null
+              : _actions.trigger(tileId, () => action(context)),
         ),
       );
     }
@@ -1212,13 +1281,12 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
               ),
               SizedBox(width: TomSecretsSpacing.s),
               Expanded(
-                child: Text(
-                  result.created
-                      ? 'This machine is set up with a new primary vault.'
-                      : m.receipt != null
-                      ? 'This machine is set up by pairing with '
-                            '${m.receipt!.giver}.'
-                      : 'This machine is set up with your primary vault.',
+                child: TomText(
+                  tomId: 'firstRun.done.setUpText',
+                  params: {
+                    'created': result.created,
+                    'giver': m.receipt?.giver,
+                  },
                   style: theme.textTheme.titleMedium,
                 ),
               ),
@@ -1227,30 +1295,30 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           SizedBox(height: TomSecretsSpacing.s),
           Text(m.primaryLocatorText ?? '', key: const Key('tsm-fr-summary')),
           if (result.keysDue != null)
-            Text(
-              'Its key file and repository key are due on '
-              '${date(result.keysDue!)}.',
+            TomText(
+              tomId: 'firstRun.done.keysDueText',
+              params: {'due': date(result.keysDue!)},
             ),
           if (result.githubTokenExpires != null)
-            Text(
-              'The GitHub token expires on '
-              '${date(result.githubTokenExpires!)}; the app reminds you '
-              'before.',
+            TomText(
+              tomId: 'firstRun.done.tokenExpiresText',
+              params: {'expires': date(result.githubTokenExpires!)},
             ),
           SizedBox(height: TomSecretsSpacing.l),
         ],
-        Text('Next', style: theme.textTheme.titleSmall),
+        TomText(
+          tomId: 'firstRun.done.nextText',
+          style: theme.textTheme.titleSmall,
+        ),
         SizedBox(height: TomSecretsSpacing.s),
         offer(
           TomSecretsFirstRunActions.import,
-          'Import from 1Password or Enpass',
-          'Bring your items over from an export.',
+          'firstRun.done.importTile',
           Icons.move_to_inbox_outlined,
         ),
         offer(
           TomSecretsFirstRunActions.pair,
-          'Pair another desktop',
-          'Give another machine the keys it needs, over the LAN or the VPN.',
+          'firstRun.done.pairTile',
           Icons.devices_outlined,
         ),
       ],

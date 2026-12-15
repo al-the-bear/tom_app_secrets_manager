@@ -22,6 +22,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -110,13 +111,15 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: FakeHost(service),
-          preferences: preferences,
-          clipboard: _Clipboard(),
-          notifier: notifier,
-          breachCheck: check(),
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: FakeHost(service),
+            preferences: preferences,
+            clipboard: _Clipboard(),
+            notifier: notifier,
+            breachCheck: check(),
+          ),
         ),
       ),
     );
@@ -201,7 +204,9 @@ void main() {
     expect(find.byKey(row('breached', session, 'Mail')), findsNothing);
     expect(
       tester
-          .widget<Switch>(find.byKey(const Key('tsm-health-breach-switch')))
+          .widget<Switch>(
+            inner<Switch>(find.byKey(const Key('tsm-health-breach-switch'))),
+          )
           .value,
       isFalse,
     );
@@ -260,7 +265,7 @@ void main() {
       notifier.shown.single.$2,
       startsWith('3 new or changed passwords checked'),
     );
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(inPackage(() => const SizedBox()));
     await wait(tester);
 
     notifier.shown.clear();
@@ -296,7 +301,10 @@ void main() {
     final toggle = find.byKey(const Key('tsm-settings-breach-check'));
     await tester.ensureVisible(toggle);
     await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    expect(
+      tester.widget<SwitchListTile>(inner<SwitchListTile>(toggle)).value,
+      isFalse,
+    );
     await tester.tap(toggle);
     await wait(tester, 5);
     expect(asked, isNotEmpty);

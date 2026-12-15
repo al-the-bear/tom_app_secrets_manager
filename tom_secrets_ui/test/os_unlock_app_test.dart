@@ -21,6 +21,7 @@ import 'package:tom_core_storage/settings.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Session implements TomSecretsSessionEvents {
   final StreamController<TomSecretsSessionEvent> controller =
@@ -65,7 +66,9 @@ void main() {
     tester.view.physicalSize = const Size(1700, 1100);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host(osUnlock: osUnlock)));
+    await tester.pumpWidget(
+      inPackage(() => TomSecretsApp(host: host(osUnlock: osUnlock))),
+    );
     await wait(tester, 2);
   }
 
@@ -242,7 +245,11 @@ void main() {
     await wait(tester, 2);
     expect(find.byKey(const Key('tsm-unlock-os')), findsNothing);
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-unlock-os-note'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-unlock-os-note'))),
+          )
+          .data,
       'Touch ID works again after one unlock with the master password.',
     );
     expect(find.byKey(const Key('tsm-unlock-os-message')), findsNothing);
@@ -268,7 +275,11 @@ void main() {
     await lockService(tester);
     expect(service.locked, isTrue);
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-unlock-os-note'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-unlock-os-note'))),
+          )
+          .data,
       'Touch ID works again after one unlock with the master password.',
     );
     expect(find.byKey(const Key('tsm-unlock-os-message')), findsNothing);

@@ -29,6 +29,7 @@ import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'vault_browser.dart' show tomSecretsPickGroup, tomSecretsTypeName;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
+import '../widgets/actions.dart' show tomSecretsInScopeOf;
 
 String _describe(Object e) => switch (e) {
   TomSecretsAdminException() => tomSecretsDescribeAdminError(e),
@@ -301,12 +302,15 @@ class _ShareDialogState extends State<_ShareDialog> {
           _Protection.passphrase => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TomSecretsPasswordInput(
-                fieldKey: const Key('tsm-share-passphrase'),
-                controller: _passphrase,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  labelText: 'Passphrase (at least 8 characters)',
+              tomSecretsInScopeOf(
+                context,
+                () => TomSecretsPasswordInput(
+                  fieldKey: const Key('tsm-share-passphrase'),
+                  controller: _passphrase,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Passphrase (at least 8 characters)',
+                  ),
                 ),
               ),
               SizedBox(height: TomSecretsSpacing.s),
@@ -701,11 +705,14 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
               ],
               if (_needsPassphrase) ...[
                 const Text('This share is under a passphrase: type it.'),
-                TomSecretsPasswordInput(
-                  fieldKey: const Key('tsm-import-share-passphrase'),
-                  controller: _passphrase,
-                  autofocus: true,
-                  onSubmitted: (_) => unawaited(_read()),
+                tomSecretsInScopeOf(
+                  context,
+                  () => TomSecretsPasswordInput(
+                    fieldKey: const Key('tsm-import-share-passphrase'),
+                    controller: _passphrase,
+                    autofocus: true,
+                    onSubmitted: (_) => unawaited(_read()),
+                  ),
                 ),
                 SizedBox(height: TomSecretsSpacing.s),
                 FilledButton.tonal(

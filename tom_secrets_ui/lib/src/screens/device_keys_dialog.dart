@@ -21,6 +21,7 @@ import '../widgets/emergency_sheet_offer.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
+import '../widgets/actions.dart' show tomSecretsInScopeOf;
 
 /// Asks whether to move [store] to per-device keys ([perDevice]) or back
 /// to the shared key, and moves it; answers whether it did.
@@ -129,9 +130,12 @@ class _DeviceKeysState extends State<_DeviceKeysDialog> {
                 'print it or save it now.',
                 key: const Key('tsm-device-keys-done'),
               ),
-              TomSecretsEmergencySheetOffer(
-                sheet: () =>
-                    session.emergencySheet(recoveryKeys: {store: recovery}),
+              tomSecretsInScopeOf(
+                context,
+                () => TomSecretsEmergencySheetOffer(
+                  sheet: () =>
+                      session.emergencySheet(recoveryKeys: {store: recovery}),
+                ),
               ),
             ],
             if (_done && recovery == null)

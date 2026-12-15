@@ -98,6 +98,7 @@ export 'src/widgets/generator_dialog.dart';
 export 'src/widgets/protected_field.dart';
 export 'src/widgets/qr_code.dart';
 export 'src/widgets/save_progress.dart';
+export 'src/widgets/actions.dart';
 export 'src/widgets/style.dart';
 export 'src/widgets/totp_view.dart';
 export 'src/widgets/waiting_save.dart';

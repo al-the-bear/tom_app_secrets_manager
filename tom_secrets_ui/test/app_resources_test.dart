@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_core_kernel/tom_core_kernel.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
+import 'support/scope.dart';
 
 /// An app's assembled files, as `buildkit :tom-resources` writes them.
 final Map<String, String> _assets = {
@@ -84,12 +85,14 @@ void main() {
       'change', (tester) async {
     final paths = <String>[];
     await tester.pumpWidget(
-      TomSecretsAppResourcesRoot(
-        scope: tomSecretsUiScope,
-        app: () {
-          paths.add(TomScope.buildScopePath(TomScope.current));
-          return const SizedBox();
-        },
+      inPackage(
+        () => TomSecretsAppResourcesRoot(
+          scope: tomSecretsUiScope,
+          app: () {
+            paths.add(TomScope.buildScopePath(TomScope.current));
+            return const SizedBox();
+          },
+        ),
       ),
     );
     expect(paths, ['ui']);

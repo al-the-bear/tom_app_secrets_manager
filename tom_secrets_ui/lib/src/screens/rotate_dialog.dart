@@ -27,6 +27,7 @@ import '../widgets/password_input.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
+import '../widgets/actions.dart' show tomSecretsInScopeOf;
 
 /// Shows the rotation of [store]'s keys; answers what it did, or null when
 /// cancelled.
@@ -266,27 +267,32 @@ class _RotateState extends State<TomSecretsRotateDialog> {
           onChanged: _running ? null : (v) => setState(() => _newPassword = v),
         ),
         if (_newPassword)
-          TomSecretsPasswordInput(
-            fieldKey: const Key('tsm-rotate-password'),
-            controller: _password,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: 'The new master password',
-              suffixIcon: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    key: const Key('tsm-rotate-generate'),
-                    tooltip: 'Generate a password',
-                    icon: const Icon(Icons.casino_outlined),
-                    onPressed: () async {
-                      final generated = await tomSecretsShowGenerator(context);
-                      if (generated != null) {
-                        setState(() => _password.text = generated);
-                      }
-                    },
-                  ),
-                ],
+          tomSecretsInScopeOf(
+            context,
+            () => TomSecretsPasswordInput(
+              fieldKey: const Key('tsm-rotate-password'),
+              controller: _password,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: 'The new master password',
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      key: const Key('tsm-rotate-generate'),
+                      tooltip: 'Generate a password',
+                      icon: const Icon(Icons.casino_outlined),
+                      onPressed: () async {
+                        final generated = await tomSecretsShowGenerator(
+                          context,
+                        );
+                        if (generated != null) {
+                          setState(() => _password.text = generated);
+                        }
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -534,7 +540,10 @@ class _RotateState extends State<TomSecretsRotateDialog> {
           'Your emergency sheet names the old place and keys: replace it.',
           style: theme.textTheme.bodySmall,
         ),
-        TomSecretsEmergencySheetOffer(sheet: _session.emergencySheet),
+        tomSecretsInScopeOf(
+          context,
+          () => TomSecretsEmergencySheetOffer(sheet: _session.emergencySheet),
+        ),
       ],
     );
   }
@@ -615,7 +624,10 @@ class _RotateState extends State<TomSecretsRotateDialog> {
           'Your emergency sheet names the old keys: replace it.',
           style: theme.textTheme.bodySmall,
         ),
-        TomSecretsEmergencySheetOffer(sheet: _session.emergencySheet),
+        tomSecretsInScopeOf(
+          context,
+          () => TomSecretsEmergencySheetOffer(sheet: _session.emergencySheet),
+        ),
       ],
     );
   }

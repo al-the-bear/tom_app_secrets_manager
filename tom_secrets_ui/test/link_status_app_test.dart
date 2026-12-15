@@ -13,6 +13,7 @@ import 'package:tom_basics/utilities.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -81,7 +82,7 @@ void main() {
     tester.view.physicalSize = const Size(1700, 1100);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     Future<void> wait([int rounds = 3]) async {
       for (var i = 0; i < rounds; i++) {
         await tester.runAsync(
@@ -159,7 +160,7 @@ void main() {
     tester.view.physicalSize = const Size(1700, 1100);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(TomSecretsApp(host: host));
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
     Future<void> wait([int rounds = 3]) async {
       for (var i = 0; i < rounds; i++) {
         await tester.runAsync(

@@ -9,9 +9,12 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../state/service_connection.dart';
+import '../widgets/actions.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
@@ -23,14 +26,14 @@ Future<void> tomSecretsShowRewrittenQuestion(
   String store,
 ) {
   final connection = context.read<TomSecretsServiceConnection>();
-  return showDialog<void>(
+  return TomDialogs.showDialog<void>(
     context: context,
     builder: (_) => _RewrittenDialog(store: store, connection: connection),
   );
 }
 
-class _RewrittenDialog extends StatefulWidget {
-  const _RewrittenDialog({required this.store, required this.connection});
+class _RewrittenDialog extends TomStatefulWidget {
+  _RewrittenDialog({required this.store, required this.connection});
 
   final String store;
   final TomSecretsServiceConnection connection;
@@ -39,7 +42,8 @@ class _RewrittenDialog extends StatefulWidget {
   State<_RewrittenDialog> createState() => _RewrittenDialogState();
 }
 
-class _RewrittenDialogState extends State<_RewrittenDialog> {
+class _RewrittenDialogState extends TomState<_RewrittenDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   bool _sending = false;
   String? _error;
 
@@ -56,17 +60,23 @@ class _RewrittenDialogState extends State<_RewrittenDialog> {
       if (!mounted) return;
       final messenger = ScaffoldMessenger.maybeOf(context);
       Navigator.of(context).pop();
+      // Built after the answer came: in the dialog's scope, given.
+      final scope = widget.constructionScope;
       messenger?.showSnackBar(
-        SnackBar(
-          content: Text(
-            takeRemote
-                ? '${widget.store} follows the file on GitHub now.'
-                : conflicts == 0
-                ? 'This copy was merged over the file on GitHub.'
-                : 'Merged; $conflicts fields changed on both sides wait '
-                      'under Conflicts.',
-          ),
-        ),
+        takeRemote
+            ? TomSnackBar(
+                tomId: 'rewritten.forcePush.followsMessage',
+                scope: scope,
+                params: {'store': widget.store},
+              )
+            : TomSnackBar(
+                scope: scope,
+                content: Text(
+                  TomTexts(
+                    scope,
+                  ).count('rewritten.forcePush.mergedMessage', conflicts),
+                ),
+              ),
       );
     } on TomSecretsAdminException catch (e) {
       if (mounted) {
@@ -79,38 +89,37 @@ class _RewrittenDialogState extends State<_RewrittenDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final theme = Theme.of(context);
     final head = widget.connection.stores[widget.store]?.rewrittenHead;
-    return AlertDialog(
+    return TomAlertDialog(
+      tomId: 'rewritten.forcePush.questionDialog',
+      params: {'store': widget.store},
       key: const Key('tsm-rewritten-question'),
-      title: Text('${widget.store}: the branch on GitHub was rewritten'),
       content: SizedBox(
         width: 520,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Someone replaced the history of the vault\'s branch on GitHub '
-              '(a force push${head == null ? '' : ' to ${head.substring(0, head.length < 12 ? head.length : 12)}'}), '
-              'not by a compaction. Your last change was not written, and the '
-              'vault is not read again until you choose.',
+            TomText(
+              tomId: 'rewritten.forcePush.replacedText',
+              params: {
+                'head': head?.substring(0, head.length < 12 ? head.length : 12),
+              },
             ),
             SizedBox(height: TomSecretsSpacing.m),
-            Text('Take the file on GitHub', style: theme.textTheme.titleSmall),
-            const Text(
-              'Follow the rewritten branch as it is. Your change that was '
-              'refused is dropped; make it again if it is still needed.',
+            TomText(
+              tomId: 'rewritten.forcePush.takeRemoteTitleText',
+              style: theme.textTheme.titleSmall,
             ),
+            TomText(tomId: 'rewritten.forcePush.takeRemoteText'),
             SizedBox(height: TomSecretsSpacing.s),
-            Text('Merge this copy over it', style: theme.textTheme.titleSmall),
-            const Text(
-              'Merge the copy this machine holds, your change included, '
-              'into the file on GitHub, without taking anything as deleted, '
-              'and commit it on top. Fields changed on both sides are kept '
-              'as conflicts.',
+            TomText(
+              tomId: 'rewritten.forcePush.mergeTitleText',
+              style: theme.textTheme.titleSmall,
             ),
+            TomText(tomId: 'rewritten.forcePush.mergeText'),
             if (_error != null)
               Padding(
                 padding: EdgeInsets.only(top: TomSecretsSpacing.s),
@@ -120,19 +129,34 @@ class _RewrittenDialogState extends State<_RewrittenDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: _sending ? null : () => Navigator.of(context).pop(),
-          child: const Text('Later'),
+        TomTextButton(
+          tomId: 'rewritten.forcePush.laterButton',
+          onPressed: _sending
+              ? null
+              : _actions.trigger(
+                  'rewritten.forcePush.laterButton',
+                  () => Navigator.of(context).pop(),
+                ),
         ),
-        OutlinedButton(
+        TomOutlinedButton(
+          tomId: 'rewritten.forcePush.takeRemoteButton',
           key: const Key('tsm-rewritten-remote'),
-          onPressed: _sending ? null : () => _answer(takeRemote: true),
-          child: const Text('Take the file on GitHub'),
+          onPressed: _sending
+              ? null
+              : _actions.trigger(
+                  'rewritten.forcePush.takeRemoteButton',
+                  () => _answer(takeRemote: true),
+                ),
         ),
-        FilledButton(
+        TomFilledButton(
+          tomId: 'rewritten.forcePush.mergeButton',
           key: const Key('tsm-rewritten-merge'),
-          onPressed: _sending ? null : () => _answer(takeRemote: false),
-          child: const Text('Merge this copy over it'),
+          onPressed: _sending
+              ? null
+              : _actions.trigger(
+                  'rewritten.forcePush.mergeButton',
+                  () => _answer(takeRemote: false),
+                ),
         ),
       ],
     );
@@ -148,14 +172,14 @@ Future<void> tomSecretsShowRolledBackQuestion(
   String store,
 ) {
   final connection = context.read<TomSecretsServiceConnection>();
-  return showDialog<void>(
+  return TomDialogs.showDialog<void>(
     context: context,
     builder: (_) => _RolledBackDialog(store: store, connection: connection),
   );
 }
 
-class _RolledBackDialog extends StatefulWidget {
-  const _RolledBackDialog({required this.store, required this.connection});
+class _RolledBackDialog extends TomStatefulWidget {
+  _RolledBackDialog({required this.store, required this.connection});
 
   final String store;
   final TomSecretsServiceConnection connection;
@@ -164,13 +188,18 @@ class _RolledBackDialog extends StatefulWidget {
   State<_RolledBackDialog> createState() => _RolledBackDialogState();
 }
 
-class _RolledBackDialogState extends State<_RolledBackDialog> {
+class _RolledBackDialogState extends TomState<_RolledBackDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   bool _sending = false;
+
+  /// The service refused to keep this machine's copy: it holds no newer one.
+  bool _noNewer = false;
   String? _error;
 
   Future<void> _answer({required bool keepLocal}) async {
     setState(() {
       _sending = true;
+      _noNewer = false;
       _error = null;
     });
     try {
@@ -181,75 +210,86 @@ class _RolledBackDialogState extends State<_RolledBackDialog> {
       if (!mounted) return;
       final messenger = ScaffoldMessenger.maybeOf(context);
       Navigator.of(context).pop();
+      // Built after the answer came: in the dialog's scope, given.
+      final scope = widget.constructionScope;
       messenger?.showSnackBar(
-        SnackBar(
-          content: Text(
-            keepLocal
-                ? 'This machine\'s copy of ${widget.store} was written back.'
-                : '${widget.store} follows the older file now.',
-          ),
-        ),
+        keepLocal
+            ? TomSnackBar(
+                tomId: 'rewritten.rolledBack.writtenBackMessage',
+                scope: scope,
+                params: {'store': widget.store},
+              )
+            : TomSnackBar(
+                tomId: 'rewritten.rolledBack.followsOlderMessage',
+                scope: scope,
+                params: {'store': widget.store},
+              ),
       );
     } on TomSecretsAdminException catch (e) {
       if (mounted) {
         setState(() {
           _sending = false;
-          _error = e.details['reason'] == 'rolled_back'
-              ? 'This machine holds no newer copy of ${widget.store} (it '
-                    'was opened only after the older file was put back): '
-                    'take the older file, or keep the vault untouched and '
-                    'open it on a device that has the newer copy.'
-              : tomSecretsDescribeAdminError(e);
+          if (e.details['reason'] == 'rolled_back') {
+            _noNewer = true;
+          } else {
+            _error = tomSecretsDescribeAdminError(e);
+          }
         });
       }
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final theme = Theme.of(context);
     final state = widget.connection.stores[widget.store];
     final known = state?.rollbackKnown;
     final found = state?.rollbackFound;
-    return AlertDialog(
+    final error = _noNewer
+        ? TomCtr.text(
+            TomCtr.resolvePath(
+              'rewritten.rolledBack.noNewerMessage',
+              widget.constructionScope,
+            ),
+            'text',
+            {'store': widget.store},
+          )
+        : _error;
+    return TomAlertDialog(
+      tomId: 'rewritten.rolledBack.questionDialog',
+      params: {'store': widget.store},
       key: const Key('tsm-rolled-back-question'),
-      title: Text('${widget.store}: an older file was put back'),
       content: SizedBox(
         width: 520,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'The vault\'s file is older than the one this machine has '
-              'seen${known == null || found == null ? '' : ' (version $found, where this machine knew version $known)'}. '
-              'Only someone who can write its repository or folder can put '
-              'an earlier file back; no one holding its keys writes an '
-              'older version. This machine serves the copy it holds and '
-              'writes nothing to the vault until you choose. If you did not '
-              'restore the vault yourself, check who can write its '
-              'repository and renew its tokens.',
+            TomText(
+              tomId: 'rewritten.rolledBack.olderText',
+              params: {
+                'versions': known == null || found == null
+                    ? null
+                    : {'known': known, 'found': found},
+              },
             ),
             SizedBox(height: TomSecretsSpacing.m),
-            Text(
-              'Keep this machine\'s copy',
+            TomText(
+              tomId: 'rewritten.rolledBack.keepTitleText',
               style: theme.textTheme.titleSmall,
             ),
-            const Text(
-              'Write the copy this machine holds back over the older file, '
-              'as a new version.',
-            ),
+            TomText(tomId: 'rewritten.rolledBack.keepText'),
             SizedBox(height: TomSecretsSpacing.s),
-            Text('Take the older file', style: theme.textTheme.titleSmall),
-            const Text(
-              'Follow the older file as it is (you restored it on purpose): '
-              'changes made since are gone from this vault.',
+            TomText(
+              tomId: 'rewritten.rolledBack.takeOlderTitleText',
+              style: theme.textTheme.titleSmall,
             ),
-            if (_error != null)
+            TomText(tomId: 'rewritten.rolledBack.takeOlderText'),
+            if (error != null)
               Padding(
                 padding: EdgeInsets.only(top: TomSecretsSpacing.s),
                 child: TomSecretsErrorText(
-                  _error!,
+                  error,
                   textKey: const Key('tsm-rolled-back-error'),
                 ),
               ),
@@ -257,19 +297,34 @@ class _RolledBackDialogState extends State<_RolledBackDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: _sending ? null : () => Navigator.of(context).pop(),
-          child: const Text('Later'),
+        TomTextButton(
+          tomId: 'rewritten.rolledBack.laterButton',
+          onPressed: _sending
+              ? null
+              : _actions.trigger(
+                  'rewritten.rolledBack.laterButton',
+                  () => Navigator.of(context).pop(),
+                ),
         ),
-        OutlinedButton(
+        TomOutlinedButton(
+          tomId: 'rewritten.rolledBack.takeOlderButton',
           key: const Key('tsm-rolled-back-remote'),
-          onPressed: _sending ? null : () => _answer(keepLocal: false),
-          child: const Text('Take the older file'),
+          onPressed: _sending
+              ? null
+              : _actions.trigger(
+                  'rewritten.rolledBack.takeOlderButton',
+                  () => _answer(keepLocal: false),
+                ),
         ),
-        FilledButton(
+        TomFilledButton(
+          tomId: 'rewritten.rolledBack.keepButton',
           key: const Key('tsm-rolled-back-keep'),
-          onPressed: _sending ? null : () => _answer(keepLocal: true),
-          child: const Text('Keep this machine\'s copy'),
+          onPressed: _sending
+              ? null
+              : _actions.trigger(
+                  'rewritten.rolledBack.keepButton',
+                  () => _answer(keepLocal: true),
+                ),
         ),
       ],
     );

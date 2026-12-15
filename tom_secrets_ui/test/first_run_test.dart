@@ -25,6 +25,9 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/auth.dart';
+import 'support/scope.dart';
+import 'support/texts.dart';
 
 const _argon2 = KdbxArgon2(
   type: KdbxArgon2Type.argon2id,
@@ -278,7 +281,7 @@ void main() {
       tester.view.physicalSize = const Size(1400, 1100);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(TomSecretsApp(host: appHost));
+      await tester.pumpWidget(inPackage(() => TomSecretsApp(host: appHost)));
       for (var i = 0; i < 5; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 50)),
@@ -323,7 +326,7 @@ void main() {
       expect(find.text('Set up Tom Secrets Manager'), findsOneWidget);
       expect(find.byKey(const Key('tsm-fr-next')), findsOneWidget);
       final next = tester.widget<FilledButton>(
-        find.byKey(const Key('tsm-fr-next')),
+        inner<FilledButton>(find.byKey(const Key('tsm-fr-next'))),
       );
       expect(next.onPressed, isNull, reason: 'no password yet');
 
@@ -479,6 +482,61 @@ void main() {
       await tester.tap(find.byKey(const Key('tsm-fr-offer-import')));
       await tester.pump();
       expect(started, ['import']);
+    });
+  });
+
+  group('texts and grades (tsm_i18n4)', () {
+    Future<void> pumpIn(WidgetTester tester, String scopePath) async {
+      tester.view.physicalSize = const Size(1400, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        inScopePath(
+          scopePath,
+          () => TomSecretsApp(
+            host: TomSecretsHost(
+              service: host,
+              preferences: TomSecretsMemoryPreferences(),
+            ),
+          ),
+        ),
+      );
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+      }
+    }
+
+    testWidgets('the wizard mounted under another scope reads its texts '
+        'there', (tester) async {
+      await tester.runAsync(prepare);
+      installTexts(at: ['a.b']);
+      await pumpIn(tester, 'a.b');
+      expect(find.text('Set up Tom Secrets Manager'), findsOneWidget);
+      expect(find.text('Next'), findsOneWidget);
+    });
+
+    testWidgets('a policy hides Next, makes the master password read-only '
+        'and refuses the action', (tester) async {
+      await tester.runAsync(prepare);
+      await installPolicy({
+        'tom_secrets_ui.firstRun.navigation.nextButton': 'none',
+        'tom_secrets_ui.firstRun.vault.passwordField': 'read',
+      });
+      await pumpIn(tester, 'tom_secrets_ui');
+      expect(find.text('Set up Tom Secrets Manager'), findsOneWidget);
+      expect(find.text('Next'), findsNothing);
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-fr-password'))),
+        findsWidgets,
+      );
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('firstRun.navigation.nextButton', () => ran = true)();
+      expect(ran, isFalse);
     });
   });
 }

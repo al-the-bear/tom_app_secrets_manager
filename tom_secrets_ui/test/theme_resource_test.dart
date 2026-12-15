@@ -6,6 +6,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/theme.dart';
+import 'support/scope.dart';
 
 /// The theme resource (tsm_i18n3): the shipped file builds the theme the
 /// app had in code, an override changes it, a missing entry falls back.
@@ -156,13 +157,15 @@ void main() {
     );
     late double opacity;
     await tester.pumpWidget(
-      TomSecretsAppResourcesRoot(
-        scope: tomSecretsUiScope,
-        app: () => Builder(
-          builder: (context) {
-            opacity = TomThemeScope.readonlyStyleOf(context).opacity;
-            return const SizedBox();
-          },
+      inPackage(
+        () => TomSecretsAppResourcesRoot(
+          scope: tomSecretsUiScope,
+          app: () => Builder(
+            builder: (context) {
+              opacity = TomThemeScope.readonlyStyleOf(context).opacity;
+              return const SizedBox();
+            },
+          ),
         ),
       ),
     );

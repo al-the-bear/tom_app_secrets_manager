@@ -26,6 +26,7 @@ import '../widgets/password_input.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
+import '../widgets/actions.dart' show tomSecretsInScopeOf;
 
 String _day(DateTime d) => d.toLocal().toIso8601String().substring(0, 10);
 
@@ -148,11 +149,14 @@ class _FormDialogState extends State<_FormDialog> {
             for (var i = 0; i < widget.fields.length; i++)
               // A passphrase is typed masked, with its reveal button.
               if (widget.fields[i].obscure)
-                TomSecretsPasswordInput(
-                  fieldKey: Key(widget.fields[i].key),
-                  controller: _texts[i],
-                  decoration: InputDecoration(
-                    labelText: widget.fields[i].label,
+                tomSecretsInScopeOf(
+                  context,
+                  () => TomSecretsPasswordInput(
+                    fieldKey: Key(widget.fields[i].key),
+                    controller: _texts[i],
+                    decoration: InputDecoration(
+                      labelText: widget.fields[i].label,
+                    ),
                   ),
                 )
               else

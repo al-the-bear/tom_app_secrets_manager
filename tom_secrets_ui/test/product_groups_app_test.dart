@@ -15,6 +15,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 void main() {
   late FakeService service;
@@ -50,10 +51,12 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: FakeHost(service),
-          preferences: TomSecretsMemoryPreferences(),
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: FakeHost(service),
+            preferences: TomSecretsMemoryPreferences(),
+          ),
         ),
       ),
     );
@@ -229,7 +232,9 @@ void main() {
     expect(
       tester
           .widget<Checkbox>(
-            find.descendant(of: row, matching: find.byType(Checkbox)),
+            inner<Checkbox>(
+              find.descendant(of: row, matching: find.byType(Checkbox)),
+            ),
           )
           .onChanged,
       isNull,
@@ -244,7 +249,9 @@ void main() {
     expect(find.text(tomSecretsProductReadOnly), findsOneWidget);
     expect(
       tester
-          .widget<TextField>(find.byKey(const Key('tsm-field-title')))
+          .widget<TextField>(
+            inner<TextField>(find.byKey(const Key('tsm-field-title'))),
+          )
           .readOnly,
       isTrue,
     );
@@ -261,13 +268,17 @@ void main() {
     );
     expect(
       tester
-          .widget<FilledButton>(find.byKey(const Key('tsm-save-entry')))
+          .widget<FilledButton>(
+            inner<FilledButton>(find.byKey(const Key('tsm-save-entry'))),
+          )
           .onPressed,
       isNull,
     );
     expect(
       tester
-          .widget<TextButton>(find.byKey(const Key('tsm-open-overlays')))
+          .widget<TextButton>(
+            inner<TextButton>(find.byKey(const Key('tsm-open-overlays'))),
+          )
           .onPressed,
       isNull,
     );

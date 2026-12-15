@@ -18,6 +18,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 50));
 
@@ -359,7 +360,7 @@ void main() {
       tester.view.physicalSize = const Size(1700, 1200);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(TomSecretsApp(host: host));
+      await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
       await wait(tester, 1);
       await tester.enterText(
         find.byKey(const Key('tsm-unlock-passphrase')),
@@ -387,7 +388,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<FilledButton>(find.byKey(const Key('tsm-newvault-create')))
+            .widget<FilledButton>(
+              inner<FilledButton>(find.byKey(const Key('tsm-newvault-create'))),
+            )
             .onPressed,
         isNull,
         reason: 'no name yet',
@@ -396,7 +399,9 @@ void main() {
       await tester.pump();
       expect(
         tester
-            .widget<Text>(find.byKey(const Key('tsm-newvault-location')))
+            .widget<Text>(
+              inner<Text>(find.byKey(const Key('tsm-newvault-location'))),
+            )
             .data,
         'file:/demo/me.kdbx',
       );
@@ -463,7 +468,9 @@ void main() {
       await tester.tap(find.text('Development: relaxed checks').last);
       await tester.pumpAndSettle();
       bool checked(String id) => tester
-          .widget<CheckboxListTile>(find.byKey(Key('tsm-dev-check-$id')))
+          .widget<CheckboxListTile>(
+            inner<CheckboxListTile>(find.byKey(Key('tsm-dev-check-$id'))),
+          )
           .value!;
       // The defaults: injection variables and the folder pin.
       expect(checked('injection-variables'), isTrue);
@@ -560,14 +567,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<TextField>(find.byKey(const Key('tsm-newvault-name')))
+            .widget<TextField>(
+              inner<TextField>(find.byKey(const Key('tsm-newvault-name'))),
+            )
             .controller!
             .text,
         'staging',
       );
       expect(
         tester
-            .widget<TextField>(find.byKey(const Key('tsm-newvault-env')))
+            .widget<TextField>(
+              inner<TextField>(find.byKey(const Key('tsm-newvault-env'))),
+            )
             .controller!
             .text,
         'staging',

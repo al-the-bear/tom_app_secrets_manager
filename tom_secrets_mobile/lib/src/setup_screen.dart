@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
+        tomSecretsUiScope,
         TomSecretsSpacing,
         TomSecretsCodeScanner,
         TomSecretsDemoVaultException,
@@ -559,16 +560,19 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
               ),
               if (_relay.text.trim().startsWith('github:')) ...[
                 const SizedBox(height: _fieldGap),
-                TomSecretsPasswordInput(
-                  fieldKey: const Key('tsm-mobile-setup-relay-token'),
-                  controller: _relayToken,
-                  decoration: const InputDecoration(
-                    labelText:
-                        'This device\'s GitHub token for that repository',
-                    helperText:
-                        'A fine-grained token (contents read and write); it '
-                        'also opens the vaults there.',
-                    helperMaxLines: 3,
+                // tom_secrets_ui's field, constructed in its mount (`ui`).
+                tomSecretsUiScope.runInScope(
+                  () => TomSecretsPasswordInput(
+                    fieldKey: const Key('tsm-mobile-setup-relay-token'),
+                    controller: _relayToken,
+                    decoration: const InputDecoration(
+                      labelText:
+                          'This device\'s GitHub token for that repository',
+                      helperText:
+                          'A fine-grained token (contents read and write); it '
+                          'also opens the vaults there.',
+                      helperMaxLines: 3,
+                    ),
                   ),
                 ),
               ],
@@ -598,11 +602,14 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                 ),
               ),
               const SizedBox(height: _fieldGap),
-              TomSecretsPasswordInput(
-                fieldKey: const Key('tsm-mobile-setup-token'),
-                controller: _token,
-                onChanged: (_) => _placeChanged(),
-                decoration: const InputDecoration(labelText: 'GitHub token'),
+              // tom_secrets_ui's field, constructed in its mount (`ui`).
+              tomSecretsUiScope.runInScope(
+                () => TomSecretsPasswordInput(
+                  fieldKey: const Key('tsm-mobile-setup-token'),
+                  controller: _token,
+                  onChanged: (_) => _placeChanged(),
+                  decoration: const InputDecoration(labelText: 'GitHub token'),
+                ),
               ),
               SizedBox(height: TomSecretsSpacing.l),
               if (!_offerCreate)
@@ -619,21 +626,27 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                   key: const Key('tsm-mobile-setup-free'),
                 ),
                 const SizedBox(height: _fieldGap),
-                TomSecretsPasswordInput(
-                  fieldKey: const Key('tsm-mobile-setup-password'),
-                  controller: _password,
-                  decoration: const InputDecoration(
-                    labelText: 'Master password',
-                    helperText:
-                        'At least $tomSecretsMinimumPasswordLength characters.',
+                // tom_secrets_ui's field, constructed in its mount (`ui`).
+                tomSecretsUiScope.runInScope(
+                  () => TomSecretsPasswordInput(
+                    fieldKey: const Key('tsm-mobile-setup-password'),
+                    controller: _password,
+                    decoration: const InputDecoration(
+                      labelText: 'Master password',
+                      helperText:
+                          'At least $tomSecretsMinimumPasswordLength characters.',
+                    ),
                   ),
                 ),
                 const SizedBox(height: _fieldGap),
-                TomSecretsPasswordInput(
-                  fieldKey: const Key('tsm-mobile-setup-repeat'),
-                  controller: _repeat,
-                  decoration: const InputDecoration(
-                    labelText: 'The master password again',
+                // tom_secrets_ui's field, constructed in its mount (`ui`).
+                tomSecretsUiScope.runInScope(
+                  () => TomSecretsPasswordInput(
+                    fieldKey: const Key('tsm-mobile-setup-repeat'),
+                    controller: _repeat,
+                    decoration: const InputDecoration(
+                      labelText: 'The master password again',
+                    ),
                   ),
                 ),
                 SizedBox(height: TomSecretsSpacing.l),

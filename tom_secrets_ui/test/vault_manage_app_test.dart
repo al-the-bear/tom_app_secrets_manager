@@ -16,6 +16,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 void main() {
   late FakeService service;
@@ -38,10 +39,12 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      TomSecretsApp(
-        host: TomSecretsHost(
-          service: FakeHost(service),
-          preferences: TomSecretsMemoryPreferences(),
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: FakeHost(service),
+            preferences: TomSecretsMemoryPreferences(),
+          ),
         ),
       ),
     );
@@ -181,7 +184,9 @@ void main() {
     await tester.pump();
     expect(
       tester
-          .widget<Text>(find.byKey(const Key('tsm-remove-history-warning')))
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-remove-history-warning'))),
+          )
           .data,
       contains('every vault in this repository keeps only its current state'),
     );
@@ -231,7 +236,9 @@ void main() {
     expect(find.byKey(const Key('tsm-newvault-keys-kept')), findsOneWidget);
     expect(
       tester
-          .widget<TextField>(find.byKey(const Key('tsm-newvault-name')))
+          .widget<TextField>(
+            inner<TextField>(find.byKey(const Key('tsm-newvault-name'))),
+          )
           .controller!
           .text,
       'team',
@@ -256,7 +263,11 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-newvault-add')));
     await wait(tester, 4);
     expect(
-      tester.widget<Text>(find.byKey(const Key('tsm-newvault-error'))).data,
+      tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-newvault-error'))),
+          )
+          .data,
       contains('do not open'),
     );
     await tester.enterText(
