@@ -10,7 +10,7 @@ project_id: SECMOBIL
 # under `mobile`. tom_flutter_ui ships no texts of its own (Tom Core's form
 # and file captions have their English built in).
 tom-resources:
-  languages: [en]
+  languages: [en, de, fr, es]
   mounts:
     - scope: ui
       package: tom_secrets_ui

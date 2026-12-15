@@ -1,0 +1,396 @@
+{
+  "extensionDescription": {
+    "message": "Rellena inicios de sesión de tus bóvedas de Tom Secrets Manager: los del sitio, desde la app de escritorio, nunca sin tu clic.",
+    "description": "The extension's description in the browser's extension list and the stores (at most 132 characters)."
+  },
+  "actionTitle": {
+    "message": "Tom Secrets Manager: los inicios de sesión de este sitio",
+    "description": "The tooltip of the extension's toolbar button, which opens the popup."
+  },
+  "commandOpenList": {
+    "message": "Mostrar los inicios de sesión para el campo",
+    "description": "The keyboard shortcut's name in the browser's shortcut settings: it opens the list of logins at the focused field."
+  },
+  "contextMenuFill": {
+    "message": "Rellenar desde Tom Secrets Manager",
+    "description": "The context menu entry of an editable field: opens the list of logins at it."
+  },
+  "listAsking": {
+    "message": "Consultando a Tom Secrets Manager… Puede que te pida aprobar este navegador.",
+    "description": "Shown in the list and the popup while the extension waits for the app's answer (the app may ask the user to approve the browser)."
+  },
+  "closeButton": {
+    "message": "Cerrar",
+    "description": "The tooltip and screen-reader name of the list's × button."
+  },
+  "errorNoHost": {
+    "message": "Este navegador no está conectado a Tom Secrets Manager. En la app, abre Ajustes › Integraciones › Navegadores y activa este navegador.",
+    "description": "The list when the browser host does not start: the browser is not turned on in the app. The path names the app's screens (Settings › Integrations › Browsers)."
+  },
+  "errorNoSafariApp": {
+    "message": "No se pudo contactar con la app Tom Secrets Manager. Ábrela una vez y activa la extensión en Safari › Ajustes › Extensiones.",
+    "description": "Safari's list when the macOS app does not answer its extension. The path names Safari's own settings."
+  },
+  "errorHostNotRecognised": {
+    "message": "Tom Secrets Manager no reconoce este host del navegador: vuelve a instalar la integración del navegador.",
+    "description": "The list when the service does not know the browser host that asks (an old or foreign installation)."
+  },
+  "errorNotAllowed": {
+    "message": "No permitido: $DETAIL$",
+    "description": "A refusal of the service or the extension, with its reason.",
+    "placeholders": {
+      "detail": {
+        "content": "$1",
+        "example": "not for this sender"
+      }
+    }
+  },
+  "errorNotForSender": {
+    "message": "no para este remitente",
+    "description": "The reason of a refusal: the request came from a part of the extension or a page that may not ask it."
+  },
+  "stateNotRunning": {
+    "message": "Tom Secrets Manager no se está ejecutando.",
+    "description": "The list and the popup when the app's service is not running."
+  },
+  "stateLocked": {
+    "message": "Tom Secrets Manager está bloqueado.",
+    "description": "The list and the popup when the app is locked."
+  },
+  "listHeadingPasskey": {
+    "message": "Iniciar sesión en $SITE$ con una llave de acceso",
+    "description": "The list's heading for a page's passkey sign-in; the site's host name.",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "mail.example.com"
+      }
+    }
+  },
+  "listHeadingLogins": {
+    "message": "Inicios de sesión para $SITE$",
+    "description": "The list's heading: the site's host name.",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "mail.example.com"
+      }
+    }
+  },
+  "buttonOpenApp": {
+    "message": "Abrir Tom Secrets Manager",
+    "description": "The button that starts the app when it is not running."
+  },
+  "buttonUnlock": {
+    "message": "Desbloquear en Tom Secrets Manager",
+    "description": "The button that asks the app to show its unlock when it is locked."
+  },
+  "crossSiteText": {
+    "message": "El formulario de inicio de sesión está en un marco de $FRAME$, dentro de $SITE$.",
+    "description": "The list when the login form is in a frame of another site: the frame's host name, then the page's.",
+    "placeholders": {
+      "frame": {
+        "content": "$1",
+        "example": "login.example.com"
+      },
+      "site": {
+        "content": "$2",
+        "example": "shop.example.org"
+      }
+    }
+  },
+  "crossSiteButton": {
+    "message": "Mostrar los inicios de sesión de $FRAME$",
+    "description": "The button that shows the logins of the frame's own site.",
+    "placeholders": {
+      "frame": {
+        "content": "$1",
+        "example": "login.example.com"
+      }
+    }
+  },
+  "listNoCandidates": {
+    "message": "Ningún inicio de sesión de este sitio que este navegador pueda usar. Tom Secrets Manager te pide aprobar el navegador cuando la app está abierta; un rechazo queda en Clientes › Autorizaciones.",
+    "description": "The list when the vaults hold no login of the site this browser may use. The path names the app's screens (Clients › Grants)."
+  },
+  "filterPlaceholder": {
+    "message": "Filtrar",
+    "description": "The placeholder of the list's filter field (shown with more than five logins)."
+  },
+  "buttonCopyCode": {
+    "message": "Copiar código",
+    "description": "The button of a login with a TOTP: copies its current one-time code."
+  },
+  "suggestionHeading": {
+    "message": "Una contraseña nueva para $SITE$",
+    "description": "The heading of a suggested password at a new-password field: the site's host name.",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "mail.example.com"
+      }
+    }
+  },
+  "suggestionNote": {
+    "message": "Sugerida por Tom Secrets Manager. Cuando envíes el formulario, la extensión te ofrecerá guardarla.",
+    "description": "Below the suggested password."
+  },
+  "buttonUseSuggestion": {
+    "message": "Usar esta contraseña",
+    "description": "Fills the suggested password into the new-password fields."
+  },
+  "buttonAnotherSuggestion": {
+    "message": "Otra",
+    "description": "Suggests another password (the word stands for \"another password\")."
+  },
+  "barTitle": {
+    "message": "¿Guardar en Tom Secrets Manager?",
+    "description": "The title of the bar shown after a login form was submitted."
+  },
+  "barSaveUser": {
+    "message": "¿Guardar el inicio de sesión $USER$ para $SITE$?",
+    "description": "The bar's question for a new login: its user name, then the site's host name.",
+    "placeholders": {
+      "user": {
+        "content": "$1",
+        "example": "demo-user"
+      },
+      "site": {
+        "content": "$2",
+        "example": "mail.example.com"
+      }
+    }
+  },
+  "barSave": {
+    "message": "¿Guardar el inicio de sesión para $SITE$?",
+    "description": "The bar's question for a new login without a user name: the site's host name.",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "mail.example.com"
+      }
+    }
+  },
+  "barUpdateUser": {
+    "message": "¿Actualizar la contraseña de $USER$ para $SITE$?",
+    "description": "The bar's question for a changed password: the login's user name, then the site's host name.",
+    "placeholders": {
+      "user": {
+        "content": "$1",
+        "example": "demo-user"
+      },
+      "site": {
+        "content": "$2",
+        "example": "mail.example.com"
+      }
+    }
+  },
+  "barUpdate": {
+    "message": "¿Actualizar la contraseña de tu inicio de sesión para $SITE$?",
+    "description": "The bar's question for a changed password without a user name: the site's host name.",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "mail.example.com"
+      }
+    }
+  },
+  "barButtonSave": {
+    "message": "Guardar",
+    "description": "The bar's button: hands the login to the app as a proposal."
+  },
+  "barButtonNotNow": {
+    "message": "Ahora no",
+    "description": "The bar's button: drops the login this time."
+  },
+  "barButtonNever": {
+    "message": "Nunca para este sitio",
+    "description": "The bar's button: never offers to save logins of this site again (undone in the popup)."
+  },
+  "barOutcomeUnavailable": {
+    "message": "Tom Secrets Manager no está abierto, así que no se le pudo pasar el inicio de sesión.",
+    "description": "The bar after Save when the app is not open."
+  },
+  "barOutcomeDenied": {
+    "message": "Tom Secrets Manager lo rechazó: aprueba primero este navegador («Siempre en este navegador»).",
+    "description": "The bar after Save when the app refused the browser. The quoted words are the app's button (\"Always in this browser\")."
+  },
+  "barOutcomeSent": {
+    "message": "Enviado a la app: guárdalo allí en Propuestas.",
+    "description": "The bar after Save: the login waits in the app's Proposals screen."
+  },
+  "popupOfferToSave": {
+    "message": "Ofrecer guardar los inicios de sesión en este sitio",
+    "description": "The popup's checkbox: whether the bar offers to save logins of the active tab's site."
+  },
+  "notSeenList": {
+    "message": "No se hizo nada: la página tapó o atenuó esta lista. Si la ves, vuelve a hacer clic.",
+    "description": "The list after a click the browser reported as not seen: the page covered or faded the list."
+  },
+  "notSeenBar": {
+    "message": "No se hizo nada: la página tapó o atenuó esta barra. Si la ves, vuelve a hacer clic.",
+    "description": "The bar after a click the browser reported as not seen: the page covered or faded the bar."
+  },
+  "refusedList": {
+    "message": "No se hizo nada: esta lista no se mostraba como debía ($PROBLEM$). Si la ves, vuelve a hacer clic.",
+    "description": "The list after a click it did not act on: why the list was not shown as it should be (one of the problem… messages, or a CSS property such as \"opacity 0.50\").",
+    "placeholders": {
+      "problem": {
+        "content": "$1",
+        "example": "it was just shown or moved"
+      }
+    }
+  },
+  "refusedBar": {
+    "message": "No se hizo nada: la barra no se mostraba como debía ($PROBLEM$). Si la ves, vuelve a hacer clic.",
+    "description": "The bar after a click it did not act on: why the bar was not shown as it should be (one of the problem… messages, or a CSS property).",
+    "placeholders": {
+      "problem": {
+        "content": "$1",
+        "example": "it was just shown or moved"
+      }
+    }
+  },
+  "refusedListGone": {
+    "message": "La lista ya no está.",
+    "description": "The list after a click when the page removed the list's frame."
+  },
+  "refusedBarGone": {
+    "message": "La barra ya no está.",
+    "description": "The bar after Save when the page removed the bar's frame."
+  },
+  "nothingFilled": {
+    "message": "No se rellenó nada: $REASON$.",
+    "description": "The list after a fill it refused: why (one of the fieldHidden… messages).",
+    "placeholders": {
+      "reason": {
+        "content": "$1",
+        "example": "the page's password field is hidden (display: none)"
+      }
+    }
+  },
+  "fieldHiddenUserName": {
+    "message": "el campo del nombre de usuario de la página está oculto ($PROBLEM$)",
+    "description": "Why nothing was filled: the user name field is hidden (a problem… message or a CSS property).",
+    "placeholders": {
+      "problem": {
+        "content": "$1",
+        "example": "display: none"
+      }
+    }
+  },
+  "fieldHiddenPassword": {
+    "message": "el campo de la contraseña de la página está oculto ($PROBLEM$)",
+    "description": "Why nothing was filled: the password field is hidden.",
+    "placeholders": {
+      "problem": {
+        "content": "$1",
+        "example": "display: none"
+      }
+    }
+  },
+  "fieldHiddenOneTimeCode": {
+    "message": "el campo del código de un solo uso de la página está oculto ($PROBLEM$)",
+    "description": "Why nothing was filled: the one-time code field is hidden.",
+    "placeholders": {
+      "problem": {
+        "content": "$1",
+        "example": "display: none"
+      }
+    }
+  },
+  "fieldHiddenNewPassword": {
+    "message": "el campo de la contraseña nueva de la página está oculto ($PROBLEM$)",
+    "description": "Why the suggested password was not filled: a new-password field is hidden.",
+    "placeholders": {
+      "problem": {
+        "content": "$1",
+        "example": "display: none"
+      }
+    }
+  },
+  "problemGone": {
+    "message": "ya no está",
+    "description": "Why a click was not acted on: the list or the bar (feminine in de, fr, es) is gone."
+  },
+  "problemJustShown": {
+    "message": "se acaba de mostrar o mover",
+    "description": "Why a click was not acted on: the list or the bar appeared or moved less than half a second before."
+  },
+  "problemMoved": {
+    "message": "la página la movió o cambió su tamaño",
+    "description": "Why a click was not acted on: the page moved or resized the list or the bar."
+  },
+  "problemMostlyOutside": {
+    "message": "está casi toda fuera de la ventana",
+    "description": "Why a click was not acted on: the list or the bar lies mostly outside the browser window."
+  },
+  "problemOutside": {
+    "message": "está fuera de la ventana",
+    "description": "Why a field was not filled: the field (neuter in de, masculine in fr, es) lies outside the browser window."
+  },
+  "problemTooSmall": {
+    "message": "solo mide $WIDTH$ × $HEIGHT$ px",
+    "description": "Why a field was not filled: it is too small (width × height in CSS pixels).",
+    "placeholders": {
+      "width": {
+        "content": "$1",
+        "example": "40"
+      },
+      "height": {
+        "content": "$2",
+        "example": "12"
+      }
+    }
+  },
+  "problemCovered": {
+    "message": "debajo de un elemento $ELEMENT$",
+    "description": "Why a click or a fill was not acted on: an element of the page (its HTML tag name, untranslated) lies over the list, the bar or the field.",
+    "placeholders": {
+      "element": {
+        "content": "$1",
+        "example": "div"
+      }
+    }
+  },
+  "problemCoveredAt": {
+    "message": "debajo de un elemento $ELEMENT$ en $X$,$Y$",
+    "description": "Why a click was not acted on: an element of the page (its HTML tag name) lies over the list or the bar at a point (x, y in CSS pixels).",
+    "placeholders": {
+      "element": {
+        "content": "$1",
+        "example": "div"
+      },
+      "x": {
+        "content": "$2",
+        "example": "120"
+      },
+      "y": {
+        "content": "$3",
+        "example": "80"
+      }
+    }
+  },
+  "problemNothingAt": {
+    "message": "no se muestra nada en $X$,$Y$",
+    "description": "Why a click was not acted on: nothing is drawn at a point of the list or the bar (x, y in CSS pixels).",
+    "placeholders": {
+      "x": {
+        "content": "$1",
+        "example": "120"
+      },
+      "y": {
+        "content": "$2",
+        "example": "80"
+      }
+    }
+  },
+  "shieldLogins": {
+    "message": "Inicios de sesión de Tom Secrets Manager",
+    "description": "The tooltip and screen-reader name of the shield in a user-name or password field: opens the list of logins."
+  },
+  "shieldSuggestPassword": {
+    "message": "Sugerir una contraseña (Tom Secrets Manager)",
+    "description": "The tooltip and screen-reader name of the shield in a new-password field: suggests a password."
+  }
+}

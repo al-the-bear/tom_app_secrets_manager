@@ -9,7 +9,7 @@
 # The C client comes from its release tag. A local checkout is used with
 #   -DFETCHCONTENT_SOURCE_DIR_TSM_C=<a tom_secrets_clients checkout>
 cmake_minimum_required(VERSION 3.18)
-project(tom_secrets_passkey_plugin VERSION 0.1.2 LANGUAGES C CXX)
+project(tom_secrets_passkey_plugin VERSION 0.1.3 LANGUAGES C CXX)
 
 option(TSM_WERROR "Treat warnings as errors" OFF)
 option(TSM_PLUGIN_BUILD_TESTS "Build the plugin's tests" ${PROJECT_IS_TOP_LEVEL})

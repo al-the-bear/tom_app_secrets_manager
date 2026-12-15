@@ -34,9 +34,12 @@
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
 		5A55C0DE7E11A2B3C4D5E6F7 /* Passkey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A55C0DE7E11A2B3C4D5E6F8 /* Passkey.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
+		7F63EB78F5EAB9BB6F2C1FD8 /* Localizable.stringsdict in Resources */ = {isa = PBXBuildFile; fileRef = 7FA246A4AF1CD70C0F522ED3 /* Localizable.stringsdict */; };
 		9D0AEEC259D20ABBE240EC70 /* SnapshotReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D09740225ED7A115CB5A3A8F /* SnapshotReader.swift */; };
+		9EF7254CBFDEB88FFA6822DC /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 7DC59D768E3841F714407093 /* Localizable.strings */; };
 		AA6A13E030A013912DB80F4C /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1B9CB076BB74E8DA672FE42C /* Cocoa.framework */; };
 		B50BB27F5C1E94503C3C4261 /* CredentialProviderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00690F4C96DE4D0C3C9549BE /* CredentialProviderViewController.swift */; };
+		B539DF96E6AA0F43A4263FC1 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = AD3F8AEDC9E3CE3F05D634AE /* InfoPlist.strings */; };
 		D6546F937E8AB3BD3D28717A /* Snapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ABAAA09D28D448281CEAC02 /* Snapshot.swift */; };
 		D80092E8551F0D512A275EDE /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35BD8663CED049274F03249C /* SafariWebExtensionHandler.swift */; };
 		EDD85805D34B9D5C9F6D7DBE /* SafariBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B67F236124229422B2C325A /* SafariBridge.swift */; };
@@ -74,8 +77,11 @@
 
 /* Begin PBXFileReference section */
 		00690F4C96DE4D0C3C9549BE /* CredentialProviderViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CredentialProviderViewController.swift; sourceTree = "<group>"; };
+		038E7D0FABF1C274698D6B23 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		13F5391E22A618A3B585DC11 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		1662744455DC2AD00B37B7A8 /* fr */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/Localizable.strings; sourceTree = "<group>"; };
 		1B9CB076BB74E8DA672FE42C /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk/System/Library/Frameworks/Cocoa.framework; sourceTree = DEVELOPER_DIR; };
+		234191A3E94FCC90B53F4E41 /* fr */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/MainMenu.strings; sourceTree = "<group>"; };
 		2D288D9F829FB2B8CDD97219 /* Autofill.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Autofill.xcconfig; sourceTree = "<group>"; };
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
@@ -94,10 +100,13 @@
 		33E51914231749380026EE4D /* Release.entitlements */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.entitlements; path = Release.entitlements; sourceTree = "<group>"; };
 		33E5194F232828860026EE4D /* AppInfo.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = AppInfo.xcconfig; sourceTree = "<group>"; };
 		35BD8663CED049274F03249C /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
+		3CD8E2DEB58FE613E8AD1047 /* es */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		415D42613EF892D3F0DF2A5C /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		4F56D927112A304952A0F0EE /* de */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/Localizable.strings; sourceTree = "<group>"; };
 		5213BDA67BBA45957D2FF6A5 /* TomSecretsAutofill.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = TomSecretsAutofill.entitlements; sourceTree = "<group>"; };
 		5A55C0DE7E11A2B3C4D5E6F8 /* Passkey.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Passkey.swift; sourceTree = "<group>"; };
 		5B67F236124229422B2C325A /* SafariBridge.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SafariBridge.swift; sourceTree = "<group>"; };
+		6877D917427FAD176BF4DBED /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/MainMenu.strings; sourceTree = "<group>"; };
 		6B9BF9820BF000FA6A95B779 /* Totp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Totp.swift; sourceTree = "<group>"; };
 		6CF59F23F7C4B0CDCC7C0B39 /* TomSecretsSafari.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TomSecretsSafari.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
@@ -108,8 +117,18 @@
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		9D243E963246C2DC7D51C0A7 /* AutofillListView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AutofillListView.swift; sourceTree = "<group>"; };
 		A464D16DBEAAA6CE0CEE8EA2 /* TomSecretsSafari.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = TomSecretsSafari.entitlements; sourceTree = "<group>"; };
+		AD64ACF6BC55D4D95979FE45 /* es */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/MainMenu.strings; sourceTree = "<group>"; };
+		B29BF9F3C31FBDD2B4F99D24 /* es */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
+		B587C29C65B673E09A7DCE52 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		CAF26DC75FA48D178EEC1C30 /* de */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		CC38BF4016BDDD231C388F06 /* de */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/MainMenu.strings; sourceTree = "<group>"; };
+		D01E19AFA7D9610B804A773C /* fr */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.stringsdict; name = fr; path = fr.lproj/Localizable.stringsdict; sourceTree = "<group>"; };
+		D066EADAF818F29D45C24F65 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.stringsdict; name = en; path = en.lproj/Localizable.stringsdict; sourceTree = "<group>"; };
 		D09740225ED7A115CB5A3A8F /* SnapshotReader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SnapshotReader.swift; sourceTree = "<group>"; };
+		E85D3F01C0E8F4F12C6773DD /* de */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.stringsdict; name = de; path = de.lproj/Localizable.stringsdict; sourceTree = "<group>"; };
 		EBA9ADA10C8BB7F28E7291AD /* HostSession.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HostSession.swift; sourceTree = "<group>"; };
+		F34BC83EC84181AC50F672E5 /* es */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.stringsdict; name = es; path = es.lproj/Localizable.stringsdict; sourceTree = "<group>"; };
+		FAE4311194D958258B84FA8A /* fr */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -225,6 +244,7 @@
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
 				33BA886A226E78AF003329D5 /* Configs */,
+				AD3F8AEDC9E3CE3F05D634AE /* InfoPlist.strings */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -247,6 +267,8 @@
 				D09740225ED7A115CB5A3A8F /* SnapshotReader.swift */,
 				13F5391E22A618A3B585DC11 /* Info.plist */,
 				5213BDA67BBA45957D2FF6A5 /* TomSecretsAutofill.entitlements */,
+				7DC59D768E3841F714407093 /* Localizable.strings */,
+				7FA246A4AF1CD70C0F522ED3 /* Localizable.stringsdict */,
 			);
 			name = TomSecretsAutofill;
 			path = TomSecretsAutofill;
@@ -408,6 +430,9 @@
 			knownRegions = (
 				en,
 				Base,
+				de,
+				fr,
+				es,
 			);
 			mainGroup = 33CC10E42044A3C60003C045;
 			packageReferences = (
@@ -440,6 +465,7 @@
 			files = (
 				33CC10F32044A3C60003C045 /* Assets.xcassets in Resources */,
 				33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */,
+				B539DF96E6AA0F43A4263FC1 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -454,6 +480,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9EF7254CBFDEB88FFA6822DC /* Localizable.strings in Resources */,
+				7F63EB78F5EAB9BB6F2C1FD8 /* Localizable.stringsdict in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -582,9 +610,46 @@
 			isa = PBXVariantGroup;
 			children = (
 				33CC10F52044A3C60003C045 /* Base */,
+				6877D917427FAD176BF4DBED /* en */,
+				CC38BF4016BDDD231C388F06 /* de */,
+				234191A3E94FCC90B53F4E41 /* fr */,
+				AD64ACF6BC55D4D95979FE45 /* es */,
 			);
 			name = MainMenu.xib;
 			path = Runner;
+			sourceTree = "<group>";
+		};
+		7DC59D768E3841F714407093 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				B587C29C65B673E09A7DCE52 /* en */,
+				4F56D927112A304952A0F0EE /* de */,
+				1662744455DC2AD00B37B7A8 /* fr */,
+				B29BF9F3C31FBDD2B4F99D24 /* es */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+		7FA246A4AF1CD70C0F522ED3 /* Localizable.stringsdict */ = {
+			isa = PBXVariantGroup;
+			children = (
+				D066EADAF818F29D45C24F65 /* en */,
+				E85D3F01C0E8F4F12C6773DD /* de */,
+				D01E19AFA7D9610B804A773C /* fr */,
+				F34BC83EC84181AC50F672E5 /* es */,
+			);
+			name = Localizable.stringsdict;
+			sourceTree = "<group>";
+		};
+		AD3F8AEDC9E3CE3F05D634AE /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				038E7D0FABF1C274698D6B23 /* en */,
+				CAF26DC75FA48D178EEC1C30 /* de */,
+				FAE4311194D958258B84FA8A /* fr */,
+				3CD8E2DEB58FE613E8AD1047 /* es */,
+			);
+			name = InfoPlist.strings;
 			sourceTree = "<group>";
 		};
 /* End PBXVariantGroup section */

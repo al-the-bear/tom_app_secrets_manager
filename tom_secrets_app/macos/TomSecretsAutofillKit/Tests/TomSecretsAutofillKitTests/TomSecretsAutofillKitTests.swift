@@ -141,8 +141,8 @@ final class TomSecretsAutofillKitTests: XCTestCase {
     let snapshot = try TomSecretsAutofillSnapshot.open(sealed, key: key)
     XCTAssertFalse(snapshot.isStale(now: snapshot.written.addingTimeInterval(3600)))
     XCTAssertTrue(snapshot.isStale(now: snapshot.written.addingTimeInterval(25 * 3600)))
-    XCTAssertEqual(snapshot.ageText(now: snapshot.written.addingTimeInterval(25 * 3600)), "25 hours")
-    XCTAssertEqual(snapshot.ageText(now: snapshot.written.addingTimeInterval(72 * 3600)), "3 days")
+    XCTAssertEqual(snapshot.age(now: snapshot.written.addingTimeInterval(25 * 3600)), .hours(25))
+    XCTAssertEqual(snapshot.age(now: snapshot.written.addingTimeInterval(72 * 3600)), .days(3))
     let entries = [
       entry("Mail", [url("mail.example.com", site: "example.com")]),
       entry("Bank", [url("bank.example", site: "bank.example")]),

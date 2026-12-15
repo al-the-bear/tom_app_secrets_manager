@@ -6,3 +6,6 @@ testlog/
 # as a whole; a library keeps its lock ignored).
 !/pubspec.lock
 release/
+# A golden baseline is rendered for one compare and deleted after it
+# (README, The golden baseline): never committed.
+golden_baseline/

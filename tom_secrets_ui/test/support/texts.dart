@@ -18,16 +18,21 @@ import 'package:tom_core_kernel/tom_core_kernel.dart';
 /// The package's name, the top level of its texts file.
 const String packageName = 'tom_secrets_ui';
 
-/// The package's English texts, as written.
-Map<String, dynamic> packageTexts() =>
-    jsonDecode(File('lib/resources/${packageName}_en.json').readAsStringSync())
+/// The package's texts in [language] (default English), as written.
+Map<String, dynamic> packageTexts({String language = 'en'}) =>
+    jsonDecode(
+          File(
+            'lib/resources/${packageName}_$language.json',
+          ).readAsStringSync(),
+        )
         as Map<String, dynamic>;
 
 /// The package's block placed under each scope path of [at] (`a.b` nests).
 Map<String, dynamic> mountedTexts({
   List<String> at = const [packageName, 'ui'],
+  String language = 'en',
 }) {
-  final block = packageTexts()[packageName];
+  final block = packageTexts(language: language)[packageName];
   final out = <String, dynamic>{};
   for (final path in at) {
     final ids = path.split('.');
@@ -40,12 +45,14 @@ Map<String, dynamic> mountedTexts({
   return out;
 }
 
-/// Installs the package's English texts under [at] as the application's
-/// provider.
-void installTexts({List<String> at = const [packageName, 'ui']}) =>
-    TomTextResourceProvider.setAppResourceProvider(
-      TomTextResourceProvider.from(mountedTexts(at: at)),
-    );
+/// Installs the package's texts in [language] (default English) under [at]
+/// as the application's provider.
+void installTexts({
+  List<String> at = const [packageName, 'ui'],
+  String language = 'en',
+}) => TomTextResourceProvider.setAppResourceProvider(
+  TomTextResourceProvider.from(mountedTexts(at: at, language: language)),
+);
 
 /// Takes the provider away (a test's `tearDown`).
 void clearTexts() => TomTextResourceProvider.clearAppResourceProvider();

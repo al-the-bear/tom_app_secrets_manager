@@ -409,7 +409,7 @@ Widget b() => TomAlertDialog(
   test('the index resolved in English reads as it did before its texts '
       'moved to resources', () {
     final entries = inPackage(tomSecretsDesktopSettingsEntries);
-    expect(entries, hasLength(56));
+    expect(entries, hasLength(57));
     expect(
       entries.map((e) => e.id),
       tomSecretsDesktopSettingsIndex.map((r) => r.id),

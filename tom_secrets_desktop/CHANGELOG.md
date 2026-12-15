@@ -2,6 +2,12 @@
 
 ## 0.1.0
 
+- German, French and Spanish (tsm_i18n12): the package's language files;
+  the Windows passkey plugin's failures are worded from the texts by their
+  code (`windowsPasskeys.failures.*`), in the app's language.
+  German, French and Spanish are machine-made translations (glossary
+  `tom_secrets_ui/lib/resources/glossary.md`), for the user's review.
+
 - The coverage checks of the texts and the authorization pass
   (tsm_i18n11); the notification buttons' captions are `Text` elements
   (`notifications.turnOffBreachCheckText`, `openText`: tom_secrets_ui's

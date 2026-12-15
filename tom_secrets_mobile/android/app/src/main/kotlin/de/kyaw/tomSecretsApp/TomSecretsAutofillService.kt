@@ -62,7 +62,7 @@ class TomSecretsAutofillService : AutofillService() {
             intent,
             PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_MUTABLE,
         ).intentSender
-        val presentation = AutofillFields.line(this, "Unlock Tom Secrets Manager")
+        val presentation = AutofillFields.line(this, getString(R.string.autofill_unlock))
         val response = FillResponse.Builder()
         val inline = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             inlinePresentation(request, sender)
@@ -94,7 +94,7 @@ class TomSecretsAutofillService : AutofillService() {
             PendingIntent.FLAG_IMMUTABLE,
         )
         val slice: Slice = InlineSuggestionUi.newContentBuilder(attribution)
-            .setTitle("Unlock Tom Secrets Manager")
+            .setTitle(getString(R.string.autofill_unlock))
             .setStartIcon(Icon.createWithResource(this, R.mipmap.ic_launcher))
             .build()
             .slice

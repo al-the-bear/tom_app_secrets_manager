@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_secrets_desktop/tom_secrets_desktop.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
+import 'support/scope.dart';
+
 void main() {
   test('each call runs the plugin with its command; the state is read; '
       'the names go on standard input', () async {
@@ -54,15 +56,18 @@ void main() {
     expect(await port.status(), TomSecretsWindowsPasskeysStatus.enabled);
   });
 
-  test('a refusal is said as the plugin says it', () async {
-    final port = TomSecretsPluginPasskeys(
-      'tsm-passkey-plugin.exe',
-      run: (exe, args, input) async => (
-        exitCode: 1,
-        stdout: '',
-        stderr:
-            'tsm-passkey-plugin: Windows registers only a packaged plugin: '
-            'install the app\'s MSIX (0x80073D54)\r\n',
+  test('a refusal the plugin names by its code is worded from the texts, '
+      'its detail kept (tsm_i18n12)', () async {
+    final port = inPackage(
+      () => TomSecretsPluginPasskeys(
+        'tsm-passkey-plugin.exe',
+        run: (exe, args, input) async => (
+          exitCode: 1,
+          stdout: '',
+          stderr:
+              'tsm-passkey-plugin: [notPackaged] 0x80073D54 -- Windows '
+              'registers only a packaged plugin: install the app\'s MSIX\r\n',
+        ),
       ),
     );
     await expectLater(
@@ -71,10 +76,36 @@ void main() {
         isA<TomSecretsWindowsPasskeysException>().having(
           (e) => e.message,
           'message',
-          startsWith('Windows registers only a packaged plugin'),
+          "Windows adds only a plugin installed with the app's package "
+              '(MSIX): install the app from its package (0x80073D54).',
         ),
       ),
     );
+  });
+
+  test('a line without a known code is said as the plugin says it; none, '
+      'by its exit code', () async {
+    Future<String> said(String stderr) async {
+      final port = inPackage(
+        () => TomSecretsPluginPasskeys(
+          'tsm-passkey-plugin.exe',
+          run: (exe, args, input) async =>
+              (exitCode: 3, stdout: '', stderr: stderr),
+        ),
+      );
+      try {
+        await port.register();
+      } on TomSecretsWindowsPasskeysException catch (e) {
+        return e.message;
+      }
+      fail('not refused');
+    }
+
+    expect(
+      await said('tsm-passkey-plugin: [usage]  -- usage: …\r\n'),
+      '[usage]  -- usage: …',
+    );
+    expect(await said(''), 'The passkey plugin failed (3).');
   });
 
   test('the plugin is beside the service, and only on Windows', () {

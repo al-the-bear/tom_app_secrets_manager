@@ -6,6 +6,8 @@
 /// protection layers, this machine's settings, then what to do next.
 library;
 
+import '../language.dart';
+import '../widgets/language_picker.dart';
 import '../widgets/password_input.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -320,6 +322,15 @@ class _WizardState extends TomState<TomSecretsFirstRunWizard> {
   Widget _primaryStep() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      // The language first (tsm_i18n12): the system's preselected; none
+      // where no language is installed (the wizard shown alone).
+      if (TomSecretsLanguage.current != null) ...[
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TomSecretsLanguagePicker(withNote: false),
+        ),
+        SizedBox(height: TomSecretsSpacing.m),
+      ],
       _demoCard(),
       SizedBox(height: TomSecretsSpacing.l),
       TomSegmentedButton<bool>(

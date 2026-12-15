@@ -15,7 +15,7 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
         TomSecretsAppResourcesRoot,
         TomSecretsBonsoirPairingDiscovery,
-        tomSecretsInstallAppResources,
+        TomSecretsLanguage,
         tomSecretsInstallTheme,
         tomSecretsLoadTheme;
 
@@ -49,7 +49,12 @@ Future<void> _run({
   );
   // The texts and the UI authorization, before the first widget (i18n.md
   // § 8, ui_authorization.md § 7).
-  await tomSecretsInstallAppResources(tomSecretsMobileResourcesApp);
+  // In the language kept (else the system's, tsm_i18n12).
+  await TomSecretsLanguage(
+    app: tomSecretsMobileResourcesApp,
+    preferences: preferences,
+    preferenceKey: TomSecretsLanguage.mobilePreferenceKey,
+  ).start();
   // The theme resource (tsm_i18n3); a phone has no overrides file.
   tomSecretsInstallTheme(await tomSecretsLoadTheme());
   final kdfMemoryLimit = await tomSecretsMobileKdfMemoryLimit();

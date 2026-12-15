@@ -5,7 +5,7 @@
 // firefox, and safari, which the macOS app's Safari Web Extension carries):
 // the scripts
 // bundled by esbuild (a content script cannot load modules), the static
-// pages, the icons (tool/icon.ts) and the manifest from src/manifest.ts;
+// pages, the texts per language (`_locales/`), the icons (tool/icon.ts) and the manifest from src/manifest.ts;
 // then the store packages into dist/packages/: one ZIP per family, its
 // manifest without the development `key` (the store gives the id).
 // `npm run build`.
@@ -110,6 +110,8 @@ for (const family of ['chromium', 'firefox', 'safari']) {
     });
   }
   cpSync(join(root, 'static'), out, { recursive: true });
+  // The texts in the browser's UI language (the manifest's default_locale).
+  cpSync(join(root, '_locales'), join(out, '_locales'), { recursive: true });
   cpSync(join(root, 'LICENSE'), join(out, 'LICENSE'));
   mkdirSync(join(out, 'icons'), { recursive: true });
   for (const size of iconSizes) {

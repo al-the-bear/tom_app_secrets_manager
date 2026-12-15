@@ -22,6 +22,18 @@ const tomSecretsUiNonUserCalls = [
 
 /// Literals left as they are, each with its reason (i18n.md § 9).
 const tomSecretsUiAllowedLiterals = [
+  // Each language's name in itself (tsm_i18n12): the same in every
+  // language, so a reader finds their own.
+  AllowedLiteral(
+    file: 'lib/src/language.dart',
+    text: 'English',
+    reason: "a language's name in that language",
+  ),
+  AllowedLiteral(
+    file: 'lib/src/language.dart',
+    text: 'Deutsch',
+    reason: "a language's name in that language",
+  ),
   // The product's name (a proper name).
   AllowedLiteral(
     file: 'lib/src/app.dart',

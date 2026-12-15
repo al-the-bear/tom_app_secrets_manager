@@ -18,6 +18,7 @@ import 'support/texts.dart';
 /// The ids of the index in the screen's order, as they were before the
 /// texts moved to resources.
 const _ids = [
+  'language',
   'biometric',
   'refresh-open',
   'mobile.refreshMinutes',
@@ -40,6 +41,7 @@ const _ids = [
 
 /// The sections' keys and their English names.
 const _englishSections = {
+  'app': 'This app',
   'unlock': 'Unlock',
   'refresh': 'Refresh and lock',
   'passwords': 'Passwords',
@@ -134,7 +136,7 @@ void main() {
   test('the index resolved in English reads as it did before its texts '
       'moved to resources', () {
     final entries = inPackage(tomSecretsMobileSettingsEntries);
-    expect(entries, hasLength(18));
+    expect(entries, hasLength(19));
     expect(entries.map((e) => e.id), _ids);
     expect(
       entries.map((e) => e.id),

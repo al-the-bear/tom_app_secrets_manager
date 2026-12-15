@@ -26,6 +26,7 @@
 
 import { type ExtensionApi, hostName, type NativePort, type Sender } from './api';
 import { HostFailure, HostSession, unreachableKind } from './host';
+import { msg } from './i18n';
 import {
   clientDataJson,
   type PasskeyBridgeAnswer,
@@ -167,7 +168,7 @@ export class Background {
       void Promise.resolve(menus.removeAll()).then(() =>
         menus.create({
           id: 'tsm-fill',
-          title: 'Fill from Tom Secrets Manager',
+          title: msg('contextMenuFill'),
           contexts: ['editable'],
         }),
       );
@@ -404,7 +405,7 @@ export class Background {
         { op: 'tsm.checkList', token },
         c.frameId,
       )) as { ok?: boolean; refused?: string } | null | undefined;
-      if (!check?.ok) return { refused: check?.refused ?? 'The list is gone.' };
+      if (!check?.ok) return { refused: check?.refused ?? msg('refusedListGone') };
     }
     const answer = await this.withHost((h) =>
       h.request('fill', { entryId, ...this.target(c), totp: true }),
@@ -549,7 +550,7 @@ export class Background {
         | null
         | undefined;
       if (!check?.ok) {
-        return { error: { kind: 'covered', message: check?.refused ?? 'The bar is gone.' } };
+        return { error: { kind: 'covered', message: check?.refused ?? msg('refusedBarGone') } };
       }
     }
     this.proposals.delete(tabId);
@@ -803,5 +804,5 @@ export class Background {
 }
 
 function refused(): { error: HostError } {
-  return { error: { kind: 'denied', message: 'not for this sender' } };
+  return { error: { kind: 'denied', message: msg('errorNotForSender') } };
 }

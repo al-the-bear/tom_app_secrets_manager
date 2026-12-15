@@ -24,6 +24,9 @@ import 'mobile_engine.dart' show TomSecretsMobileKeys;
 /// (never shown; the shown name is the section's element,
 /// [tomSecretsMobileSettingsSectionTitleId]).
 abstract final class TomSecretsMobileSettingsSections {
+  /// This app: its language.
+  static const app = 'app';
+
   /// The biometric unlock and the PIN.
   static const unlock = 'unlock';
 
@@ -43,6 +46,9 @@ abstract final class TomSecretsMobileSettingsSections {
 /// The element of the phone's [section]'s shown name (its `title`).
 String tomSecretsMobileSettingsSectionTitleId(String section) =>
     switch (section) {
+      TomSecretsMobileSettingsSections.app => tomSecretsId(
+        'settingsIndex.sections.appSection',
+      ),
       TomSecretsMobileSettingsSections.unlock => tomSecretsId(
         'settingsIndex.sections.unlockSection',
       ),
@@ -61,6 +67,7 @@ String tomSecretsMobileSettingsSectionTitleId(String section) =>
       _ => throw ArgumentError.value(section, 'section', 'no such section'),
     };
 
+const _app = TomSecretsMobileSettingsSections.app;
 const _unlock = TomSecretsMobileSettingsSections.unlock;
 const _refresh = TomSecretsMobileSettingsSections.refresh;
 const _passwords = TomSecretsMobileSettingsSections.passwords;
@@ -69,6 +76,12 @@ const _device = TomSecretsMobileSettingsSections.device;
 
 /// Every setting of the phone's Settings, in the screen's order.
 final List<TomSecretsSettingRef> tomSecretsMobileSettingsIndex = [
+  TomSecretsSettingRef(
+    'language',
+    tomSecretsId('settingsIndex.languageTitleMessage'),
+    tomSecretsId('settingsIndex.languageKeywordsMessage'),
+    _app,
+  ),
   TomSecretsSettingRef(
     'biometric',
     tomSecretsId('settingsIndex.biometricTitleMessage'),

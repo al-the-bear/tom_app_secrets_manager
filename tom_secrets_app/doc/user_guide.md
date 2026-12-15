@@ -26,6 +26,7 @@ It goes task by task; the labels in quotes are the ones the app shows.
 - [Health](#health)
 - [Quick access and auto-type](#quick-access-and-auto-type)
 - [Settings](#settings)
+- [Language](#language)
 - [Status](#status)
 - [Changing the look (advanced)](#changing-the-look-advanced)
 - [Troubleshooting](#troubleshooting)
@@ -325,7 +326,9 @@ At the top of the first step you choose:
   [Setting up by pairing](#setting-up-by-pairing)).
 
 Above them, **"Try the demo vault"** opens the public demo vault instead
-(below).
+(below). Above everything, **Language** chooses the app's language: the
+system's is preselected when it is English, German, French or Spanish
+(see [Language](#language)).
 
 ### Trying the demo vault
 
@@ -2765,7 +2768,8 @@ the switch that it is on.
 
 ### This app
 
-**This app** (kept in its preferences): "Keep the window out of screenshots
+**This app** (kept in its preferences): "Language" (see
+[Language](#language)), "Keep the window out of screenshots
 and screen sharing" (Linux cannot), "Check passwords against known
 breaches" (the [breach check](#the-breach-check), on by default), "Start
 the app at login, in the tray"
@@ -2968,6 +2972,23 @@ stores:
     - name: prod
       github: {repository: owner/vault, path: prod.kdbx}
 ```
+
+## Language
+
+The app is written in English, German, French and Spanish. It starts in
+the system's language when that is one of the four, else in English. To
+choose another, use **Language** on the First run's first page or in
+Settings › This app (the settings search finds it as "language" or
+"Sprache", "langue", "idioma"). The choice applies at once, without a
+restart: every screen and an open dialog show the new language, and what
+you typed stays. It is kept in this app's preferences (`app.language`).
+
+The parts outside the app follow the system's language, since they cannot
+read the app's choice: the AutoFill list on macOS, the browser extension
+(the browser's language), the menu bar's standard items, the system's own
+dialogs (Touch ID, Windows Hello, the file pickers) and the passkey plugin
+on Windows as Windows shows it. The German, French and Spanish texts are
+machine-made translations and may still read awkwardly in places.
 
 ## Status
 

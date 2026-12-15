@@ -10,6 +10,8 @@
 // nothing); tool/clickjack.mjs plays the same attacks in Chromium and
 // Firefox. Demo data only.
 
+import './messages_shim';
+
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Android-native texts (Autofill service, Credential Manager provider,
+     BiometricPrompt, toasts, the manifest's labels). They run outside
+     Flutter and follow the system language: values-de, values-fr and
+     values-es hold the same entries (terms: tom_secrets_ui's glossary.md). -->
+<resources>
+    <!-- The product's name: the app, its Autofill service and its
+         Credential Manager provider as the system lists them. -->
+    <string name="app_name" translatable="false">Tom Secrets</string>
+
+    <!-- Autofill: the locked response's dataset line and keyboard chip. -->
+    <string name="autofill_unlock">Unlock Tom Secrets Manager</string>
+    <!-- Autofill: BiometricPrompt title before filling from the running app. -->
+    <string name="autofill_prompt_title">Fill from Tom Secrets</string>
+    <!-- Autofill: toast when no login matches; %1$s is the site or app package. -->
+    <string name="autofill_no_login">No login for %1$s in Tom Secrets</string>
+
+    <!-- Passkeys: BiometricPrompt title when a passkey is created. -->
+    <string name="passkey_prompt_create">Save a passkey in Tom Secrets</string>
+    <!-- Passkeys: BiometricPrompt title when signing in with a passkey. -->
+    <string name="passkey_prompt_get">Sign in with Tom Secrets</string>
+    <!-- Credential Manager: the action listing passkeys not known yet. -->
+    <string name="credential_unlock">Unlock Tom Secrets</string>
+    <!-- Credential Manager: the description of the entry saving a new passkey. -->
+    <string name="credential_create_description">Saved in your Tom Secrets vaults</string>
+</resources>

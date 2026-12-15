@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.70
+
+- The app speaks English, German, French and Spanish (tsm_i18n12): the
+  system's language when it is one of them, else English; chosen on the
+  First run's first page and in Settings › This app ("Language", found by
+  the settings search), kept as `app.language` and applied at once, open
+  dialogs included, without a restart. Material's own texts (date
+  pickers, text menus) follow the same locale. The macOS menu bar, the
+  AutoFill extension, the local-network question and the browser
+  extension follow the system's (the browser's) language in the four.
+  German, French and Spanish are machine-made translations (glossary
+  `tom_secrets_ui/lib/resources/glossary.md`), for the user's review.
+
 ## 0.1.69
 
 - The text move is complete: every text of the app comes from the

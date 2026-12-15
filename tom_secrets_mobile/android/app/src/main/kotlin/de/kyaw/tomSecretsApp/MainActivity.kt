@@ -185,7 +185,7 @@ open class MainActivity : FlutterFragmentActivity() {
                 when (call.method) {
                     "place" -> {
                         val text = call.argument<String>("text") ?: ""
-                        val clip = ClipData.newPlainText("Tom Secrets", text)
+                        val clip = ClipData.newPlainText(getString(R.string.app_name), text)
                         val extras = PersistableBundle()
                         extras.putBoolean(
                             if (Build.VERSION.SDK_INT >= 33) {

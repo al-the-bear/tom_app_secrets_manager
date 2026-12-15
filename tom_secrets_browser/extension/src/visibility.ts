@@ -12,6 +12,8 @@
 // checks read the computed style and the layout from the content script's
 // own world.
 
+import { msg } from './i18n';
+
 /** What the checks read of the page: the browser's own, or a fake in tests. */
 export interface Probe {
   /** The computed style of [el]. */
@@ -177,7 +179,10 @@ export function hitProblem(el: Element, rect: DOMRectReadOnly, probe: Probe): st
   for (const [x, y] of testPoints(rect)) {
     const top = probe.at(x, y)[0];
     if (!top || !within(top, el)) {
-      return `covered by ${top ? top.tagName.toLowerCase() : 'nothing'} at ${Math.round(x)},${Math.round(y)}`;
+      const [px, py] = [String(Math.round(x)), String(Math.round(y))];
+      return top
+        ? msg('problemCoveredAt', top.tagName.toLowerCase(), px, py)
+        : msg('problemNothingAt', px, py);
     }
   }
   return undefined;
@@ -232,7 +237,7 @@ export function coverProblem(
     if (!(number(s.opacity) > 0.05)) continue;
     const r = probe.rect(e);
     if (r.width < 1 || r.height < 1 || !intersects(r, rect)) continue;
-    return `covered by ${e.tagName.toLowerCase()}`;
+    return msg('problemCovered', e.tagName.toLowerCase());
   }
   return undefined;
 }
@@ -271,7 +276,7 @@ export function clickProblem(
   changedAt: number,
   own: ReadonlySet<Element> = new Set(),
 ): string | undefined {
-  if (probe.now() - changedAt < armDelayMs) return 'it was just shown or moved';
+  if (probe.now() - changedAt < armDelayMs) return msg('problemJustShown');
   const drawn = drawnProblem(box, probe);
   if (drawn) return drawn;
   const rect = probe.rect(box);
@@ -281,9 +286,9 @@ export function clickProblem(
       Math.abs(rect.top - expected.top) > 2 ||
       Math.abs(rect.width - expected.width) > 2 ||
       Math.abs(rect.height - expected.height) > 2;
-    if (off) return 'it was moved or resized by the page';
+    if (off) return msg('problemMoved');
   }
-  if (shareInViewport(rect, probe) < 0.5) return 'it is mostly outside the window';
+  if (shareInViewport(rect, probe) < 0.5) return msg('problemMostlyOutside');
   return hitProblem(host, rect, probe) ?? coverProblem(host, rect, probe, doc, own);
 }
 
@@ -301,11 +306,11 @@ export function fieldProblem(
   if (drawn) return drawn;
   const rect = probe.rect(field);
   if (rect.width < minFieldWidth || rect.height < minFieldHeight) {
-    return `it is only ${Math.round(rect.width)} × ${Math.round(rect.height)} px`;
+    return msg('problemTooSmall', String(Math.round(rect.width)), String(Math.round(rect.height)));
   }
-  if (shareInViewport(rect, probe) < 0.5) return 'it is outside the window';
+  if (shareInViewport(rect, probe) < 0.5) return msg('problemOutside');
   const [x, y] = testPoints(rect)[0];
   const top = probe.at(x, y).find((e) => ![...own].some((o) => within(e, o)));
-  if (top && !within(top, field)) return `covered by ${top.tagName.toLowerCase()}`;
+  if (top && !within(top, field)) return msg('problemCovered', top.tagName.toLowerCase());
   return undefined;
 }

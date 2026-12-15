@@ -9,6 +9,8 @@
 // nothing, and the content script's own checks (visibility.ts) decide
 // there.
 
+import { msg } from './i18n';
+
 /** The browser's answer for the frame of [doc]: a function telling whether
  *  the frame is seen now (`undefined`: the browser does not tell). */
 export function watchSeen(doc: Document): () => boolean | undefined {
@@ -32,7 +34,12 @@ export function watchSeen(doc: Document): () => boolean | undefined {
   return () => seen;
 }
 
-/** What the list or the bar says when the browser reports its frame as not
- *  seen. */
-export const notSeenText =
-  'Nothing was done: the page covered or faded this list. If you can see it, click again.';
+/** What the list says when the browser reports its frame as not seen. */
+export function notSeenListText(): string {
+  return msg('notSeenList');
+}
+
+/** What the bar says when the browser reports its frame as not seen. */
+export function notSeenBarText(): string {
+  return msg('notSeenBar');
+}

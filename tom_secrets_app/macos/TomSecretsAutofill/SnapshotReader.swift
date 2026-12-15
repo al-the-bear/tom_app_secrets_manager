@@ -17,15 +17,19 @@ enum TomSecretsReaderError: Error {
   var message: String {
     switch self {
     case .notConfigured:
-      return "This build of Tom Secrets Manager has no AutoFill configuration."
+      return NSLocalizedString(
+        "reader.notConfigured", comment: "The build has no App Group or keychain group.")
     case .noSnapshot:
-      return "Unlock Tom Secrets Manager: AutoFill offers its logins only while the app is unlocked."
+      return NSLocalizedString(
+        "reader.noSnapshot", comment: "No snapshot: the app is locked.")
     case .keyGone:
-      return "Open Tom Secrets Manager once: Touch ID changed, so it prepares the logins again."
+      return NSLocalizedString(
+        "reader.keyGone", comment: "The snapshot key went with a Touch ID change.")
     case .cancelled:
-      return "Cancelled."
+      return NSLocalizedString("reader.cancelled", comment: "The user cancelled Touch ID.")
     case .unreadable:
-      return "The logins prepared for AutoFill cannot be read: open Tom Secrets Manager once."
+      return NSLocalizedString(
+        "reader.unreadable", comment: "The snapshot cannot be read.")
     }
   }
 }

@@ -16,6 +16,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
     show TomSecretsBreachCheck;
 
 import 'host_bridge.dart';
+import 'language.dart';
 import 'widgets/selectable.dart';
 import 'ports/desktop_ports.dart';
 import 'ports/service_host.dart';
@@ -268,6 +269,10 @@ class _TomSecretsAppState extends TomState<TomSecretsApp>
       debugShowCheckedModeBanner: false,
       theme: tomSecretsTheme(Brightness.light),
       darkTheme: tomSecretsTheme(Brightness.dark),
+      // The language shown (tsm_i18n12), for Material's own texts too.
+      locale: tomSecretsLocale,
+      supportedLocales: tomSecretsLocales,
+      localizationsDelegates: tomSecretsLocalizationsDelegates,
       // Every screen's and dialog's text can be selected (tsm_ux15).
       builder: tomSecretsSelectableApp,
       home: _Gate(clipboard: _clipboard),

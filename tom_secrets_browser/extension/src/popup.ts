@@ -6,11 +6,13 @@
 // offers to save logins on this site ("Never for this site" undone here).
 
 import { extensionApi } from './api';
+import { localizePage, msg } from './i18n';
 import type { ListAnswer } from './messages';
 import { renderList } from './view';
 
 const api = extensionApi();
 const root = document.getElementById('tsm-root') as HTMLElement;
+localizePage(document);
 
 async function load(unlock = false): Promise<void> {
   const answer = (await api.runtime.sendMessage({ op: 'tsm.popup', unlock })) as ListAnswer & {
@@ -37,7 +39,7 @@ function neverToggle(never: boolean): HTMLElement {
   box.addEventListener('change', () => {
     void api.runtime.sendMessage({ op: 'tsm.never', never: !box.checked });
   });
-  label.append(box, ' Offer to save logins on this site');
+  label.append(box, ` ${msg('popupOfferToSave')}`);
   return label;
 }
 

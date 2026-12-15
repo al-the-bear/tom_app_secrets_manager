@@ -5,6 +5,8 @@
 // key, Firefox's background script and gecko id; the permissions DP-45
 // names; the shortcut; the list page web-accessible; no remote code.
 
+import './messages_shim';
+
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';

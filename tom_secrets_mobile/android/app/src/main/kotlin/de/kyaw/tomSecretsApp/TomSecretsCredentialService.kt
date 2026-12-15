@@ -84,7 +84,7 @@ class TomSecretsCredentialService : CredentialProviderService() {
             response.setAuthenticationActions(
                 listOf(
                     AuthenticationAction(
-                        "Unlock Tom Secrets",
+                        getString(R.string.credential_unlock),
                         pending(
                             this,
                             REQUEST_ENTRIES,
@@ -111,13 +111,13 @@ class TomSecretsCredentialService : CredentialProviderService() {
                 .setCreateEntries(
                     listOf(
                         CreateEntry.Builder(
-                            "Tom Secrets",
+                            getString(R.string.app_name),
                             pending(
                                 this,
                                 REQUEST_CREATE,
                                 PasskeyActivity.intent(this, PasskeyActivity.KIND_CREATE),
                             ),
-                        ).setDescription("Saved in your Tom Secrets vaults").build(),
+                        ).setDescription(getString(R.string.credential_create_description)).build(),
                     ),
                 )
                 .build(),

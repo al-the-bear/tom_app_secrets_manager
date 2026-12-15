@@ -90,7 +90,7 @@ class AutofillAuthActivity : FragmentActivity() {
             Authenticators.BIOMETRIC_WEAK or Authenticators.DEVICE_CREDENTIAL
         }
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Fill from Tom Secrets")
+            .setTitle(getString(R.string.autofill_prompt_title))
             .setSubtitle(request()[AutofillFields.KEY_WEB_DOMAIN] as String?
                 ?: request()[AutofillFields.KEY_PACKAGE] as String?)
             .setAllowedAuthenticators(authenticators)
@@ -140,7 +140,11 @@ class AutofillAuthActivity : FragmentActivity() {
         if (response == null) {
             val target = intent.getStringExtra(AutofillFields.KEY_WEB_DOMAIN)
                 ?: intent.getStringExtra(AutofillFields.KEY_PACKAGE)
-            Toast.makeText(this, "No login for $target in Tom Secrets", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                getString(R.string.autofill_no_login, target),
+                Toast.LENGTH_SHORT,
+            ).show()
             cancel()
             return
         }

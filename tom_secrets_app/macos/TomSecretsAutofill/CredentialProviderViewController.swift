@@ -134,7 +134,9 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     let algorithms = request.supportedAlgorithms.map { $0.rawValue }
     guard algorithms.contains(where: { $0 == TomSecretsWebAuthn.es256 || $0 == TomSecretsWebAuthn.edDsa })
     else {
-      model.message = "This site asks for a kind of passkey Tom Secrets Manager does not make."
+      model.message = NSLocalizedString(
+        "passkey.unsupportedAlgorithm",
+        comment: "A site asks for a passkey algorithm the provider does not make.")
       return
     }
     model.codes = false
@@ -145,8 +147,9 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
   }
 
   override func prepareInterfaceForExtensionConfiguration() {
-    model.message =
-      "Tom Secrets Manager fills logins and passkeys from the vaults on this Mac. Open the app and unlock it once; it prepares them for AutoFill."
+    model.message = NSLocalizedString(
+      "configuration.intro",
+      comment: "Shown when the provider is turned on in System Settings.")
   }
 
   // MARK: Reading and completing.
@@ -161,7 +164,10 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
   private func read(then: @escaping (TomSecretsAutofillSnapshot) -> Void) {
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
       let result = Result {
-        try TomSecretsSnapshotReader.read(reason: "use a login or passkey from Tom Secrets Manager")
+        try TomSecretsSnapshotReader.read(
+          reason: NSLocalizedString(
+            "reader.touchIdReason",
+            comment: "Touch ID prompt reason; the system puts it after \"<app> is trying to\"."))
       }
       DispatchQueue.main.async {
         guard let self else { return }
@@ -214,7 +220,8 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
           signature: signature, clientDataHash: clientDataHash,
           authenticatorData: authenticatorData, credentialID: credentialId))
     } catch {
-      model.message = "This passkey cannot be used: open Tom Secrets Manager and check the entry."
+      model.message = NSLocalizedString(
+        "passkey.unusable", comment: "Signing with a passkey failed.")
     }
   }
 

@@ -31,8 +31,9 @@ import {
   newPasswordFields,
   submittedLogin,
 } from './detect';
-import { fillLogin, hiddenField, setFieldValue } from './fill';
+import { type FieldKind, fillLogin, hiddenField, setFieldValue } from './fill';
 import { FieldIcons, iconInsetFor } from './icons';
+import { msg } from './i18n';
 import type { ToContent } from './messages';
 import { browserProbe, clickProblem, type Placed, type Probe } from './visibility';
 import type { PasskeyBridgeAnswer, PasskeyBridgeRequest } from './webauthn';
@@ -69,12 +70,10 @@ export function frameHeight(height: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.ceil(height)));
 }
 
-/** What the list or the bar says when a click was not acted on. */
-function refusal(what: string, problem: string): string {
-  return (
-    `Nothing was done: ${what} was not shown as it should be (${problem}). ` +
-    'If you can see it, click again.'
-  );
+/** What the list or the bar ([what]) says when a click was not acted on,
+ *  for [problem] (visibility.ts). */
+function refusal(what: 'list' | 'bar', problem: string): string {
+  return what === 'list' ? msg('refusedList', problem) : msg('refusedBar', problem);
 }
 
 /** A button whose click submits a login where the page has no form submit
@@ -336,7 +335,7 @@ export class ContentScript {
         if (!message.popup) {
           if (message.token !== this.token) return null;
           const problem = this.listProblem();
-          if (problem) return { refused: refusal('this list', problem) };
+          if (problem) return { refused: refusal('list', problem) };
         }
         this.refresh();
         const outcome = await fillLogin(
@@ -346,19 +345,19 @@ export class ContentScript {
           this.probe ?? undefined,
           this.own(undefined),
         );
-        if (outcome.refused) return { ...outcome, refused: `Nothing was filled: ${outcome.refused}.` };
+        if (outcome.refused) return { ...outcome, refused: msg('nothingFilled', outcome.refused) };
         if (!message.popup) await this.closeList(false);
         return outcome;
       }
       case 'tsm.checkList': {
         if (message.token !== this.token) return null;
         const problem = this.listProblem();
-        return problem ? { refused: refusal('this list', problem) } : { ok: true };
+        return problem ? { refused: refusal('list', problem) } : { ok: true };
       }
       case 'tsm.checkBar': {
         if (message.token !== this.barToken) return null;
         const problem = this.barProblem();
-        return problem ? { refused: refusal('the bar', problem) } : { ok: true };
+        return problem ? { refused: refusal('bar', problem) } : { ok: true };
       }
       case 'tsm.closeList':
         if (message.token === this.token) this.removeList();
@@ -366,14 +365,14 @@ export class ContentScript {
       case 'tsm.doFillNew': {
         if (message.token !== this.token) return null;
         const problem = this.listProblem();
-        if (problem) return { refused: refusal('this list', problem) };
+        if (problem) return { refused: refusal('list', problem) };
         this.refresh();
         const hidden = hiddenField(
-          this.newFields.map((f) => [f, 'new password'] as [HTMLInputElement, string]),
+          this.newFields.map((f) => [f, 'newPassword'] as [HTMLInputElement, FieldKind]),
           this.probe ?? undefined,
           this.own(undefined),
         );
-        if (hidden) return { refused: `Nothing was filled: ${hidden}.` };
+        if (hidden) return { refused: msg('nothingFilled', hidden) };
         for (const field of this.newFields) setFieldValue(field, message.password);
         await this.closeList(false);
         return { filled: this.newFields.length };
@@ -478,7 +477,7 @@ export class ContentScript {
     const host = this.host;
     const frame = this.listFrame;
     const at = this.listAt;
-    if (!host || !frame || !at) return 'it is gone';
+    if (!host || !frame || !at) return msg('problemGone');
     const view = this.doc.defaultView;
     const height = Number.parseFloat(frame.style.height);
     const expected: Placed = at.fixed
@@ -506,7 +505,7 @@ export class ContentScript {
     if (!probe) return undefined;
     const host = this.barHost;
     const frame = this.barFrame;
-    if (!host || !frame) return 'it is gone';
+    if (!host || !frame) return msg('problemGone');
     const height = Number.parseFloat(frame.style.height);
     return clickProblem(
       frame,

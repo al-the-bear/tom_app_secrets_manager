@@ -509,6 +509,30 @@ void main() {
       }
     }
 
+    testWidgets('the first page offers the language, the system language '
+        'preselected (tsm_i18n12)', (tester) async {
+      for (final (system, shown) in [
+        (const [Locale('ja'), Locale('fr', 'CA')], 'Français'),
+        (const [Locale('ja')], 'English'),
+      ]) {
+        await tester.runAsync(prepare);
+        installTexts(at: ['a.b']);
+        final language = TomSecretsLanguage(
+          app: 'demo_app',
+          preferences: TomSecretsMemoryPreferences(),
+          preferenceKey: TomSecretsLanguage.desktopPreferenceKey,
+          systemLocales: system,
+          install: (_, _) async {},
+        );
+        await language.start();
+        await pumpIn(tester, 'a.b');
+        expect(find.byKey(const Key('tsm-language')), findsOneWidget);
+        expect(find.text(shown), findsOneWidget, reason: '$system');
+        language.uninstall();
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets('the wizard mounted under another scope reads its texts '
         'there', (tester) async {
       await tester.runAsync(prepare);

@@ -693,12 +693,14 @@ on a Mac; the quest's store folder keeps the set the consoles were given.
 
 ## The golden baseline
 
-Before the app's texts move into the resources (the tsm_i18n todos), every
-screen is kept as a reference image in `golden_baseline/`, so that after
-the move it can be checked that everything still looks the same or nearly
-so. The folder holds `<platform>/<set>/<screen>.png` and a `manifest.json`
-(app version, commit, date, every set with its size, theme and number of
-images). It goes once the move's last todo has compared against it.
+A golden baseline keeps every screen as a reference image, so that after a
+change that should not alter the look (the move of the texts into the
+resources was one) it can be checked that everything still looks the same
+or nearly so. The repository keeps none: render one from the tree before
+the change into `golden_baseline/` (the folder is made then), change, and
+compare. The folder holds `<platform>/<set>/<screen>.png` and a
+`manifest.json` (app version, commit, date, every set with its size, theme
+and number of images); delete it once the compare is done.
 
 - **desktop:** the `baseline` group of `tom_secrets_ui`'s
   `desktop_screenshots_test.dart`. It covers every rail screen scrolled

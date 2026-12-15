@@ -291,6 +291,12 @@ final List<TomSecretsSettingRef> tomSecretsDesktopSettingsIndex = [
     _unlock,
   ),
   TomSecretsSettingRef(
+    'language',
+    tomSecretsId('settingsIndex.languageTitleMessage'),
+    tomSecretsId('settingsIndex.languageKeywordsMessage'),
+    _app,
+  ),
+  TomSecretsSettingRef(
     'capture',
     tomSecretsId('settingsIndex.captureTitleMessage'),
     tomSecretsId('settingsIndex.captureKeywordsMessage'),

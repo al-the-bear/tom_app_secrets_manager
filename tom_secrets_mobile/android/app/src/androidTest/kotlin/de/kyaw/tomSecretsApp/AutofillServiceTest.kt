@@ -84,7 +84,9 @@ class AutofillServiceTest {
     /** Focuses the user field and waits for the locked response. */
     private fun lockedResponse(): UiObject2? {
         device.findObject(By.desc("demo-user-field")).click()
-        return device.wait(Until.findObject(By.text("Unlock Tom Secrets Manager")), 15000)
+        // The service's label follows the system language (res/values*).
+        val label = instrumentation.targetContext.getString(R.string.autofill_unlock)
+        return device.wait(Until.findObject(By.text(label)), 15000)
     }
 
     @Test

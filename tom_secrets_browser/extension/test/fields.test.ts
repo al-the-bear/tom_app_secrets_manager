@@ -8,6 +8,8 @@
 // the new-password fields; the bar's and the suggestion's views; the build's
 // icon and store packages. Demo data only.
 
+import './messages_shim';
+
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { inflateRawSync } from 'node:zlib';

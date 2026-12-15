@@ -10,6 +10,7 @@
 // or move the shadow root's host: a click on a shield the page hid, covered
 // or just moved opens nothing (visibility.ts).
 
+import { msg } from './i18n';
 import { clickProblem, type Probe } from './visibility';
 
 /** What an icon is for. */
@@ -160,10 +161,8 @@ export class FieldIcons {
     const root = host.attachShadow({ mode: 'closed' });
     const button = this.doc.createElement('button');
     button.type = 'button';
-    button.title =
-      kind === 'newPassword'
-        ? 'Suggest a password (Tom Secrets Manager)'
-        : 'Logins from Tom Secrets Manager';
+    button.title = kind === 'newPassword' ? msg('shieldSuggestPassword') : msg('shieldLogins');
+    button.setAttribute('aria-label', button.title);
     button.style.cssText =
       `all:initial;cursor:pointer;display:block;width:${iconSize}px;height:${iconSize}px;`;
     button.appendChild(shield(this.doc));

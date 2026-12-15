@@ -1,0 +1,10 @@
+/* Info.plist texts; the system language picks the file. */
+
+/* Face ID permission. */
+"NSFaceIDUsageDescription" = "Face ID desbloquea tus bóvedas sin la contraseña maestra.";
+
+/* Camera permission. */
+"NSCameraUsageDescription" = "La cámara lee el código de emparejamiento de la app de escritorio y el código QR de un código de un solo uso.";
+
+/* Local network permission (pairing). */
+"NSLocalNetworkUsageDescription" = "El emparejamiento encuentra y conecta con la app de escritorio de Tom Secrets Manager en tu red.";

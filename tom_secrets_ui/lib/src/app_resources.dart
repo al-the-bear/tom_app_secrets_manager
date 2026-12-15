@@ -14,8 +14,8 @@
 ///   policy gives the package defaults: everything `full`.
 ///
 /// [TomSecretsAppResourcesRoot] is the root above the first Tom widget: it
-/// rebuilds the app when the texts change (`appResourcesRevision`, a language
-/// switch) and holds a `TomAuthorizationScope`, so a new policy shows at
+/// rebuilds the whole app when the texts change (`appResourcesRevision`, a
+/// language switch, tsm_i18n12) and holds a `TomAuthorizationScope`, so a new policy shows at
 /// once, and a `TomThemeScope` with the theme resource's read-only and
 /// disabled looks (`tomSecretsTomTheme`, tsm_i18n3). The packages' mount scopes are root scopes held here
 /// ([tomSecretsUiScope], and the apps' own), so a screen is constructed in
@@ -113,8 +113,24 @@ class _AppResourcesRootState extends State<TomSecretsAppResourcesRoot> {
     _observer =
         TomTextResourceProvider.appResourcesRevision >>
         (_) {
-          if (mounted) setState(() {});
+          if (mounted) _rebuildAll();
         };
+  }
+
+  /// Every widget built again in the new language (a language switch):
+  /// each element marked from the root down, the routes of open dialogs
+  /// and menus included, so a widget that depends on nothing that changed
+  /// reads its texts again too. Elements and their states stay, so nothing
+  /// typed is lost.
+  void _rebuildAll() {
+    setState(() {});
+    void mark(Element element) {
+      element.markNeedsBuild();
+      element.visitChildren(mark);
+    }
+
+    final root = WidgetsBinding.instance.rootElement;
+    if (root != null) mark(root);
   }
 
   @override

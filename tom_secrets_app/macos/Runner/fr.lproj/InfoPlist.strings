@@ -1,0 +1,4 @@
+/* Info.plist texts; the system language picks the file. */
+
+/* Local network permission (pairing). */
+"NSLocalNetworkUsageDescription" = "Tom Secrets Manager annonce et trouve les fenêtres d'appairage sur votre réseau local, afin qu'une autre de vos machines puisse être appairée avec son seul code.";

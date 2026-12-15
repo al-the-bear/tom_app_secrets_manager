@@ -75,6 +75,16 @@ Future<void> main(List<String> args) async {
     // Why it goes on: the service refuses to start in the same folder, and
     // the connect screen shows that refusal with its reason.
   }
+  // The device's own preferences, and the language kept there (else the
+  // system's, tsm_i18n12) installed before the first window.
+  final preferences = await TomSecretsFilePreferences.open(
+    File('$data${Platform.pathSeparator}app-preferences.json'),
+  );
+  await TomSecretsLanguage(
+    app: 'tom_secrets_app',
+    preferences: preferences,
+    preferenceKey: TomSecretsLanguage.desktopPreferenceKey,
+  ).start();
 
   // `--show-entry <store>/~<uuid>`: the browser host's openApp (part-browser)
   // asks for an entry; a running app is told it and comes to the front.
@@ -115,6 +125,9 @@ Future<void> main(List<String> args) async {
         app: () => MaterialApp(
           title: appName,
           debugShowCheckedModeBanner: false,
+          locale: tomSecretsLocale,
+          supportedLocales: tomSecretsLocales,
+          localizationsDelegates: tomSecretsLocalizationsDelegates,
           theme: tomSecretsTheme(Brightness.light),
           darkTheme: tomSecretsTheme(Brightness.dark),
           home: TomSecretsOtherInstanceScreen(
@@ -181,9 +194,6 @@ Future<void> main(List<String> args) async {
   // The texts of the desktop's functions called later (leaving the demo,
   // setting the machine up again).
   final desktopTexts = tomSecretsDesktopTexts();
-  final preferences = await TomSecretsFilePreferences.open(
-    File('$data${Platform.pathSeparator}app-preferences.json'),
-  );
   // The app's own service (the default), this machine's running one and
   // the remote services paired (protocol.md 6.9), chosen at the start
   // (part-app, "Which service").

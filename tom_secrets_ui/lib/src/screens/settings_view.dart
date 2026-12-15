@@ -82,6 +82,8 @@ import '../widgets/settings_search_header.dart';
 import 'settings_index.dart';
 import '../widgets/demo_banner.dart';
 import '../widgets/set_up_again.dart';
+import '../language.dart';
+import '../widgets/language_picker.dart';
 import '../widgets/actions.dart' show TomSecretsActions, tomSecretsGraded;
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
@@ -1235,6 +1237,10 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
         'description',
       ),
       children: [
+        // The app's language (tsm_i18n12): switched at once; none where no
+        // language is installed (a screen shown alone).
+        if (TomSecretsLanguage.current != null)
+          TomSecretsSetting(id: 'language', child: TomSecretsLanguagePicker()),
         TomSecretsSetting(
           id: 'capture',
           child: TomSwitchListTile(

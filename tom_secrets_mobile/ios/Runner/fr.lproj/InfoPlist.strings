@@ -1,0 +1,10 @@
+/* Info.plist texts; the system language picks the file. */
+
+/* Face ID permission. */
+"NSFaceIDUsageDescription" = "Face ID déverrouille vos coffres sans le mot de passe maître.";
+
+/* Camera permission. */
+"NSCameraUsageDescription" = "L'appareil photo lit le code d'appairage de l'app de bureau et le code QR d'un code à usage unique.";
+
+/* Local network permission (pairing). */
+"NSLocalNetworkUsageDescription" = "L'appairage trouve et joint l'app de bureau Tom Secrets Manager sur votre réseau.";

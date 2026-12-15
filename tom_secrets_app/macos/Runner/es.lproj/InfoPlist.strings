@@ -1,0 +1,4 @@
+/* Info.plist texts; the system language picks the file. */
+
+/* Local network permission (pairing). */
+"NSLocalNetworkUsageDescription" = "Tom Secrets Manager anuncia y encuentra ventanas de emparejamiento en tu red local, para que otro de tus equipos pueda emparejarse solo con su código.";

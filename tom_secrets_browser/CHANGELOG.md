@@ -2,6 +2,14 @@
 
 ## 0.1.0
 
+- The extension speaks English, German, French and Spanish, following the
+  browser's language (`_locales/<lang>/messages.json`, `default_locale`
+  `en`, the manifest's description, title and shortcut as `__MSG_*__`;
+  tsm_i18n12). The refusal for a site without a login names Clients ›
+  Grants.
+  German, French and Spanish are machine-made translations (glossary
+  `tom_secrets_ui/lib/resources/glossary.md`), for the user's review.
+
 - The Safari extension is `de.kyaw.tomSecretsApp.safari`
   (`tom_secrets_client` ^0.2.53).
 - Clickjacking (tsm_vuln12): a click on a shield, in the list or in the bar

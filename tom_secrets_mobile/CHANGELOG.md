@@ -2,6 +2,17 @@
 
 ## 0.1.0
 
+- German, French and Spanish (tsm_i18n12): the package's language files,
+  the app's assembled `assets/resources/tom_secrets_mobile_{de,fr,es}.json`;
+  the language on the setup screen's top and in Settings (This app), kept
+  as `mobile.language`, applied at once. The Android texts outside Flutter
+  (the Autofill dataset's "Unlock Tom Secrets Manager", the biometric and
+  passkey prompts, the Credential Manager entries) are `strings.xml` in
+  the four languages; the iOS permission texts are `InfoPlist.strings`.
+  Both follow the phone's language. The layout check runs in each language.
+  German, French and Spanish are machine-made translations (glossary
+  `tom_secrets_ui/lib/resources/glossary.md`), for the user's review.
+
 - The coverage checks of the texts and the authorization pass and a viewer
   walks the phone (`test/viewer_policy_test.dart`) (tsm_i18n11); the
   engine's refusals the screens show word for word (no copy of the vaults,

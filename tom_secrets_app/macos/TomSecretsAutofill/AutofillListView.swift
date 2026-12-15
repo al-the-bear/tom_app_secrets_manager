@@ -52,9 +52,32 @@ struct TomSecretsAutofillListView: View {
 
   var title: String {
     switch model.passkeyRequest {
-    case .assertion: return "Sign in with a passkey"
-    case .registration: return "Save a passkey"
-    case nil: return model.codes ? "One-time codes" : "Tom Secrets Manager"
+    case .assertion:
+      return NSLocalizedString("title.signInWithPasskey", comment: "Title of a passkey sign-in.")
+    case .registration:
+      return NSLocalizedString("title.savePasskey", comment: "Title of a passkey registration.")
+    case nil:
+      // The product name is not translated.
+      return model.codes
+        ? NSLocalizedString("title.oneTimeCodes", comment: "Title of the one-time code list.")
+        : "Tom Secrets Manager"
+    }
+  }
+
+  /// The note on a snapshot older than a day, its age in the system's
+  /// language (plural rules from Localizable.stringsdict).
+  static func staleNote(_ age: TomSecretsSnapshotAge) -> String {
+    switch age {
+    case .hours(let hours):
+      return String.localizedStringWithFormat(
+        NSLocalizedString(
+          "stale.hours", comment: "Note on logins prepared %ld hours ago (plural)."),
+        hours)
+    case .days(let days):
+      return String.localizedStringWithFormat(
+        NSLocalizedString(
+          "stale.days", comment: "Note on logins prepared %ld days ago (plural)."),
+        days)
     }
   }
 
@@ -64,23 +87,40 @@ struct TomSecretsAutofillListView: View {
         Image(systemName: "lock.shield").foregroundStyle(Color(red: 0.18, green: 0.42, blue: 0.35))
         Text(title).font(.headline)
         Spacer()
-        Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+        Button(NSLocalizedString("button.cancel", comment: "Closes the provider."), action: cancel).keyboardShortcut(.cancelAction)
       }
       if let message = model.message {
         Text(message).foregroundStyle(.secondary)
       } else if case .registration(let rpId, let userName, _, _, _) = model.passkeyRequest {
-        Text("Save a passkey for \(userName.isEmpty ? rpId : "\(userName) at \(rpId)") in Tom Secrets Manager?")
-        Text("The app puts it into a vault the next time it is unlocked; until then it signs in from this Mac.")
+        Text(
+          userName.isEmpty
+            ? String(
+              format: NSLocalizedString(
+                "register.question.site",
+                comment: "Asks to save a passkey; %@ is the site."),
+              rpId)
+            : String(
+              format: NSLocalizedString(
+                "register.question.userAtSite",
+                comment: "Asks to save a passkey; %1$@ is the user name, %2$@ the site."),
+              userName, rpId))
+        Text(
+          NSLocalizedString(
+            "register.note", comment: "Where a passkey made here goes until the app saves it."))
           .font(.caption).foregroundStyle(.secondary)
         HStack {
           Spacer()
-          Button("Save", action: register).keyboardShortcut(.defaultAction)
+          Button(NSLocalizedString("button.save", comment: "Saves the passkey."), action: register).keyboardShortcut(.defaultAction)
         }
       } else if case .assertion(let rpId, _, _) = model.passkeyRequest {
         if model.snapshot == nil {
           ProgressView()
         } else if model.passkeys.isEmpty {
-          Text("Tom Secrets Manager holds no passkey for \(rpId).").foregroundStyle(.secondary)
+          Text(
+            String(
+              format: NSLocalizedString(
+                "assertion.noPasskey", comment: "No passkey for the site; %@ is the site."),
+              rpId)).foregroundStyle(.secondary)
         } else {
           List(model.passkeys, id: \.credentialId) { passkey in
             Button {
@@ -97,17 +137,19 @@ struct TomSecretsAutofillListView: View {
         }
       } else if let snapshot = model.snapshot {
         if snapshot.isStale() {
-          Text("These logins were prepared \(snapshot.ageText()) ago: open Tom Secrets Manager to bring them up to date.")
+          Text(Self.staleNote(snapshot.age()))
             .font(.caption).foregroundStyle(.orange)
         }
-        TextField("Search all logins", text: $model.query).textFieldStyle(.roundedBorder)
+        TextField(
+          NSLocalizedString("search.placeholder", comment: "Search field over every login."),
+          text: $model.query).textFieldStyle(.roundedBorder)
         List(model.shown) { entry in
           Button {
             pick(entry)
           } label: {
             VStack(alignment: .leading) {
               Text(entry.title.isEmpty ? entry.site : entry.title).fontWeight(.semibold)
-              Text("\(entry.userName) · \(entry.site)").font(.caption).foregroundStyle(.secondary)
+              Text(verbatim: "\(entry.userName) · \(entry.site)").font(.caption).foregroundStyle(.secondary)
             }
           }
           .buttonStyle(.plain)

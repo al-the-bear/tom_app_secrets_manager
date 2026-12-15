@@ -57,9 +57,13 @@ void out(const std::string &line) {
   WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
 }
 
-int fail(const std::string &message) {
+// A failure, on standard error: `tsm-passkey-plugin: [<code>] <detail> -- <English>`.
+// The app words a known code in its own language (Settings › Windows passkeys,
+// tsm_i18n12) with the detail (an HRESULT, a reason) as its parameter; the
+// English rest is for a person reading the line itself.
+int fail(const std::string &code, const std::string &detail, const std::string &english) {
   DWORD written = 0;
-  const std::string text = "tsm-passkey-plugin: " + message + "\r\n";
+  const std::string text = "tsm-passkey-plugin: [" + code + "] " + detail + " -- " + english + "\r\n";
   WriteFile(GetStdHandle(STD_ERROR_HANDLE), text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
   return 1;
 }
@@ -112,9 +116,9 @@ int registerPlugin(const WebAuthnApi &api) {
   }
   if (FAILED(hr)) {
     if (hr == static_cast<HRESULT>(0x80073D54)) {
-      return fail("Windows registers only a packaged plugin: install the app's MSIX (" + hex(hr) + ")");
+      return fail("notPackaged", hex(hr), "Windows registers only a packaged plugin: install the app's MSIX");
     }
-    return fail("Windows refused the registration (" + hex(hr) + ")");
+    return fail("registerRefused", hex(hr), "Windows refused the registration");
   }
   out("registered");
   return 0;
@@ -124,7 +128,7 @@ int unregisterPlugin(const WebAuthnApi &api) {
   api.removeAllCredentials(pluginClsid());
   const HRESULT hr = api.removeAuthenticator(pluginClsid());
   if (FAILED(hr) && hr != NTE_NOT_FOUND && hr != HRESULT_FROM_WIN32(ERROR_NOT_FOUND)) {
-    return fail("Windows refused the removal (" + hex(hr) + ")");
+    return fail("removeRefused", hex(hr), "Windows refused the removal");
   }
   out("not-registered");
   return 0;
@@ -146,7 +150,7 @@ int syncCredentials(const WebAuthnApi &api) {
   try {
     list = parseCredentialLines(readStdin());
   } catch (const std::exception &e) {
-    return fail(std::string("the passkey list does not read: ") + e.what());
+    return fail("listUnreadable", e.what(), "the passkey list does not read");
   }
   // Windows keeps the strings and bytes only during the call.
   struct Held {
@@ -168,11 +172,11 @@ int syncCredentials(const WebAuthnApi &api) {
   }
   HRESULT hr = api.removeAllCredentials(pluginClsid());
   if (FAILED(hr) && hr != NTE_NOT_FOUND && hr != HRESULT_FROM_WIN32(ERROR_NOT_FOUND)) {
-    return fail("Windows refused to clear the passkey list (" + hex(hr) + ")");
+    return fail("clearRefused", hex(hr), "Windows refused to clear the passkey list");
   }
   if (!details.empty()) {
     hr = api.addCredentials(pluginClsid(), static_cast<DWORD>(details.size()), details.data());
-    if (FAILED(hr)) return fail("Windows refused the passkey list (" + hex(hr) + ")");
+    if (FAILED(hr)) return fail("listRefused", hex(hr), "Windows refused the passkey list");
   }
   out("synced " + std::to_string(details.size()));
   return 0;
@@ -193,11 +197,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     try {
       ClientService service;
       const AdmissionCheck result = checkAdmission(service);
-      if (!result.admitted) return fail(result.line);
+      if (!result.admitted) return fail("notAdmitted", result.line, "the service does not admit the plugin");
       out(result.line);
       return 0;
     } catch (const PluginError &e) {
-      return fail(std::string("no service: ") + e.what());
+      return fail("noService", e.what(), "no service");
     }
   }
   try {
@@ -207,7 +211,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (command == L"--state") return printState(api);
     if (command == L"--sync-credentials") return syncCredentials(api);
   } catch (const PluginError &e) {
-    return fail(e.what());
+    return fail("failed", e.what(), "the plugin failed");
   }
-  return fail("usage: tsm-passkey-plugin --register | --unregister | --state | --sync-credentials | --check-service");
+  return fail("usage", "", "usage: tsm-passkey-plugin --register | --unregister | --state | --sync-credentials | --check-service");
 }

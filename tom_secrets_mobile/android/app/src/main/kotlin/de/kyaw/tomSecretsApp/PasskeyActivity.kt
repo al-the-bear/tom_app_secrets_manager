@@ -166,7 +166,11 @@ class PasskeyActivity : FragmentActivity() {
     /** The app is unlocked: the user confirms, then the app answers. */
     private fun prompt(channel: MethodChannel) {
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(if (kind == KIND_CREATE) "Save a passkey in Tom Secrets" else "Sign in with Tom Secrets")
+            .setTitle(
+                getString(
+                    if (kind == KIND_CREATE) R.string.passkey_prompt_create else R.string.passkey_prompt_get,
+                ),
+            )
             .setSubtitle(PasskeyIdentities.siteOf(request["requestJson"] as String).first.ifEmpty { null })
             .setAllowedAuthenticators(Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL)
             .build()

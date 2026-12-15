@@ -7,6 +7,8 @@
 // service's states; a login form in a frame of another site; the popup.
 // Demo data only.
 
+import './messages_shim';
+
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 

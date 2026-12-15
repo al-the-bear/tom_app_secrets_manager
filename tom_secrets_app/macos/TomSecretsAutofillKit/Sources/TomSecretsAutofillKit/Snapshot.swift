@@ -32,6 +32,12 @@ public enum TomSecretsSnapshotError: Error, Equatable {
   case cannotOpen
 }
 
+/// How old a snapshot is, in the unit the provider names.
+public enum TomSecretsSnapshotAge: Equatable {
+  case hours(Int)
+  case days(Int)
+}
+
 /// The snapshot the desktop app writes (tom_secrets_ui's
 /// `TomSecretsAutofillSnapshot`): the magic `TSM-AUTOFILL`, a big-endian
 /// 32-bit header length, the header (JSON), a 12-byte nonce, the document
@@ -115,10 +121,11 @@ public struct TomSecretsAutofillSnapshot: Equatable, Sendable {
     now.timeIntervalSince(written) > 24 * 60 * 60
   }
 
-  /// Its age in words, for the provider's note.
-  public func ageText(now: Date = Date()) -> String {
+  /// Its age for the provider's note: in hours below two days, else in
+  /// days. The provider puts it into words in the system's language.
+  public func age(now: Date = Date()) -> TomSecretsSnapshotAge {
     let hours = Int(now.timeIntervalSince(written) / 3600)
-    return hours < 48 ? "\(hours) hours" : "\(hours / 24) days"
+    return hours < 48 ? .hours(hours) : .days(hours / 24)
   }
 
   static func date(_ text: String) -> Date? {

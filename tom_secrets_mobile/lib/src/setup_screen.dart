@@ -23,6 +23,8 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart'
         tomSecretsId,
         tomSecretsRef,
         tomSecretsUiScope,
+        TomSecretsLanguagePicker,
+        TomSecretsLanguage,
         tomSecretsUiText,
         tomSecretsGraded,
         tomSecretsLiteral,
@@ -543,6 +545,18 @@ class _SetupState extends TomState<TomSecretsMobileSetupScreen> {
         child: ListView(
           padding: EdgeInsets.all(TomSecretsSpacing.l),
           children: [
+            // The language first (tsm_i18n12): the system's preselected;
+            // none where no language is installed (the screen shown alone).
+            // tom_secrets_ui's picker, constructed in its mount.
+            if (TomSecretsLanguage.current != null) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: tomSecretsUiScope.runInScope(
+                  () => TomSecretsLanguagePicker(withNote: false),
+                ),
+              ),
+              SizedBox(height: TomSecretsSpacing.m),
+            ],
             TomText(tomId: 'setup.page.introText'),
             SizedBox(height: TomSecretsSpacing.l),
             TomSegmentedButton<bool>(

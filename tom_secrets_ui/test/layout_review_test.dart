@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// The layout check (tsm_ux6): every screen of the desktop app, at 1280 x
-/// 800 and 1920 x 1080, scrolled through, has no controls closer than 8 px,
+/// 800 and 1920 x 1080 and in each language (English, German, French,
+/// Spanish), scrolled through, has no controls closer than 8 px,
 /// no text cut short and no overflow. Demo data only.
 library;
 
@@ -20,6 +21,7 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
 import 'support/scope.dart';
+import 'support/texts.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -46,21 +48,34 @@ final class _Capture implements TomSecretsCaptureGuard {
   Future<bool> setExcluded(bool excluded) async => true;
 }
 
-/// The screens of the rail, by their label.
+/// The screens of the rail, by the element of their label.
 const _screens = [
-  'Vaults',
-  'Environments',
-  'Conflicts',
-  'Clients',
-  'Proposals',
-  'Health',
-  'Keys',
-  'Pairing',
-  'Sharing',
-  'Import',
-  'Settings',
-  'Status',
+  'vaults',
+  'environments',
+  'conflicts',
+  'clients',
+  'proposals',
+  'health',
+  'keys',
+  'pairing',
+  'sharing',
+  'import',
+  'settings',
+  'status',
 ];
+
+/// The label of [path] (`a.b.element.key`) in [language]'s file.
+String _label(String language, String path) {
+  Object? node = packageTexts(language: language)[packageName];
+  for (final part in path.split('.')) {
+    node = (node! as Map<String, dynamic>)[part];
+  }
+  return node! as String;
+}
+
+/// The rail label of [screen] in [language].
+String _rail(String language, String screen) =>
+    _label(language, 'shell.rail.${screen}Text.label');
 
 const _sizes = [Size(960, 600), Size(1280, 800), Size(1920, 1080)];
 
@@ -177,125 +192,159 @@ void main() {
     return found.toList();
   }
 
-  for (final size in _sizes) {
-    final name = '${size.width.toInt()} x ${size.height.toInt()}';
+  // In every language the app is written in (tsm_i18n12): its texts, and
+  // Material's in the same locale.
+  for (final language in tomSecretsLanguages) {
+    group(language, () {
+      setUp(() async {
+        installTexts(language: language);
+        final preferences = TomSecretsMemoryPreferences();
+        await preferences.write('app.language', language);
+        await TomSecretsLanguage(
+          app: 'layout_review',
+          preferences: preferences,
+          preferenceKey: TomSecretsLanguage.desktopPreferenceKey,
+          install: (_, _) async {},
+        ).start();
+        addTearDown(() => TomSecretsLanguage.current?.uninstall());
+      });
 
-    testWidgets('every dialog at $name: no crowded controls, no cut text, no '
-        'overflow', (tester) async {
-      await unlocked(tester, size);
-      final context = tester.element(find.byType(TomSecretsMainShell));
-      final session = context.read<TomSecretsSession>();
-      final main = session.index.firstWhere((e) => e.title == 'Main').ref;
-      final dialogs = <String, void Function()>{
-        'New vault': () => unawaited(tomSecretsShowNewVaultDialog(context)),
-        'Export': () =>
-            unawaited(tomSecretsShowExportDialog(context, store: 'primary')),
-        'Rotate': () =>
-            unawaited(tomSecretsShowRotateDialog(context, 'primary')),
-        'Share': () => unawaited(tomSecretsShowShareDialog(context, [main])),
-        'Import a share': () =>
-            unawaited(tomSecretsShowImportShareDialog(context)),
-        'Renew token': () => unawaited(
-          tomSecretsShowRenewTokenDialog(context, 'demo-owner/demo-vault'),
-        ),
-        'Set a PIN': () => unawaited(tomSecretsSetPinDialog(context)),
-        'Remove vault': () => unawaited(
-          tomSecretsRemoveVaultDialog(context, session.vaults.last),
-        ),
-        'Open a vault': () =>
-            unawaited(tomSecretsUnlockStoreDialog(context, 'team')),
-      };
-      final found = <String>[];
-      for (final MapEntry(key: label, value: open) in dialogs.entries) {
-        open();
-        await tester.pumpAndSettle();
-        await wait(tester, 2);
-        final dialog = find.byType(Dialog);
-        if (dialog.evaluate().isEmpty) {
-          found.add('$name $label: no dialog');
-          continue;
-        }
-        found.addAll(
-          await checkScrolled(tester, '$name $label', scope: dialog.first),
-        );
-        Navigator.of(tester.element(dialog.first)).pop();
-        await tester.pumpAndSettle();
-      }
-      // ignore: avoid_print
-      print(found.join('\n'));
-      expect(found, isEmpty, reason: found.join('\n'));
-    });
+      for (final size in _sizes) {
+        final name = '$language ${size.width.toInt()} x ${size.height.toInt()}';
 
-    testWidgets('the gate screens at $name: unlock, take over, the service '
-        'not running', (tester) async {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final found = <String>[];
-      Future<void> gate(String label, FakeHost host) async {
-        await tester.pumpWidget(inPackage(() => const SizedBox()));
-        await tester.pumpWidget(
-          inPackage(
-            () => TomSecretsApp(
-              host: TomSecretsHost(
-                service: host,
-                preferences: TomSecretsMemoryPreferences(),
-                clipboard: _Clipboard(),
+        testWidgets(
+          'every dialog at $name: no crowded controls, no cut text, no '
+          'overflow',
+          (tester) async {
+            await unlocked(tester, size);
+            final context = tester.element(find.byType(TomSecretsMainShell));
+            final session = context.read<TomSecretsSession>();
+            final main = session.index.firstWhere((e) => e.title == 'Main').ref;
+            final dialogs = <String, void Function()>{
+              'New vault': () =>
+                  unawaited(tomSecretsShowNewVaultDialog(context)),
+              'Export': () => unawaited(
+                tomSecretsShowExportDialog(context, store: 'primary'),
               ),
-            ),
-          ),
+              'Rotate': () =>
+                  unawaited(tomSecretsShowRotateDialog(context, 'primary')),
+              'Share': () =>
+                  unawaited(tomSecretsShowShareDialog(context, [main])),
+              'Import a share': () =>
+                  unawaited(tomSecretsShowImportShareDialog(context)),
+              'Renew token': () => unawaited(
+                tomSecretsShowRenewTokenDialog(
+                  context,
+                  'demo-owner/demo-vault',
+                ),
+              ),
+              'Set a PIN': () => unawaited(tomSecretsSetPinDialog(context)),
+              'Remove vault': () => unawaited(
+                tomSecretsRemoveVaultDialog(context, session.vaults.last),
+              ),
+              'Open a vault': () =>
+                  unawaited(tomSecretsUnlockStoreDialog(context, 'team')),
+            };
+            final found = <String>[];
+            for (final MapEntry(key: label, value: open) in dialogs.entries) {
+              open();
+              await tester.pumpAndSettle();
+              await wait(tester, 2);
+              final dialog = find.byType(Dialog);
+              if (dialog.evaluate().isEmpty) {
+                found.add('$name $label: no dialog');
+                continue;
+              }
+              found.addAll(
+                await checkScrolled(
+                  tester,
+                  '$name $label',
+                  scope: dialog.first,
+                ),
+              );
+              Navigator.of(tester.element(dialog.first)).pop();
+              await tester.pumpAndSettle();
+            }
+            // ignore: avoid_print
+            print(found.join('\n'));
+            expect(found, isEmpty, reason: found.join('\n'));
+          },
         );
-        await wait(tester, 2);
-        found.addAll(await checkScrolled(tester, '$name $label'));
-      }
 
-      await gate('Unlock', FakeHost(service));
-      await gate('Take over', FakeHost(service)..claimNeeded = true);
-      await gate('Not running', FakeHost(service, running: false));
-      // ignore: avoid_print
-      print(found.join('\n'));
-      expect(found, isEmpty, reason: found.join('\n'));
-    });
+        testWidgets('the gate screens at $name: unlock, take over, the service '
+            'not running', (tester) async {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          final found = <String>[];
+          Future<void> gate(String label, FakeHost host) async {
+            await tester.pumpWidget(inPackage(() => const SizedBox()));
+            await tester.pumpWidget(
+              inPackage(
+                () => TomSecretsApp(
+                  host: TomSecretsHost(
+                    service: host,
+                    preferences: TomSecretsMemoryPreferences(),
+                    clipboard: _Clipboard(),
+                  ),
+                ),
+              ),
+            );
+            await wait(tester, 2);
+            found.addAll(await checkScrolled(tester, '$name $label'));
+          }
 
-    testWidgets('every screen at $name: no crowded controls, no cut text, '
-        'no overflow', (tester) async {
-      await unlocked(tester, size);
-      final found = <String>[];
-      for (final screen in _screens) {
-        final destination = find.descendant(
-          of: find.byType(NavigationRail),
-          matching: find.text(screen),
-        );
-        if (destination.evaluate().isEmpty) {
-          found.add('$name: no rail destination "$screen"');
-          continue;
-        }
-        await tester.ensureVisible(destination);
-        await tester.pumpAndSettle();
-        await tester.tap(destination);
-        await tester.pumpAndSettle();
-        await wait(tester, 2);
-        found.addAll(await checkScrolled(tester, '$name $screen'));
+          await gate('Unlock', FakeHost(service));
+          await gate('Take over', FakeHost(service)..claimNeeded = true);
+          await gate('Not running', FakeHost(service, running: false));
+          // ignore: avoid_print
+          print(found.join('\n'));
+          expect(found, isEmpty, reason: found.join('\n'));
+        });
+
+        testWidgets('every screen at $name: no crowded controls, no cut text, '
+            'no overflow', (tester) async {
+          await unlocked(tester, size);
+          final found = <String>[];
+          for (final screen in _screens) {
+            final destination = find.descendant(
+              of: find.byType(NavigationRail),
+              matching: find.text(_rail(language, screen)),
+            );
+            if (destination.evaluate().isEmpty) {
+              found.add('$name: no rail destination "$screen"');
+              continue;
+            }
+            await tester.ensureVisible(destination);
+            await tester.pumpAndSettle();
+            await tester.tap(destination);
+            await tester.pumpAndSettle();
+            await wait(tester, 2);
+            found.addAll(await checkScrolled(tester, '$name $screen'));
+          }
+          // The entry editor: a login opened (the rail scrolled back to Vaults
+          // on a short window).
+          final vaults = find.descendant(
+            of: find.byType(NavigationRail),
+            matching: find.text(_rail(language, 'vaults')),
+          );
+          await tester.ensureVisible(vaults);
+          await tester.pumpAndSettle();
+          await tester.tap(vaults);
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byTooltip(_label(language, 'shell.top.listOption.label')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Main').first);
+          await tester.pumpAndSettle();
+          await wait(tester, 2);
+          found.addAll(await checkScrolled(tester, '$name entry editor'));
+          // ignore: avoid_print
+          print(found.join('\n'));
+          expect(found, isEmpty, reason: found.join('\n'));
+        });
       }
-      // The entry editor: a login opened (the rail scrolled back to Vaults
-      // on a short window).
-      final vaults = find.descendant(
-        of: find.byType(NavigationRail),
-        matching: find.text('Vaults'),
-      );
-      await tester.ensureVisible(vaults);
-      await tester.pumpAndSettle();
-      await tester.tap(vaults);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('List'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Main').first);
-      await tester.pumpAndSettle();
-      await wait(tester, 2);
-      found.addAll(await checkScrolled(tester, '$name entry editor'));
-      // ignore: avoid_print
-      print(found.join('\n'));
-      expect(found, isEmpty, reason: found.join('\n'));
     });
   }
 }

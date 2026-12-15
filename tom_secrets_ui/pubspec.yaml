@@ -14,6 +14,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Material's and Cupertino's own texts in the app's languages (tsm_i18n12).
+  flutter_localizations:
+    sdk: flutter
   # Tom Core's text resources, scopes and UI authorization (i18n.md,
   # ui_authorization.md): the widgets read their texts and grades by id.
   tom_flutter_ui: ^1.19.0

@@ -1,0 +1,10 @@
+/* Info.plist texts; the system language picks the file. */
+
+/* Face ID permission. */
+"NSFaceIDUsageDescription" = "Face ID entsperrt Ihre Tresore ohne das Master-Passwort.";
+
+/* Camera permission. */
+"NSCameraUsageDescription" = "Die Kamera liest den Kopplungscode der Desktop-App und den QR-Code eines Einmalcodes.";
+
+/* Local network permission (pairing). */
+"NSLocalNetworkUsageDescription" = "Die Kopplung findet und erreicht die Desktop-App von Tom Secrets Manager in Ihrem Netzwerk.";

@@ -81,20 +81,62 @@ final class TomSecretsPluginPasskeys implements TomSecretsWindowsPasskeysPort {
   Future<String> _ask(List<String> arguments, [String input = '']) async {
     final r = await _runner(executable, arguments, input);
     if (r.exitCode != 0) {
-      final said = r.stderr.trim().replaceFirst(
-        RegExp(r'^tsm-passkey-plugin:\s*'),
-        '',
-      );
-      throw TomSecretsWindowsPasskeysException(
-        said.isEmpty
-            ? _texts.text(
-                'windowsPasskeys.pluginFailedMessage.text',
-                params: {'code': r.exitCode},
-              )
-            : said,
-      );
+      throw TomSecretsWindowsPasskeysException(_failure(r.stderr, r.exitCode));
     }
     return r.stdout.trim();
+  }
+
+  /// The plugin's failure line in the app's language: a known code worded
+  /// from the texts with its detail; another line as the plugin wrote it;
+  /// none, by the exit code (tsm_i18n12).
+  String _failure(String stderr, int exitCode) {
+    final said = stderr.trim().replaceFirst(
+      RegExp(r'^tsm-passkey-plugin:\s*'),
+      '',
+    );
+    final coded = RegExp(r'^\[(\w+)\] ?(.*?)(?: -- .*)?$').firstMatch(said);
+    final detail = coded?.group(2) ?? '';
+    final ref = switch (coded?.group(1)) {
+      'notPackaged' => tomSecretsRef(
+        'windowsPasskeys.failures.notPackagedMessage',
+        params: {'detail': detail},
+      ),
+      'registerRefused' => tomSecretsRef(
+        'windowsPasskeys.failures.registerRefusedMessage',
+        params: {'detail': detail},
+      ),
+      'removeRefused' => tomSecretsRef(
+        'windowsPasskeys.failures.removeRefusedMessage',
+        params: {'detail': detail},
+      ),
+      'listUnreadable' => tomSecretsRef(
+        'windowsPasskeys.failures.listUnreadableMessage',
+        params: {'detail': detail},
+      ),
+      'clearRefused' => tomSecretsRef(
+        'windowsPasskeys.failures.clearRefusedMessage',
+        params: {'detail': detail},
+      ),
+      'listRefused' => tomSecretsRef(
+        'windowsPasskeys.failures.listRefusedMessage',
+        params: {'detail': detail},
+      ),
+      'noService' => tomSecretsRef(
+        'windowsPasskeys.failures.noServiceMessage',
+        params: {'detail': detail},
+      ),
+      'failed' => tomSecretsRef(
+        'windowsPasskeys.failures.failedMessage',
+        params: {'detail': detail},
+      ),
+      _ => null,
+    };
+    if (ref != null) return tomSecretsText(ref, _texts);
+    if (said.isNotEmpty) return said;
+    return _texts.text(
+      'windowsPasskeys.pluginFailedMessage.text',
+      params: {'code': exitCode},
+    );
   }
 
   @override

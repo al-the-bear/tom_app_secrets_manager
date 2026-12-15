@@ -2,6 +2,21 @@
 
 ## 0.1.0
 
+- German, French and Spanish (tsm_i18n12): `lib/resources/tom_secrets_ui_de.json`,
+  `_fr.json`, `_es.json` with every entry of the English file, made through
+  the XLIFF round trip (`buildkit :tom-resource-export` /
+  `:tom-resource-import`), counts with each language's plural forms, terms
+  from `lib/resources/glossary.md`. `TomSecretsLanguage` (the four
+  languages, the system's as default, `choose` installs and keeps one),
+  `TomSecretsLanguagePicker` on the First run's first page and in Settings ›
+  This app (index entry `language`), `tomSecretsLocale` and
+  `tomSecretsLocalizationsDelegates` for the apps' `MaterialApp`s;
+  `TomSecretsAppResourcesRoot` rebuilds every element on a language change,
+  so open dialogs read the new texts and keep what was typed; the tray
+  follows. The layout review runs in all four languages.
+  German, French and Spanish are machine-made translations (glossary
+  `tom_secrets_ui/lib/resources/glossary.md`), for the user's review.
+
 - The text move checked over the whole package (tsm_i18n11): the coverage
   checks of the texts and the authorization (`test/i18n_coverage_test.dart`,
   `test/auth_coverage_test.dart`, `tom_resource_testing` 0.8.1) pass with

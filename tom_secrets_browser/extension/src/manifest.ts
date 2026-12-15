@@ -10,6 +10,8 @@
 // page-world WebAuthn script is left out). The ids are the ones the host serves
 // (tom_secrets_client's tomSecretsChromiumDevelopmentKey and
 // tomSecretsFirefoxExtensionId; a test of tom_secrets_browser compares them).
+// Its texts are messages of `_locales/` (the browser's UI language, `en` the
+// default); the name stays the product's.
 
 /** The browser families built. */
 export type Family = 'chromium' | 'firefox' | 'safari';
@@ -47,9 +49,8 @@ export function manifest(
     name: 'Tom Secrets Manager',
     short_name: 'Tom Secrets',
     version,
-    description:
-      'Fills logins from your Tom Secrets Manager vaults: the logins of the ' +
-      'site from the desktop app, never filled without your click.',
+    default_locale: 'en',
+    description: '__MSG_extensionDescription__',
     homepage_url: 'https://enterprise-flutter.dev',
     ...(family === 'chromium' && !store ? { key: chromiumDevelopmentKey } : {}),
     icons,
@@ -74,11 +75,11 @@ export function manifest(
             },
           ]),
     ],
-    action: { default_popup: 'popup.html', default_title: 'Tom Secrets Manager', default_icon: icons },
+    action: { default_popup: 'popup.html', default_title: '__MSG_actionTitle__', default_icon: icons },
     commands: {
       'open-list': {
         suggested_key: { default: 'Ctrl+Shift+L', mac: 'Command+Shift+L' },
-        description: 'Show the logins for the field',
+        description: '__MSG_commandOpenList__',
       },
     },
     web_accessible_resources: [

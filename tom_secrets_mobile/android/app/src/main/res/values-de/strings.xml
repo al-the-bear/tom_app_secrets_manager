@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- German of values/strings.xml (terms: tom_secrets_ui's glossary.md). -->
+<resources>
+    <string name="autofill_unlock">Tom Secrets Manager entsperren</string>
+    <string name="autofill_prompt_title">Mit Tom Secrets ausfüllen</string>
+    <string name="autofill_no_login">Kein Login für %1$s in Tom Secrets</string>
+    <string name="passkey_prompt_create">Passkey in Tom Secrets speichern</string>
+    <string name="passkey_prompt_get">Mit Tom Secrets anmelden</string>
+    <string name="credential_unlock">Tom Secrets entsperren</string>
+    <string name="credential_create_description">Gespeichert in Ihren Tresoren von Tom Secrets</string>
+</resources>

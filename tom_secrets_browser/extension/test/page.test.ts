@@ -7,6 +7,8 @@
 // frameworks listen to and the one retry, the content script's list and its
 // fill only for its own token, and the list view. Demo data only.
 
+import './messages_shim';
+
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
@@ -20,6 +22,7 @@ import {
 } from '../src/content';
 import { loginFields } from '../src/detect';
 import { fillLogin } from '../src/fill';
+import { msg } from '../src/i18n';
 import type { Candidate } from '../src/messages';
 import { reportSize } from '../src/size';
 import {
@@ -203,26 +206,26 @@ test('the view\'s text: the no-host state is a sentence with where to turn the b
     kind: 'unreachable',
     message: 'the browser host is not installed for this browser: turn it on in …',
   });
-  assert.equal(noHost, noHostText);
+  assert.equal(noHost, noHostText());
   assert.equal(
     noHost,
     'This browser is not connected to Tom Secrets Manager. In the app, open ' +
       'Settings › Integrations › Browsers and turn this browser on.',
   );
   // Whatever the host's own message says, the list does not show it.
-  assert.equal(describeError({ kind: 'unreachable', message: 'the host has ended' }), noHostText);
+  assert.equal(describeError({ kind: 'unreachable', message: 'the host has ended' }), noHostText());
   assert.equal(
     describeError({ kind: 'unreachable', message: 'x', reason: 'safari_app' }),
-    noSafariAppText,
+    noSafariAppText(),
   );
-  for (const text of [noHostText, noSafariAppText]) {
+  for (const text of [noHostText(), noSafariAppText()]) {
     assert.match(text, /^[A-Z]/, 'starts as a sentence');
     assert.match(text, /\.$/, 'ends as a sentence');
   }
-  assert.equal(describeError({ kind: 'locked', message: 'x' }), 'Tom Secrets Manager is locked.');
+  assert.equal(describeError({ kind: 'locked', message: 'x' }), msg('stateLocked'));
   assert.equal(
     describeError({ kind: 'not_running', message: 'x' }),
-    'Tom Secrets Manager is not running.',
+    msg('stateNotRunning'),
   );
 
   const d = dom('<main id="root"></main>');
@@ -237,8 +240,12 @@ test('the view\'s text: the no-host state is a sentence with where to turn the b
     },
     { fill() {}, copyCode() {}, unlock() {}, openApp() {}, frameSite() {}, close() {} },
   );
-  assert.equal(root.querySelector('#tsm-error')!.textContent, noHostText);
-  assert.equal(root.querySelector('header strong')!.textContent, 'Logins for mail.example.com');
+  assert.equal(root.querySelector('#tsm-error')!.textContent, noHostText());
+  assert.equal(
+    root.querySelector('header strong')!.textContent,
+    msg('listHeadingLogins', 'mail.example.com'),
+  );
+  assert.equal(msg('listHeadingLogins', 'mail.example.com'), 'Logins for mail.example.com');
 });
 
 test('the view\'s buttons carry their style: the one to choose, the others, the close', () => {
@@ -248,16 +255,16 @@ test('the view\'s buttons carry their style: the one to choose, the others, the 
   const classOf = (id: string) => root.querySelector(`#${id}`)!.className;
 
   renderList(root, { state: 'locked', candidates: [], site: 's' }, actions);
-  assert.equal(root.querySelector('#tsm-state')!.textContent, 'Tom Secrets Manager is locked.');
-  assert.equal(root.querySelector('#tsm-unlock')!.textContent, 'Unlock in Tom Secrets Manager');
+  assert.equal(root.querySelector('#tsm-state')!.textContent, msg('stateLocked'));
+  assert.equal(root.querySelector('#tsm-unlock')!.textContent, msg('buttonUnlock'));
   assert.equal(classOf('tsm-unlock'), 'primary');
   const close = root.querySelector('#tsm-close') as HTMLButtonElement;
   assert.equal(close.className, 'close');
   assert.equal(close.textContent, '×');
-  assert.equal(close.getAttribute('aria-label'), 'Close');
+  assert.equal(close.getAttribute('aria-label'), msg('closeButton'));
 
   renderList(root, { state: 'not_running', candidates: [], site: 's' }, actions);
-  assert.equal(root.querySelector('#tsm-open-app')!.textContent, 'Open Tom Secrets Manager');
+  assert.equal(root.querySelector('#tsm-open-app')!.textContent, msg('buttonOpenApp'));
   assert.equal(classOf('tsm-open-app'), 'primary');
 
   renderList(root, { state: 'running', candidates, site: 'mail.example.com' }, actions);
@@ -274,13 +281,17 @@ test('the view\'s buttons carry their style: the one to choose, the others, the 
     notNow() {},
     never() {},
   });
-  assert.equal(root.querySelector('#tsm-bar-what')!.textContent, 'Save the login demo for shop.example.org?');
+  assert.equal(
+    root.querySelector('#tsm-bar-what')!.textContent,
+    msg('barSaveUser', 'demo', 'shop.example.org'),
+  );
+  assert.equal(msg('barSaveUser', 'demo', 'shop.example.org'), 'Save the login demo for shop.example.org?');
   assert.equal(classOf('tsm-bar-save'), 'primary');
   assert.equal(classOf('tsm-bar-not-now'), '');
   assert.equal(classOf('tsm-bar-never'), '');
 
   renderBarOutcome(root, { kind: 'unreachable', message: 'x' });
-  assert.equal(root.querySelector('#tsm-bar-outcome')!.textContent, noHostText);
+  assert.equal(root.querySelector('#tsm-bar-outcome')!.textContent, noHostText());
 });
 
 test('the list\'s frame takes the height its content reports, within its limits, for its own token only', async () => {

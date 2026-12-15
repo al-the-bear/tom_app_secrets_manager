@@ -23,10 +23,12 @@ Map<String, dynamic> packageTexts() =>
     jsonDecode(File('lib/resources/${packageName}_en.json').readAsStringSync())
         as Map<String, dynamic>;
 
-/// The app's assembled texts file, decoded.
-Map<String, dynamic> appTexts() =>
+/// The app's assembled texts file in [language] (default English), decoded.
+Map<String, dynamic> appTexts({String language = 'en'}) =>
     jsonDecode(
-          File('assets/resources/${packageName}_en.json').readAsStringSync(),
+          File(
+            'assets/resources/${packageName}_$language.json',
+          ).readAsStringSync(),
         )
         as Map<String, dynamic>;
 

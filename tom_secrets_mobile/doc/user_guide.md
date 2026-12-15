@@ -23,6 +23,7 @@ reinstall pictures show an iPhone, the tablet pictures a tablet.
 - [Health](#health)
 - [Shares](#shares)
 - [Settings](#settings)
+- [Language](#language)
 - [The token reminder and setting up again](#the-token-reminder-and-setting-up-again)
 - [Troubleshooting](#troubleshooting)
 
@@ -100,7 +101,10 @@ stay as they were.
 
 ## Setting the phone up
 
-The first screen is "Set up Tom Secrets Manager". The usual way is
+The first screen is "Set up Tom Secrets Manager". At its top,
+**Language** chooses the app's language, the phone's preselected when it
+is English, German, French or Spanish (see [Language](#language)). The
+usual way is
 **"Pair with a desktop"**: the desktop app sends the phone the vaults' keys
 and a GitHub token made for the phone (never the desktop's own token). The
 flows document draws
@@ -618,6 +622,8 @@ matching settings stay, and the matches are listed above them. "Search"
 on the keyboard goes to the first match; the cross clears the search. When
 nothing matches, "Search the user guide" searches this guide.
 
+- **"Language"** (This app): the app's language, see
+  [Language](#language).
 - **"Unlock with Face ID or Touch ID"** (Android: "Unlock with your
   fingerprint"): on by default; disabled with "… is not set up on this
   device." when none is enrolled. It keeps the master password's key
@@ -661,6 +667,21 @@ nothing matches, "Search the user guide" searches this guide.
 
 Where each setting is kept and its default are in the
 [configuration reference](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/configuration.md#the-mobile-app).
+
+## Language
+
+The app is written in English, German, French and Spanish. It starts in
+the phone's language when that is one of the four, else in English. To
+choose another, use **Language** at the top of the setup screen or in
+Settings (This app). The choice applies at once, without a restart, and is
+kept on the phone (`mobile.language`).
+
+What the system shows follows the phone's language, since it cannot read
+the app's choice: the Autofill suggestion "Unlock Tom Secrets Manager",
+the fingerprint and Face ID prompts, the permission questions (camera,
+local network) and the passkey prompts. The German, French and Spanish
+texts are machine-made translations and may still read awkwardly in
+places.
 
 ## The token reminder and setting up again
 

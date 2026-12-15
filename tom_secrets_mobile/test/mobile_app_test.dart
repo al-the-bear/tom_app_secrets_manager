@@ -21,6 +21,8 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_basics/utilities.dart'
     show TomClipboardPort, TomClipboardReceipt;
+import 'package:tom_core_kernel/tom_core_kernel.dart'
+    show TomTextResourceProvider;
 import 'package:tom_core_storage/settings.dart';
 import 'package:tom_github_api/testing.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
@@ -196,8 +198,12 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  Future<void> setUpByPairing(WidgetTester tester, {String? at}) async {
-    await tester.pumpWidget(app(at: at));
+  Future<void> setUpByPairing(
+    WidgetTester tester, {
+    String? at,
+    Widget? root,
+  }) async {
+    await tester.pumpWidget(root ?? app(at: at));
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-mobile-setup-device')),
@@ -211,6 +217,14 @@ void main() {
       find.byKey(const Key('tsm-mobile-setup-code')),
       TomSecretsPairingCode.generate().toString(),
     );
+    // Below the fields; a language with longer texts puts it further down.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('tsm-mobile-setup-pair')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.byKey(const Key('tsm-mobile-setup-pair')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tsm-mobile-setup-pair')));
     await wait(tester, 6);
   }
@@ -789,79 +803,191 @@ void main() {
   // The layout check (tsm_ux6): every tab and an open entry at a phone's
   // and a tablet's size, scrolled through: no controls closer than 8 px,
   // no cut label, no overflow.
-  for (final layout in const [Size(400, 860), Size(800, 1100)]) {
-    final at = '${layout.width.toInt()} x ${layout.height.toInt()}';
-    testWidgets('the layout at $at: no crowded controls, no cut label, no '
-        'overflow (tsm_ux6)', (tester) async {
-      size(tester, layout);
-      await setUpByPairing(tester);
-      await unlock(tester);
-      final screen = Offset.zero & layout;
-      final found = <String>{};
-      void check(String where) {
-        final root = tester.binding.rootElement!;
-        found.addAll([
-          for (final c in tomSecretsCrowdedControls(root, screen))
-            '$at $where: crowded: $c',
-          for (final t in tomSecretsCutTexts(root, screen))
-            '$at $where: cut: $t',
-        ]);
-      }
-
-      Future<void> scrolled(String where) async {
-        check(where);
-        final scrollables = find.byType(Scrollable).evaluate().toList()
-          ..sort((a, b) {
-            final sa = (a.renderObject! as RenderBox).size;
-            final sb = (b.renderObject! as RenderBox).size;
-            return (sb.width * sb.height).compareTo(sa.width * sa.height);
-          });
-        final main = scrollables.firstOrNull;
-        if (main != null) {
-          final position =
-              ((main as StatefulElement).state as ScrollableState).position;
-          for (
-            var i = 0;
-            i < 30 && position.pixels < position.maxScrollExtent;
-            i++
-          ) {
-            position.jumpTo(
-              (position.pixels + position.viewportDimension * 0.7).clamp(
-                0,
-                position.maxScrollExtent,
-              ),
-            );
-            await tester.pumpAndSettle();
-            check(where);
-          }
+  // In every language the app is written in (tsm_i18n12): the assembled
+  // texts of that language and Material's in its locale.
+  for (final language in tomSecretsLanguages) {
+    for (final layout in const [Size(400, 860), Size(800, 1100)]) {
+      final at = '$language ${layout.width.toInt()} x ${layout.height.toInt()}';
+      testWidgets('the layout at $at: no crowded controls, no cut label, no '
+          'overflow (tsm_ux6)', (tester) async {
+        size(tester, layout);
+        final texts = appTexts(language: language);
+        TomTextResourceProvider.setAppResourceProvider(
+          TomTextResourceProvider.from(texts),
+        );
+        addTearDown(
+          () => TomTextResourceProvider.setAppResourceProvider(
+            TomTextResourceProvider.from(appTexts()),
+          ),
+        );
+        final shown = TomSecretsLanguage(
+          app: tomSecretsMobileResourcesApp,
+          preferences: TomSecretsMemoryPreferences(),
+          preferenceKey: TomSecretsLanguage.mobilePreferenceKey,
+          systemLocales: [Locale(language)],
+          install: (_, _) async {},
+        );
+        await shown.start();
+        addTearDown(shown.uninstall);
+        final tabs =
+            (texts['mobile'] as Map<String, dynamic>)['shell']['tabs']
+                as Map<String, dynamic>;
+        String tab(String name) =>
+            (tabs['${name}Text'] as Map<String, dynamic>)['label'] as String;
+        await setUpByPairing(tester);
+        await unlock(tester);
+        final screen = Offset.zero & layout;
+        final found = <String>{};
+        void check(String where) {
+          final root = tester.binding.rootElement!;
+          found.addAll([
+            for (final c in tomSecretsCrowdedControls(root, screen))
+              '$at $where: crowded: $c',
+            for (final t in tomSecretsCutTexts(root, screen))
+              '$at $where: cut: $t',
+          ]);
         }
-        final error = tester.takeException();
-        if (error != null) found.add('$at $where: overflow or error: $error');
-      }
 
-      for (final tab in const ['Vaults', 'Search', 'Generator', 'Settings']) {
-        final destination = find.text(tab).last;
-        if (destination.evaluate().isEmpty) continue;
-        await tester.tap(destination);
+        Future<void> scrolled(String where) async {
+          check(where);
+          final scrollables = find.byType(Scrollable).evaluate().toList()
+            ..sort((a, b) {
+              final sa = (a.renderObject! as RenderBox).size;
+              final sb = (b.renderObject! as RenderBox).size;
+              return (sb.width * sb.height).compareTo(sa.width * sa.height);
+            });
+          final main = scrollables.firstOrNull;
+          if (main != null) {
+            final position =
+                ((main as StatefulElement).state as ScrollableState).position;
+            for (
+              var i = 0;
+              i < 30 && position.pixels < position.maxScrollExtent;
+              i++
+            ) {
+              position.jumpTo(
+                (position.pixels + position.viewportDimension * 0.7).clamp(
+                  0,
+                  position.maxScrollExtent,
+                ),
+              );
+              await tester.pumpAndSettle();
+              check(where);
+            }
+          }
+          final error = tester.takeException();
+          if (error != null) found.add('$at $where: overflow or error: $error');
+        }
+
+        for (final name in const [
+          'vaults',
+          'search',
+          'generator',
+          'settings',
+        ]) {
+          final label = tab(name);
+          final destination = find.text(label).last;
+          if (destination.evaluate().isEmpty) continue;
+          await tester.tap(destination);
+          await tester.pumpAndSettle();
+          await wait(tester, 2);
+          await scrolled(label);
+        }
+        // An open entry.
+        await tester.tap(find.text(tab('search')).last);
         await tester.pumpAndSettle();
-        await wait(tester, 2);
-        await scrolled(tab);
-      }
-      // An open entry.
-      await tester.tap(find.text('Search').last);
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('tsm-mobile-search')), 'Api');
-      await tester.pumpAndSettle();
-      final api = find.byKey(const Key('tsm-mobile-entry-Api'));
-      if (api.evaluate().isNotEmpty) {
-        await tester.tap(api.first);
+        await tester.enterText(
+          find.byKey(const Key('tsm-mobile-search')),
+          'Api',
+        );
         await tester.pumpAndSettle();
-        await wait(tester, 2);
-        await scrolled('entry');
-      }
-      expect(found, isEmpty, reason: found.join('\n'));
-    });
+        final api = find.byKey(const Key('tsm-mobile-entry-Api'));
+        if (api.evaluate().isNotEmpty) {
+          await tester.tap(api.first);
+          await tester.pumpAndSettle();
+          await wait(tester, 2);
+          await scrolled('entry');
+        }
+        expect(found, isEmpty, reason: found.join('\n'));
+      });
+    }
   }
+
+  testWidgets('Settings › Language switches the texts at once, the open '
+      'screen included; the choice holds after a restart (tsm_i18n12)', (
+    tester,
+  ) async {
+    size(tester, const Size(400, 860));
+    final language = TomSecretsLanguage(
+      app: tomSecretsMobileResourcesApp,
+      preferences: preferences,
+      preferenceKey: TomSecretsLanguage.mobilePreferenceKey,
+      systemLocales: const [Locale('en', 'GB')],
+    );
+    await tester.runAsync(language.start);
+    addTearDown(() {
+      language.uninstall();
+      TomTextResourceProvider.setAppResourceProvider(
+        TomTextResourceProvider.from(appTexts()),
+      );
+    });
+    await setUpByPairing(
+      tester,
+      root: TomSecretsAppResourcesRoot(scope: tomSecretsMobileScope, app: app),
+    );
+    await unlock(tester);
+    await tester.tap(find.text('Settings').last);
+    await tester.pumpAndSettle();
+    final picker = find.byKey(const Key('tsm-language'));
+    await tester.ensureVisible(picker);
+    await tester.pumpAndSettle();
+    expect(find.text('English'), findsOneWidget);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-language-fr')).last);
+    for (var i = 0; i < 5 && language.code != 'fr'; i++) {
+      await wait(tester, 1);
+    }
+    await tester.pumpAndSettle();
+    expect(language.code, 'fr');
+    expect(preferences.read('mobile.language'), 'fr');
+    // The bottom bar and the open Settings read French now, no restart.
+    expect(find.text('Réglages'), findsWidgets);
+    expect(find.text('Settings'), findsNothing);
+    expect(find.text('Français'), findsOneWidget);
+
+    // The next start, on a phone in German: the choice holds.
+    language.uninstall();
+    final again = TomSecretsLanguage(
+      app: tomSecretsMobileResourcesApp,
+      preferences: preferences,
+      preferenceKey: TomSecretsLanguage.mobilePreferenceKey,
+      systemLocales: const [Locale('de', 'DE')],
+      install: (_, _) async {},
+    );
+    await again.start();
+    addTearDown(again.uninstall);
+    expect(again.code, 'fr');
+  });
+
+  testWidgets('the setup page offers the language first, the system '
+      'language preselected (tsm_i18n12)', (tester) async {
+    size(tester, const Size(400, 860));
+    final language = TomSecretsLanguage(
+      app: tomSecretsMobileResourcesApp,
+      preferences: preferences,
+      preferenceKey: TomSecretsLanguage.mobilePreferenceKey,
+      systemLocales: const [Locale('ja'), Locale('es', 'MX')],
+      install: (_, _) async {},
+    );
+    await language.start();
+    addTearDown(language.uninstall);
+    await tester.pumpWidget(app());
+    await wait(tester, 1);
+    expect(find.byKey(const Key('tsm-language')), findsOneWidget);
+    expect(find.text('Español'), findsOneWidget);
+    expect(preferences.read('mobile.language'), isNull);
+  });
 
   testWidgets('tablet widths: a rail with the list and the entry side by '
       'side; above 900 the three panes', (tester) async {

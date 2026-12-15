@@ -10,6 +10,8 @@
 // password. The suggested password of a new-password field goes to the
 // list's frame only. Demo data only.
 
+import './messages_shim';
+
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 

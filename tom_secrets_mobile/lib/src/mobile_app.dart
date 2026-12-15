@@ -364,6 +364,10 @@ class _MobileAppState extends TomState<TomSecretsMobileApp> {
         debugShowCheckedModeBanner: false,
         theme: tomSecretsTheme(Brightness.light),
         darkTheme: tomSecretsTheme(Brightness.dark),
+        // The language shown (tsm_i18n12), for Material's own texts too.
+        locale: tomSecretsLocale,
+        supportedLocales: tomSecretsLocales,
+        localizationsDelegates: tomSecretsLocalizationsDelegates,
         home: TomSecretsAutofillMessage.notSetUp(onClose: endUnlock),
       );
     }
@@ -375,6 +379,10 @@ class _MobileAppState extends TomState<TomSecretsMobileApp> {
         debugShowCheckedModeBanner: false,
         theme: tomSecretsTheme(Brightness.light),
         darkTheme: tomSecretsTheme(Brightness.dark),
+        // The language shown (tsm_i18n12), for Material's own texts too.
+        locale: tomSecretsLocale,
+        supportedLocales: tomSecretsLocales,
+        localizationsDelegates: tomSecretsLocalizationsDelegates,
         home: TomSecretsMobileSetupScreen(
           setup: _setup,
           receive: widget.receive ?? tomSecretsMobileReceive,

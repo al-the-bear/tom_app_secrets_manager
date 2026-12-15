@@ -261,6 +261,22 @@ class _SettingsState extends TomState<TomSecretsMobileSettingsView> {
             openUrl: context.read<TomSecretsHost>().openUrl,
           ),
         ),
+        // This app: its language (tsm_i18n12), switched at once; none
+        // where no language is installed (the screen shown alone).
+        // tom_secrets_ui's picker, constructed in its mount (`ui`).
+        if (TomSecretsLanguage.current != null) ...[
+          TomSecretsSetting(
+            id: 'language',
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: TomSecretsSpacing.l,
+                vertical: TomSecretsSpacing.s,
+              ),
+              child: tomSecretsUiScope.runInScope(TomSecretsLanguagePicker.new),
+            ),
+          ),
+          const Divider(),
+        ],
         TomSecretsSetting(
           id: 'biometric',
           child: TomSwitchListTile(

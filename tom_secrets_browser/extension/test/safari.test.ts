@@ -6,6 +6,8 @@
 // macOS app's handler, one session per port: the requests in order, the
 // host's answers back, close ending the session, an unreachable app said.
 
+import './messages_shim';
+
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 

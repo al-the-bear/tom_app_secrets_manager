@@ -1,0 +1,58 @@
+/* The AutoFill provider's texts; the system language picks the file. */
+
+/* A site asks for a passkey algorithm the provider does not make. */
+"passkey.unsupportedAlgorithm" = "Este sitio pide un tipo de llave de acceso que Tom Secrets Manager no crea.";
+
+/* Shown when the provider is turned on in System Settings. */
+"configuration.intro" = "Tom Secrets Manager rellena los inicios de sesión y las llaves de acceso desde las bóvedas de este Mac. Abre la app y desbloquéala una vez; los prepara para AutoFill.";
+
+/* Touch ID prompt reason; the system puts it after "<app> is trying to". */
+"reader.touchIdReason" = "usar un inicio de sesión o una llave de acceso de Tom Secrets Manager";
+
+/* Signing with a passkey failed. */
+"passkey.unusable" = "Esta llave de acceso no se puede usar: abre Tom Secrets Manager y revisa la entrada.";
+
+/* The build has no App Group or keychain group. */
+"reader.notConfigured" = "Esta compilación de Tom Secrets Manager no tiene configuración de AutoFill.";
+
+/* No snapshot: the app is locked. */
+"reader.noSnapshot" = "Desbloquea Tom Secrets Manager: AutoFill ofrece sus inicios de sesión solo mientras la app está desbloqueada.";
+
+/* The snapshot key went with a Touch ID change. */
+"reader.keyGone" = "Abre Tom Secrets Manager una vez: Touch ID ha cambiado, así que la app vuelve a preparar los inicios de sesión.";
+
+/* The user cancelled Touch ID. */
+"reader.cancelled" = "Cancelado.";
+
+/* The snapshot cannot be read. */
+"reader.unreadable" = "No se pueden leer los inicios de sesión preparados para AutoFill: abre Tom Secrets Manager una vez.";
+
+/* Title of a passkey sign-in. */
+"title.signInWithPasskey" = "Iniciar sesión con una llave de acceso";
+
+/* Title of a passkey registration. */
+"title.savePasskey" = "Guardar una llave de acceso";
+
+/* Title of the one-time code list. */
+"title.oneTimeCodes" = "Códigos de un solo uso";
+
+/* Closes the provider. */
+"button.cancel" = "Cancelar";
+
+/* Asks to save a passkey; %@ is the site. */
+"register.question.site" = "¿Guardar una llave de acceso para %@ en Tom Secrets Manager?";
+
+/* Asks to save a passkey; %1$@ is the user name, %2$@ the site. */
+"register.question.userAtSite" = "¿Guardar una llave de acceso para %1$@ en %2$@ en Tom Secrets Manager?";
+
+/* Where a passkey made here goes until the app saves it. */
+"register.note" = "La app la guarda en una bóveda la próxima vez que se desbloquee; hasta entonces, sirve para iniciar sesión desde este Mac.";
+
+/* Saves the passkey. */
+"button.save" = "Guardar";
+
+/* No passkey for the site; %@ is the site. */
+"assertion.noPasskey" = "Tom Secrets Manager no tiene ninguna llave de acceso para %@.";
+
+/* Search field over every login. */
+"search.placeholder" = "Buscar en todos los inicios de sesión";

@@ -7,6 +7,7 @@
 // clears what it did not set itself gets one more try with simulated key
 // events.
 
+import { msg } from './i18n';
 import type { FillValues } from './messages';
 import type { LoginFields } from './detect';
 import { fieldProblem, type Probe } from './visibility';
@@ -58,12 +59,29 @@ export interface FillOutcome {
   refused?: string;
 }
 
+/** What a filled field is. */
+export type FieldKind = 'userName' | 'password' | 'otp' | 'newPassword';
+
+/** Why the page's [kind] field must not be filled: it is hidden ([problem]). */
+function hiddenText(kind: FieldKind, problem: string): string {
+  switch (kind) {
+    case 'userName':
+      return msg('fieldHiddenUserName', problem);
+    case 'password':
+      return msg('fieldHiddenPassword', problem);
+    case 'otp':
+      return msg('fieldHiddenOneTimeCode', problem);
+    case 'newPassword':
+      return msg('fieldHiddenNewPassword', problem);
+  }
+}
+
 /** Why one of [targets] (a field and what it is) must not be filled, in
  *  words, or undefined: the user must see every field a value goes into
  *  (a page may hide its fields and read what is filled). Each field is
  *  scrolled into view first. */
 export function hiddenField(
-  targets: Array<[HTMLInputElement, string]>,
+  targets: Array<[HTMLInputElement, FieldKind]>,
   probe: Probe | undefined,
   own: ReadonlySet<Element> = new Set(),
 ): string | undefined {
@@ -71,7 +89,7 @@ export function hiddenField(
   for (const [field, what] of targets) {
     field.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     const problem = fieldProblem(field, probe, own);
-    if (problem) return `the page's ${what} field is hidden (${problem})`;
+    if (problem) return hiddenText(what, problem);
   }
   return undefined;
 }
@@ -91,10 +109,10 @@ export async function fillLogin(
     [fields.password, values.password],
     [fields.otp, values.totp],
   ];
-  const names = ['user name', 'password', 'one-time code'];
+  const names: FieldKind[] = ['userName', 'password', 'otp'];
   const refused = hiddenField(
     pairs.flatMap(([field, value], i) =>
-      field && value ? [[field, names[i]] as [HTMLInputElement, string]] : [],
+      field && value ? [[field, names[i]] as [HTMLInputElement, FieldKind]] : [],
     ),
     probe,
     own,

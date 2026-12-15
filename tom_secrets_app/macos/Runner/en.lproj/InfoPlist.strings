@@ -1,0 +1,4 @@
+/* Info.plist texts; the system language picks the file. */
+
+/* Local network permission (pairing). */
+"NSLocalNetworkUsageDescription" = "Tom Secrets Manager announces and finds pairing windows on your local network, so another of your machines can be paired by its code alone.";

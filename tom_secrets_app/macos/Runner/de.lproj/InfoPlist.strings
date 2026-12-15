@@ -1,0 +1,4 @@
+/* Info.plist texts; the system language picks the file. */
+
+/* Local network permission (pairing). */
+"NSLocalNetworkUsageDescription" = "Tom Secrets Manager kündigt Kopplungsfenster in Ihrem lokalen Netzwerk an und findet sie, damit ein weiteres Ihrer Geräte allein über seinen Code gekoppelt werden kann.";

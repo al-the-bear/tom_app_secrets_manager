@@ -7,6 +7,8 @@
 // its extension gone, takes its icons and its watching away. A page firing
 // the same event does not switch a live content script off.
 
+import './messages_shim';
+
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3
+
+- A failure names its code first (`tsm-passkey-plugin: [<code>] <detail>
+  -- <English>`): the app words it in its own language (tsm_i18n12).
+
 ## 0.1.2
 
 - Over the C client 0.3.1 (`clients/c/v0.3.1`): on Windows the account of

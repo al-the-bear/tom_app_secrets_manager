@@ -8,6 +8,8 @@ library;
 
 export 'src/app.dart';
 export 'src/app_resources.dart';
+export 'src/language.dart';
+export 'src/widgets/language_picker.dart';
 export 'src/screens/attachment_viewer.dart'
     show
         TomSecretsAttachmentKind,

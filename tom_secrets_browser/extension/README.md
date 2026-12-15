@@ -192,6 +192,20 @@ The extension has no runtime dependency: the small `browser ?? chrome` shim
 in `src/api.ts` takes the place of `webextension-polyfill`, which is
 MPL-2.0.
 
+### Languages
+
+The extension runs outside the app and cannot read the app's language
+choice: it follows the browser's UI language through the WebExtension i18n
+API. Its texts are in `_locales/<lang>/messages.json`, English (`en`, the
+manifest's `default_locale`), German, French and Spanish, with the terms of
+`tom_secrets_ui/lib/resources/glossary.md`; the build copies `_locales/`
+into every family and the store packages. The manifest's description, the
+toolbar button's title and the shortcut's name are `__MSG_<name>__`; the
+code reads every text with `msg()` (`src/i18n.ts`), the static pages fill
+their `data-i18n` elements at load. The page-world WebAuthn script has no
+extension API and shows no text. A new text goes into every locale with
+the same name and placeholders (`test/locales.test.ts` checks it).
+
 To try a build, load it unpacked:
 
 - Chromium browsers: `chrome://extensions` (or `edge://extensions`),
@@ -240,7 +254,11 @@ The tests (node:test, with jsdom for the page) cover:
 - the generator, the three manifests, the icons and the store packages
   read back;
 - Safari's port through the app's handler: one session, the answers back,
-  close, an unreachable app said.
+  close, an unreachable app said;
+- the languages: every locale with exactly the English messages and their
+  placeholders, every message named in the code, the pages and the
+  manifests, the product's name untranslated, a page in German (the tests
+  read the texts through `test/messages_shim.ts`, the English messages).
 
 `tom_secrets_build`'s `ci.sh` runs `npm ci`, `npm run build` (`:analyze`)
 and `npm test` (`:test`), and checks the dependency closure from

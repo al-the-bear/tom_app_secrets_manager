@@ -81,6 +81,13 @@ export interface ExtensionApi {
       ): void;
     };
   };
+  /** The extension's messages in the browser's UI language (`_locales/`):
+   *  available in the background, the extension's pages and content
+   *  scripts, never in the page's world. */
+  i18n?: {
+    getMessage(name: string, substitutions?: string | string[]): string;
+    getUILanguage?(): string;
+  };
 }
 
 declare const browser: ExtensionApi | undefined;

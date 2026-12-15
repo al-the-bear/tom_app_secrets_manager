@@ -12,6 +12,8 @@
 // `navigator.credentials` but leaving conditional requests alone. Demo
 // data only.
 
+import './messages_shim';
+
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';

@@ -19,6 +19,7 @@ import 'dart:async';
 import 'package:tom_core_kernel/tom_core_kernel.dart'
     show TomAuthState, TomAuthorization, TomTexts;
 
+import 'language.dart';
 import 'ports/desktop_ports.dart';
 import 'state/auto_type.dart';
 import 'state/health.dart';
@@ -114,8 +115,12 @@ final class TomSecretsHostBridge {
       (_) => unawaited(remind()),
     );
     quickAccess?.addListener(_onQuickAccess);
+    // The tray's menu and tooltip in the language chosen (tsm_i18n12).
+    _language = TomSecretsLanguage.current?..addListener(_update);
     _update();
   }
+
+  TomSecretsLanguage? _language;
 
   /// An auto-type run that did not type everything is said in a
   /// notification (the window is hidden while it types).
@@ -532,6 +537,7 @@ final class TomSecretsHostBridge {
   /// Stops following the connection.
   void dispose() {
     connection.removeListener(_update);
+    _language?.removeListener(_update);
     _daily?.cancel();
     quickAccess?.removeListener(_onQuickAccess);
     unawaited(_breachRuns?.cancel());

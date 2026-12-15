@@ -7,14 +7,16 @@
 
 import { extensionApi } from './api';
 import { suggestPassword } from './generator';
+import { localizePage } from './i18n';
 import type { ListAnswer } from './messages';
-import { notSeenText, watchSeen } from './seen';
+import { notSeenListText, watchSeen } from './seen';
 import { reportSize } from './size';
 import { renderList, renderSuggestion, showNotice } from './view';
 
 const api = extensionApi();
 const token = location.hash.slice(1);
 const root = document.getElementById('tsm-root') as HTMLElement;
+localizePage(document);
 /** Whether the browser reports this frame as seen (Chromium). */
 const seen = watchSeen(document);
 
@@ -22,7 +24,7 @@ const seen = watchSeen(document);
  *  frame is not seen; a refusal is shown in the list, which stays. */
 async function act(message: Record<string, unknown>): Promise<Record<string, unknown> | undefined> {
   if (seen() === false) {
-    showNotice(root, notSeenText);
+    showNotice(root, notSeenListText());
     return undefined;
   }
   const a = (await api.runtime.sendMessage(message)) as Record<string, unknown> | undefined;
