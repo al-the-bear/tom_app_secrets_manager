@@ -1229,6 +1229,7 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
     return _section(section, Icons.timer_outlined, [
       TomText(tomId: 'entryEditor.derive.apiTokenText'),
       TomDropdownButton<TomSecretsDerivationKind?>(
+        itemHeight: kMinInteractiveDimension,
         tomId: 'entryEditor.derive.kindSelect',
         key: const Key('tsm-derive-kind'),
         isExpanded: true,
@@ -1491,6 +1492,7 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
                 BoxConstraints constraints,
               ) {
                 final type = TomDropdownButton<TomSecretsEntryType>(
+                  itemHeight: kMinInteractiveDimension,
                   tomId: 'entryEditor.header.typeSelect',
                   key: const Key('tsm-entry-type'),
                   value: _type,

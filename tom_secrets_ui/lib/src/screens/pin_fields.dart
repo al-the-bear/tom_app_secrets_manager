@@ -165,16 +165,6 @@ class _PinFieldsState extends TomState<TomSecretsPinFields> {
   );
 }
 
-/// What a PIN does and does not survive, for the user, in English: the
-/// wording of the element `pin.step.survivesMessage`, kept for the screens
-/// not yet reading their texts from the resources (Settings › Unlock).
-const String tomSecretsPinSurvives =
-    'The PIN undoes an idle or screen lock. A restart (of the service; on a '
-    'phone, of the app), "Lock completely", 5 wrong PINs and 7 days after '
-    'the last unlock with the master password end it: then the master '
-    'password is asked once, and the PIN again after it. The PIN is kept '
-    'nowhere, not even on this device\'s disk.';
-
 /// The PIN step the gate shows after an unlock with the master password
 /// ([TomSecretsServiceConnection.pinStep]): a new PIN, or the PIN once
 /// more after a restart.

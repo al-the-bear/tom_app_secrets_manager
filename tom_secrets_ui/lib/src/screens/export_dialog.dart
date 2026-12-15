@@ -15,35 +15,34 @@
 /// carry. The file is saved where the user chooses (the host's files).
 library;
 
-import '../widgets/password_input.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../ports/desktop_ports.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
+import '../widgets/actions.dart';
+import '../widgets/password_input.dart';
 import '../widgets/style.dart' show TomSecretsSpacing;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
-import '../widgets/actions.dart' show tomSecretsInScopeOf;
 
 /// The export formats.
 enum TomSecretsExportFormat {
   /// A KDBX copy under a new master password.
-  kdbx('KDBX (KeePass)', 'kdbx'),
+  kdbx('kdbx'),
 
   /// CSV for other tools.
-  csv('CSV', 'csv'),
+  csv('csv'),
 
   /// Bitwarden's JSON export.
-  bitwardenJson('Bitwarden (JSON)', 'json');
+  bitwardenJson('json');
 
-  const TomSecretsExportFormat(this.label, this.extension);
-
-  /// How the user reads it.
-  final String label;
+  const TomSecretsExportFormat(this.extension);
 
   /// The file name's extension.
   final String extension;
@@ -114,13 +113,13 @@ Future<void> tomSecretsShowExportDialog(
   BuildContext context, {
   required String store,
   KdbxUuid? group,
-}) => showDialog<void>(
+}) => TomDialogs.showDialog<void>(
   context: context,
   builder: (_) => _ExportDialog(store: store, group: group),
 );
 
-class _ExportDialog extends StatefulWidget {
-  const _ExportDialog({required this.store, this.group});
+class _ExportDialog extends TomStatefulWidget {
+  _ExportDialog({required this.store, this.group});
 
   final String store;
   final KdbxUuid? group;
@@ -129,12 +128,13 @@ class _ExportDialog extends StatefulWidget {
   State<_ExportDialog> createState() => _ExportDialogState();
 }
 
-class _ExportDialogState extends State<_ExportDialog> {
+class _ExportDialogState extends TomState<_ExportDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   TomSecretsExportFormat _format = TomSecretsExportFormat.kdbx;
   final _password = TextEditingController();
   final _repeat = TextEditingController();
   bool _busy = false;
-  String? _error;
+  TomSecretsTextRef? _error;
   TomSecretsExportResult? _result;
 
   @override
@@ -148,20 +148,21 @@ class _ExportDialogState extends State<_ExportDialog> {
     final files = context.read<TomSecretsHost>().files;
     final session = context.read<TomSecretsSession>();
     if (files == null) {
-      setState(() => _error = 'This app cannot save files.');
+      setState(() => _error = (id: 'export.noFilesMessage', params: const {}));
       return;
     }
     if (_format == TomSecretsExportFormat.kdbx) {
       if (_password.text.length < 8) {
         setState(
-          () => _error =
-              'Give the copy a password of 8 characters '
-              'or more.',
+          () => _error = (id: 'export.shortPasswordMessage', params: const {}),
         );
         return;
       }
       if (_password.text != _repeat.text) {
-        setState(() => _error = 'The passwords differ.');
+        setState(
+          () =>
+              _error = (id: 'export.passwordsDifferMessage', params: const {}),
+        );
         return;
       }
     }
@@ -180,26 +181,33 @@ class _ExportDialogState extends State<_ExportDialog> {
       );
       if (mounted) setState(() => _result = result);
     } on Object catch (e) {
-      if (mounted) setState(() => _error = 'The export failed: $e');
+      if (mounted) {
+        setState(
+          () => _error = (id: 'export.failedMessage', params: {'error': '$e'}),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final theme = Theme.of(context);
     final session = context.watch<TomSecretsSession>();
     final group = widget.group == null
         ? null
         : session.groupOf(widget.store, widget.group!);
-    final what = group == null
-        ? 'the vault ${widget.store}'
-        : 'the group ${group.name.get()} of ${widget.store}';
     final result = _result;
-    return AlertDialog(
+    final error = _error;
+    return TomAlertDialog(
+      tomId: 'export.exportDialog',
+      params: {
+        'store': widget.store,
+        'isGroup': group != null,
+        'group': group?.name.get(),
+      },
       key: const Key('tsm-export'),
-      title: Text('Export $what'),
       content: SizedBox(
         width: 480,
         child: Column(
@@ -211,9 +219,14 @@ class _ExportDialogState extends State<_ExportDialog> {
               spacing: TomSecretsSpacing.s,
               children: [
                 for (final f in TomSecretsExportFormat.values)
-                  ChoiceChip(
+                  TomChoiceChip(
+                    tomId: switch (f) {
+                      TomSecretsExportFormat.kdbx => 'export.formats.kdbxChip',
+                      TomSecretsExportFormat.csv => 'export.formats.csvChip',
+                      TomSecretsExportFormat.bitwardenJson =>
+                        'export.formats.bitwardenJsonChip',
+                    },
                     key: Key('tsm-export-format-${f.name}'),
-                    label: Text(f.label),
                     selected: _format == f,
                     onSelected: _busy
                         ? null
@@ -227,59 +240,44 @@ class _ExportDialogState extends State<_ExportDialog> {
             ),
             SizedBox(height: TomSecretsSpacing.s),
             if (_format == TomSecretsExportFormat.kdbx) ...[
-              const Text(
-                'A copy as a KDBX file of its own, for KeePass and the tools '
-                'that read KDBX, under a new master password (not this '
-                'vault\'s).',
+              TomText(tomId: 'export.kdbxText'),
+              TomSecretsPasswordInput(
+                tomId: 'export.passwordField',
+                fieldKey: const Key('tsm-export-password'),
+                controller: _password,
               ),
-              tomSecretsInScopeOf(
-                context,
-                () => TomSecretsPasswordInput(
-                  fieldKey: const Key('tsm-export-password'),
-                  controller: _password,
-                  decoration: const InputDecoration(
-                    labelText: 'The copy\'s master password',
-                  ),
-                ),
-              ),
-              tomSecretsInScopeOf(
-                context,
-                () => TomSecretsPasswordInput(
-                  fieldKey: const Key('tsm-export-repeat'),
-                  controller: _repeat,
-                  decoration: const InputDecoration(labelText: 'Again'),
-                ),
+              TomSecretsPasswordInput(
+                tomId: 'export.repeatField',
+                fieldKey: const Key('tsm-export-repeat'),
+                controller: _repeat,
               ),
             ] else
               Container(
                 key: const Key('tsm-export-warning'),
                 padding: EdgeInsets.all(TomSecretsSpacing.s),
                 color: theme.colorScheme.errorContainer,
-                child: Text(
-                  'This file holds every password in plaintext: anyone who '
-                  'reads it reads them all. Save it where nothing syncs or '
-                  'backs it up, keep it out of every repository, and delete '
-                  'it as soon as it has been imported.',
+                child: TomText(
+                  tomId: 'export.plaintextText',
                   style: TextStyle(color: theme.colorScheme.onErrorContainer),
                 ),
               ),
-            if (_error != null)
+            if (error != null)
               Padding(
                 padding: EdgeInsets.only(top: TomSecretsSpacing.s),
                 child: TomSecretsErrorText(
-                  _error!,
+                  tomSecretsText(error),
                   textKey: const Key('tsm-export-error'),
                 ),
               ),
             if (result != null)
               Padding(
                 padding: EdgeInsets.only(top: TomSecretsSpacing.s),
-                child: Text(
-                  [
-                    '${result.items} entries written.',
-                    if (result.lost.isNotEmpty)
-                      'Not carried: ${result.lost.join('; ')}.',
-                  ].join(' '),
+                child: TomText(
+                  tomId: 'export.resultText',
+                  params: {
+                    'count': result.items,
+                    'lost': result.lost.isEmpty ? null : result.lost,
+                  },
                   key: const Key('tsm-export-result'),
                 ),
               ),
@@ -287,15 +285,29 @@ class _ExportDialogState extends State<_ExportDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(result == null ? 'Cancel' : 'Close'),
-        ),
         if (result == null)
-          FilledButton(
+          TomTextButton(
+            tomId: 'common.cancelButton',
+            onPressed: _actions.trigger(
+              'common.cancelButton',
+              () => Navigator.of(context).pop(),
+            ),
+          )
+        else
+          TomTextButton(
+            tomId: 'common.closeButton',
+            onPressed: _actions.trigger(
+              'common.closeButton',
+              () => Navigator.of(context).pop(),
+            ),
+          ),
+        if (result == null)
+          TomFilledButton(
+            tomId: 'export.runButton',
             key: const Key('tsm-export-run'),
-            onPressed: _busy ? null : _export,
-            child: const Text('Export…'),
+            onPressed: _busy
+                ? null
+                : _actions.trigger('export.runButton', _export),
           ),
       ],
     );

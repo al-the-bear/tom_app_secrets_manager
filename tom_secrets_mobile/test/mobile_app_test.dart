@@ -753,7 +753,10 @@ void main() {
     final source = File('lib/src/mobile_settings_view.dart').readAsStringSync();
     expect(tomSecretsLooseSettingWidgets(source), isEmpty);
     expect(
-      tomSecretsUnknownSettingIds(source, tomSecretsMobileSettingsIndex),
+      tomSecretsUnknownSettingIds(
+        source,
+        tomSecretsMobileSettingsIndex.map((e) => e.id),
+      ),
       isEmpty,
     );
     final ids = tomSecretsMobileSettingsIndex.map((e) => e.id).toList();

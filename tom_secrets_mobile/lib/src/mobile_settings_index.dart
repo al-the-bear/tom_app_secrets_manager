@@ -6,8 +6,7 @@
 /// `TomSecretsSetting` id around the widget.
 library;
 
-import 'package:tom_secrets_ui/tom_secrets_ui.dart'
-    show TomSecretsSettingEntry, tomSecretsUnlockPinSetting;
+import 'package:tom_secrets_ui/tom_secrets_ui.dart' show TomSecretsSettingEntry;
 
 import 'mobile_engine.dart' show TomSecretsMobileKeys;
 
@@ -124,5 +123,15 @@ const List<TomSecretsSettingEntry> tomSecretsMobileSettingsIndex = [
     'setup',
     'forget',
   ]),
-  tomSecretsUnlockPinSetting,
+  // The PIN (the desktop's index reads its texts from resources;
+  // tsm_i18n10 moves this index there too).
+  TomSecretsSettingEntry('unlock-pin', 'PIN for the quick unlock', _unlock, [
+    'pin',
+    'quick unlock',
+    'lock',
+    'set',
+    'change',
+    'remove',
+    'rearm',
+  ]),
 ];

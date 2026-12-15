@@ -1342,6 +1342,7 @@ class _AuditState extends TomState<_AuditTab> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               TomDropdownButton<String?>(
+                itemHeight: kMinInteractiveDimension,
                 tomId: 'clients.audit.deviceSelect',
                 key: const Key('tsm-audit-device'),
                 value: _device,
@@ -1374,6 +1375,7 @@ class _AuditState extends TomState<_AuditTab> {
                 },
               ),
               TomDropdownButton<Duration>(
+                itemHeight: kMinInteractiveDimension,
                 tomId: 'clients.audit.periodSelect',
                 key: const Key('tsm-audit-period'),
                 value: _period,
@@ -1392,6 +1394,7 @@ class _AuditState extends TomState<_AuditTab> {
                 },
               ),
               TomDropdownButton<String?>(
+                itemHeight: kMinInteractiveDimension,
                 tomId: 'clients.audit.hostSelect',
                 key: const Key('tsm-audit-host'),
                 value: _host,
@@ -1408,6 +1411,7 @@ class _AuditState extends TomState<_AuditTab> {
                 onChanged: (h) => setState(() => _host = h),
               ),
               TomDropdownButton<String?>(
+                itemHeight: kMinInteractiveDimension,
                 tomId: 'clients.audit.outcomeSelect',
                 key: const Key('tsm-audit-outcome'),
                 value: _outcome,
@@ -1529,7 +1533,7 @@ class _AuditState extends TomState<_AuditTab> {
                       'signed': held.signedSeq,
                       'lastSigned': held.signedTime == null
                           ? null
-                          : tomSecretsAge(held.signedTime!),
+                          : tomSecretsText(tomSecretsAge(held.signedTime!)),
                     },
                     key: const Key('tsm-audit-state'),
                     style: theme.textTheme.bodySmall,
@@ -1586,7 +1590,7 @@ class _AuditState extends TomState<_AuditTab> {
                             colour: tomSecretsVaultColour(r.host),
                           ),
                           Text(
-                            tomSecretsAge(r.time),
+                            tomSecretsText(tomSecretsAge(r.time)),
                             style: theme.textTheme.bodySmall,
                           ),
                         ],

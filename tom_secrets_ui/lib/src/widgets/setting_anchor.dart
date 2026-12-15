@@ -113,14 +113,15 @@ class _SettingState extends State<TomSecretsSetting> {
 /// A section of a Settings screen, hidden while a search matches none of
 /// its settings.
 class TomSecretsSettingsSectionGate extends StatelessWidget {
-  /// The section named [section] (as the index names it) around [child].
+  /// The section keyed [section] (the key the index's entries carry, never
+  /// shown) around [child].
   const TomSecretsSettingsSectionGate({
     super.key,
     required this.section,
     required this.child,
   });
 
-  /// The section's name in the index.
+  /// The section's key in the index.
   final String section;
 
   /// The section.

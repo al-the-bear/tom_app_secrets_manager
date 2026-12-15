@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- The settings search header and field, the refresh field and the unlock
+  settings are constructed in tom_secrets_ui's mount; the PIN's index entry
+  is the phone's own (tsm_i18n8).
 - The shares section is constructed in tom_secrets_ui's mount
   (tsm_i18n7).
 - Health and Proposals are constructed in tom_secrets_ui's mount

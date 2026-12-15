@@ -332,6 +332,7 @@ class _ProposalCardState extends TomState<_ProposalCard> {
                     TomText(tomId: 'proposals.proposal.noVaultText')
                   else
                     TomDropdownButton<String>(
+                      itemHeight: kMinInteractiveDimension,
                       tomId: 'proposals.proposal.vaultSelect',
                       key: const Key('tsm-proposal-vault'),
                       value: vault,

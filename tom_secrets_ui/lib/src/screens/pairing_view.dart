@@ -293,6 +293,7 @@ class _PairingState extends TomState<TomSecretsPairingView> {
         children: [
           TomText(tomId: 'pairing.window.relayText'),
           TomDropdownButton<String>(
+            itemHeight: kMinInteractiveDimension,
             tomId: 'pairing.window.relaySelect',
             key: const Key('tsm-pair-relay'),
             value: relays.any((r) => r.text == current) ? current : '',
@@ -1327,7 +1328,8 @@ TomSecretsTextRef tomSecretsHostStateText(
   DateTime? now,
 }) {
   // What one key file or vault said, the parameters of the text: its
-  // state, the reason, and the cached copy it is served from.
+  // state, the reason, and the cached copy it is served from (its age
+  // rendered under the current scope: this is called where it is shown).
   Map<String, Object?> said(Map<String, Object?> s) {
     final at = DateTime.tryParse('${s['fetchedAt'] ?? ''}')?.toLocal();
     return {
@@ -1338,7 +1340,7 @@ TomSecretsTextRef tomSecretsHostStateText(
           ? null
           : {
               'time': tomSecretsClockTime(at),
-              'age': tomSecretsAge(at, now: now),
+              'age': tomSecretsText(tomSecretsAge(at, now: now)),
             },
     };
   }

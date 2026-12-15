@@ -939,18 +939,6 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
   }
 }
 
-/// What "Remember the master password" costs (BP-37), on its checkbox and
-/// its switch in Settings.
-String tomSecretsRememberWarning(String label, {bool handheld = false}) =>
-    handheld
-    ? 'It unlocks after the app was closed without the master password, '
-          'so you seldom type it: you may forget it. On this device only; '
-          '$label also opens the vault when the password is forgotten.'
-    : 'It unlocks after a restart without the master password, which skips '
-          'the one master-password unlock after a restart that keeps the '
-          'password in your memory: you may forget it. On this machine only; '
-          '$label also opens the vault when the password is forgotten.';
-
 /// The icon of the OS unlock named [label]: a face for Face ID, else the
 /// fingerprint (Touch ID, a fingerprint reader, Windows Hello).
 IconData tomSecretsOsUnlockIcon(String label) =>

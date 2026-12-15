@@ -14,56 +14,74 @@
 /// made from a vault's or group's menu (`tomSecretsShowExportDialog`).
 library;
 
-import '../widgets/password_input.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_core_sync/tom_core_sync.dart' show TomMergeRefusedException;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../ports/desktop_ports.dart';
 import '../state/import_model.dart';
 import '../state/session_state.dart';
-import 'new_vault_dialog.dart';
+import '../state/text_ref.dart';
+import '../widgets/actions.dart';
+import '../widgets/password_input.dart';
 import '../widgets/save_progress.dart';
+import '../widgets/selectable.dart' show TomSecretsErrorText;
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
-import '../widgets/selectable.dart' show TomSecretsErrorText;
-import '../widgets/actions.dart' show tomSecretsInScopeOf;
+import 'new_vault_dialog.dart';
 
 /// Opens the Import screen on its own route (the First run wizard's last
 /// step offers it).
 Future<void> tomSecretsShowImport(BuildContext context) =>
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      TomPageRoute<void>(
+        scope: tomSecretsScopeOf(context),
         builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('Import')),
-          body: const TomSecretsImportView(),
+          appBar: AppBar(title: TomText(tomId: 'import.page.titleText')),
+          body: TomSecretsImportView(),
         ),
       ),
     );
 
+/// The outcomes in the order the report lists them.
+const List<TomSecretsImportOutcome> _outcomes = [
+  TomSecretsImportOutcome.added,
+  TomSecretsImportOutcome.updated,
+  TomSecretsImportOutcome.conflict,
+  TomSecretsImportOutcome.unchanged,
+  TomSecretsImportOutcome.notInExport,
+  TomSecretsImportOutcome.leftOut,
+  TomSecretsImportOutcome.notImported,
+  TomSecretsImportOutcome.passkeyKept,
+];
+
 /// The Import screen.
-class TomSecretsImportView extends StatefulWidget {
+class TomSecretsImportView extends TomStatefulWidget {
   /// The screen.
-  const TomSecretsImportView({super.key});
+  TomSecretsImportView({super.key});
 
   @override
   State<TomSecretsImportView> createState() => _ImportState();
 }
 
-class _ImportState extends State<TomSecretsImportView> {
+class _ImportState extends TomState<TomSecretsImportView> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   String? _path;
   String? _fileName;
   List<TomSecretsImportFormat> _formats = const [];
   TomSecretsImportFormat? _format;
+  // The name the Enpass vault gets in the source (data, as typed).
   final _vaultName = TextEditingController(text: 'Vault');
   TomSecretsImportSource? _source;
-  String? _error;
+  TomSecretsTextRef? _error;
   final Map<String, String> _stores = {};
   final Map<String, TextEditingController> _groups = {};
   bool _archived = false;
@@ -79,7 +97,7 @@ class _ImportState extends State<TomSecretsImportView> {
   String? _kdbxKeyFileName;
   bool _kdbxMerge = false;
   String? _kdbxStore;
-  String? _kdbxResult;
+  TomSecretsTextRef? _kdbxResult;
 
   @override
   void dispose() {
@@ -96,7 +114,9 @@ class _ImportState extends State<TomSecretsImportView> {
   Future<void> _pick() async {
     final files = context.read<TomSecretsHost>().files;
     if (files == null) {
-      setState(() => _error = 'This app cannot open files.');
+      setState(
+        () => _error = (id: 'import.messages.noFilesMessage', params: const {}),
+      );
       return;
     }
     final path = await files.choosePath(save: false);
@@ -185,7 +205,9 @@ class _ImportState extends State<TomSecretsImportView> {
       setState(() {
         _source = source;
         _report = null;
-        _error = writable.isEmpty ? 'No vault can be written now.' : null;
+        _error = writable.isEmpty
+            ? (id: 'import.messages.noWritableVaultMessage', params: const {})
+            : null;
         for (final c in _groups.values) {
           c.dispose();
         }
@@ -230,20 +252,41 @@ class _ImportState extends State<TomSecretsImportView> {
         );
       } on KdbxInvalidKeyException {
         if (mounted) {
-          setState(() => _error = 'Wrong password or key file for $_fileName.');
+          setState(
+            () => _error = (
+              id: 'import.messages.wrongKeyMessage',
+              params: {'file': _fileName},
+            ),
+          );
         }
         return;
       } on Object catch (e) {
-        if (mounted) setState(() => _error = 'Not a KDBX file: $e');
+        if (mounted) {
+          setState(
+            () => _error = (
+              id: 'import.messages.notKdbxMessage',
+              params: {'error': '$e'},
+            ),
+          );
+        }
         return;
       }
       if (_kdbxMerge) {
         final r = await session.importKdbxMerged(source, store: store);
         _kdbxResult = r.isClean
-            ? 'Merged into $store: nothing to settle.'
-            : 'Merged into $store: ${r.conflicts.length} conflicts (under '
-                  'Conflicts), ${r.editsAgainstDeletion.length} edits kept '
-                  'against a deletion, ${r.keptGroups.length} groups kept.';
+            ? (
+                id: 'import.keepass.mergedCleanMessage',
+                params: {'store': store},
+              )
+            : (
+                id: 'import.keepass.mergedMessage',
+                params: {
+                  'store': store,
+                  'conflicts': r.conflicts.length,
+                  'edits': r.editsAgainstDeletion.length,
+                  'groups': r.keptGroups.length,
+                },
+              );
       } else {
         final r = await session.importKdbxAsGroup(
           source,
@@ -252,16 +295,28 @@ class _ImportState extends State<TomSecretsImportView> {
               ? 'KeePass'
               : _kdbxName.text.trim(),
         );
-        _kdbxResult =
-            '${r.entries} entries in ${r.groups} groups copied into '
-            '$store › ${r.group.join(' › ')}.';
+        _kdbxResult = (
+          id: 'import.keepass.copiedMessage',
+          params: {
+            'entries': r.entries,
+            'groups': r.groups,
+            'store': store,
+            'group': r.group,
+          },
+        );
       }
     } on TomMergeRefusedException {
-      _error =
-          '$_fileName is another vault, not a copy of $store: import it as '
-          'a group.';
+      _error = (
+        id: 'import.messages.notACopyMessage',
+        params: {'file': _fileName, 'store': store},
+      );
     } on TomSecretsAdminException catch (e) {
-      _error = 'The import was not saved: ${tomSecretsDescribeAdminError(e)}';
+      // The service's refusal, as `tomSecretsDescribeAdminError` says it
+      // (data, tsm_i18n9).
+      _error = (
+        id: 'import.messages.notSavedMessage',
+        params: {'reason': tomSecretsDescribeAdminError(e)},
+      );
     } finally {
       if (mounted) setState(() => _running = false);
     }
@@ -283,10 +338,17 @@ class _ImportState extends State<TomSecretsImportView> {
   void _notThe(TomSecretsImportFormat format, String why) {
     if (!mounted) return;
     // A protected export read with a wrong password is still the export.
+    // The format's name (the state's) and the importer's message are data.
     setState(
       () => _error = _needsPassword
-          ? 'The ${format.label} export cannot be opened: $why'
-          : 'Not a ${format.label} export: $why',
+          ? (
+              id: 'import.messages.cannotOpenMessage',
+              params: {'format': format.label, 'reason': why},
+            )
+          : (
+              id: 'import.messages.notTheFormatMessage',
+              params: {'format': format.label, 'reason': why},
+            ),
     );
   }
 
@@ -340,8 +402,10 @@ class _ImportState extends State<TomSecretsImportView> {
       if (mounted) {
         setState(() {
           _report = null;
-          _error =
-              'The import was not saved: ${tomSecretsDescribeAdminError(e)}';
+          _error = (
+            id: 'import.messages.notSavedMessage',
+            params: {'reason': tomSecretsDescribeAdminError(e)},
+          );
         });
       }
     } finally {
@@ -357,12 +421,18 @@ class _ImportState extends State<TomSecretsImportView> {
     if (mounted) setState(() => _exportGone = gone);
   }
 
+  /// The `key` text of the element [id] under the current scope (call it in
+  /// `buildContent`), with [params].
+  static String _text(String id, String key, [Map<String, Object?>? params]) =>
+      TomCtr.text(TomCtr.resolvePath(id, TomScope.current), key, params);
+
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final theme = Theme.of(context);
     final session = context.watch<TomSecretsSession>();
     final source = _source;
     final report = _report;
+    final error = _error;
     final writable = [
       for (final v in session.vaults)
         if (session.readOnlyReason(v.store) == null) v.store,
@@ -379,33 +449,27 @@ class _ImportState extends State<TomSecretsImportView> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 TomSecretsSection(
-                  title: '1. The export',
+                  title: _text('import.export.exportSection', 'title'),
                   icon: Icons.file_open_rounded,
                   children: [
-                    const Text(
-                      '1Password 8: File › Export, as 1PUX (recommended) or '
-                      'CSV. Enpass: File › Export, as JSON (recommended) or '
-                      'CSV, one vault per file. Bitwarden: Tools › Export '
-                      'vault, as JSON or password-protected JSON. Chrome, '
-                      'Edge, Firefox and Safari: the password manager\'s '
-                      'Export passwords (CSV). KeePass and KeePassXC: the '
-                      'KDBX file itself. Keep an export outside every '
-                      'repository: it holds every password in plaintext. '
-                      'To export a vault or a group, use its menu in the '
-                      'vault browser › Export….',
-                    ),
+                    TomText(tomId: 'import.export.formatsText'),
                     SizedBox(height: TomSecretsSpacing.s),
                     Row(
                       children: [
-                        FilledButton.tonalIcon(
+                        TomFilledButton(
+                          tomId: 'import.export.chooseButton',
                           key: const Key('tsm-import-pick'),
+                          tonal: true,
                           icon: const Icon(Icons.folder_open),
-                          label: const Text('Choose the export…'),
-                          onPressed: () => unawaited(_pick()),
+                          onPressed: _actions.trigger(
+                            'import.export.chooseButton',
+                            _pick,
+                          ),
                         ),
                         SizedBox(width: TomSecretsSpacing.m),
                         if (_fileName != null)
                           Flexible(
+                            // The file's name (data).
                             child: Text(
                               _fileName!,
                               overflow: TextOverflow.ellipsis,
@@ -419,9 +483,12 @@ class _ImportState extends State<TomSecretsImportView> {
                         spacing: TomSecretsSpacing.s,
                         children: [
                           for (final f in _formats)
-                            ChoiceChip(
+                            TomChoiceChip(
+                              tomId: 'import.export.formatChip',
                               key: Key('tsm-import-format-${f.name}'),
-                              label: Text(f.label),
+                              // The format's name as the state words it
+                              // (tsm_i18n9).
+                              params: {'format': f.label},
                               selected: _format == f,
                               onSelected: (_) {
                                 setState(() => _format = f);
@@ -431,13 +498,11 @@ class _ImportState extends State<TomSecretsImportView> {
                         ],
                       ),
                     if (_format?.asksVaultName ?? false)
-                      TextField(
+                      TomTextField(
+                        tomId: 'import.export.vaultNameField',
                         key: const Key('tsm-import-vault-name'),
                         controller: _vaultName,
-                        decoration: const InputDecoration(
-                          isDense: true,
-                          labelText: 'The Enpass vault this file holds',
-                        ),
+                        decoration: const InputDecoration(isDense: true),
                         onSubmitted: (_) => unawaited(_read()),
                       ),
                     if (_needsPassword &&
@@ -445,47 +510,51 @@ class _ImportState extends State<TomSecretsImportView> {
                       Row(
                         children: [
                           Expanded(
-                            child: tomSecretsInScopeOf(
-                              context,
-                              () => TomSecretsPasswordInput(
-                                fieldKey: const Key(
-                                  'tsm-import-export-password',
-                                ),
-                                controller: _exportPassword,
-                                decoration: const InputDecoration(
-                                  isDense: true,
-                                  labelText:
-                                      'The password this export was protected '
-                                      'with',
-                                ),
-                                onSubmitted: (_) => unawaited(_read()),
-                              ),
+                            child: TomSecretsPasswordInput(
+                              tomId: 'import.export.passwordField',
+                              fieldKey: const Key('tsm-import-export-password'),
+                              controller: _exportPassword,
+                              decoration: const InputDecoration(isDense: true),
+                              onSubmitted: (_) => unawaited(_read()),
                             ),
                           ),
                           SizedBox(width: TomSecretsSpacing.s),
-                          FilledButton.tonal(
+                          TomFilledButton(
+                            tomId: 'import.export.openButton',
                             key: const Key('tsm-import-open'),
-                            onPressed: () => unawaited(_read()),
-                            child: const Text('Open'),
+                            tonal: true,
+                            onPressed: _actions.trigger(
+                              'import.export.openButton',
+                              _read,
+                            ),
                           ),
                         ],
                       ),
-                    if (_error != null)
+                    if (error != null)
                       TomSecretsErrorText(
-                        _error!,
+                        tomSecretsText(error),
                         textKey: const Key('tsm-import-error'),
                       ),
                   ],
                 ),
                 if (source != null)
                   TomSecretsSection(
-                    title: '2. Where each vault goes',
+                    title: _text('import.mapping.mappingSection', 'title'),
                     icon: Icons.account_tree_rounded,
                     children: [
-                      Text(
-                        '${source.displayName}, ${_format?.label}: '
-                        '${source.vaults.length} vaults, '
-                        '${source.vaults.fold(0, (n, v) => n + v.items.length)} items.',
+                      TomText(
+                        tomId: 'import.mapping.sourceText',
+                        params: {
+                          // The export's name and the format's name (data;
+                          // the format's is the state's, tsm_i18n9).
+                          'source': source.displayName,
+                          'format': _format?.label,
+                          'vaults': source.vaults.length,
+                          'items': source.vaults.fold<int>(
+                            0,
+                            (n, v) => n + v.items.length,
+                          ),
+                        },
                       ),
                       for (final v in source.vaults)
                         Padding(
@@ -496,8 +565,12 @@ class _ImportState extends State<TomSecretsImportView> {
                             children: [
                               SizedBox(
                                 width: 180,
-                                child: Text(
-                                  '${v.name} (${v.items.length})',
+                                child: TomText(
+                                  tomId: 'import.mapping.vaultText',
+                                  params: {
+                                    'vault': v.name,
+                                    'count': v.items.length,
+                                  },
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w500,
@@ -506,17 +579,23 @@ class _ImportState extends State<TomSecretsImportView> {
                               ),
                               const Icon(Icons.arrow_forward, size: 16),
                               SizedBox(width: TomSecretsSpacing.s),
-                              DropdownButton<String>(
+                              TomDropdownButton<String>(
+                                itemHeight: kMinInteractiveDimension,
+                                tomId: 'import.mapping.storeSelect',
                                 key: Key('tsm-import-store-${v.id}'),
                                 value: _stores[v.id],
                                 isDense: true,
                                 items: [
                                   for (final s in writable)
+                                    // The vault's store name (data).
                                     DropdownMenuItem(value: s, child: Text(s)),
-                                  const DropdownMenuItem(
-                                    key: Key('tsm-import-new-vault'),
+                                  TomDropdownMenuItem(
+                                    tomId: 'import.mapping.newVaultOption',
+                                    key: const Key('tsm-import-new-vault'),
                                     value: _newVault,
-                                    child: Text('Into a new vault…'),
+                                    child: TomText(
+                                      tomId: 'import.mapping.newVaultOption',
+                                    ),
                                   ),
                                 ],
                                 onChanged: (s) {
@@ -532,12 +611,12 @@ class _ImportState extends State<TomSecretsImportView> {
                               ),
                               SizedBox(width: TomSecretsSpacing.s),
                               Expanded(
-                                child: TextField(
+                                child: TomTextField(
+                                  tomId: 'import.mapping.groupField',
                                   key: Key('tsm-import-group-${v.id}'),
                                   controller: _groups[v.id],
                                   decoration: const InputDecoration(
                                     isDense: true,
-                                    labelText: 'Group (a/b/c)',
                                   ),
                                   onChanged: (_) =>
                                       setState(() => _report = null),
@@ -546,7 +625,8 @@ class _ImportState extends State<TomSecretsImportView> {
                             ],
                           ),
                         ),
-                      CheckboxListTile(
+                      TomCheckboxListTile(
+                        tomId: 'import.mapping.archivedCheckbox',
                         key: const Key('tsm-import-archived'),
                         dense: true,
                         contentPadding: EdgeInsets.zero,
@@ -555,21 +635,22 @@ class _ImportState extends State<TomSecretsImportView> {
                           _archived = v == true;
                           _report = null;
                         }),
-                        title: const Text(
-                          'Import the archived items too (into an Archive group)',
-                        ),
                       ),
                       Row(
                         children: [
-                          OutlinedButton(
+                          TomOutlinedButton(
+                            tomId: 'import.mapping.previewButton',
                             key: const Key('tsm-import-preview'),
                             onPressed: _running || _stores.isEmpty
                                 ? null
-                                : () => unawaited(_run(dryRun: true)),
-                            child: const Text('Preview'),
+                                : _actions.trigger(
+                                    'import.mapping.previewButton',
+                                    () => _run(dryRun: true),
+                                  ),
                           ),
                           SizedBox(width: TomSecretsSpacing.s),
-                          FilledButton(
+                          TomFilledButton(
+                            tomId: 'import.mapping.importButton',
                             key: const Key('tsm-import-run'),
                             onPressed:
                                 _running ||
@@ -577,8 +658,10 @@ class _ImportState extends State<TomSecretsImportView> {
                                     !report.dryRun ||
                                     _stores.isEmpty
                                 ? null
-                                : () => unawaited(_run(dryRun: false)),
-                            child: const Text('Import'),
+                                : _actions.trigger(
+                                    'import.mapping.importButton',
+                                    () => _run(dryRun: false),
+                                  ),
                           ),
                           SizedBox(width: TomSecretsSpacing.m),
                           if (_running)
@@ -593,8 +676,15 @@ class _ImportState extends State<TomSecretsImportView> {
                       if (source.notImported.isNotEmpty)
                         Padding(
                           padding: EdgeInsets.only(top: TomSecretsSpacing.sm),
-                          child: Text(
-                            'Not imported: ${source.notImported.map((n) => n.title == null ? n.what : '${n.title} (${n.what})').join('; ')}',
+                          child: TomText(
+                            tomId: 'import.mapping.notImportedText',
+                            // What the importer names (data).
+                            params: {
+                              'items': [
+                                for (final n in source.notImported)
+                                  {'what': n.what, 'title': n.title},
+                              ],
+                            },
                             style: theme.textTheme.bodySmall,
                           ),
                         ),
@@ -615,31 +705,32 @@ class _ImportState extends State<TomSecretsImportView> {
         ? _kdbxStore
         : writable.firstOrNull;
     _kdbxStore = store;
+    final result = _kdbxResult;
     return TomSecretsSection(
       key: const Key('tsm-import-kdbx'),
-      title: '2. The KeePass file',
+      title: _text('import.keepass.keepassSection', 'title'),
       icon: Icons.key_rounded,
       children: [
         Row(
           children: [
             Expanded(
-              child: tomSecretsInScopeOf(
-                context,
-                () => TomSecretsPasswordInput(
-                  fieldKey: const Key('tsm-import-kdbx-password'),
-                  controller: _kdbxPassword,
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    labelText: 'Its master password',
-                  ),
-                ),
+              child: TomSecretsPasswordInput(
+                tomId: 'import.keepass.passwordField',
+                fieldKey: const Key('tsm-import-kdbx-password'),
+                controller: _kdbxPassword,
+                decoration: const InputDecoration(isDense: true),
               ),
             ),
             SizedBox(width: TomSecretsSpacing.s),
-            OutlinedButton(
+            TomOutlinedButton(
+              tomId: 'import.keepass.keyFileButton',
               key: const Key('tsm-import-kdbx-keyfile'),
-              onPressed: () => unawaited(_pickKeyFile()),
-              child: Text(_kdbxKeyFileName ?? 'Key file…'),
+              // The chosen key file's name (data).
+              params: {'keyFile': _kdbxKeyFileName},
+              onPressed: _actions.trigger(
+                'import.keepass.keyFileButton',
+                _pickKeyFile,
+              ),
             ),
           ],
         ),
@@ -648,25 +739,28 @@ class _ImportState extends State<TomSecretsImportView> {
           spacing: TomSecretsSpacing.s,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            ChoiceChip(
+            TomChoiceChip(
+              tomId: 'import.keepass.asGroupChip',
               key: const Key('tsm-import-kdbx-as-group'),
-              label: const Text('As a group'),
               selected: !_kdbxMerge,
               onSelected: (_) => setState(() => _kdbxMerge = false),
             ),
-            ChoiceChip(
+            TomChoiceChip(
+              tomId: 'import.keepass.mergeChip',
               key: const Key('tsm-import-kdbx-merge'),
-              label: const Text('Merged (a copy of this vault)'),
               selected: _kdbxMerge,
               onSelected: (_) => setState(() => _kdbxMerge = true),
             ),
             SizedBox(width: TomSecretsSpacing.s),
-            DropdownButton<String>(
+            TomDropdownButton<String>(
+              itemHeight: kMinInteractiveDimension,
+              tomId: 'import.keepass.storeSelect',
               key: const Key('tsm-import-kdbx-store'),
               value: store,
               isDense: true,
               items: [
                 for (final s in writable)
+                  // The vault's store name (data).
                   DropdownMenuItem(value: s, child: Text(s)),
               ],
               onChanged: (s) => setState(() => _kdbxStore = s),
@@ -674,33 +768,34 @@ class _ImportState extends State<TomSecretsImportView> {
           ],
         ),
         if (!_kdbxMerge)
-          TextField(
+          TomTextField(
+            tomId: 'import.keepass.groupField',
             key: const Key('tsm-import-kdbx-name'),
             controller: _kdbxName,
-            decoration: const InputDecoration(
-              isDense: true,
-              labelText: 'The new group',
-            ),
+            decoration: const InputDecoration(isDense: true),
           ),
-        Text(
-          _kdbxMerge
-              ? 'Merged entry by entry like two machines\' edits: what only '
-                    'one side holds is kept, an entry changed on both sides '
-                    'keeps the newer state with the other in its history '
-                    '(under Conflicts). Only a copy of the same vault merges.'
-              : 'Its groups and entries are copied into a new group, each '
-                    'entry with its history and attachments.',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
+        if (_kdbxMerge)
+          TomText(
+            tomId: 'import.keepass.mergeText',
+            style: Theme.of(context).textTheme.bodySmall,
+          )
+        else
+          TomText(
+            tomId: 'import.keepass.asGroupText',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         SizedBox(height: TomSecretsSpacing.s),
         Row(
           children: [
-            FilledButton(
+            TomFilledButton(
+              tomId: 'import.keepass.importButton',
               key: const Key('tsm-import-kdbx-run'),
               onPressed: _running || store == null
                   ? null
-                  : () => unawaited(_importKdbx()),
-              child: const Text('Import'),
+                  : _actions.trigger(
+                      'import.keepass.importButton',
+                      _importKdbx,
+                    ),
             ),
             SizedBox(width: TomSecretsSpacing.m),
             if (_running)
@@ -711,28 +806,106 @@ class _ImportState extends State<TomSecretsImportView> {
           ],
         ),
         const TomSecretsSaveProgressLine(),
-        if (_kdbxResult != null)
-          Text(_kdbxResult!, key: const Key('tsm-import-kdbx-result')),
+        if (result != null)
+          Text(
+            tomSecretsText(result),
+            key: const Key('tsm-import-kdbx-result'),
+          ),
       ],
     );
   }
+
+  /// The chip text of [outcome] counted [n] times.
+  static String _outcomeCount(TomSecretsImportOutcome outcome, int n) =>
+      switch (outcome) {
+        TomSecretsImportOutcome.added => TomTexts().count(
+          'import.report.addedMessage',
+          n,
+        ),
+        TomSecretsImportOutcome.updated => TomTexts().count(
+          'import.report.updatedMessage',
+          n,
+        ),
+        TomSecretsImportOutcome.conflict => TomTexts().count(
+          'import.report.conflictMessage',
+          n,
+        ),
+        TomSecretsImportOutcome.unchanged => TomTexts().count(
+          'import.report.unchangedMessage',
+          n,
+        ),
+        TomSecretsImportOutcome.notInExport => TomTexts().count(
+          'import.report.notInExportMessage',
+          n,
+        ),
+        TomSecretsImportOutcome.leftOut => TomTexts().count(
+          'import.report.leftOutMessage',
+          n,
+        ),
+        TomSecretsImportOutcome.notImported => TomTexts().count(
+          'import.report.notImportedMessage',
+          n,
+        ),
+        TomSecretsImportOutcome.passkeyKept => TomTexts().count(
+          'import.report.passkeyKeptMessage',
+          n,
+        ),
+      };
+
+  /// How a line of the report names [outcome].
+  static String _outcomeName(TomSecretsImportOutcome outcome) =>
+      switch (outcome) {
+        TomSecretsImportOutcome.added => _text(
+          'import.report.outcomes.addedText',
+          'label',
+        ),
+        TomSecretsImportOutcome.updated => _text(
+          'import.report.outcomes.updatedText',
+          'label',
+        ),
+        TomSecretsImportOutcome.conflict => _text(
+          'import.report.outcomes.conflictText',
+          'label',
+        ),
+        TomSecretsImportOutcome.unchanged => _text(
+          'import.report.outcomes.unchangedText',
+          'label',
+        ),
+        TomSecretsImportOutcome.notInExport => _text(
+          'import.report.outcomes.notInExportText',
+          'label',
+        ),
+        TomSecretsImportOutcome.leftOut => _text(
+          'import.report.outcomes.leftOutText',
+          'label',
+        ),
+        TomSecretsImportOutcome.notImported => _text(
+          'import.report.outcomes.notImportedText',
+          'label',
+        ),
+        TomSecretsImportOutcome.passkeyKept => _text(
+          'import.report.outcomes.passkeyKeptText',
+          'label',
+        ),
+      };
 
   Widget _reportCard(BuildContext context, TomSecretsImportReport report) {
     final theme = Theme.of(context);
     return TomSecretsSection(
       key: const Key('tsm-import-report'),
-      title: report.dryRun ? '3. Preview (nothing written yet)' : '3. Report',
+      title: report.dryRun
+          ? _text('import.report.previewSection', 'title')
+          : _text('import.report.reportSection', 'title'),
       icon: report.dryRun ? Icons.visibility_rounded : Icons.fact_check_rounded,
       children: [
         Wrap(
           spacing: TomSecretsSpacing.s,
           runSpacing: TomSecretsSpacing.s,
           children: [
-            for (final MapEntry(key: outcome, value: label)
-                in tomSecretsImportOutcomeLabels.entries)
+            for (final outcome in _outcomes)
               if (report.count(outcome) > 0)
                 TomSecretsChip(
-                  '${report.count(outcome)} $label',
+                  _outcomeCount(outcome, report.count(outcome)),
                   key: Key('tsm-import-count-${outcome.name}'),
                   colour: switch (outcome) {
                     TomSecretsImportOutcome.added ||
@@ -748,54 +921,80 @@ class _ImportState extends State<TomSecretsImportView> {
         ),
         if (report.lost.isNotEmpty) ...[
           SizedBox(height: TomSecretsSpacing.s),
-          Text('What the format loses', style: theme.textTheme.labelLarge),
-          for (final l in report.lost) Text('· $l'),
+          TomText(
+            tomId: 'import.report.lostText',
+            style: theme.textTheme.labelLarge,
+          ),
+          // What the importer says the format loses (data).
+          for (final l in report.lost)
+            TomText(tomId: 'import.report.lostLineText', params: {'line': l}),
         ],
         if (report.largestAttachments.isNotEmpty) ...[
           SizedBox(height: TomSecretsSpacing.s),
-          Text('Largest attachments', style: theme.textTheme.labelLarge),
+          TomText(
+            tomId: 'import.report.attachmentsText',
+            style: theme.textTheme.labelLarge,
+          ),
           for (final a in report.largestAttachments.take(5))
-            Text('· ${a.title}: ${a.name} (${(a.bytes / 1024).ceil()} KiB)'),
+            TomText(
+              tomId: 'import.report.attachmentLineText',
+              params: {
+                'title': a.title,
+                'name': a.name,
+                'kib': (a.bytes / 1024).ceil(),
+              },
+            ),
         ],
         SizedBox(height: TomSecretsSpacing.s),
-        ExpansionTile(
+        TomExpansionTile(
+          tomId: 'import.report.itemsTile',
+          params: {'count': report.lines.length},
+          // The theme's dense list tiles, as ExpansionTile took them.
+          dense: true,
           tilePadding: EdgeInsets.zero,
-          title: Text('Every item (${report.lines.length})'),
           children: [
             for (final l in report.lines.take(500))
-              ListTile(
+              TomListTile(
+                tomId: 'import.report.lineTile',
+                // The item's title, group and the importer's reason (data).
+                params: {
+                  'title': l.title.isEmpty ? null : l.title,
+                  'outcome': _outcomeName(l.outcome),
+                  'group': l.group,
+                  'reason': l.reason,
+                },
                 dense: true,
-                title: Text(l.title.isEmpty ? '(untitled)' : l.title),
-                subtitle: Text(
-                  [
-                    tomSecretsImportOutcomeLabels[l.outcome] ?? l.outcome.name,
-                    ?l.group,
-                    ?l.reason,
-                  ].join(' · '),
-                ),
               ),
           ],
         ),
         if (!report.dryRun) ...[
           const Divider(),
+          // The importer's summary (data).
           Text(report.summary, key: const Key('tsm-import-summary')),
           SizedBox(height: TomSecretsSpacing.s),
           if (_exportGone)
-            const Text('The export is deleted.', key: Key('tsm-import-gone'))
+            TomText(
+              tomId: 'import.report.goneText',
+              key: const Key('tsm-import-gone'),
+            )
           else
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    'The export $_fileName holds every password in '
-                    'plaintext. Delete it once you no longer need it.',
+                  child: TomText(
+                    tomId: 'import.report.plaintextText',
+                    params: {'file': _fileName},
                     style: TextStyle(color: theme.colorScheme.error),
                   ),
                 ),
-                FilledButton.tonal(
+                TomFilledButton(
+                  tomId: 'import.report.deleteButton',
                   key: const Key('tsm-import-delete'),
-                  onPressed: () => unawaited(_deleteExport()),
-                  child: const Text('Delete the export'),
+                  tonal: true,
+                  onPressed: _actions.trigger(
+                    'import.report.deleteButton',
+                    _deleteExport,
+                  ),
                 ),
               ],
             ),

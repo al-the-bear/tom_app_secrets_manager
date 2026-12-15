@@ -31,6 +31,7 @@ import '../state/service_connection.dart';
 import '../state/overlays.dart' show TomSecretsGrantUse;
 import '../widgets/split_pane.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import '../widgets/development_checks.dart';
 import '../widgets/style.dart';
@@ -672,7 +673,7 @@ class _VaultHeader extends TomStatelessWidget {
                 'reason': state!.offlineReason,
                 'age': state!.fetchedAt == null
                     ? null
-                    : tomSecretsAge(state!.fetchedAt!),
+                    : tomSecretsText(tomSecretsAge(state!.fetchedAt!)),
                 'stale': state!.isStaleAt(DateTime.now()),
               },
               style: state!.isStaleAt(DateTime.now())
@@ -1114,6 +1115,7 @@ class _ListFilters extends TomStatelessWidget {
           style: Theme.of(context).textTheme.titleSmall,
         ),
         TomDropdownButton<String?>(
+          itemHeight: kMinInteractiveDimension,
           tomId: 'vaults.filters.vaultSelect',
           key: const Key('tsm-filter-vault'),
           isExpanded: true,
@@ -1135,6 +1137,7 @@ class _ListFilters extends TomStatelessWidget {
           style: Theme.of(context).textTheme.titleSmall,
         ),
         TomDropdownButton<TomSecretsEntryType?>(
+          itemHeight: kMinInteractiveDimension,
           tomId: 'vaults.filters.typeSelect',
           key: const Key('tsm-filter-type'),
           isExpanded: true,
@@ -1165,6 +1168,7 @@ class _ListFilters extends TomStatelessWidget {
           style: Theme.of(context).textTheme.titleSmall,
         ),
         TomDropdownButton<String?>(
+          itemHeight: kMinInteractiveDimension,
           tomId: 'vaults.filters.tagSelect',
           key: const Key('tsm-filter-tag'),
           isExpanded: true,
@@ -1249,18 +1253,24 @@ List<String> tomSecretsEntryDetails(
       'bound ${[for (final MapEntry(:key, :value) in indexed.bindings.entries) '$key:$value'].join(',')}',
     if (readers.isNotEmpty)
       '${readers.length} client${readers.length == 1 ? '' : 's'}'
-          '${last == null ? ', not used yet' : ', last ${tomSecretsAge(last)}'}',
+          '${last == null ? ', not used yet' : ', last ${tomSecretsText(tomSecretsAge(last))}'}',
   ];
   return session.vaultAware ? machine : [...login, ...machine];
 }
 
-/// How long ago [time] was, for the user.
-String tomSecretsAge(DateTime time, {DateTime? now}) {
+/// How long ago [time] was, for the user ("5 min ago"), as a text
+/// reference to render with `tomSecretsText` where it is shown; [now] is
+/// the clock (tests).
+TomSecretsTextRef tomSecretsAge(DateTime time, {DateTime? now}) {
   final d = (now ?? DateTime.now()).difference(time);
-  if (d.inMinutes < 1) return 'just now';
-  if (d.inHours < 1) return '${d.inMinutes} min ago';
-  if (d.inDays < 1) return '${d.inHours} h ago';
-  return '${d.inDays} days ago';
+  if (d.inMinutes < 1) return (id: 'status.age.justNowMessage', params: {});
+  if (d.inHours < 1) {
+    return (id: 'status.age.minutesMessage', params: {'count': d.inMinutes});
+  }
+  if (d.inDays < 1) {
+    return (id: 'status.age.hoursMessage', params: {'count': d.inHours});
+  }
+  return (id: 'status.age.daysMessage', params: {'count': d.inDays});
 }
 
 /// Creates an entry where the user is: the tree view's group, else the first

@@ -2,412 +2,332 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// The index of the desktop Settings screen (tsm_ux5): every setting with
-/// its title, its section and the words it is found by. A setting widget
-/// without an entry fails the index test; an entry's id is the
-/// `TomSecretsSetting` id around the widget.
+/// its section and the element of its texts (`settingsIndex.<name>Setting`:
+/// its `title` and its `keywords`, the words it is found by, comma
+/// separated), resolved under the current scope into the entries the search
+/// works on ([tomSecretsDesktopSettingsEntries]), so the search finds a
+/// setting in the language shown. A setting widget without an entry fails
+/// the index test; an entry's id is the `TomSecretsSetting` id around the
+/// widget.
 library;
+
+import 'package:flutter/foundation.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 
 import '../state/settings_search.dart';
 
-/// The sections of the desktop Settings screen, as the index names them.
+/// The sections of the desktop Settings screen: the keys the index and the
+/// section gates name them by (never shown; the shown name is the section's
+/// element, [tomSecretsSettingsSectionTitleId]).
 abstract final class TomSecretsSettingsSections {
   /// This machine's service.
-  static const machine = 'This machine';
+  static const machine = 'machine';
 
   /// The quick unlock.
-  static const unlock = 'Unlock';
+  static const unlock = 'unlock';
 
   /// This machine's app.
-  static const app = 'This app';
+  static const app = 'app';
 
   /// Auto-type and the hotkeys.
-  static const autoType = 'Auto-type and quick access';
+  static const autoType = 'autoType';
 
   /// ssh, git, AWS, Docker, the browsers.
-  static const integrations = 'Integrations';
+  static const integrations = 'integrations';
 
   /// The macOS AutoFill provider.
-  static const autofill = 'Password AutoFill';
+  static const autofill = 'autofill';
 
   /// The Windows passkey plugin.
-  static const windowsPasskeys = 'Windows passkeys';
+  static const windowsPasskeys = 'windowsPasskeys';
 
   /// The shared configuration.
-  static const shared = 'Shared by every device';
+  static const shared = 'shared';
 }
 
-const _m = TomSecretsSettingsSections.machine;
-const _u = TomSecretsSettingsSections.unlock;
-const _a = TomSecretsSettingsSections.app;
-const _t = TomSecretsSettingsSections.autoType;
-const _i = TomSecretsSettingsSections.integrations;
-const _f = TomSecretsSettingsSections.autofill;
-const _w = TomSecretsSettingsSections.windowsPasskeys;
-const _s = TomSecretsSettingsSections.shared;
+/// The element of the [section]'s shown name (its `title`).
+String tomSecretsSettingsSectionTitleId(String section) => switch (section) {
+  TomSecretsSettingsSections.machine => 'settingsIndex.sections.machineSection',
+  TomSecretsSettingsSections.unlock => 'settingsIndex.sections.unlockSection',
+  TomSecretsSettingsSections.app => 'settingsIndex.sections.appSection',
+  TomSecretsSettingsSections.autoType =>
+    'settingsIndex.sections.autoTypeSection',
+  TomSecretsSettingsSections.integrations =>
+    'settingsIndex.sections.integrationsSection',
+  TomSecretsSettingsSections.autofill =>
+    'settingsIndex.sections.autofillSection',
+  TomSecretsSettingsSections.windowsPasskeys =>
+    'settingsIndex.sections.windowsPasskeysSection',
+  TomSecretsSettingsSections.shared => 'settingsIndex.sections.sharedSection',
+  _ => throw ArgumentError.value(section, 'section', 'no such section'),
+};
 
-/// The entry of "Unlock": the PIN (shared with the phone).
-const tomSecretsUnlockPinSetting = TomSecretsSettingEntry(
-  'unlock-pin',
-  'PIN for the quick unlock',
-  _u,
-  ['pin', 'quick unlock', 'lock', 'set', 'change', 'remove', 'rearm'],
-);
+/// One setting of the index: the [id] its anchor carries, the [element]
+/// holding its `title` and `keywords`, and the key of its [section].
+@immutable
+final class TomSecretsSettingRef {
+  /// A reference.
+  const TomSecretsSettingRef(this.id, this.element, this.section);
 
-/// The entry of "While this app is open, check for changes every" (shared
-/// with the phone).
-const tomSecretsRefreshOpenSetting = TomSecretsSettingEntry(
-  'refresh-open',
-  'While this app is open, check for changes every',
-  _m,
-  ['refresh', 'sync', 'interval', 'seconds', 'minutes', 'fetch', 'poll'],
-);
+  /// The anchor's id, unique in the index.
+  final String id;
+
+  /// The element of its texts, `settingsIndex.<name>Setting`.
+  final String element;
+
+  /// The key of the section that holds it ([TomSecretsSettingsSections]).
+  final String section;
+}
+
+const _machine = TomSecretsSettingsSections.machine;
+const _unlock = TomSecretsSettingsSections.unlock;
+const _app = TomSecretsSettingsSections.app;
+const _autoType = TomSecretsSettingsSections.autoType;
+const _integrations = TomSecretsSettingsSections.integrations;
+const _autofill = TomSecretsSettingsSections.autofill;
+const _windowsPasskeys = TomSecretsSettingsSections.windowsPasskeys;
+const _shared = TomSecretsSettingsSections.shared;
 
 /// Every setting of the desktop Settings screen, in the screen's order.
-const List<TomSecretsSettingEntry> tomSecretsDesktopSettingsIndex = [
-  TomSecretsSettingEntry('demo-leave', 'Leave the demo vault', _m, [
-    'demo',
-    'first run',
-    'own vault',
-  ]),
-  TomSecretsSettingEntry(
-    'serve-all',
-    'Serve every file the primary vault names',
-    _m,
-    ['files', 'served', 'stores', 'vaults', 'server'],
+const List<TomSecretsSettingRef> tomSecretsDesktopSettingsIndex = [
+  TomSecretsSettingRef(
+    'demo-leave',
+    'settingsIndex.demoLeaveSetting',
+    _machine,
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef('serve-all', 'settingsIndex.serveAllSetting', _machine),
+  TomSecretsSettingRef(
     'serve-primary',
-    'Serve the primary vault\'s own entries',
-    _m,
-    ['server', 'primary', 'served'],
+    'settingsIndex.servePrimarySetting',
+    _machine,
   ),
-  TomSecretsSettingEntry('serve-files', 'The files served', _m, [
-    'files',
-    'served',
-    'stores',
-    'vaults',
-    'server',
-  ]),
-  TomSecretsSettingEntry('env', 'Default environment', _m, [
-    'environment',
-    'env',
-    'dev',
-    'prod',
-    'staging',
-  ]),
-  TomSecretsSettingEntry('lock', 'The service locks', _m, [
-    'lock',
-    'lock mode',
-    'idle',
-    'never',
-    'screen lock',
-    'timeout',
-    'auto-lock',
-  ]),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
+    'serve-files',
+    'settingsIndex.serveFilesSetting',
+    _machine,
+  ),
+  TomSecretsSettingRef('env', 'settingsIndex.envSetting', _machine),
+  TomSecretsSettingRef('lock', 'settingsIndex.lockSetting', _machine),
+  TomSecretsSettingRef(
     'os-unlock-saved',
-    'Remember the master password with Touch ID or Windows Hello',
-    _m,
-    ['remember', 'master password', 'biometric', 'touch id', 'hello', 'os'],
+    'settingsIndex.osUnlockSavedSetting',
+    _machine,
   ),
-  TomSecretsSettingEntry('idle', 'Idle minutes before it locks', _m, [
-    'lock',
-    'idle',
-    'timeout',
-    'minutes',
-    'auto-lock',
-  ]),
-  TomSecretsSettingEntry('lock-sleep', 'Lock when the system sleeps', _m, [
-    'lock',
-    'sleep',
-    'suspend',
-  ]),
-  TomSecretsSettingEntry('max', 'Longest unlocked time', _m, [
-    'lock',
-    'maximum',
-    'hours',
-    'limit',
-    'timeout',
-  ]),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef('idle', 'settingsIndex.idleSetting', _machine),
+  TomSecretsSettingRef(
+    'lock-sleep',
+    'settingsIndex.lockSleepSetting',
+    _machine,
+  ),
+  TomSecretsSettingRef('max', 'settingsIndex.maxSetting', _machine),
+  TomSecretsSettingRef(
     'approval-timeout',
-    'Seconds a request waits for an approval',
-    _m,
-    ['approval', 'prompt', 'timeout', 'wait', 'seconds'],
+    'settingsIndex.approvalTimeoutSetting',
+    _machine,
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     'code-timeout',
-    'Minutes an approval code is valid',
-    _m,
-    ['approval code', 'code', 'valid', 'timeout', 'minutes'],
+    'settingsIndex.codeTimeoutSetting',
+    _machine,
   ),
-  TomSecretsSettingEntry(
-    'refresh',
-    'Minutes between pulls of the GitHub vaults',
-    _m,
-    ['refresh', 'sync', 'pull', 'github', 'interval', 'minutes'],
+  TomSecretsSettingRef('refresh', 'settingsIndex.refreshSetting', _machine),
+  TomSecretsSettingRef(
+    'refresh-open',
+    'settingsIndex.refreshOpenSetting',
+    _machine,
   ),
-  tomSecretsRefreshOpenSetting,
-  TomSecretsSettingEntry(
-    'cache',
-    'Keep the last fetched vault files on this disk as an offline cache',
-    _m,
-    ['offline', 'cache', 'disk', 'copy', 'memory'],
-  ),
-  TomSecretsSettingEntry(
-    'reminders',
-    'Days before a key expires that the reminders start',
-    _m,
-    ['key', 'expiry', 'expires', 'reminder', 'rotation', 'days'],
-  ),
-  TomSecretsSettingEntry('link', 'Approval link address', _m, [
-    'approval link',
-    'vpn',
-    'lan',
-    'address',
-    'port',
-  ]),
-  TomSecretsSettingEntry(
-    'injection',
-    'Programs may be started with (injection variables)',
-    _m,
-    ['injection', 'LD_PRELOAD', 'PYTHONPATH', 'NODE_OPTIONS', 'DYLD'],
-  ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef('cache', 'settingsIndex.cacheSetting', _machine),
+  TomSecretsSettingRef('reminders', 'settingsIndex.remindersSetting', _machine),
+  TomSecretsSettingRef('link', 'settingsIndex.linkSetting', _machine),
+  TomSecretsSettingRef('injection', 'settingsIndex.injectionSetting', _machine),
+  TomSecretsSettingRef(
     'alerts-firstUse',
-    'Alert first uses of development secrets on development hosts too',
-    _m,
-    ['alerts', 'unusual', 'first use', 'development'],
+    'settingsIndex.alertsFirstUseSetting',
+    _machine,
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     'alerts-volumeLimit',
-    'Distinct secrets a program may read in 10 minutes',
-    _m,
-    ['alerts', 'unusual', 'volume', 'limit'],
+    'settingsIndex.alertsVolumeLimitSetting',
+    _machine,
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     'alerts-volumeFactor',
-    'Times its 7-day hourly median a program may read in an hour',
-    _m,
-    ['alerts', 'unusual', 'volume', 'median'],
+    'settingsIndex.alertsVolumeFactorSetting',
+    _machine,
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     'alerts-volumeFloor',
-    'The hourly limit is at least',
-    _m,
-    ['alerts', 'unusual', 'volume', 'hourly'],
+    'settingsIndex.alertsVolumeFloorSetting',
+    _machine,
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     'alerts-developmentFactor',
-    'How many times higher development secrets\' limits are',
-    _m,
-    ['alerts', 'unusual', 'development'],
+    'settingsIndex.alertsDevelopmentFactorSetting',
+    _machine,
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     'alerts-refusals',
-    'Refusals of one program in 10 minutes that alert',
-    _m,
-    ['alerts', 'unusual', 'refusals', 'denied'],
+    'settingsIndex.alertsRefusalsSetting',
+    _machine,
   ),
-  TomSecretsSettingEntry('cli', 'Command-line approvals', _m, [
-    'tsm',
-    'allow',
-    'approve-code',
-    'agents',
-    'command line',
-    'cli',
-  ]),
-  TomSecretsSettingEntry('service-choice', 'The service this app uses', _m, [
-    'service',
-    'change',
-    'in-app',
-    'own service',
-    'remote',
-    'remember',
-  ]),
-  TomSecretsSettingEntry('service-install', 'Run the service on its own', _m, [
-    'service',
-    'install',
-    'uninstall',
-    'login',
-    'launchagent',
-    'systemd',
-    'standalone',
-  ]),
-  TomSecretsSettingEntry('set-up-again', 'Set this machine up again', _m, [
-    'set up again',
-    'reset',
-    'first run',
-    'pair',
-    'emergency sheet',
-    'lost keys',
-    'keychain',
-  ]),
-  tomSecretsUnlockPinSetting,
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef('cli', 'settingsIndex.cliSetting', _machine),
+  TomSecretsSettingRef(
+    'service-choice',
+    'settingsIndex.serviceChoiceSetting',
+    _machine,
+  ),
+  TomSecretsSettingRef(
+    'service-install',
+    'settingsIndex.serviceInstallSetting',
+    _machine,
+  ),
+  TomSecretsSettingRef(
+    'set-up-again',
+    'settingsIndex.setUpAgainSetting',
+    _machine,
+  ),
+  TomSecretsSettingRef('unlock-pin', 'settingsIndex.unlockPinSetting', _unlock),
+  TomSecretsSettingRef(
     'unlock-biometric',
-    'Unlock with Touch ID or Windows Hello after a lock',
-    _u,
-    ['biometric', 'touch id', 'hello', 'fingerprint', 'quick unlock'],
+    'settingsIndex.unlockBiometricSetting',
+    _unlock,
   ),
-  TomSecretsSettingEntry(
-    'capture',
-    'Keep the window out of screenshots and screen sharing',
-    _a,
-    ['capture', 'screenshot', 'screen sharing', 'privacy', 'recording'],
-  ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef('capture', 'settingsIndex.captureSetting', _app),
+  TomSecretsSettingRef(
     'breach-check',
-    'Check passwords against known breaches',
-    _a,
-    ['breach', 'pwned', 'hibp', 'have i been pwned', 'health'],
+    'settingsIndex.breachCheckSetting',
+    _app,
   ),
-  TomSecretsSettingEntry('login', 'Start the app at login, in the tray', _a, [
-    'login',
-    'startup',
-    'autostart',
-    'tray',
-  ]),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef('login', 'settingsIndex.loginSetting', _app),
+  TomSecretsSettingRef(
     'other-builds',
-    'Look for other builds that start at login',
-    _a,
-    ['login items', 'other builds', 'startup'],
+    'settingsIndex.otherBuildsSetting',
+    _app,
   ),
-  TomSecretsSettingEntry('stop', 'Stop the service', _a, [
-    'service',
-    'stop',
-    'quit',
-    'shut down',
-  ]),
-  TomSecretsSettingEntry(
-    'auto-type',
-    'Auto-type on this machine (the Accessibility permission)',
-    _t,
-    ['auto-type', 'autotype', 'accessibility', 'permission', 'typing'],
-  ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef('stop', 'settingsIndex.stopSetting', _app),
+  TomSecretsSettingRef('auto-type', 'settingsIndex.autoTypeSetting', _autoType),
+  TomSecretsSettingRef(
     'hotkey-quickAccess.hotkey',
-    'Quick access hotkey (anywhere)',
-    _t,
-    ['hotkey', 'shortcut', 'quick access', 'keyboard'],
+    'settingsIndex.hotkeyQuickAccessHotkeySetting',
+    _autoType,
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     'hotkey-autoType.hotkey',
-    'Type the login of the active window (hotkey)',
-    _t,
-    ['hotkey', 'shortcut', 'auto-type', 'keyboard'],
+    'settingsIndex.hotkeyAutoTypeHotkeySetting',
+    _autoType,
   ),
-  TomSecretsSettingEntry('integration-ssh', 'ssh uses the ssh-agent', _i, [
-    'ssh',
-    'agent',
-    'IdentityAgent',
-    'ssh config',
-  ]),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
+    'integration-ssh',
+    'settingsIndex.integrationSshSetting',
+    _integrations,
+  ),
+  TomSecretsSettingRef(
     'integration-ssh-hosts',
-    'For the hosts (ssh Host patterns)',
-    _i,
-    ['ssh', 'hosts', 'Host', 'patterns'],
+    'settingsIndex.integrationSshHostsSetting',
+    _integrations,
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     'integration-git',
-    'git asks Tom Secrets Manager for credentials',
-    _i,
-    ['git', 'credential helper', 'credentials', 'gitconfig'],
+    'settingsIndex.integrationGitSetting',
+    _integrations,
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     'integration-aws',
-    'AWS profiles take their keys from Tom Secrets Manager',
-    _i,
-    ['aws', 'credential_process', 'profile', 'amazon'],
+    'settingsIndex.integrationAwsSetting',
+    _integrations,
   ),
-  TomSecretsSettingEntry('integration-aws-profiles', 'AWS profiles', _i, [
-    'aws',
-    'profile',
-    'remove',
-  ]),
-  TomSecretsSettingEntry('integration-aws-add', 'Add an AWS profile', _i, [
-    'aws',
-    'profile',
-    'reference',
-    'add',
-  ]),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
+    'integration-aws-profiles',
+    'settingsIndex.integrationAwsProfilesSetting',
+    _integrations,
+  ),
+  TomSecretsSettingRef(
+    'integration-aws-add',
+    'settingsIndex.integrationAwsAddSetting',
+    _integrations,
+  ),
+  TomSecretsSettingRef(
     'integration-docker',
-    'Docker takes registry logins from Tom Secrets Manager',
-    _i,
-    ['docker', 'registry', 'credential helper', 'credHelpers'],
+    'settingsIndex.integrationDockerSetting',
+    _integrations,
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     'integration-docker-registries',
-    'Docker registries',
-    _i,
-    ['docker', 'registry', 'remove'],
+    'settingsIndex.integrationDockerRegistriesSetting',
+    _integrations,
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     'integration-docker-add',
-    'Add a Docker registry',
-    _i,
-    ['docker', 'registry', 'add'],
+    'settingsIndex.integrationDockerAddSetting',
+    _integrations,
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     'integration-docker-every',
-    'Docker: every registry',
-    _i,
-    ['docker', 'credsStore', 'every registry'],
+    'settingsIndex.integrationDockerEverySetting',
+    _integrations,
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     'browser-development-extension',
-    'Trust the development extension',
-    _i,
-    ['browser', 'extension', 'development', 'chrome'],
+    'settingsIndex.browserDevelopmentExtensionSetting',
+    _integrations,
   ),
-  TomSecretsSettingEntry('browsers', 'Browsers', _i, [
-    'browser',
-    'extension',
-    'chrome',
-    'chromium',
-    'edge',
-    'brave',
-    'firefox',
-    'native messaging',
-  ]),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
+    'browsers',
+    'settingsIndex.browsersSetting',
+    _integrations,
+  ),
+  TomSecretsSettingRef(
     'autofill-provider',
-    'Tom Secrets Manager as an AutoFill provider in System Settings',
-    _f,
-    ['autofill', 'system settings', 'provider', 'passwords'],
+    'settingsIndex.autofillProviderSetting',
+    _autofill,
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     'autofill-enabled',
-    'Fill passwords with Tom Secrets Manager',
-    _f,
-    ['autofill', 'fill', 'passwords', 'safari'],
+    'settingsIndex.autofillEnabledSetting',
+    _autofill,
   ),
-  TomSecretsSettingEntry('autofill-quicktype', 'QuickType suggestions', _f, [
-    'quicktype',
-    'keyboard',
-    'suggestions',
-    'autofill',
-  ]),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
+    'autofill-quicktype',
+    'settingsIndex.autofillQuicktypeSetting',
+    _autofill,
+  ),
+  TomSecretsSettingRef(
     'autofill-passkey-rule',
-    'Which vault a new passkey goes into',
-    _f,
-    ['passkey', 'vault', 'new passkey', 'webauthn'],
+    'settingsIndex.autofillPasskeyRuleSetting',
+    _autofill,
   ),
-  TomSecretsSettingEntry('windows-passkeys', 'Windows passkeys', _w, [
-    'passkeys',
-    'windows',
-    'webauthn',
-    'plugin',
-    'add to windows',
-  ]),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
+    'windows-passkeys',
+    'settingsIndex.windowsPasskeysSetting',
+    _windowsPasskeys,
+  ),
+  TomSecretsSettingRef(
     'shared-config',
-    'The shared configuration (tsm.config)',
-    _s,
-    ['tsm.config', 'dimensions', 'environments', 'yaml', 'shared'],
+    'settingsIndex.sharedConfigSetting',
+    _shared,
   ),
 ];
+
+/// The settings of [tomSecretsDesktopSettingsIndex] as the search works on
+/// them: titles, section names and keywords read under [texts]' scope (by
+/// default the scope current now), the keywords split at the commas.
+List<TomSecretsSettingEntry> tomSecretsDesktopSettingsEntries([
+  TomTexts? texts,
+]) {
+  final t = texts ?? TomTexts();
+  return [
+    for (final ref in tomSecretsDesktopSettingsIndex)
+      TomSecretsSettingEntry.titled(
+        ref.id,
+        t.text('${ref.element}.title'),
+        ref.section,
+        sectionTitle: t.text(
+          '${tomSecretsSettingsSectionTitleId(ref.section)}.title',
+        ),
+        keywords: [
+          for (final word in t.text('${ref.element}.keywords').split(','))
+            if (word.trim().isNotEmpty) word.trim(),
+        ],
+      ),
+  ];
+}

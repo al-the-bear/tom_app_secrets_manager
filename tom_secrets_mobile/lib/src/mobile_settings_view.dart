@@ -168,9 +168,12 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
     final list = ListView(
       key: const Key('tsm-mobile-settings'),
       children: [
-        TomSecretsSettingsSearchHeader(
-          guide: tomSecretsMobileUserGuide,
-          openUrl: context.read<TomSecretsHost>().openUrl,
+        // tom_secrets_ui's widgets, constructed in its mount (`ui`).
+        tomSecretsUiScope.runInScope(
+          () => TomSecretsSettingsSearchHeader(
+            guide: tomSecretsMobileUserGuide,
+            openUrl: context.read<TomSecretsHost>().openUrl,
+          ),
         ),
         TomSecretsSetting(
           id: 'biometric',
@@ -207,7 +210,9 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
             horizontal: TomSecretsSpacing.l,
             vertical: TomSecretsSpacing.xs,
           ),
-          child: TomSecretsRefreshWhileOpenField(),
+          child: tomSecretsUiScope.runInScope(
+            TomSecretsRefreshWhileOpenField.new,
+          ),
         ),
         _choice(
           'In the background, look for changes every',
@@ -436,13 +441,17 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
         // Unlocking).
         Padding(
           padding: EdgeInsets.symmetric(horizontal: TomSecretsSpacing.l),
-          child: TomSecretsUnlockSettings(showBiometric: false),
+          child: tomSecretsUiScope.runInScope(
+            () => TomSecretsUnlockSettings(showBiometric: false),
+          ),
         ),
       ],
     );
     return Column(
       children: [
-        TomSecretsSettingsSearchField(search: _search),
+        tomSecretsUiScope.runInScope(
+          () => TomSecretsSettingsSearchField(search: _search),
+        ),
         Expanded(
           child: TomSecretsSettingsScope(search: _search, child: list),
         ),

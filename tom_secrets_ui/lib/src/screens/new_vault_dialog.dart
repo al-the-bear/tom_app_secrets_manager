@@ -24,6 +24,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show ScopeCapture;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
@@ -31,13 +33,14 @@ import '../ports/desktop_ports.dart';
 import '../state/new_vault.dart';
 import '../state/rotation.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
 import '../widgets/development_checks.dart';
 import '../widgets/emergency_sheet_offer.dart';
 import '../widgets/generator_dialog.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
-import '../widgets/actions.dart' show tomSecretsInScopeOf;
+import '../widgets/actions.dart' show TomSecretsActions;
 
 /// Shows the New vault dialog, prefilled with [name], [kind] and
 /// [environment]; answers what it created, or null when cancelled.
@@ -46,7 +49,7 @@ Future<TomSecretsVaultCreated?> tomSecretsShowNewVaultDialog(
   String? name,
   TomSecretsVaultKind kind = TomSecretsVaultKind.personal,
   String? environment,
-}) => showDialog<TomSecretsVaultCreated>(
+}) => TomDialogs.showDialog<TomSecretsVaultCreated>(
   context: context,
   barrierDismissible: false,
   builder: (_) => TomSecretsNewVaultDialog(
@@ -57,9 +60,9 @@ Future<TomSecretsVaultCreated?> tomSecretsShowNewVaultDialog(
 );
 
 /// The New vault dialog.
-class TomSecretsNewVaultDialog extends StatefulWidget {
+class TomSecretsNewVaultDialog extends TomStatefulWidget {
   /// The dialog, prefilled with [name], [kind] and [environment].
-  const TomSecretsNewVaultDialog({
+  TomSecretsNewVaultDialog({
     this.name,
     this.kind = TomSecretsVaultKind.personal,
     this.environment,
@@ -79,7 +82,8 @@ class TomSecretsNewVaultDialog extends StatefulWidget {
   State<TomSecretsNewVaultDialog> createState() => _NewVaultState();
 }
 
-class _NewVaultState extends State<TomSecretsNewVaultDialog> {
+class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   late final _name = TextEditingController(text: widget.name ?? '');
   late final _environment = TextEditingController(
     text: widget.environment ?? '',
@@ -103,7 +107,11 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
   String? _knownFor;
   List<TomSecretsKnownRepositoryKey> _known = const [];
   bool _running = false;
+
+  /// What went wrong: a message of the service or the session (data), or a
+  /// text of the dialog ([_problem]).
   String? _error;
+  TomSecretsTextRef? _problem;
   TomSecretsVaultCreated? _done;
   final Set<String> _saved = {};
 
@@ -155,20 +163,32 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
     githubToken: _place == TomSecretsNewVaultPlace.github ? _token.text : null,
   );
 
-  /// The new vault's locator, or why it cannot be named yet.
-  ({String? location, String? problem}) get _where {
+  /// The new vault's locator, or why it cannot be named yet: a text of the
+  /// dialog ([problem]) or the locator's own refusal ([refusal], data).
+  ({String? location, TomSecretsTextRef? problem, String? refusal}) get _where {
     final primary = _session.vaults.firstOrNull;
-    if (primary == null) return (location: null, problem: 'No primary open.');
+    if (primary == null) {
+      return (
+        location: null,
+        problem: (id: 'newVault.create.noPrimaryMessage', params: const {}),
+        refusal: null,
+      );
+    }
     if (_name.text.trim().isEmpty) {
-      return (location: null, problem: 'Name the vault.');
+      return (
+        location: null,
+        problem: (id: 'newVault.create.nameMissingMessage', params: const {}),
+        refusal: null,
+      );
     }
     try {
       return (
         location: tomSecretsNewVaultLocation(_spec, primary.location),
         problem: null,
+        refusal: null,
       );
     } on ArgumentError catch (e) {
-      return (location: null, problem: '${e.message}');
+      return (location: null, problem: null, refusal: '${e.message}');
     }
   }
 
@@ -195,6 +215,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
     setState(() {
       _running = true;
       _error = null;
+      _problem = null;
     });
     try {
       final done = await _session.createVault(_spec);
@@ -252,6 +273,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
     setState(() {
       _running = true;
       _error = null;
+      _problem = null;
     });
     try {
       final kept = _keysKept;
@@ -278,40 +300,80 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
       }
     } on TomSecretsAdminException catch (e) {
       if (mounted) {
-        setState(
-          () => _error = switch ((e.kind, e.details['reason'])) {
-            ('denied', 'bad_password') =>
-              'The keys do not open the file at $location.',
-            ('not_found', _) => 'No vault file opens at $location.',
-            ('malformed', 'keys') =>
-              'No keys were kept for $location: give its password.',
-            _ => tomSecretsDescribeAdminError(e),
-          },
-        );
+        final id = switch ((e.kind, e.details['reason'])) {
+          ('denied', 'bad_password') => 'newVault.existing.badKeysMessage',
+          ('not_found', _) => 'newVault.existing.notFoundMessage',
+          ('malformed', 'keys') => 'newVault.existing.noKeysKeptMessage',
+          _ => null,
+        };
+        setState(() {
+          if (id == null) {
+            _error = tomSecretsDescribeAdminError(e);
+          } else {
+            _problem = (id: id, params: {'location': location});
+          }
+        });
       }
     } finally {
       if (mounted) setState(() => _running = false);
     }
   }
 
+  /// The error under the form (call it in [buildContent]): the service's
+  /// message as it words it, else the dialog's text; null when none.
+  String? get _errorText {
+    final problem = _problem;
+    return _error ?? (problem == null ? null : tomSecretsText(problem));
+  }
+
+  /// The error under the form, when there is one.
+  List<Widget> _errorRow() {
+    final error = _errorText;
+    return [
+      if (error != null) ...[
+        SizedBox(height: TomSecretsSpacing.s),
+        // A message of the service or the session (data, tsm_i18n9), or a
+        // text of the dialog.
+        TomSecretsErrorText(error, textKey: const Key('tsm-newvault-error')),
+      ],
+    ];
+  }
+
   Widget _existingForm(BuildContext context) {
+    final scope = ScopeCapture();
     final theme = Theme.of(context);
     final candidates = _candidates ??= _session.vaultCandidates();
     final location = _existingLocation;
     final kept = _keysKept;
-    void changed(String _) => setState(() => _error = null);
+    void changed(String _) => setState(() {
+      _error = null;
+      _problem = null;
+    });
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('Vault files found', style: theme.textTheme.titleSmall),
+        TomText(
+          tomId: 'newVault.existing.foundText',
+          style: theme.textTheme.titleSmall,
+        ),
         FutureBuilder(
           future: candidates,
-          builder: (context, snapshot) {
+          builder: scope.wrap2((
+            BuildContext context,
+            AsyncSnapshot<
+              ({
+                List<TomSecretsVaultCandidate> vaults,
+                List<String> unreachable,
+              })
+            >
+            snapshot,
+          ) {
             if (snapshot.hasError) {
-              return Text(
-                'They could not be listed: ${snapshot.error}',
+              return TomText(
+                tomId: 'newVault.existing.listFailedText',
                 key: const Key('tsm-newvault-candidates-error'),
+                params: {'error': '${snapshot.error}'},
               );
             }
             final found = snapshot.data;
@@ -325,9 +387,9 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (found.vaults.isEmpty)
-                  const Text(
-                    'None beside the listed vaults: type the location below.',
-                    key: Key('tsm-newvault-candidates-none'),
+                  TomText(
+                    tomId: 'newVault.existing.noneFoundText',
+                    key: const Key('tsm-newvault-candidates-none'),
                   ),
                 RadioGroup<String>(
                   groupValue: _picked?.location,
@@ -338,136 +400,122 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
                     _typed.clear();
                     if (_picked != null) _name.text = _picked!.name;
                     _error = null;
+                    _problem = null;
                   }),
                   child: Column(
                     children: [
                       for (final c in found.vaults)
-                        RadioListTile<String>(
+                        TomRadioListTile<String>(
+                          tomId: 'newVault.existing.candidateRadio',
                           key: Key('tsm-newvault-candidate-${c.location}'),
                           contentPadding: EdgeInsets.zero,
                           dense: true,
                           value: c.location,
+                          // The location is data.
                           title: Text(c.location),
-                          subtitle: Text(
-                            c.keysKept
-                                ? '${c.name}: removed before, its keys kept'
-                                : 'needs its keys',
-                          ),
+                          subtitle: c.keysKept
+                              ? TomText(
+                                  tomId: 'newVault.existing.keptText',
+                                  params: {'name': c.name},
+                                )
+                              : TomText(
+                                  tomId: 'newVault.existing.needsKeysText',
+                                ),
                         ),
                     ],
                   ),
                 ),
                 if (found.unreachable.isNotEmpty)
-                  Text(
-                    'Not reachable now: ${found.unreachable.join(', ')}.',
+                  TomText(
+                    tomId: 'newVault.existing.unreachableText',
+                    params: {'locations': found.unreachable},
                     style: TextStyle(color: theme.colorScheme.error),
                   ),
               ],
             );
-          },
-        ),
-        SizedBox(height: TomSecretsSpacing.s),
-        TextField(
-          key: const Key('tsm-newvault-existing-location'),
-          controller: _typed,
-          enabled: !_running,
-          decoration: const InputDecoration(
-            labelText: 'Or type its location',
-            helperText:
-                'owner/repository/path/vault.kdbx on GitHub, or the path of '
-                'a file on this disk',
-          ),
-          onChanged: (v) => setState(() {
-            if (v.trim().isNotEmpty) _picked = null;
-            _error = null;
           }),
         ),
         SizedBox(height: TomSecretsSpacing.s),
-        TextField(
+        TomTextField(
+          tomId: 'newVault.existing.locationField',
+          key: const Key('tsm-newvault-existing-location'),
+          controller: _typed,
+          enabled: !_running,
+          onChanged: (v) => setState(() {
+            if (v.trim().isNotEmpty) _picked = null;
+            _error = null;
+            _problem = null;
+          }),
+        ),
+        SizedBox(height: TomSecretsSpacing.s),
+        TomTextField(
+          tomId: 'newVault.nameField',
           key: const Key('tsm-newvault-name'),
           controller: _name,
           enabled: !_running,
-          decoration: const InputDecoration(
-            labelText: 'Name',
-            helperText: 'The store name: a-z, 0-9, - and _',
-          ),
           onChanged: changed,
         ),
         SizedBox(height: TomSecretsSpacing.s),
         if (kept)
-          const Text(
-            'Its keys were kept when it was removed: nothing to type.',
-            key: Key('tsm-newvault-keys-kept'),
+          TomText(
+            tomId: 'newVault.existing.keysKeptText',
+            key: const Key('tsm-newvault-keys-kept'),
           )
         else ...[
-          tomSecretsInScopeOf(
-            context,
-            () => TomSecretsPasswordInput(
-              fieldKey: const Key('tsm-newvault-existing-password'),
-              controller: _password,
-              enabled: !_running,
-              decoration: const InputDecoration(
-                labelText: 'Its master password',
-              ),
-              onChanged: changed,
-            ),
+          TomSecretsPasswordInput(
+            tomId: 'newVault.existing.passwordField',
+            fieldKey: const Key('tsm-newvault-existing-password'),
+            controller: _password,
+            enabled: !_running,
+            onChanged: changed,
           ),
           Row(
             children: [
               Expanded(
-                child: Text(
-                  _existingKeyFile == null
-                      ? 'No key file'
-                      : 'Key file: ${_existingKeyFile!.name}',
+                child: TomText(
+                  tomId: 'newVault.existing.keyFileText',
+                  // The file's name is data.
+                  params: {'name': _existingKeyFile?.name},
                 ),
               ),
-              TextButton(
+              TomTextButton(
+                tomId: 'newVault.existing.chooseKeyFileButton',
                 key: const Key('tsm-newvault-existing-keyfile'),
                 onPressed:
                     _running || context.read<TomSecretsHost>().files == null
                     ? null
-                    : () async {
-                        final picked = await context
-                            .read<TomSecretsHost>()
-                            .files!
-                            .pick();
-                        if (picked != null && mounted) {
-                          setState(() => _existingKeyFile = picked);
-                        }
-                      },
-                child: const Text('Choose a key file…'),
+                    : _actions.trigger(
+                        'newVault.existing.chooseKeyFileButton',
+                        () async {
+                          final picked = await context
+                              .read<TomSecretsHost>()
+                              .files!
+                              .pick();
+                          if (picked != null && mounted) {
+                            setState(() => _existingKeyFile = picked);
+                          }
+                        },
+                      ),
               ),
             ],
           ),
           if (location != null && location.endsWith(tomSecretsOuterSuffix))
-            TextField(
+            TomTextField(
+              tomId: 'newVault.existing.repositoryKeyField',
               key: const Key('tsm-newvault-existing-outer'),
               controller: _outerKey,
               enabled: !_running,
-              decoration: const InputDecoration(
-                labelText: 'Its repository key (base64)',
-              ),
               onChanged: changed,
             ),
         ],
         if (location != null && location.startsWith('github:'))
-          TextField(
+          TomTextField(
+            tomId: 'newVault.existing.tokenField',
             key: const Key('tsm-newvault-existing-token'),
             controller: _token,
             enabled: !_running,
-            decoration: const InputDecoration(
-              labelText:
-                  'GitHub token, for a repository other than the primary\'s '
-                  '(optional)',
-            ),
           ),
-        if (_error != null) ...[
-          SizedBox(height: TomSecretsSpacing.s),
-          TomSecretsErrorText(
-            _error!,
-            textKey: const Key('tsm-newvault-error'),
-          ),
-        ],
+        ..._errorRow(),
       ],
     );
   }
@@ -481,11 +529,12 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final done = _done;
-    return AlertDialog(
+    return TomAlertDialog(
+      tomId: 'newVault.newVaultDialog',
+      params: {'store': done?.store},
       key: const Key('tsm-newvault'),
-      title: Text(done == null ? 'New vault' : '${done.store} created'),
       content: SizedBox(
         width: 580,
         child: SingleChildScrollView(
@@ -495,18 +544,19 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SegmentedButton<bool>(
+                    TomSegmentedButton<bool>(
+                      tomId: 'newVault.modeSelect',
                       key: const Key('tsm-newvault-mode'),
-                      segments: const [
+                      segments: [
                         ButtonSegment(
                           value: false,
-                          label: Text('Create a new vault'),
+                          label: TomText(tomId: 'newVault.createOption'),
                         ),
                         ButtonSegment(
                           value: true,
-                          label: Text(
-                            'Add an existing vault',
-                            key: Key('tsm-newvault-mode-existing'),
+                          label: TomText(
+                            tomId: 'newVault.existingOption',
+                            key: const Key('tsm-newvault-mode-existing'),
                           ),
                         ),
                       ],
@@ -516,6 +566,7 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
                           : (v) => setState(() {
                               _existing = v.single;
                               _error = null;
+                              _problem = null;
                             }),
                     ),
                     SizedBox(height: TomSecretsSpacing.m),
@@ -526,32 +577,48 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
       ),
       actions: done == null
           ? [
-              TextButton(
-                onPressed: _running ? null : () => Navigator.pop(context),
-                child: const Text('Cancel'),
+              TomTextButton(
+                tomId: 'common.cancelButton',
+                onPressed: _running
+                    ? null
+                    : _actions.trigger(
+                        'common.cancelButton',
+                        () => Navigator.pop(context),
+                      ),
               ),
               if (_existing)
-                FilledButton(
+                TomFilledButton(
+                  tomId: 'newVault.existing.addButton',
+                  params: {'running': _running},
                   key: const Key('tsm-newvault-add'),
                   onPressed: _running || !_existingReady
                       ? null
-                      : () => unawaited(_add()),
-                  child: Text(_running ? 'Adding…' : 'Add'),
+                      : _actions.trigger(
+                          'newVault.existing.addButton',
+                          () => unawaited(_add()),
+                        ),
                 )
               else
-                FilledButton(
+                TomFilledButton(
+                  tomId: 'newVault.create.createButton',
+                  params: {'running': _running},
                   key: const Key('tsm-newvault-create'),
                   onPressed: _running || !_ready
                       ? null
-                      : () => unawaited(_create()),
-                  child: Text(_running ? 'Creating…' : 'Create'),
+                      : _actions.trigger(
+                          'newVault.create.createButton',
+                          () => unawaited(_create()),
+                        ),
                 ),
             ]
           : [
-              FilledButton(
+              TomFilledButton(
+                tomId: 'newVault.result.doneButton',
                 key: const Key('tsm-newvault-done'),
-                onPressed: () => Navigator.pop(context, done),
-                child: const Text('Done'),
+                onPressed: _actions.trigger(
+                  'newVault.result.doneButton',
+                  () => Navigator.pop(context, done),
+                ),
               ),
             ],
     );
@@ -561,46 +628,51 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
     final theme = Theme.of(context);
     final where = _where;
     final location = where.location;
+    final problem = where.problem;
     if (_outer && location != null) _loadKnown(location);
     final environments = _session.resolution.config.stores.keys.toList()
       ..sort();
-    void changed(String _) => setState(() => _error = null);
+    void changed(String _) => setState(() {
+      _error = null;
+      _problem = null;
+    });
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        TextField(
+        TomTextField(
+          tomId: 'newVault.nameField',
           key: const Key('tsm-newvault-name'),
           controller: _name,
           enabled: !_running,
-          decoration: const InputDecoration(
-            labelText: 'Name',
-            helperText: 'The store name: a-z, 0-9, - and _',
-          ),
           onChanged: changed,
         ),
         SizedBox(height: TomSecretsSpacing.s),
-        DropdownButtonFormField<TomSecretsVaultKind>(
+        TomDropdownButtonFormField<TomSecretsVaultKind>(
+          tomId: 'newVault.create.kindSelect',
           key: const Key('tsm-newvault-kind'),
-          initialValue: _kind,
-          decoration: const InputDecoration(labelText: 'Kind'),
-          items: const [
-            DropdownMenuItem(
+          value: _kind,
+          items: [
+            TomDropdownMenuItem(
+              tomId: 'newVault.create.kinds.personalOption',
               value: TomSecretsVaultKind.personal,
-              child: Text('Personal: your own passwords'),
+              child: TomText(tomId: 'newVault.create.kinds.personalOption'),
             ),
-            DropdownMenuItem(
+            TomDropdownMenuItem(
+              tomId: 'newVault.create.kinds.systemOption',
               value: TomSecretsVaultKind.system,
-              child: Text('System: secrets for the processes'),
+              child: TomText(tomId: 'newVault.create.kinds.systemOption'),
             ),
-            DropdownMenuItem(
+            TomDropdownMenuItem(
+              tomId: 'newVault.create.kinds.developmentOption',
               value: TomSecretsVaultKind.development,
-              child: Text('Development: relaxed checks'),
+              child: TomText(tomId: 'newVault.create.kinds.developmentOption'),
             ),
-            DropdownMenuItem(
+            TomDropdownMenuItem(
+              tomId: 'newVault.create.kinds.sharedOption',
               value: TomSecretsVaultKind.shared,
               enabled: false,
-              child: Text('Shared: made under Sharing'),
+              child: TomText(tomId: 'newVault.create.kinds.sharedOption'),
             ),
           ],
           onChanged: _running
@@ -609,150 +681,136 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
         ),
         if (_kind == TomSecretsVaultKind.development) ...[
           SizedBox(height: TomSecretsSpacing.s),
-          Text(
-            'Checks relaxed for its secrets',
+          TomText(
+            tomId: 'newVault.create.relaxedChecksText',
             style: theme.textTheme.titleSmall,
           ),
-          tomSecretsInScopeOf(
-            context,
-            () => TomSecretsDevelopmentChecks(
-              key: const Key('tsm-newvault-dev-checks'),
-              value: _development,
-              onChanged: _running
-                  ? null
-                  : (v) => setState(() => _development = v),
-            ),
+          TomSecretsDevelopmentChecks(
+            key: const Key('tsm-newvault-dev-checks'),
+            value: _development,
+            onChanged: _running
+                ? null
+                : (v) => setState(() => _development = v),
           ),
         ],
         if (_kind == TomSecretsVaultKind.system) ...[
           SizedBox(height: TomSecretsSpacing.s),
-          TextField(
+          TomTextField(
+            tomId: 'newVault.create.environmentField',
+            // The environment names are data.
+            params: {'environments': environments},
             key: const Key('tsm-newvault-env'),
             controller: _environment,
             enabled: !_running,
-            decoration: InputDecoration(
-              labelText: 'The environment it serves in (env)',
-              helperText:
-                  'Every entry of the vault is bound in it; empty: every '
-                  'environment.'
-                  '${environments.isEmpty ? '' : ' Known: ${environments.join(', ')}'}',
-            ),
             onChanged: changed,
           ),
         ],
         SizedBox(height: TomSecretsSpacing.s),
-        TextField(
+        TomTextField(
+          tomId: 'newVault.create.purposeField',
           key: const Key('tsm-newvault-purpose'),
           controller: _purpose,
           enabled: !_running,
-          decoration: const InputDecoration(
-            labelText: 'Purpose (optional, shown in the app)',
-          ),
         ),
         SizedBox(height: TomSecretsSpacing.l),
-        Text('Where it lives', style: theme.textTheme.titleSmall),
+        TomText(
+          tomId: 'newVault.create.whereText',
+          style: theme.textTheme.titleSmall,
+        ),
         RadioGroup<TomSecretsNewVaultPlace>(
           groupValue: _place,
           onChanged: (p) {
             if (!_running && p != null) setState(() => _place = p);
           },
-          child: const Column(
+          child: Column(
             children: [
-              RadioListTile(
-                key: Key('tsm-newvault-place-beside'),
+              TomRadioListTile(
+                tomId: 'newVault.create.besidePrimaryRadio',
+                key: const Key('tsm-newvault-place-beside'),
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 value: TomSecretsNewVaultPlace.besidePrimary,
-                title: Text('Beside the primary (its repository or folder)'),
               ),
-              RadioListTile(
-                key: Key('tsm-newvault-place-github'),
+              TomRadioListTile(
+                tomId: 'newVault.create.githubRadio',
+                key: const Key('tsm-newvault-place-github'),
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 value: TomSecretsNewVaultPlace.github,
-                title: Text('Another GitHub repository'),
               ),
-              RadioListTile(
-                key: Key('tsm-newvault-place-file'),
+              TomRadioListTile(
+                tomId: 'newVault.create.fileRadio',
+                key: const Key('tsm-newvault-place-file'),
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 value: TomSecretsNewVaultPlace.file,
-                title: Text('A file on this machine'),
               ),
             ],
           ),
         ),
         if (_place == TomSecretsNewVaultPlace.github) ...[
-          TextField(
+          TomTextField(
+            tomId: 'newVault.create.repositoryField',
             key: const Key('tsm-newvault-repo'),
             controller: _repository,
             enabled: !_running,
-            decoration: const InputDecoration(
-              labelText: 'Repository (owner/name)',
-            ),
             onChanged: changed,
           ),
-          tomSecretsInScopeOf(
-            context,
-            () => TomSecretsPasswordInput(
-              fieldKey: const Key('tsm-newvault-token'),
-              controller: _token,
-              enabled: !_running,
-              decoration: const InputDecoration(
-                labelText:
-                    'Its GitHub token (when this machine\'s keychain has none)',
-                helperText: 'Kept with the vault\'s entry in the primary.',
-              ),
-            ),
+          TomSecretsPasswordInput(
+            tomId: 'newVault.create.tokenField',
+            fieldKey: const Key('tsm-newvault-token'),
+            controller: _token,
+            enabled: !_running,
           ),
         ],
         if (_place != TomSecretsNewVaultPlace.besidePrimary)
-          TextField(
+          TomTextField(
+            tomId: _place == TomSecretsNewVaultPlace.file
+                ? 'newVault.create.fileFolderField'
+                : 'newVault.create.repositoryFolderField',
             key: const Key('tsm-newvault-folder'),
             controller: _folder,
             enabled: !_running,
-            decoration: InputDecoration(
-              labelText: _place == TomSecretsNewVaultPlace.file
-                  ? 'Folder (absolute)'
-                  : 'Folder in the repository (optional)',
-            ),
             onChanged: changed,
           ),
         SizedBox(height: TomSecretsSpacing.s),
         Text(
-          location ?? where.problem ?? '',
+          // The location and the locator's refusal are data.
+          location ??
+              (problem == null ? null : tomSecretsText(problem)) ??
+              where.refusal ??
+              '',
           key: const Key('tsm-newvault-location'),
           style: location == null
               ? TextStyle(color: theme.colorScheme.error)
               : tomSecretsMonospace(),
         ),
         SizedBox(height: TomSecretsSpacing.l),
-        Text('Keys', style: theme.textTheme.titleSmall),
-        SwitchListTile(
+        TomText(
+          tomId: 'newVault.create.keysText',
+          style: theme.textTheme.titleSmall,
+        ),
+        TomSwitchListTile(
+          tomId: 'newVault.create.generateSwitch',
           key: const Key('tsm-newvault-generate'),
           contentPadding: EdgeInsets.zero,
-          title: const Text('Generate the master password'),
-          subtitle: const Text(
-            'Kept in the primary only: the vault opens wherever the primary '
-            'does.',
-          ),
           value: _generate,
           onChanged: _running ? null : (v) => setState(() => _generate = v),
         ),
         if (!_generate)
-          tomSecretsInScopeOf(
-            context,
-            () => TomSecretsPasswordInput(
-              fieldKey: const Key('tsm-newvault-password'),
-              controller: _password,
-              enabled: !_running,
-              onChanged: changed,
-              decoration: InputDecoration(
-                labelText: 'The master password',
-                suffixIcon: IconButton(
-                  tooltip: 'Generate a password',
-                  icon: const Icon(Icons.casino_outlined),
-                  onPressed: () async {
+          TomSecretsPasswordInput(
+            tomId: 'newVault.create.passwordField',
+            fieldKey: const Key('tsm-newvault-password'),
+            controller: _password,
+            enabled: !_running,
+            onChanged: changed,
+            decoration: InputDecoration(
+              suffixIcon: TomIconButton(
+                tomId: 'newVault.create.generateIconButton',
+                icon: const Icon(Icons.casino_outlined),
+                onPressed: _actions.trigger(
+                  'newVault.create.generateIconButton',
+                  () async {
                     final generated = await tomSecretsShowGenerator(context);
                     if (generated != null) {
                       setState(() => _password.text = generated);
@@ -763,47 +821,45 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
             ),
           ),
         SizedBox(height: TomSecretsSpacing.s),
-        Text('Key file', style: theme.textTheme.bodyMedium),
+        TomText(
+          tomId: 'newVault.create.keyFileText',
+          style: theme.textTheme.bodyMedium,
+        ),
         RadioGroup<TomSecretsNewKeyFile>(
           groupValue: _keyFile,
           onChanged: (v) {
             if (!_running && v != null) setState(() => _keyFile = v);
           },
-          child: const Column(
+          child: Column(
             children: [
-              RadioListTile(
-                key: Key('tsm-newvault-keyfile-none'),
+              TomRadioListTile(
+                tomId: 'newVault.create.noKeyFileRadio',
+                key: const Key('tsm-newvault-keyfile-none'),
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 value: TomSecretsNewKeyFile.none,
-                title: Text('None'),
               ),
-              RadioListTile(
-                key: Key('tsm-newvault-keyfile-primary'),
+              TomRadioListTile(
+                tomId: 'newVault.create.primaryKeyFileRadio',
+                key: const Key('tsm-newvault-keyfile-primary'),
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 value: TomSecretsNewKeyFile.primary,
-                title: Text('The primary\'s key file'),
               ),
-              RadioListTile(
-                key: Key('tsm-newvault-keyfile-new'),
+              TomRadioListTile(
+                tomId: 'newVault.create.newKeyFileRadio',
+                key: const Key('tsm-newvault-keyfile-new'),
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 value: TomSecretsNewKeyFile.generate,
-                title: Text('A new key file'),
               ),
             ],
           ),
         ),
-        SwitchListTile(
+        TomSwitchListTile(
+          tomId: 'newVault.create.outerSwitch',
           key: const Key('tsm-newvault-outer'),
           contentPadding: EdgeInsets.zero,
-          title: const Text('Outer encryption (.kdbx.tsmx)'),
-          subtitle: const Text(
-            'The file is encrypted again under the repository\'s key: who '
-            'reads the repository sees neither its structure nor can try '
-            'its password.',
-          ),
           value: _outer,
           onChanged: _running ? null : (v) => setState(() => _outer = v),
         ),
@@ -815,38 +871,40 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
             },
             child: Column(
               children: [
-                const RadioListTile<String?>(
-                  key: Key('tsm-newvault-repokey-new'),
+                TomRadioListTile<String?>(
+                  tomId: 'newVault.create.newRepositoryKeyRadio',
+                  key: const Key('tsm-newvault-repokey-new'),
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   value: null,
-                  title: Text('A new repository key'),
                 ),
                 for (final k in _known)
-                  RadioListTile<String?>(
+                  TomRadioListTile<String?>(
+                    tomId: 'newVault.create.knownKeyRadio',
+                    // The vaults' names and the key id are data.
+                    params: {'vaults': k.vaults, 'keyId': k.keyId},
                     key: Key('tsm-newvault-repokey-${k.keyId}'),
                     contentPadding: EdgeInsets.zero,
                     dense: true,
                     value: k.key,
-                    title: Text(
-                      'The key of ${k.vaults.join(', ')} (${k.keyId})',
-                    ),
                   ),
               ],
             ),
           ),
-          DropdownButtonFormField<TomSecretsOuterCipher>(
+          TomDropdownButtonFormField<TomSecretsOuterCipher>(
+            tomId: 'newVault.create.cipherSelect',
             key: const Key('tsm-newvault-cipher'),
-            initialValue: _cipher,
-            decoration: const InputDecoration(labelText: 'Outer cipher'),
-            items: const [
-              DropdownMenuItem(
+            value: _cipher,
+            items: [
+              TomDropdownMenuItem(
+                tomId: 'newVault.create.ciphers.xchachaOption',
                 value: TomSecretsOuterCipher.xchacha20Poly1305,
-                child: Text('XChaCha20-Poly1305'),
+                child: TomText(tomId: 'newVault.create.ciphers.xchachaOption'),
               ),
-              DropdownMenuItem(
+              TomDropdownMenuItem(
+                tomId: 'newVault.create.ciphers.aesOption',
                 value: TomSecretsOuterCipher.aes256Gcm,
-                child: Text('AES-256-GCM'),
+                child: TomText(tomId: 'newVault.create.ciphers.aesOption'),
               ),
             ],
             onChanged: _running
@@ -855,19 +913,11 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
           ),
         ],
         SizedBox(height: TomSecretsSpacing.m),
-        Text(
-          'The service writes the new file where it lives and lists the vault '
-          'with its keys in the primary; every machine that opens the '
-          'primary serves it from then on.',
+        TomText(
+          tomId: 'newVault.create.explanationText',
           style: theme.textTheme.bodySmall,
         ),
-        if (_error != null) ...[
-          SizedBox(height: TomSecretsSpacing.s),
-          TomSecretsErrorText(
-            _error!,
-            textKey: const Key('tsm-newvault-error'),
-          ),
-        ],
+        ..._errorRow(),
       ],
     );
   }
@@ -882,48 +932,54 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('${done.store} is at ${done.location}.'),
+        TomText(
+          tomId: 'newVault.result.locationText',
+          params: {'store': done.store, 'location': done.location},
+        ),
         if (done.passwordGenerated)
-          const Text(
-            'Its master password was generated and is kept in the primary.',
-          ),
+          TomText(tomId: 'newVault.result.passwordGeneratedText'),
         if (keyFile != null || repositoryKey != null) ...[
           SizedBox(height: TomSecretsSpacing.m),
-          Text(
-            'Keep a copy of the new key material with your recovery codes; '
-            'without it the vault cannot be opened once the primary is gone.',
+          TomText(
+            tomId: 'newVault.result.keepCopyText',
             style: theme.textTheme.bodySmall,
           ),
           if (files != null && keyFile != null)
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton.icon(
+              child: TomTextButton(
+                tomId: 'newVault.result.saveKeyFileButton',
                 key: const Key('tsm-newvault-save-keyfile'),
                 icon: Icon(
                   _saved.contains('keyFile') ? Icons.check : Icons.save_alt,
                 ),
-                label: const Text('Save a copy of the new key file…'),
-                onPressed: () => unawaited(
-                  _saveCopy('keyFile', '${done.store}.keyx', keyFile),
+                onPressed: _actions.trigger(
+                  'newVault.result.saveKeyFileButton',
+                  () => unawaited(
+                    _saveCopy('keyFile', '${done.store}.keyx', keyFile),
+                  ),
                 ),
               ),
             ),
           if (files != null && repositoryKey != null)
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton.icon(
+              child: TomTextButton(
+                tomId: 'newVault.result.saveRepositoryKeyButton',
                 key: const Key('tsm-newvault-save-repokey'),
                 icon: Icon(
                   _saved.contains('repositoryKey')
                       ? Icons.check
                       : Icons.save_alt,
                 ),
-                label: const Text('Save a copy of the new repository key…'),
-                onPressed: () => unawaited(
-                  _saveCopy(
-                    'repositoryKey',
-                    '${done.store}.repository-key.txt',
-                    Uint8List.fromList(utf8.encode('$repositoryKey\n')),
+                onPressed: _actions.trigger(
+                  'newVault.result.saveRepositoryKeyButton',
+                  () => unawaited(
+                    _saveCopy(
+                      'repositoryKey',
+                      '${done.store}.repository-key.txt',
+                      Uint8List.fromList(utf8.encode('$repositoryKey\n')),
+                    ),
                   ),
                 ),
               ),
@@ -931,14 +987,11 @@ class _NewVaultState extends State<TomSecretsNewVaultDialog> {
         ],
         SizedBox(height: TomSecretsSpacing.m),
         // BP-37: the sheet lists every vault and its key material.
-        Text(
-          'Your emergency sheet does not name this vault yet: replace it.',
+        TomText(
+          tomId: 'newVault.result.emergencySheetText',
           style: theme.textTheme.bodySmall,
         ),
-        tomSecretsInScopeOf(
-          context,
-          () => TomSecretsEmergencySheetOffer(sheet: _session.emergencySheet),
-        ),
+        TomSecretsEmergencySheetOffer(sheet: _session.emergencySheet),
       ],
     );
   }

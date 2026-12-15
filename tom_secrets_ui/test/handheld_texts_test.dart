@@ -8,15 +8,24 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
+
+import 'support/scope.dart';
 
 void main() {
   test('"Remember the master password": a machine on the desktop, a device '
       'on a phone', () {
-    final desktop = tomSecretsRememberWarning('Touch ID');
+    String warning(String label, {bool handheld = false}) => inPackage(
+      () => TomTexts().text(
+        'gate.unlock.rememberWarningText.label',
+        params: {'label': label, 'handheld': handheld, 'gateOnly': false},
+      ),
+    );
+    final desktop = warning('Touch ID');
     expect(desktop, contains('On this machine only; Touch ID also opens'));
-    final phone = tomSecretsRememberWarning('Face ID', handheld: true);
+    final phone = warning('Face ID', handheld: true);
     expect(phone, contains('On this device only; Face ID also opens'));
     expect(phone, isNot(contains('machine')));
     expect(phone, contains('you may forget it'));

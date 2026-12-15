@@ -69,6 +69,7 @@ void main() {
       if (k.type != TomSecretsSettingType.choice) continue;
       final select = 'hostSettings.${camel(k.key)}Select';
       expect(tomSecretsHostSettingSelectId(k.key), select);
+      expectText(select, ['hint']);
       expectDeclared(select);
       for (final c in k.choices) {
         final id = 'hostSettings.${camel(k.key)}.${c}Option';

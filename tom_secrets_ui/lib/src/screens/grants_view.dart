@@ -667,6 +667,7 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
               TomText(tomId: 'grants.toolbar.groupByText'),
               SizedBox(width: TomSecretsSpacing.s),
               TomDropdownButton<TomSecretsGrantGrouping>(
+                itemHeight: kMinInteractiveDimension,
                 tomId: 'grants.toolbar.groupSelect',
                 key: const Key('tsm-grants-group'),
                 value: _grouping,
@@ -877,7 +878,9 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
               : null,
           'token': g.subjectKind == 'exe-token',
           'confirmed': g.decision == 'confirm',
-          'lastUsed': g.lastUsed == null ? null : tomSecretsAge(g.lastUsed!),
+          'lastUsed': g.lastUsed == null
+              ? null
+              : tomSecretsText(tomSecretsAge(g.lastUsed!)),
           'ends': info.expires?.toIso8601String().substring(0, 10),
           'pinChanged': info.pinHolds == false,
           'notAccepted': !g.accepted,

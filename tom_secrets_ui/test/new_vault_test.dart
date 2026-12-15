@@ -18,7 +18,9 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/auth.dart';
 import 'support/scope.dart';
+import 'support/texts.dart';
 
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 50));
 
@@ -356,11 +358,16 @@ void main() {
       }
     }
 
-    Future<void> unlocked(WidgetTester tester) async {
+    Future<void> unlocked(
+      WidgetTester tester, {
+      String scopePath = 'tom_secrets_ui',
+    }) async {
       tester.view.physicalSize = const Size(1700, 1200);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
+      await tester.pumpWidget(
+        inScopePath(scopePath, () => TomSecretsApp(host: host)),
+      );
       await wait(tester, 1);
       await tester.enterText(
         find.byKey(const Key('tsm-unlock-passphrase')),
@@ -608,8 +615,8 @@ void main() {
       await wait(tester);
       final menu = find.byWidgetPredicate(
         (w) =>
-            w is DropdownButton<String> &&
-            (w.key as ValueKey<String>?)?.value.startsWith(
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith(
                   'tsm-import-store-',
                 ) ==
                 true,
@@ -628,7 +635,11 @@ void main() {
       await tester.tap(find.byKey(const Key('tsm-newvault-done')));
       await tester.pumpAndSettle();
       expect(
-        tester.widget<DropdownButton<String>>(inner<DropdownButton<String>>(menu.first)).value,
+        tester
+            .widget<DropdownButton<String>>(
+              inner<DropdownButton<String>>(menu.first),
+            )
+            .value,
         'imported',
       );
       await tester.tap(find.byKey(const Key('tsm-import-preview')));
@@ -649,6 +660,73 @@ void main() {
         imported!.body.rootGroup.getAllEntries().map((e) => e.label),
         contains('Demo Mail'),
       );
+    });
+
+    group('texts and grades (tsm_i18n8)', () {
+      Future<void> removeTeam(WidgetTester tester) async {
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const Key('tsm-vault-team')),
+            matching: find.byType(PopupMenuButton<String>),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('tsm-vault-remove-team')));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('New vault and Remove vault mounted under another scope '
+          'read their texts there', (tester) async {
+        installTexts(at: ['a.b']);
+        await unlocked(tester, scopePath: 'a.b');
+        await removeTeam(tester);
+        expect(find.text('Remove the vault team?'), findsOneWidget);
+        expect(find.text('Forget its keys'), findsOneWidget);
+        expect(find.text('The file and its keys stay.'), findsOneWidget);
+        expect(find.text('Remove team'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('tsm-new-vault')));
+        await tester.pumpAndSettle();
+        expect(find.text('New vault'), findsWidgets);
+        expect(find.text('Name'), findsOneWidget);
+        expect(find.text('The store name: a-z, 0-9, - and _'), findsOneWidget);
+        expect(find.text('Create'), findsOneWidget);
+        expect(
+          absorbedAt(find.byKey(const Key('tsm-newvault-name'))),
+          findsNothing,
+        );
+      });
+
+      testWidgets("a policy hides Remove vault's confirm button, makes New "
+          "vault's name read-only and refuses removing a vault", (
+        tester,
+      ) async {
+        await installPolicy({
+          'tom_secrets_ui.removeVault.removeButton': 'none',
+          'tom_secrets_ui.newVault.nameField': 'read',
+        });
+        await unlocked(tester);
+        await removeTeam(tester);
+        expect(find.text('Remove the vault team?'), findsOneWidget);
+        expect(find.text('Remove team'), findsNothing);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(service.removals, isEmpty);
+
+        await tester.tap(find.byKey(const Key('tsm-new-vault')));
+        await tester.pumpAndSettle();
+        expect(
+          absorbedAt(find.byKey(const Key('tsm-newvault-name'))),
+          findsWidgets,
+        );
+        var ran = false;
+        inPackage(
+          TomSecretsActions.new,
+        ).trigger('removeVault.removeButton', () => ran = true)();
+        expect(ran, isFalse);
+      });
     });
   });
 }

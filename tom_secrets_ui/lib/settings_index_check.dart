@@ -11,8 +11,7 @@
 library;
 
 import 'package:flutter/material.dart';
-
-import 'src/state/settings_search.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 
 /// Whether [widget] is a control a user changes a setting with.
 bool tomSecretsIsSettingControl(Widget widget) =>
@@ -27,20 +26,46 @@ bool tomSecretsIsSettingControl(Widget widget) =>
     widget is Slider ||
     widget is IconButton ||
     widget is ButtonStyleButton ||
-    (widget is ListTile && widget.onTap != null);
+    (widget is ListTile && widget.onTap != null) ||
+    // The Tom wrappers of the same controls (tsm_i18n8).
+    widget is TomSwitchListTile ||
+    widget is TomCheckboxListTile ||
+    widget is TomRadioListTile ||
+    widget is TomSwitch ||
+    widget is TomCheckbox ||
+    widget is TomDropdownButton ||
+    widget is TomDropdownButtonFormField ||
+    widget is TomSegmentedButton ||
+    widget is TomTextField ||
+    widget is TomSlider ||
+    widget is TomIconButton ||
+    widget is TomFilledButton ||
+    widget is TomOutlinedButton ||
+    widget is TomTextButton ||
+    widget is TomElevatedButton ||
+    (widget is TomListTile && widget.onTap != null);
 
+// A Flutter control, or its Tom wrapper (`Tom` before the name).
 const _settingWidgets =
     r'\b(SwitchListTile|CheckboxListTile|RadioListTile|DropdownButton|'
     r'SegmentedButton|TextField|Slider|Switch|Checkbox|FilledButton|'
-    r'OutlinedButton|TextButton|ElevatedButton|IconButton|ListTile)\b'
+    r'OutlinedButton|TextButton|ElevatedButton|IconButton|ListTile|'
+    r'Tom(?:SwitchListTile|CheckboxListTile|RadioListTile|'
+    r'DropdownButtonFormField|DropdownButton|SegmentedButton|TextField|'
+    r'Slider|Switch|Checkbox|FilledButton|OutlinedButton|TextButton|'
+    r'ElevatedButton|IconButton|ListTile))\b'
     r'(?=\s*[(<.])';
 
-/// The setting widgets of [source] outside a `TomSecretsSetting(...)`
-/// (dialogs, `AlertDialog(...)`, left out), as `line: widget`.
+/// The setting widgets of [source] (Flutter's controls and their Tom
+/// wrappers) outside a `TomSecretsSetting(...)` (dialogs, `AlertDialog(...)`
+/// and `TomAlertDialog(...)`, left out), as `line: widget`.
 List<String> tomSecretsLooseSettingWidgets(String source) {
   final scan = _Scan(source);
   final anchors = scan.callSpans('TomSecretsSetting');
-  final dialogs = scan.callSpans('AlertDialog');
+  final dialogs = [
+    ...scan.callSpans('AlertDialog'),
+    ...scan.callSpans('TomAlertDialog'),
+  ];
   bool inside(int at, List<(int, int)> spans) =>
       spans.any((s) => s.$1 < at && at < s.$2);
   final loose = <String>[];
@@ -54,23 +79,20 @@ List<String> tomSecretsLooseSettingWidgets(String source) {
 }
 
 /// The literal ids of `TomSecretsSetting(id: '...')` in [source] that have
-/// no entry in [index]; an id built from parts (`'alerts-$key'`) needs an
-/// entry starting with its literal part.
-List<String> tomSecretsUnknownSettingIds(
-  String source,
-  List<TomSecretsSettingEntry> index,
-) {
-  final ids = index.map((e) => e.id).toSet();
+/// none of the index's [ids]; an id built from parts (`'alerts-$key'`)
+/// needs an id starting with its literal part.
+List<String> tomSecretsUnknownSettingIds(String source, Iterable<String> ids) {
+  final known = ids.toSet();
   final unknown = <String>[];
   for (final m in RegExp(
     r"TomSecretsSetting\(\s*id:\s*'([^']*)'",
   ).allMatches(source)) {
     final id = m.group(1)!;
     final dollar = id.indexOf(r'$');
-    final known = dollar < 0
-        ? ids.contains(id)
-        : ids.any((i) => i.startsWith(id.substring(0, dollar)));
-    if (!known) unknown.add(id);
+    final found = dollar < 0
+        ? known.contains(id)
+        : known.any((i) => i.startsWith(id.substring(0, dollar)));
+    if (!found) unknown.add(id);
   }
   return unknown;
 }

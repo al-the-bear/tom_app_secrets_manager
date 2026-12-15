@@ -2,6 +2,30 @@
 
 ## 0.1.0
 
+- Texts from resources, Settings, Status, Import (tsm_i18n8): Settings and
+  its search, Status, Import, Export, the New vault and Remove vault dialogs
+  read every text from the resources; every interactive element is
+  declared, buttons run as Tom actions. The settings search index is
+  resources (`settingsIndex.<id>Setting` with `title` and `keywords`),
+  resolved under the shell's scope, so the search finds settings in the
+  shown language. API: `tomSecretsDesktopSettingsIndex` is a list of
+  `TomSecretsSettingRef`s, resolved by `tomSecretsDesktopSettingsEntries`;
+  `TomSecretsSettingsSections` are section keys; `TomSecretsSettingEntry`
+  has `sectionTitle` (`.titled`); `tomSecretsUnknownSettingIds` takes ids;
+  the index check finds the Tom wrappers; `tomSecretsAge` and
+  `tomSecretsLinkStateText` answer `TomSecretsTextRef`s;
+  `tomSecretsSettingsApplyNote`, `tomSecretsUnlockPinSetting`,
+  `tomSecretsRefreshOpenSetting`, `tomSecretsRememberWarning`,
+  `tomSecretsPinSurvives`, `tomSecretsImportOutcomeLabels`,
+  `TomSecretsExportFormat.label` and `TomSecretsRefreshWhileOpenField.label`
+  are gone; the Settings, Status, Import, New vault, search header and
+  search field widgets are no longer `const`. Counts of one read in the
+  singular ("1 vault, 1 item", "1 entry in 1 group", "1 day ago").
+- Every `TomDropdownButton` passes `itemHeight: kMinInteractiveDimension`,
+  Flutter's own default, which tom_flutter_ui's wrapper leaves null (the
+  items then grew in a tight slot); the host settings' lock modes are Tom
+  dropdowns again (tsm_i18n13 removes the explicit height once the wrapper
+  defaults to it).
 - Texts from resources, Keys, Pairing and Sharing (tsm_i18n7): Keys and its
   rotation, token-renewal and device-key dialogs, Pairing and a paired
   host's settings, Sharing, the shared vaults, the share dialogs, the relays

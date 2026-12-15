@@ -10,10 +10,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
+import '../widgets/actions.dart';
 import '../widgets/selectable.dart';
 import '../widgets/device_key_tile.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
@@ -21,56 +24,72 @@ import 'rewritten_question.dart';
 import 'vault_browser.dart' show tomSecretsAge;
 import '../widgets/style.dart' show TomSecretsSpacing;
 
-/// The Status screen.
-/// Asks, then gives the service a new identity key.
+/// Asks, then gives the service a new identity key; the notice is built in
+/// [scope] (the screen's).
 Future<void> _rotateIdentity(
   BuildContext context,
   TomSecretsServiceConnection c,
+  TomScope scope,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final go = await showDialog<bool>(
+  final go = await TomDialogs.showDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      key: const Key('tsm-identity-rotate-dialog'),
-      title: const Text('A new identity key for this service'),
-      content: const SizedBox(
-        width: 520,
-        child: Text(
-          'The service makes a new identity key, and its old key signs the '
-          'new one: this app and tsm on this machine follow by themselves '
-          'at their next connection. The words your other devices show for '
-          'this machine change once they have synced.',
+    builder: (context) {
+      final actions = TomSecretsActions();
+      return TomAlertDialog(
+        tomId: 'status.rotateIdentity.identityDialog',
+        key: const Key('tsm-identity-rotate-dialog'),
+        content: SizedBox(
+          width: 520,
+          child: TomText(tomId: 'status.rotateIdentity.explanationText'),
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          key: const Key('tsm-identity-rotate-go'),
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Make a new key'),
-        ),
-      ],
-    ),
+        actions: [
+          TomTextButton(
+            tomId: 'common.cancelButton',
+            onPressed: actions.trigger(
+              'common.cancelButton',
+              () => Navigator.pop(context, false),
+            ),
+          ),
+          TomFilledButton(
+            tomId: 'status.rotateIdentity.makeKeyButton',
+            key: const Key('tsm-identity-rotate-go'),
+            onPressed: actions.trigger(
+              'status.rotateIdentity.makeKeyButton',
+              () => Navigator.pop(context, true),
+            ),
+          ),
+        ],
+      );
+    },
   );
   if (go != true) return;
-  String message;
+  SnackBar notice;
   try {
-    message = 'The service\'s identity is now ${await c.rotateIdentityKey()}.';
+    final words = await c.rotateIdentityKey();
+    notice = TomSnackBar(
+      tomId: 'status.rotateIdentity.rotatedMessage',
+      scope: scope,
+      params: {'words': words},
+    );
   } on TomSecretsAdminException catch (e) {
-    message = tomSecretsDescribeAdminError(e);
+    notice = TomSnackBar(
+      scope: scope,
+      content: Text(tomSecretsDescribeAdminError(e)),
+    );
   }
-  messenger?.showSnackBar(SnackBar(content: Text(message)));
+  messenger?.showSnackBar(notice);
 }
 
-class TomSecretsStatusView extends StatelessWidget {
+/// The Status screen.
+class TomSecretsStatusView extends TomStatelessWidget {
   /// The screen.
-  const TomSecretsStatusView({super.key});
+  TomSecretsStatusView({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
+    final actions = TomSecretsActions();
+    final scope = TomScope.current;
     final c = context.watch<TomSecretsServiceConnection>();
     // When each waiting change was saved (tsm_ux17).
     final waiting =
@@ -94,65 +113,66 @@ class TomSecretsStatusView extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(
-                    'Service',
+                  TomText(
+                    tomId: 'status.service.serviceText',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const Spacer(),
                   const TomSecretsCopyButton(
                     key: Key('tsm-status-copy-service'),
                   ),
-                  TextButton.icon(
+                  TomTextButton(
+                    tomId: 'status.service.reloadButton',
                     icon: const Icon(Icons.refresh),
-                    label: const Text('Fetch every vault now'),
-                    onPressed: () =>
-                        unawaited(c.reload().catchError((Object _) {})),
+                    onPressed: actions.trigger(
+                      'status.service.reloadButton',
+                      () => unawaited(c.reload().catchError((Object _) {})),
+                    ),
                   ),
                 ],
               ),
-              ListTile(
-                title: const Text('Running since'),
-                subtitle: Text(
-                  start is int
+              TomListTile(
+                tomId: 'status.service.runningSinceTile',
+                params: {
+                  'since': start is int
                       ? DateTime.fromMillisecondsSinceEpoch(
                           start,
                         ).toLocal().toString()
-                      : '—',
-                ),
+                      : null,
+                },
               ),
-              ListTile(
-                title: const Text('Version and protocol'),
-                subtitle: Text(
-                  '${service?['version'] ?? '—'}, protocol ${report['protocol'] ?? '—'}',
-                ),
+              TomListTile(
+                tomId: 'status.service.versionTile',
+                params: {
+                  'version': service?['version']?.toString(),
+                  'protocol': report['protocol']?.toString(),
+                },
               ),
               if (c.identityWords case final words?)
-                ListTile(
+                TomListTile(
+                  tomId: 'status.service.identityTile',
                   key: const Key('tsm-status-identity'),
-                  title: const Text('Identity'),
-                  subtitle: SelectableText(
-                    '$words\nThe words your other devices and `tsm status` show '
-                    'for this machine\'s service.',
+                  subtitle: TomSelectableText(
+                    tomId: 'status.service.identityText',
+                    params: {'words': words},
                   ),
-                  trailing: TextButton(
+                  trailing: TomTextButton(
+                    tomId: 'status.service.newKeyButton',
                     key: const Key('tsm-identity-rotate'),
-                    onPressed: () => unawaited(_rotateIdentity(context, c)),
-                    child: const Text('New key…'),
+                    onPressed: actions.trigger(
+                      'status.service.newKeyButton',
+                      () => unawaited(_rotateIdentity(context, c, scope)),
+                    ),
                   ),
                 ),
               const TomSecretsDeviceKeyTile(),
-              ListTile(
-                title: const Text('Lock mode'),
-                subtitle: Text(switch (c.lockMode) {
-                  'a' => 'stays unlocked until locked',
-                  'b' => 'locks after a time without use',
-                  'c' => 'locks after a time without use or with the screen',
-                  _ => '—',
-                }),
+              TomListTile(
+                tomId: 'status.service.lockModeTile',
+                params: {'mode': c.lockMode},
               ),
-              ListTile(
-                title: const Text('Admins attached'),
-                subtitle: Text('${report['admins'] ?? '—'}'),
+              TomListTile(
+                tomId: 'status.service.adminsTile',
+                params: {'admins': report['admins']?.toString()},
               ),
             ],
           ),
@@ -164,7 +184,10 @@ class TomSecretsStatusView extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text('Vaults', style: Theme.of(context).textTheme.titleLarge),
+                  TomText(
+                    tomId: 'status.vaults.vaultsText',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                   const Spacer(),
                   const TomSecretsCopyButton(
                     key: Key('tsm-status-copy-vaults'),
@@ -178,56 +201,53 @@ class TomSecretsStatusView extends StatelessWidget {
                     s.isOffline ? Icons.cloud_off : Icons.cloud_done,
                   ),
                   trailing: s.rolledBack
-                      ? FilledButton.tonal(
+                      ? TomFilledButton(
+                          tomId: 'status.vaults.rolledBackButton',
+                          tonal: true,
                           key: Key('tsm-status-rolled-back-${s.name}'),
-                          onPressed: () =>
-                              tomSecretsShowRolledBackQuestion(context, s.name),
-                          child: const Text('Choose…'),
+                          onPressed: actions.trigger(
+                            'status.vaults.rolledBackButton',
+                            () => tomSecretsShowRolledBackQuestion(
+                              context,
+                              s.name,
+                            ),
+                          ),
                         )
                       : s.rewrittenHead == null
                       ? null
-                      : FilledButton.tonal(
+                      : TomFilledButton(
+                          tomId: 'status.vaults.rewrittenButton',
+                          tonal: true,
                           key: Key('tsm-status-rewritten-${s.name}'),
-                          onPressed: () =>
-                              tomSecretsShowRewrittenQuestion(context, s.name),
-                          child: const Text('Choose…'),
+                          onPressed: actions.trigger(
+                            'status.vaults.rewrittenButton',
+                            () => tomSecretsShowRewrittenQuestion(
+                              context,
+                              s.name,
+                            ),
+                          ),
                         ),
                   title: Text(s.name),
-                  subtitle: Text(
-                    [
-                      switch (s.state) {
-                        'current' => 'synced',
-                        'needs_unlock' => 'needs its own password',
-                        'rolled_back' =>
-                          'an older file was put back (version '
-                              '${s.rollbackFound ?? '?'}, this machine knew '
-                              '${s.rollbackKnown ?? '?'}): a choice is needed',
-                        'unavailable' => switch (s.reason) {
-                          'offline' => 'waiting for GitHub',
-                          'token_expired' =>
-                            'waiting: GitHub refused the token',
-                          _ => 'unavailable',
-                        },
-                        _ => s.offlineReason ?? s.state,
+                  subtitle: TomText(
+                    tomId: 'status.vaults.storeText',
+                    params: {
+                      'state': s.state,
+                      'reason': s.reason,
+                      'found': s.rollbackFound,
+                      'known': s.rollbackKnown,
+                      'other': s.offlineReason ?? s.state,
+                      'source': s.source,
+                      'fetched': s.fetchedAt == null
+                          ? null
+                          : tomSecretsText(tomSecretsAge(s.fetchedAt!)),
+                      'stale': s.isStaleAt(DateTime.now()),
+                      'rewritten': s.rewrittenHead != null,
+                      'notPushed': s.notPushed > 0 ? s.notPushed : null,
+                      'saved': switch (waiting[s.name]) {
+                        final since? => _hhmm(since),
+                        null => null,
                       },
-                      if (s.source != null)
-                        s.source == 'cache'
-                            ? 'from the copy held'
-                            : 'from ${s.source}',
-                      if (s.fetchedAt != null)
-                        'fetched ${tomSecretsAge(s.fetchedAt!)}',
-                      if (s.isStaleAt(DateTime.now()))
-                        'the copy held is over a week old and may be out of date',
-                      if (s.rewrittenHead != null)
-                        'its branch on GitHub was rewritten: a choice is needed',
-                      if (s.notPushed > 0)
-                        '${s.notPushed} change${s.notPushed == 1 ? '' : 's'} not yet '
-                            'on GitHub${switch (waiting[s.name]) {
-                              final since? => ' (saved ${_hhmm(since)})',
-                              null => '',
-                            }}: kept in memory and written when GitHub '
-                            'answers; lost if the service stops or locks first',
-                    ].join(' · '),
+                    },
                   ),
                 ),
             ],
@@ -240,8 +260,8 @@ class TomSecretsStatusView extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(
-                    'Approval links',
+                  TomText(
+                    tomId: 'status.links.linksText',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const Spacer(),
@@ -249,9 +269,9 @@ class TomSecretsStatusView extends StatelessWidget {
                 ],
               ),
               if (links.isEmpty)
-                const ListTile(
-                  key: Key('tsm-status-links-none'),
-                  title: Text('No paired device to approve for or from.'),
+                TomListTile(
+                  tomId: 'status.links.noLinksTile',
+                  key: const Key('tsm-status-links-none'),
                 ),
               for (final l in links)
                 ListTile(
@@ -261,12 +281,14 @@ class TomSecretsStatusView extends StatelessWidget {
                     'waiting' || 'connecting' => Icons.hourglass_empty,
                     _ => Icons.link_off,
                   }),
-                  title: Text(
-                    l['role'] == 'host'
-                        ? 'Approving for ${l['device']}'
-                        : '${l['device']} approves for this machine',
+                  title: TomText(
+                    tomId: 'status.links.linkText',
+                    params: {
+                      'host': l['role'] == 'host',
+                      'device': l['device'],
+                    },
                   ),
-                  subtitle: Text(tomSecretsLinkStateText(l)),
+                  subtitle: Text(tomSecretsText(tomSecretsLinkStateText(l))),
                 ),
             ],
           ),
@@ -278,8 +300,8 @@ class TomSecretsStatusView extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(
-                    'Hardening',
+                  TomText(
+                    tomId: 'status.hardening.hardeningText',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const Spacer(),
@@ -289,19 +311,25 @@ class TomSecretsStatusView extends StatelessWidget {
                 ],
               ),
               if (hardening == null || hardening.isEmpty)
-                const ListTile(title: Text('—')),
+                TomListTile(tomId: 'status.hardening.noneTile'),
               for (final MapEntry(:key, :value)
                   in (hardening ?? const {}).entries)
                 ListTile(
                   dense: true,
                   leading: Icon(value == true ? Icons.check : Icons.close),
-                  title: Text(switch (key) {
-                    'noCoreDumps' => 'No core dumps',
-                    'notDumpable' => 'Not attachable by a debugger',
-                    'memoryAccessDenied' =>
-                      'Memory not readable by other processes',
-                    _ => key,
-                  }),
+                  title: switch (key) {
+                    'noCoreDumps' => TomText(
+                      tomId: 'status.hardening.noCoreDumpsText',
+                    ),
+                    'notDumpable' => TomText(
+                      tomId: 'status.hardening.notDumpableText',
+                    ),
+                    'memoryAccessDenied' => TomText(
+                      tomId: 'status.hardening.memoryAccessDeniedText',
+                    ),
+                    // A protection this app does not know: its name.
+                    _ => Text(key),
+                  },
                 ),
             ],
           ),
@@ -314,19 +342,16 @@ class TomSecretsStatusView extends StatelessWidget {
 /// An approval link's state as the Status view says it (part-relay): a
 /// link the relay refused (no instance token, too many links) reads as an
 /// unreachable link, with the relay's reason.
-String tomSecretsLinkStateText(Map<String, Object?> link) {
-  final via = switch (link['via']) {
-    'relay' => ' through the relay server',
-    'address' => ' over the network or the VPN',
-    _ => '',
-  };
+TomSecretsTextRef tomSecretsLinkStateText(Map<String, Object?> link) {
   final reason = link['reason'];
-  return switch (link['state']) {
-    'connected' => 'connected$via',
-    'waiting' => 'waiting$via for the other device',
-    'connecting' => 'connecting…',
-    _ => 'unreachable$via${reason is String ? ': $reason' : ''}',
-  };
+  return (
+    id: 'status.links.stateMessage',
+    params: {
+      'state': link['state'],
+      'via': link['via'],
+      'reason': reason is String ? reason : null,
+    },
+  );
 }
 
 /// [at] in local time as `HH:MM`.

@@ -606,14 +606,22 @@ The screens are moving onto Tom Core's text resources and UI authorization
   per setting key, `hostSettings.<key>Field`: `tsm` keeps the client
   package's labels), Sharing with the shared vaults, the share dialogs and
   the relays, and the emergency sheet's text and PDF (read under the scope
-  the sheet was made in, `TomSecretsEmergencySheet.scope`). The entry types' names
+  the sheet was made in, `TomSecretsEmergencySheet.scope`); Settings,
+  Status, Import, Export, the New vault and Remove vault dialogs. The
+  settings search index is a list of references
+  (`tomSecretsDesktopSettingsIndex`, `TomSecretsSettingRef`): each setting's
+  title and search words are an element `settingsIndex.<id>Setting`
+  (`title`, `keywords`), each section's name `settingsIndex.sections.*`,
+  resolved under the shell's scope (`tomSecretsDesktopSettingsEntries`), so
+  the search finds settings in the shown language. The entry types' names
   and the standard field names are shared texts (`common.entryTypes`,
   `common.fields`; `tomSecretsTypeNameId`); the KDBX field keys written into
   vaults stay as they are. The other screens move
   in the following steps; until then a moved widget they construct is wrapped
   in `tomSecretsInScopeOf(context, ...)`, which finds the nearest Tom scope.
 - **Texts built in the state layer** (a grant's group, the `tsm get` chain,
-  a paired host's state and hardening warnings)
+  a paired host's state and hardening warnings, an age such as "5 min
+  ago", `tomSecretsAge`)
   are `TomSecretsTextRef`s (`lib/src/state/text_ref.dart`): a `Message`
   element and its parameters, rendered with `tomSecretsText` where they are
   shown.

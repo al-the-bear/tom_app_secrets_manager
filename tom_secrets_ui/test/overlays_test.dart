@@ -16,6 +16,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 50));
 
@@ -231,7 +232,10 @@ void main() {
     test('vault-aware: a system entry shows key, bindings and readers; '
         'uniform adds the login', () {
       expect(session.vaultAware, isTrue);
-      final stripe = tomSecretsEntryDetails(session, view('Stripe'));
+      // The readers' age is a text: rendered in the package's scope.
+      final stripe = inPackage(
+        () => tomSecretsEntryDetails(session, view('Stripe')),
+      );
       expect(stripe.first, 'stripe.key');
       expect(stripe.last, startsWith('1 client, last '));
       expect(tomSecretsEntryDetails(session, view('Twin')), ['(no key)']);

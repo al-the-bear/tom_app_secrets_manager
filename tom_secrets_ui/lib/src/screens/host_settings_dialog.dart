@@ -27,7 +27,7 @@ import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 import '../state/clients.dart' show tomSecretsSettingName;
 import '../state/service_connection.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
-import '../widgets/actions.dart' show TomSecretsActions, tomSecretsGraded;
+import '../widgets/actions.dart' show TomSecretsActions;
 import '../widgets/style.dart' show TomSecretsSpacing;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
 
@@ -348,29 +348,24 @@ class _HostSettingsState extends TomState<_HostSettingsDialog> {
           dense: true,
           title: TomText(tomId: id),
           subtitle: help,
-          // A plain button under the Select's grade: a Tom dropdown needs a
-          // hint, which a value the host sent outside the choices would show
-          // in a box taller than the dense tile's trailing slot.
-          trailing: tomSecretsGraded(
-            context,
-            tomSecretsHostSettingSelectId(k.key),
-            () => DropdownButton<String>(
-              key: Key('tsm-host-setting-${k.key}'),
-              value: k.choices.contains(_values[k.key]) ? _values[k.key] : null,
-              items: [
-                for (final c in k.choices)
-                  TomDropdownMenuItem(
+          trailing: TomDropdownButton<String>(
+            tomId: tomSecretsHostSettingSelectId(k.key),
+            itemHeight: kMinInteractiveDimension,
+            key: Key('tsm-host-setting-${k.key}'),
+            value: k.choices.contains(_values[k.key]) ? _values[k.key] : null,
+            items: [
+              for (final c in k.choices)
+                TomDropdownMenuItem(
+                  tomId: tomSecretsHostSettingOptionId(k.key, c),
+                  value: c,
+                  child: TomText(
                     tomId: tomSecretsHostSettingOptionId(k.key, c),
-                    value: c,
-                    child: TomText(
-                      tomId: tomSecretsHostSettingOptionId(k.key, c),
-                    ),
                   ),
-              ],
-              onChanged: _busy
-                  ? null
-                  : (v) => setState(() => _values[k.key] = v ?? ''),
-            ),
+                ),
+            ],
+            onChanged: _busy
+                ? null
+                : (v) => setState(() => _values[k.key] = v ?? ''),
           ),
         );
       case _:

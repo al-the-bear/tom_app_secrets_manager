@@ -229,6 +229,7 @@ class _EnvironmentsState extends TomState<TomSecretsEnvironmentsView> {
                 children: [
                   TomText(tomId: 'environments.header.fieldText'),
                   TomDropdownButton<String>(
+                    itemHeight: kMinInteractiveDimension,
                     tomId: 'environments.header.fieldSelect',
                     key: const Key('tsm-env-field'),
                     value: _field,

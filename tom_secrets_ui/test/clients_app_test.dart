@@ -10,6 +10,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_basics/utilities.dart';
@@ -889,7 +890,7 @@ void main() {
               inner<Text>(find.byKey(const Key('tsm-settings-apply-note'))),
             )
             .data,
-        tomSecretsSettingsApplyNote,
+        inPackage(() => TomTexts().text('settings.applyNoteText.label')),
       );
       expect(find.byKey(const Key('tsm-settings-save')), findsNothing);
       expect(message(tester), 'What this section shows is in effect.');

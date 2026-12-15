@@ -11,11 +11,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../state/session_state.dart';
+import '../widgets/actions.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
@@ -26,15 +28,15 @@ Future<bool> tomSecretsRemoveVaultDialog(
   TomSecretsOpenVault vault,
 ) async {
   final session = context.read<TomSecretsSession>();
-  final removed = await showDialog<bool>(
+  final removed = await TomDialogs.showDialog<bool>(
     context: context,
     builder: (_) => _RemoveVaultDialog(vault: vault, session: session),
   );
   return removed ?? false;
 }
 
-class _RemoveVaultDialog extends StatefulWidget {
-  const _RemoveVaultDialog({required this.vault, required this.session});
+class _RemoveVaultDialog extends TomStatefulWidget {
+  _RemoveVaultDialog({required this.vault, required this.session});
 
   final TomSecretsOpenVault vault;
   final TomSecretsSession session;
@@ -43,7 +45,8 @@ class _RemoveVaultDialog extends StatefulWidget {
   State<_RemoveVaultDialog> createState() => _RemoveVaultState();
 }
 
-class _RemoveVaultState extends State<_RemoveVaultDialog> {
+class _RemoveVaultState extends TomState<_RemoveVaultDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   bool _deleteFile = false;
   bool _cutHistory = false;
   bool _forgetKeys = false;
@@ -91,31 +94,36 @@ class _RemoveVaultState extends State<_RemoveVaultDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final locator = _locator;
     final github = locator is TomSecretsGitHubLocator;
-    final where = switch (locator) {
-      TomSecretsGitHubLocator() =>
-        'from GitHub (${locator.repositorySlug}/${locator.path})',
-      TomSecretsFileLocator() => 'from this disk (${locator.path})',
-      _ => '',
-    };
     final muted = TextStyle(color: Theme.of(context).hintColor);
     final store = widget.vault.store;
-    return AlertDialog(
-      title: Text('Remove the vault $store?'),
+    return TomAlertDialog(
+      tomId: 'removeVault.removeDialog',
+      params: {'store': store},
       content: SizedBox(
         width: 520,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '$store leaves the primary vault\'s list: no device serves it '
-              'any more.',
-            ),
+            TomText(tomId: 'removeVault.leavesText', params: {'store': store}),
             SizedBox(height: TomSecretsSpacing.s),
-            CheckboxListTile(
+            TomCheckboxListTile(
+              tomId: 'removeVault.deleteFileCheckbox',
+              params: switch (locator) {
+                TomSecretsGitHubLocator() => {
+                  'where': 'github',
+                  'repository': locator.repositorySlug,
+                  'path': locator.path,
+                },
+                TomSecretsFileLocator() => {
+                  'where': 'disk',
+                  'path': locator.path,
+                },
+                _ => {'where': null},
+              },
               key: const Key('tsm-remove-file'),
               contentPadding: EdgeInsets.zero,
               value: _deleteFile,
@@ -125,59 +133,42 @@ class _RemoveVaultState extends State<_RemoveVaultDialog> {
                       _deleteFile = v ?? false;
                       if (!_deleteFile) _cutHistory = false;
                     }),
-              title: Text('Also delete its file $where'),
-              subtitle: const Text(
-                'Off: the file stays where it is, and the vault can be added '
-                'again.',
-              ),
             ),
             if (_deleteFile && github)
-              CheckboxListTile(
+              TomCheckboxListTile(
+                tomId: 'removeVault.cutHistoryCheckbox',
+                params: {'repository': locator.repositorySlug},
                 key: const Key('tsm-remove-history'),
                 contentPadding: EdgeInsets.zero,
                 value: _cutHistory,
                 onChanged: _busy
                     ? null
                     : (v) => setState(() => _cutHistory = v ?? false),
-                title: Text(
-                  'Also remove its history: cut the history of '
-                  '${locator.repositorySlug}',
-                ),
-                subtitle: Text(
-                  'No commit keeps the file afterwards. Git cannot remove one '
-                  'file from the history alone: every vault in this '
-                  'repository keeps only its current state, as a compaction '
-                  'with nothing retained does. Other devices follow the new '
-                  'history by themselves.',
+                subtitle: TomText(
+                  tomId: 'removeVault.historyWarningText',
                   key: const Key('tsm-remove-history-warning'),
                 ),
               ),
-            CheckboxListTile(
+            TomCheckboxListTile(
+              tomId: 'removeVault.forgetKeysCheckbox',
               key: const Key('tsm-remove-forget'),
               contentPadding: EdgeInsets.zero,
               value: _forgetKeys,
               onChanged: _busy
                   ? null
                   : (v) => setState(() => _forgetKeys = v ?? false),
-              title: const Text('Forget its keys'),
-              subtitle: const Text(
-                'Off: its password, key file and repository key stay in the '
-                'primary vault, so adding the vault again asks for none of '
-                'them.',
-              ),
             ),
             if (_deleteFile && _forgetKeys)
-              Text(
-                'Nothing of $store is left afterwards.',
+              TomText(
+                tomId: 'removeVault.nothingLeftText',
+                params: {'store': store},
                 key: const Key('tsm-remove-nothing-left'),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               )
             else
-              Text(
-                _deleteFile
-                    ? 'Its keys are kept; the file is gone.'
-                    : 'The file and ${_forgetKeys ? 'nothing else' : 'its keys'} '
-                          'stay.',
+              TomText(
+                tomId: 'removeVault.keptText',
+                params: {'deleteFile': _deleteFile, 'forgetKeys': _forgetKeys},
                 style: muted,
               ),
             if (_error != null) ...[
@@ -191,18 +182,26 @@ class _RemoveVaultState extends State<_RemoveVaultDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
+        TomTextButton(
+          tomId: 'common.cancelButton',
+          onPressed: _busy
+              ? null
+              : _actions.trigger(
+                  'common.cancelButton',
+                  () => Navigator.of(context).pop(false),
+                ),
         ),
-        FilledButton(
+        TomFilledButton(
+          tomId: 'removeVault.removeButton',
+          params: {'store': store},
           key: const Key('tsm-remove-confirm'),
           style: FilledButton.styleFrom(
             backgroundColor: Theme.of(context).colorScheme.error,
             foregroundColor: Theme.of(context).colorScheme.onError,
           ),
-          onPressed: _busy ? null : () => unawaited(_remove()),
-          child: Text('Remove $store'),
+          onPressed: _busy
+              ? null
+              : _actions.trigger('removeVault.removeButton', _remove),
         ),
       ],
     );

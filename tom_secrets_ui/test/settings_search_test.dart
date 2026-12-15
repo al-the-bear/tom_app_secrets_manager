@@ -14,11 +14,92 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_basics/utilities.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart' show TomSwitch;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
 import 'package:tom_secrets_ui/settings_index_check.dart';
+import 'support/auth.dart';
 import 'support/scope.dart';
+import 'support/texts.dart';
+
+/// Settings of the index as they read in English, in full (tsm_i18n8): the
+/// anchor's id, the title, the section's key and the keywords.
+const _englishSample = [
+  (
+    'demo-leave',
+    'Leave the demo vault',
+    'machine',
+    ['demo', 'first run', 'own vault'],
+  ),
+  (
+    'refresh-open',
+    'While this app is open, check for changes every',
+    'machine',
+    ['refresh', 'sync', 'interval', 'seconds', 'minutes', 'fetch', 'poll'],
+  ),
+  (
+    'injection',
+    'Programs may be started with (injection variables)',
+    'machine',
+    ['injection', 'LD_PRELOAD', 'PYTHONPATH', 'NODE_OPTIONS', 'DYLD'],
+  ),
+  (
+    'unlock-pin',
+    'PIN for the quick unlock',
+    'unlock',
+    ['pin', 'quick unlock', 'lock', 'set', 'change', 'remove', 'rearm'],
+  ),
+  (
+    'hotkey-quickAccess.hotkey',
+    'Quick access hotkey (anywhere)',
+    'autoType',
+    ['hotkey', 'shortcut', 'quick access', 'keyboard'],
+  ),
+  (
+    'browsers',
+    'Browsers',
+    'integrations',
+    [
+      'browser',
+      'extension',
+      'chrome',
+      'chromium',
+      'edge',
+      'brave',
+      'firefox',
+      'native messaging',
+    ],
+  ),
+  (
+    'shared-config',
+    'The shared configuration (tsm.config)',
+    'shared',
+    ['tsm.config', 'dimensions', 'environments', 'yaml', 'shared'],
+  ),
+];
+
+/// The sections' names in English, by key.
+const _englishSections = {
+  'machine': 'This machine',
+  'unlock': 'Unlock',
+  'app': 'This app',
+  'autoType': 'Auto-type and quick access',
+  'integrations': 'Integrations',
+  'autofill': 'Password AutoFill',
+  'windowsPasskeys': 'Windows passkeys',
+  'shared': 'Shared by every device',
+};
+
+/// The entry at the dotted [id] of the package's English texts, or null.
+Object? _textEntry(String id) {
+  Object? node = packageTexts()[packageName];
+  for (final part in id.split('.')) {
+    if (node is! Map<String, dynamic>) return null;
+    node = node[part];
+  }
+  return node;
+}
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -63,12 +144,16 @@ void main() {
     }
   }
 
-  Future<void> settings(WidgetTester tester) async {
+  Future<void> settings(
+    WidgetTester tester, {
+    String scopePath = 'tom_secrets_ui',
+  }) async {
     tester.view.physicalSize = const Size(1700, 1100);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      inPackage(
+      inScopePath(
+        scopePath,
         () => TomSecretsApp(
           host: TomSecretsHost(
             service: FakeHost(service),
@@ -257,11 +342,182 @@ void main() {
       reason: 'setting widgets outside a TomSecretsSetting',
     );
     expect(
-      tomSecretsUnknownSettingIds(source, tomSecretsDesktopSettingsIndex),
+      tomSecretsUnknownSettingIds(
+        source,
+        tomSecretsDesktopSettingsIndex.map((e) => e.id),
+      ),
       isEmpty,
       reason: 'TomSecretsSetting ids without an index entry',
     );
     final ids = tomSecretsDesktopSettingsIndex.map((e) => e.id).toList();
     expect(ids.toSet(), hasLength(ids.length), reason: 'ids are unique');
+    final elements = tomSecretsDesktopSettingsIndex.map((e) => e.element);
+    expect(
+      elements.toSet(),
+      hasLength(ids.length),
+      reason: 'elements are unique',
+    );
+  });
+
+  test('the source check finds the Tom wrappers too: a Tom control outside '
+      'a TomSecretsSetting is reported, inside one or in a TomAlertDialog it '
+      'is not', () {
+    const loose = """
+Widget a() => TomSwitchListTile(tomId: 'x.ySwitch', value: true);
+Widget b() => TomDropdownButton<String>(tomId: 'x.zSelect', items: []);
+""";
+    expect(tomSecretsLooseSettingWidgets(loose), [
+      '1: TomSwitchListTile',
+      '2: TomDropdownButton',
+    ]);
+    const anchored = """
+Widget a() => TomSecretsSetting(
+  id: 'a',
+  child: TomSwitchListTile(tomId: 'x.ySwitch', value: true),
+);
+Widget b() => TomAlertDialog(
+  tomId: 'x.wDialog',
+  actions: [TomTextButton(tomId: 'x.okButton', onPressed: null)],
+);
+""";
+    expect(tomSecretsLooseSettingWidgets(anchored), isEmpty);
+  });
+
+  test('the run-time check counts the Tom wrappers as setting controls', () {
+    // A switch reads no text: no element needed.
+    final control = inPackage(() => TomSwitch(value: true, onChanged: (_) {}));
+    expect(tomSecretsIsSettingControl(control), isTrue);
+    expect(tomSecretsIsSettingControl(const SizedBox()), isFalse);
+  });
+
+  test('every setting of the index has its title and keywords in the '
+      'English texts, and every section its name', () {
+    for (final ref in tomSecretsDesktopSettingsIndex) {
+      final entry = _textEntry(ref.element);
+      expect(entry, isA<Map<String, dynamic>>(), reason: ref.element);
+      final map = entry! as Map<String, dynamic>;
+      expect(map['title'], isA<String>(), reason: '${ref.element}.title');
+      expect(map['keywords'], isA<String>(), reason: '${ref.element}.keywords');
+    }
+    for (final section in _englishSections.keys) {
+      final id = tomSecretsSettingsSectionTitleId(section);
+      expect(_textEntry('$id.title'), isA<String>(), reason: id);
+    }
+  });
+
+  test('the index resolved in English reads as it did before its texts '
+      'moved to resources', () {
+    final entries = inPackage(tomSecretsDesktopSettingsEntries);
+    expect(entries, hasLength(56));
+    expect(
+      entries.map((e) => e.id),
+      tomSecretsDesktopSettingsIndex.map((r) => r.id),
+    );
+    for (final (id, title, section, keywords) in _englishSample) {
+      final e = entries.singleWhere((e) => e.id == id);
+      expect(e.title, title, reason: id);
+      expect(e.section, section, reason: id);
+      expect(e.sectionTitle, _englishSections[section], reason: id);
+      expect(e.keywords, keywords, reason: id);
+    }
+    for (final e in entries) {
+      expect(e.sectionTitle, _englishSections[e.section], reason: e.id);
+      expect(e.keywords, isNotEmpty, reason: e.id);
+    }
+  });
+
+  test('a search finds the settings of a section by its shown name', () {
+    final search = TomSecretsSettingsSearch(
+      inPackage(tomSecretsDesktopSettingsEntries),
+    )..query = 'integrations';
+    expect(search.matching.map((e) => e.id), [
+      'integration-ssh',
+      'integration-ssh-hosts',
+      'integration-git',
+      'integration-aws',
+      'integration-aws-profiles',
+      'integration-aws-add',
+      'integration-docker',
+      'integration-docker-registries',
+      'integration-docker-add',
+      'integration-docker-every',
+      'browser-development-extension',
+      'browsers',
+    ]);
+    expect(
+      search.showsSection(TomSecretsSettingsSections.integrations),
+      isTrue,
+    );
+    expect(search.showsSection(TomSecretsSettingsSections.machine), isFalse);
+    // The key is no shown name: it finds nothing by itself.
+    search.query = 'windowsPasskeys';
+    expect(search.matching, isEmpty);
+  });
+
+  group('texts and grades (tsm_i18n8)', () {
+    testWidgets('the Settings screen mounted under another scope reads its '
+        'texts there, and its search finds a setting by its title and by '
+        'its section name', (tester) async {
+      installTexts(at: ['a.b']);
+      await settings(tester, scopePath: 'a.b');
+      expect(find.text('This machine'), findsWidgets);
+      expect(find.text('Lock when the system sleeps'), findsOneWidget);
+      expect(find.text('Stop the service'), findsOneWidget);
+      expect(find.textContaining(' (default)'), findsWidgets);
+      expect(hint(tester), 'Search settings');
+
+      // By its title: words only the title holds.
+      await tester.enterText(
+        find.byKey(const Key('tsm-search')),
+        'fetched vault files',
+      );
+      await tester.pumpAndSettle();
+      expect(shown(tester, 'cache'), isTrue);
+      expect(shown(tester, 'capture'), isFalse);
+      expect(
+        find.byKey(const Key('tsm-settings-search-result-cache')),
+        findsOneWidget,
+      );
+
+      // By its section's shown name.
+      await tester.enterText(find.byKey(const Key('tsm-search')), 'This app');
+      await tester.pumpAndSettle();
+      expect(shown(tester, 'capture'), isTrue);
+      expect(shown(tester, 'breach-check'), isTrue);
+      expect(shown(tester, 'cache'), isFalse);
+    });
+
+    testWidgets('a policy hides "Stop the service", makes the injection '
+        'variables read-only and refuses setting the machine up again', (
+      tester,
+    ) async {
+      await installPolicy({
+        'tom_secrets_ui.settings.app.stopButton': 'none',
+        'tom_secrets_ui.settings.machine.injectionField': 'read',
+        'tom_secrets_ui.settings.machine.setUpAgainButton': 'none',
+      });
+      await settings(tester);
+      expect(find.text('Lock when the system sleeps'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: setting('stop'),
+          matching: find.text('Stop the service'),
+        ),
+        findsNothing,
+      );
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-settings-injection'))),
+        findsWidgets,
+      );
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-settings-link'))),
+        findsNothing,
+      );
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('settings.machine.setUpAgainButton', () => ran = true)();
+      expect(ran, isFalse);
+    });
   });
 }

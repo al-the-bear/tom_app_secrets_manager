@@ -193,17 +193,3 @@ final class TomSecretsImportMapping {
       if (s.trim().isNotEmpty) s.trim(),
   ];
 }
-
-/// The outcomes as the report names them, in the order it lists them.
-const Map<TomSecretsImportOutcome, String> tomSecretsImportOutcomeLabels = {
-  TomSecretsImportOutcome.added: 'added',
-  TomSecretsImportOutcome.updated: 'updated',
-  TomSecretsImportOutcome.conflict: 'imported as conflicts',
-  TomSecretsImportOutcome.unchanged: 'unchanged, skipped',
-  TomSecretsImportOutcome.notInExport: 'no longer in the export, kept',
-  TomSecretsImportOutcome.leftOut: 'left out (archived)',
-  TomSecretsImportOutcome.notImported: 'not imported',
-  // Kept as KeePassXC keeps them (`KPEX_PASSKEY_*` in the login), where the
-  // passkey providers (AutoFill, Windows, the browser extension) find them.
-  TomSecretsImportOutcome.passkeyKept: 'passkeys kept in their logins',
-};

@@ -114,8 +114,9 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
   final FocusNode _search = FocusNode(debugLabel: 'search');
   final TextEditingController _query = TextEditingController();
   // On Settings the top bar searches the settings (tsm_ux5).
-  final TomSecretsSettingsSearch _settingsSearch = TomSecretsSettingsSearch(
-    tomSecretsDesktopSettingsIndex,
+  // Its index read in the shown language (tsm_i18n8).
+  late final _settingsSearch = TomSecretsSettingsSearch(
+    widget.constructionScope.runInScope(tomSecretsDesktopSettingsEntries),
   );
   final TextEditingController _settingsQuery = TextEditingController();
   TomSecretsDestination _destination = TomSecretsDestination.vaults;
@@ -837,12 +838,10 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                           TomSecretsPairingView(),
                         TomSecretsDestination.sharing =>
                           TomSecretsSharingView(),
-                        TomSecretsDestination.import =>
-                          const TomSecretsImportView(),
+                        TomSecretsDestination.import => TomSecretsImportView(),
                         TomSecretsDestination.settings =>
                           TomSecretsSettingsView(search: _settingsSearch),
-                        TomSecretsDestination.status =>
-                          const TomSecretsStatusView(),
+                        TomSecretsDestination.status => TomSecretsStatusView(),
                       },
                     ),
                   ],

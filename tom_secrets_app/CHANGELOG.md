@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.66
+
+- Settings (its search finds settings by their translated titles and words),
+  Status, Import, Export and the vault dialogs read their texts from
+  resources and check every button and field against the UI authorization
+  (no visible change but counts of one in the singular: "1 vault, 1 item",
+  "1 day ago").
+
 ## 0.1.65
 
 - Keys, Pairing (with a paired host's settings), Sharing, the shared

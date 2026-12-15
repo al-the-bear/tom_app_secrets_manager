@@ -20,7 +20,9 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/auth.dart';
 import 'support/scope.dart';
+import 'support/texts.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -135,12 +137,16 @@ void main() {
     }
   }
 
-  Future<void> unlocked(WidgetTester tester) async {
+  Future<void> unlocked(
+    WidgetTester tester, {
+    String scopePath = 'tom_secrets_ui',
+  }) async {
     tester.view.physicalSize = const Size(1700, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      inPackage(
+      inScopePath(
+        scopePath,
         () => TomSecretsApp(
           host: TomSecretsHost(
             service: FakeHost(service),
@@ -204,7 +210,11 @@ void main() {
     await pick(tester, '/demo/bitwarden.json');
     expect(
       tester
-          .widget<ChoiceChip>(inner<ChoiceChip>(find.byKey(const Key('tsm-import-format-bitwardenJson'))))
+          .widget<ChoiceChip>(
+            inner<ChoiceChip>(
+              find.byKey(const Key('tsm-import-format-bitwardenJson')),
+            ),
+          )
           .selected,
       isTrue,
     );
@@ -248,7 +258,11 @@ void main() {
     await pick(tester, '/demo/firefox.csv');
     expect(
       tester
-          .widget<ChoiceChip>(inner<ChoiceChip>(find.byKey(const Key('tsm-import-format-firefoxCsv'))))
+          .widget<ChoiceChip>(
+            inner<ChoiceChip>(
+              find.byKey(const Key('tsm-import-format-firefoxCsv')),
+            ),
+          )
           .selected,
       isTrue,
     );
@@ -295,7 +309,7 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-import-kdbx-run')));
     await wait(tester, 6);
     expect(
-      find.text('1 entries in 1 groups copied into primary › team.'),
+      find.text('1 entry in 1 group copied into primary › team.'),
       findsOneWidget,
     );
     final login = byTitle(await stored(tester), 'Kp login');
@@ -374,5 +388,116 @@ void main() {
     ))!;
     expect(byTitle(copy, 'Main'), isNotNull);
     expect(byTitle(copy, tomSecretsMetadataTitle), isNull);
+  });
+
+  group('texts and grades (tsm_i18n8)', () {
+    final groupField = find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('tsm-import-group-'),
+    );
+
+    void firefoxCsv() => files.disk['/demo/firefox.csv'] = Uint8List.fromList(
+      utf8.encode(
+        '"url","username","password","httpRealm","formActionOrigin","guid",'
+        '"timeCreated","timeLastUsed","timePasswordChanged"\n'
+        '"https://ff.example.com","demo-ff","demo-ff-pw",,"",'
+        '"{x}","1","1","1"\n',
+      ),
+    );
+
+    Future<void> openExport(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Tree'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('tsm-vault-primary')),
+          matching: find.byType(PopupMenuButton<String>),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-vault-export-primary')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the Import screen mounted under another scope reads its '
+        'texts there', (tester) async {
+      installTexts(at: ['a.b']);
+      firefoxCsv();
+      await unlocked(tester, scopePath: 'a.b');
+      await pick(tester, '/demo/firefox.csv');
+      expect(find.text('1. The export'), findsOneWidget);
+      expect(find.text('Choose the export…'), findsOneWidget);
+      expect(find.text('2. Where each vault goes'), findsOneWidget);
+      expect(find.textContaining('1 vault, 1 item.'), findsOneWidget);
+      expect(absorbedAt(groupField.first), findsNothing);
+      await previewAndImport(tester);
+      expect(find.text('Delete the export'), findsOneWidget);
+      expect(
+        find.text(
+          'The export firefox.csv holds every password in plaintext. Delete '
+          'it once you no longer need it.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a policy hides "Delete the export", makes the group field '
+        'read-only and refuses deleting the export', (tester) async {
+      await installPolicy({
+        'tom_secrets_ui.import.report.deleteButton': 'none',
+        'tom_secrets_ui.import.mapping.groupField': 'read',
+      });
+      firefoxCsv();
+      await unlocked(tester);
+      await pick(tester, '/demo/firefox.csv');
+      expect(groupField, findsWidgets);
+      expect(absorbedAt(groupField.first), findsWidgets);
+      await previewAndImport(tester);
+      expect(find.byKey(const Key('tsm-import-summary')), findsOneWidget);
+      expect(find.text('Delete the export'), findsNothing);
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('import.report.deleteButton', () => ran = true)();
+      expect(ran, isFalse);
+    });
+
+    testWidgets('the Export dialog mounted under another scope reads its '
+        'texts there', (tester) async {
+      installTexts(at: ['a.b']);
+      await unlocked(tester, scopePath: 'a.b');
+      await openExport(tester);
+      expect(find.text('Export the vault primary'), findsOneWidget);
+      expect(find.text('KDBX (KeePass)'), findsOneWidget);
+      expect(find.text('CSV'), findsOneWidget);
+      expect(find.text("The copy's master password"), findsOneWidget);
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-export-password'))),
+        findsNothing,
+      );
+    });
+
+    testWidgets("a policy hides the Export dialog's CSV, makes the copy's "
+        'password read-only and refuses exporting', (tester) async {
+      await installPolicy({
+        'tom_secrets_ui.export.formats.csvChip': 'none',
+        'tom_secrets_ui.export.passwordField': 'read',
+        'tom_secrets_ui.export.runButton': 'none',
+      });
+      await unlocked(tester);
+      await openExport(tester);
+      expect(find.text('KDBX (KeePass)'), findsOneWidget);
+      expect(find.text('CSV'), findsNothing);
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-export-password'))),
+        findsWidgets,
+      );
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('export.runButton', () => ran = true)();
+      expect(ran, isFalse);
+    });
   });
 }

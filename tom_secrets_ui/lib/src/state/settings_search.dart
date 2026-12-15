@@ -10,18 +10,28 @@ library;
 
 import 'package:flutter/foundation.dart';
 
-/// One setting of a Settings screen: the [id] its anchor carries, its
-/// [title] as the screen names it, the [section] it is in, and [keywords]
-/// a user may search for instead.
+/// One setting of a Settings screen as the search works on it: the [id]
+/// its anchor carries, its [title] as the screen names it, the key of the
+/// [section] it is in (what a section gate names it by), the section's
+/// shown name [sectionTitle], and [keywords] a user may search for instead.
 @immutable
 final class TomSecretsSettingEntry {
-  /// An entry.
+  /// An entry whose section is shown as its key [section].
   const TomSecretsSettingEntry(
     this.id,
     this.title,
     this.section, [
     this.keywords = const [],
-  ]);
+  ]) : _sectionTitle = null;
+
+  /// An entry of [section] whose shown name is [sectionTitle].
+  const TomSecretsSettingEntry.titled(
+    this.id,
+    this.title,
+    this.section, {
+    required String sectionTitle,
+    this.keywords = const [],
+  }) : _sectionTitle = sectionTitle;
 
   /// The anchor's id, unique in its index.
   final String id;
@@ -29,19 +39,25 @@ final class TomSecretsSettingEntry {
   /// The setting's name.
   final String title;
 
-  /// The section that holds it.
+  /// The key of the section that holds it.
   final String section;
+
+  final String? _sectionTitle;
+
+  /// The shown name of the section that holds it ([section] when the entry
+  /// names none).
+  String get sectionTitle => _sectionTitle ?? section;
 
   /// Other words it is found by.
   final List<String> keywords;
 
-  /// Whether every word of [query] is in the title, the section or a
+  /// Whether every word of [query] is in the title, the section's name or a
   /// keyword (any case); an empty query matches everything.
   bool matches(String query) {
     final words = query.toLowerCase().split(RegExp(r'\s+'))
       ..removeWhere((w) => w.isEmpty);
     if (words.isEmpty) return true;
-    final text = [title, section, ...keywords].join(' ').toLowerCase();
+    final text = [title, sectionTitle, ...keywords].join(' ').toLowerCase();
     return words.every(text.contains);
   }
 }
@@ -77,7 +93,7 @@ class TomSecretsSettingsSearch extends ChangeNotifier {
     return entry != null && entry.matches(_query);
   }
 
-  /// Whether some setting of [section] is shown.
+  /// Whether some setting of the section keyed [section] is shown.
   bool showsSection(String section) =>
       !active || index.any((e) => e.section == section && e.matches(_query));
 
