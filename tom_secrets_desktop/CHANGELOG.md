@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- On `tom_flutter_ui` 1.20.0 (tsm_i18n13).
+
 - German, French and Spanish (tsm_i18n12): the package's language files;
   the Windows passkey plugin's failures are worded from the texts by their
   code (`windowsPasskeys.failures.*`), in the app's language.

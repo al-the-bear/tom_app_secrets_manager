@@ -686,7 +686,6 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
               TomText(tomId: 'grants.toolbar.groupByText'),
               SizedBox(width: TomSecretsSpacing.s),
               TomDropdownButton<TomSecretsGrantGrouping>(
-                itemHeight: kMinInteractiveDimension,
                 tomId: 'grants.toolbar.groupSelect',
                 key: const Key('tsm-grants-group'),
                 value: _grouping,

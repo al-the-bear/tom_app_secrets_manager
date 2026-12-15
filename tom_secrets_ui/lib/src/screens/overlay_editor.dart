@@ -292,7 +292,6 @@ class _OverlayEditorState extends TomState<TomSecretsOverlayEditor> {
               ],
               TomText(tomId: 'overlays.reference.fieldText'),
               TomDropdownButton<String>(
-                itemHeight: kMinInteractiveDimension,
                 tomId: 'overlays.reference.fieldSelect',
                 key: const Key('tsm-overlay-field'),
                 value: _field,

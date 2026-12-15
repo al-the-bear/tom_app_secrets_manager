@@ -129,7 +129,6 @@ class _TomSecretsHealthViewState extends TomState<TomSecretsHealthView> {
           children: [
             if (stores.length > 1)
               TomDropdownButton<String?>(
-                itemHeight: kMinInteractiveDimension,
                 tomId: 'health.filters.storeSelect',
                 key: const Key('tsm-health-store'),
                 value: store,
@@ -147,7 +146,6 @@ class _TomSecretsHealthViewState extends TomState<TomSecretsHealthView> {
               ),
             TomText(tomId: 'health.filters.oldAfterText'),
             TomDropdownButton<int>(
-              itemHeight: kMinInteractiveDimension,
               tomId: 'health.filters.oldAfterSelect',
               key: const Key('tsm-health-old-after'),
               value: health.oldAfter.inDays,

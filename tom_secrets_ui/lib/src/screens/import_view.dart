@@ -589,7 +589,6 @@ class _ImportState extends TomState<TomSecretsImportView> {
                               const Icon(Icons.arrow_forward, size: 16),
                               SizedBox(width: TomSecretsSpacing.s),
                               TomDropdownButton<String>(
-                                itemHeight: kMinInteractiveDimension,
                                 tomId: 'import.mapping.storeSelect',
                                 key: Key('tsm-import-store-${v.id}'),
                                 value: _stores[v.id],
@@ -764,7 +763,6 @@ class _ImportState extends TomState<TomSecretsImportView> {
             ),
             SizedBox(width: TomSecretsSpacing.s),
             TomDropdownButton<String>(
-              itemHeight: kMinInteractiveDimension,
               tomId: 'import.keepass.storeSelect',
               key: const Key('tsm-import-kdbx-store'),
               value: store,

@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
+- On `tom_flutter_ui` 1.20.0, whose dropdowns give their items Flutter's
+  default height: the explicit `itemHeight: kMinInteractiveDimension` is
+  gone from every `TomDropdownButton` (tsm_i18n13); the screens look the
+  same.
+
 - German, French and Spanish (tsm_i18n12): `lib/resources/tom_secrets_ui_de.json`,
   `_fr.json`, `_es.json` with every entry of the English file, made through
   the XLIFF round trip (`buildkit :tom-resource-export` /

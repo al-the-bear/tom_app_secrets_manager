@@ -173,7 +173,6 @@ class _SettingsState extends TomState<TomSecretsMobileSettingsView> {
       child: TomListTile(
         tomId: tileId,
         trailing: TomDropdownButton<int>(
-          itemHeight: kMinInteractiveDimension,
           tomId: selectId,
           params: selectParams,
           key: Key('tsm-mobile-setting-$key'),

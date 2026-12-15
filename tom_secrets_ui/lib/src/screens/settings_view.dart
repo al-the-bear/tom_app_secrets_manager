@@ -369,7 +369,6 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
         children: [
           Expanded(child: TomText(tomId: textId)),
           TomDropdownButton<int>(
-            itemHeight: kMinInteractiveDimension,
             tomId: selectId,
             key: Key('tsm-settings-alerts-$key'),
             isDense: true,
@@ -846,7 +845,6 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
             children: [
               TomText(tomId: 'settings.machine.defaultEnvironmentText'),
               TomDropdownButton<String?>(
-                itemHeight: kMinInteractiveDimension,
                 tomId: 'settings.machine.defaultEnvironmentSelect',
                 key: const Key('tsm-settings-env'),
                 value: _draft['defaultEnvironment'] as String?,
@@ -2670,7 +2668,6 @@ class TomSecretsRefreshWhileOpenField extends TomStatelessWidget {
         children: [
           Flexible(child: TomText(tomId: 'settings.refreshOpen.intervalText')),
           TomDropdownButton<int>(
-            itemHeight: kMinInteractiveDimension,
             tomId: 'settings.refreshOpen.intervalSelect',
             key: const Key('tsm-settings-refresh-open'),
             value: current,

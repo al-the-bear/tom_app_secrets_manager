@@ -1365,7 +1365,6 @@ class _AuditState extends TomState<_AuditTab> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               TomDropdownButton<String?>(
-                itemHeight: kMinInteractiveDimension,
                 tomId: 'clients.audit.deviceSelect',
                 key: const Key('tsm-audit-device'),
                 value: _device,
@@ -1398,7 +1397,6 @@ class _AuditState extends TomState<_AuditTab> {
                 },
               ),
               TomDropdownButton<Duration>(
-                itemHeight: kMinInteractiveDimension,
                 tomId: 'clients.audit.periodSelect',
                 key: const Key('tsm-audit-period'),
                 value: _period,
@@ -1417,7 +1415,6 @@ class _AuditState extends TomState<_AuditTab> {
                 },
               ),
               TomDropdownButton<String?>(
-                itemHeight: kMinInteractiveDimension,
                 tomId: 'clients.audit.hostSelect',
                 key: const Key('tsm-audit-host'),
                 value: _host,
@@ -1434,7 +1431,6 @@ class _AuditState extends TomState<_AuditTab> {
                 onChanged: (h) => setState(() => _host = h),
               ),
               TomDropdownButton<String?>(
-                itemHeight: kMinInteractiveDimension,
                 tomId: 'clients.audit.outcomeSelect',
                 key: const Key('tsm-audit-outcome'),
                 value: _outcome,

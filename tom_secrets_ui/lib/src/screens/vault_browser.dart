@@ -1106,7 +1106,6 @@ class _ListFilters extends TomStatelessWidget {
           style: Theme.of(context).textTheme.titleSmall,
         ),
         TomDropdownButton<String?>(
-          itemHeight: kMinInteractiveDimension,
           tomId: 'vaults.filters.vaultSelect',
           key: const Key('tsm-filter-vault'),
           isExpanded: true,
@@ -1128,7 +1127,6 @@ class _ListFilters extends TomStatelessWidget {
           style: Theme.of(context).textTheme.titleSmall,
         ),
         TomDropdownButton<TomSecretsEntryType?>(
-          itemHeight: kMinInteractiveDimension,
           tomId: 'vaults.filters.typeSelect',
           key: const Key('tsm-filter-type'),
           isExpanded: true,
@@ -1159,7 +1157,6 @@ class _ListFilters extends TomStatelessWidget {
           style: Theme.of(context).textTheme.titleSmall,
         ),
         TomDropdownButton<String?>(
-          itemHeight: kMinInteractiveDimension,
           tomId: 'vaults.filters.tagSelect',
           key: const Key('tsm-filter-tag'),
           isExpanded: true,

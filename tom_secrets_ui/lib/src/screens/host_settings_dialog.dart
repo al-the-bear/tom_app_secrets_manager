@@ -402,7 +402,6 @@ class _HostSettingsState extends TomState<_HostSettingsDialog> {
           subtitle: help,
           trailing: TomDropdownButton<String>(
             tomId: tomSecretsHostSettingSelectId(k.key),
-            itemHeight: kMinInteractiveDimension,
             key: Key('tsm-host-setting-${k.key}'),
             value: k.choices.contains(_values[k.key]) ? _values[k.key] : null,
             items: [

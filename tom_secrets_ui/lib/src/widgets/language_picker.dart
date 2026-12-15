@@ -72,7 +72,6 @@ class _LanguagePickerState extends TomState<TomSecretsLanguagePicker> {
             TomText(tomId: 'language.languageText'),
             const SizedBox(width: 8),
             TomDropdownButton<String>(
-              itemHeight: kMinInteractiveDimension,
               tomId: 'language.languageSelect',
               key: const Key('tsm-language'),
               value: language.code,

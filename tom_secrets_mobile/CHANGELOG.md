@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- On `tom_flutter_ui` 1.20.0: Settings' dropdown passes no item height of
+  its own (tsm_i18n13).
+
 - German, French and Spanish (tsm_i18n12): the package's language files,
   the app's assembled `assets/resources/tom_secrets_mobile_{de,fr,es}.json`;
   the language on the setup screen's top and in Settings (This app), kept

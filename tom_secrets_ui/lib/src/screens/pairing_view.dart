@@ -293,7 +293,6 @@ class _PairingState extends TomState<TomSecretsPairingView> {
         children: [
           TomText(tomId: 'pairing.window.relayText'),
           TomDropdownButton<String>(
-            itemHeight: kMinInteractiveDimension,
             tomId: 'pairing.window.relaySelect',
             key: const Key('tsm-pair-relay'),
             value: relays.any((r) => r.text == current) ? current : '',

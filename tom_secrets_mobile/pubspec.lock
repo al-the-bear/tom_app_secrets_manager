@@ -845,10 +845,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_flutter_ui
-      sha256: aff953386449c42b27e13316147c21fd9014a64e7416e8f04fa20205b0934761
+      sha256: "677b119a4362e4cae9943227eb919907dbfbb175eeafe3503e8d9f78038e853f"
       url: "https://pub.dev"
     source: hosted
-    version: "1.19.0"
+    version: "1.20.0"
   tom_flutter_ui_forms:
     dependency: transitive
     description:

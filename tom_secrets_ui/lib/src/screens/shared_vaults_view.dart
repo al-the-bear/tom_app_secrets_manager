@@ -573,7 +573,6 @@ class _SharedVaultsState extends TomState<TomSecretsSharedVaultsSection> {
             children: [
               TomText(tomId: 'sharedVaults.mailbox.mailboxText'),
               TomDropdownButton<String>(
-                itemHeight: kMinInteractiveDimension,
                 tomId: 'sharedVaults.mailbox.mailboxSelect',
                 key: Key('tsm-shared-mailbox-$store'),
                 value: current?.text ?? '',
