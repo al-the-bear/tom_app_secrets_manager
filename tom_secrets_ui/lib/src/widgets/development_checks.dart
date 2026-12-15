@@ -12,38 +12,53 @@ import 'package:tom_core_kernel/tom_core_kernel.dart'
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
+import '../state/text_ref.dart' show tomSecretsId;
 import 'actions.dart';
 
 /// The `Checkbox` element of relaxing [r] (its label says what it means).
 String tomSecretsRelaxationCheckboxId(TomSecretsDevelopmentRelaxation r) =>
     switch (r) {
-      TomSecretsDevelopmentRelaxation.injectionVariables =>
+      TomSecretsDevelopmentRelaxation.injectionVariables => tomSecretsId(
         'developmentChecks.injectionVariablesCheckbox',
-      TomSecretsDevelopmentRelaxation.folderPin =>
+      ),
+      TomSecretsDevelopmentRelaxation.folderPin => tomSecretsId(
         'developmentChecks.folderPinCheckbox',
-      TomSecretsDevelopmentRelaxation.pins => 'developmentChecks.pinsCheckbox',
-      TomSecretsDevelopmentRelaxation.tsmRunCommand =>
+      ),
+      TomSecretsDevelopmentRelaxation.pins => tomSecretsId(
+        'developmentChecks.pinsCheckbox',
+      ),
+      TomSecretsDevelopmentRelaxation.tsmRunCommand => tomSecretsId(
         'developmentChecks.tsmRunCommandCheckbox',
-      TomSecretsDevelopmentRelaxation.prompts =>
+      ),
+      TomSecretsDevelopmentRelaxation.prompts => tomSecretsId(
         'developmentChecks.promptsCheckbox',
-      TomSecretsDevelopmentRelaxation.folderDecision =>
+      ),
+      TomSecretsDevelopmentRelaxation.folderDecision => tomSecretsId(
         'developmentChecks.folderDecisionCheckbox',
+      ),
     };
 
 /// The `Text` element of [r] in the prompt's line, short.
 String tomSecretsRelaxationShortId(TomSecretsDevelopmentRelaxation r) =>
     switch (r) {
-      TomSecretsDevelopmentRelaxation.injectionVariables =>
+      TomSecretsDevelopmentRelaxation.injectionVariables => tomSecretsId(
         'developmentChecks.injectionVariablesText',
-      TomSecretsDevelopmentRelaxation.folderPin =>
+      ),
+      TomSecretsDevelopmentRelaxation.folderPin => tomSecretsId(
         'developmentChecks.folderPinText',
-      TomSecretsDevelopmentRelaxation.pins => 'developmentChecks.pinsText',
-      TomSecretsDevelopmentRelaxation.tsmRunCommand =>
+      ),
+      TomSecretsDevelopmentRelaxation.pins => tomSecretsId(
+        'developmentChecks.pinsText',
+      ),
+      TomSecretsDevelopmentRelaxation.tsmRunCommand => tomSecretsId(
         'developmentChecks.tsmRunCommandText',
-      TomSecretsDevelopmentRelaxation.prompts =>
+      ),
+      TomSecretsDevelopmentRelaxation.prompts => tomSecretsId(
         'developmentChecks.promptsText',
-      TomSecretsDevelopmentRelaxation.folderDecision =>
+      ),
+      TomSecretsDevelopmentRelaxation.folderDecision => tomSecretsId(
         'developmentChecks.folderDecisionText',
+      ),
     };
 
 /// The prompt's line for a request of development secrets relaxing
@@ -59,8 +74,7 @@ String tomSecretsDevelopmentLine(
     params: {
       'relaxations': [
         for (final r in TomSecretsDevelopmentRelaxation.values)
-          if (relaxations.contains(r))
-            texts.text('${tomSecretsRelaxationShortId(r)}.label'),
+          if (relaxations.contains(r)) _shortLabel(texts, r),
       ],
     },
   );
@@ -156,3 +170,10 @@ tomSecretsShowDevelopmentChecksDialog(
     );
   },
 );
+
+/// The short label of [relaxation] (its element answered by
+/// [tomSecretsRelaxationShortId]).
+String _shortLabel(TomTexts texts, TomSecretsDevelopmentRelaxation relaxation) {
+  final label = '${tomSecretsRelaxationShortId(relaxation)}.label';
+  return texts.text(label);
+}

@@ -18,11 +18,11 @@ void main() {
   });
 
   test('an action the policy sets to none is refused when triggered', () async {
-    await installPolicy({'tom_secrets_ui.common.deleteButton': 'none'});
+    await installPolicy({'tom_secrets_ui.import.report.deleteButton': 'none'});
     var ran = false;
     inPackage(
       TomSecretsActions.new,
-    ).trigger('common.deleteButton', () => ran = true)();
+    ).trigger('import.report.deleteButton', () => ran = true)();
     expect(ran, isFalse);
   });
 }

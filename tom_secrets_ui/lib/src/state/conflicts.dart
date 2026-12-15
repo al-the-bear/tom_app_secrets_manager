@@ -24,15 +24,13 @@ import 'text_ref.dart';
 const String tomSecretsConflictKind = 'tsm-attribute';
 
 /// The label of the side the merge kept.
-const TomSecretsTextRef tomSecretsKeptSide = (
-  id: 'conflicts.resolve.keptSideMessage',
-  params: {},
+final TomSecretsTextRef tomSecretsKeptSide = tomSecretsRef(
+  'conflicts.resolve.keptSideMessage',
 );
 
 /// The label of the side the merge replaced.
-const TomSecretsTextRef tomSecretsReplacedSide = (
-  id: 'conflicts.resolve.replacedSideMessage',
-  params: {},
+final TomSecretsTextRef tomSecretsReplacedSide = tomSecretsRef(
+  'conflicts.resolve.replacedSideMessage',
 );
 
 /// One version of a conflicted attribute.
@@ -48,10 +46,13 @@ final class TomSecretsConflictValue {
   /// The value as the user reads it (an attachment: its name and size), in
   /// the scope of [texts] (else the current one).
   String shown([TomTexts? texts]) => switch (bytes) {
-    final b? => tomSecretsText((
-      id: 'conflicts.resolve.attachmentMessage',
-      params: {'name': text, 'size': b.length},
-    ), texts),
+    final b? => tomSecretsText(
+      tomSecretsRef(
+        'conflicts.resolve.attachmentMessage',
+        params: {'name': text, 'size': b.length},
+      ),
+      texts,
+    ),
     null => text,
   };
 
@@ -129,13 +130,15 @@ final class TomSecretsConflictRow extends TomMergeRow {
   String get key => TomMergeRow.joinKey([ref.store, ref.uuid.uuid, attribute]);
 
   @override
-  String get headline => _text((
-    id: 'conflicts.resolve.headlineMessage',
-    params: {
-      'title': title,
-      'attribute': _text(tomSecretsAttributeLabel(attribute)),
-    },
-  ));
+  String get headline => _text(
+    tomSecretsRef(
+      'conflicts.resolve.headlineMessage',
+      params: {
+        'title': title,
+        'attribute': _text(tomSecretsAttributeLabel(attribute)),
+      },
+    ),
+  );
 
   @override
   String get subtitle => where;
@@ -176,18 +179,18 @@ final class TomSecretsConflictRow extends TomMergeRow {
 /// `tomSecretsText` where it is shown (a field's name is data).
 TomSecretsTextRef tomSecretsAttributeLabel(String attribute) =>
     switch (attribute) {
-      'tags' => (id: 'conflicts.attributes.tagsMessage', params: const {}),
-      'expiry' => (id: 'conflicts.attributes.expiryMessage', params: const {}),
-      'group' => (id: 'conflicts.attributes.groupMessage', params: const {}),
+      'tags' => tomSecretsRef('conflicts.attributes.tagsMessage'),
+      'expiry' => tomSecretsRef('conflicts.attributes.expiryMessage'),
+      'group' => tomSecretsRef('conflicts.attributes.groupMessage'),
       _ when attribute.startsWith('field:') => tomSecretsLiteral(
         attribute.substring(6),
       ),
-      _ when attribute.startsWith('binary:') => (
-        id: 'conflicts.attributes.attachmentMessage',
+      _ when attribute.startsWith('binary:') => tomSecretsRef(
+        'conflicts.attributes.attachmentMessage',
         params: {'name': attribute.substring(7)},
       ),
-      _ when attribute.startsWith('custom:') => (
-        id: 'conflicts.attributes.customDataMessage',
+      _ when attribute.startsWith('custom:') => tomSecretsRef(
+        'conflicts.attributes.customDataMessage',
         params: {'key': attribute.substring(7)},
       ),
       _ => tomSecretsLiteral(attribute),
@@ -333,12 +336,9 @@ List<TomSecretsConflictRow> tomSecretsConflictRows(
           if (!seen.add(attribute)) continue;
           final TomSecretsTextRef? absent;
           if (attribute == 'group') {
-            absent = (id: 'conflicts.resolve.noGroupMessage', params: const {});
+            absent = tomSecretsRef('conflicts.resolve.noGroupMessage');
           } else if (loser == null) {
-            absent = (
-              id: 'conflicts.resolve.replacedGoneMessage',
-              params: const {},
-            );
+            absent = tomSecretsRef('conflicts.resolve.replacedGoneMessage');
           } else {
             absent = null;
           }

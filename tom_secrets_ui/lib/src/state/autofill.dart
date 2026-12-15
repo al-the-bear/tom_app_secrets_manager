@@ -604,8 +604,8 @@ class TomSecretsAutofill extends ChangeNotifier {
           // No vault holds its site: it waits for the user's choice.
           waiting.add((id: p.id, passkey: p.passkey, vaults: e.vaults));
         } on Object catch (e) {
-          _error = (
-            id: 'autofill.passkeyNotSavedMessage',
+          _error = tomSecretsRef(
+            'autofill.passkeyNotSavedMessage',
             params: {'site': p.passkey.relyingParty, 'error': '$e'},
           );
         }

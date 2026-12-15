@@ -108,10 +108,16 @@ class _WizardState extends TomState<TomSecretsFirstRunWizard> {
   /// The chip's caption of step [step] (numbered [number]).
   String _stepLabel(TomSecretsFirstRunStep step, int number) {
     final path = TomCtr.resolvePath(switch (step) {
-      TomSecretsFirstRunStep.primary => 'firstRun.steps.vaultText',
-      TomSecretsFirstRunStep.protection => 'firstRun.steps.protectionText',
-      TomSecretsFirstRunStep.machine => 'firstRun.steps.machineText',
-      TomSecretsFirstRunStep.done => 'firstRun.steps.doneText',
+      TomSecretsFirstRunStep.primary => tomSecretsId(
+        'firstRun.steps.vaultText',
+      ),
+      TomSecretsFirstRunStep.protection => tomSecretsId(
+        'firstRun.steps.protectionText',
+      ),
+      TomSecretsFirstRunStep.machine => tomSecretsId(
+        'firstRun.steps.machineText',
+      ),
+      TomSecretsFirstRunStep.done => tomSecretsId('firstRun.steps.doneText'),
     }, widget.constructionScope);
     return TomCtr.text(path, 'label', {'number': number});
   }
@@ -296,8 +302,8 @@ class _WizardState extends TomState<TomSecretsFirstRunWizard> {
         else
           TomFilledButton(
             tomId: last
-                ? 'firstRun.navigation.setupButton'
-                : 'firstRun.navigation.nextButton',
+                ? tomSecretsId('firstRun.navigation.setupButton')
+                : tomSecretsId('firstRun.navigation.nextButton'),
             key: Key(last ? 'tsm-fr-setup' : 'tsm-fr-next'),
             onPressed: blocker != null
                 ? null
@@ -956,9 +962,11 @@ class _WizardState extends TomState<TomSecretsFirstRunWizard> {
               _copyRow(
                 key: const Key('tsm-fr-keyfile-save'),
                 saved: m.keyFileSaved,
-                savedId: 'firstRun.protection.keyFileSavedText',
-                unsavedId: 'firstRun.protection.keyFileUnsavedText',
-                buttonId: 'firstRun.protection.keyFileSaveButton',
+                savedId: tomSecretsId('firstRun.protection.keyFileSavedText'),
+                unsavedId: tomSecretsId(
+                  'firstRun.protection.keyFileUnsavedText',
+                ),
+                buttonId: tomSecretsId('firstRun.protection.keyFileSaveButton'),
                 onSave: files == null
                     ? null
                     : () => _saveCopy(
@@ -1013,9 +1021,15 @@ class _WizardState extends TomState<TomSecretsFirstRunWizard> {
               _copyRow(
                 key: const Key('tsm-fr-repokey-save'),
                 saved: m.repositoryKeySaved,
-                savedId: 'firstRun.protection.repositoryKeySavedText',
-                unsavedId: 'firstRun.protection.repositoryKeyUnsavedText',
-                buttonId: 'firstRun.protection.repositoryKeySaveButton',
+                savedId: tomSecretsId(
+                  'firstRun.protection.repositoryKeySavedText',
+                ),
+                unsavedId: tomSecretsId(
+                  'firstRun.protection.repositoryKeyUnsavedText',
+                ),
+                buttonId: tomSecretsId(
+                  'firstRun.protection.repositoryKeySaveButton',
+                ),
                 onSave: files == null
                     ? null
                     : () => _saveCopy(
@@ -1314,12 +1328,12 @@ class _WizardState extends TomState<TomSecretsFirstRunWizard> {
         SizedBox(height: TomSecretsSpacing.s),
         offer(
           TomSecretsFirstRunActions.import,
-          'firstRun.done.importTile',
+          tomSecretsId('firstRun.done.importTile'),
           Icons.move_to_inbox_outlined,
         ),
         offer(
           TomSecretsFirstRunActions.pair,
-          'firstRun.done.pairTile',
+          tomSecretsId('firstRun.done.pairTile'),
           Icons.devices_outlined,
         ),
       ],

@@ -19,7 +19,7 @@ import 'package:http/http.dart' as http;
 import 'package:tom_core_storage/settings.dart' show TomSecretStore;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
-    show TomSecretsPreferences, TomSecretsTextRef;
+    show tomSecretsRef, TomSecretsPreferences, TomSecretsTextRef;
 
 import 'mobile_engine.dart';
 
@@ -159,7 +159,7 @@ final class TomSecretsMobileSetup {
     if (text.isEmpty) {
       throw TomSecretsMobileSetupException(
         'Name the primary vault: github:owner/repository/primary.kdbx.',
-        (id: 'setup.problems.noLocatorMessage', params: const {}),
+        tomSecretsRef('setup.problems.noLocatorMessage'),
       );
     }
     final parsed = TomSecretsVaultLocator.parse(text);
@@ -167,22 +167,22 @@ final class TomSecretsMobileSetup {
       throw TomSecretsMobileSetupException(
         'On a phone the primary is a github: vault '
         '(github:owner/repository/primary.kdbx).',
-        (id: 'setup.problems.notGitHubMessage', params: const {}),
+        tomSecretsRef('setup.problems.notGitHubMessage'),
       );
     }
     if (parsed.fileName.endsWith(tomSecretsOuterSuffix)) {
       throw TomSecretsMobileSetupException(
         'An outer-encrypted primary needs its repository key: pair with a '
         'desktop.',
-        (id: 'setup.problems.outerEncryptedMessage', params: const {}),
+        tomSecretsRef('setup.problems.outerEncryptedMessage'),
       );
     }
     if (token.trim().isEmpty) {
       throw TomSecretsMobileSetupException(
         'A GitHub token is needed: a fine-grained token for '
         '${parsed.repositorySlug} (contents read and write).',
-        (
-          id: 'setup.problems.tokenNeededMessage',
+        tomSecretsRef(
+          'setup.problems.tokenNeededMessage',
           params: {'repository': parsed.repositorySlug},
         ),
       );
@@ -251,10 +251,10 @@ final class TomSecretsMobileSetup {
   }) async {
     final given = _byHand(locator, token);
     if (masterPassword.isEmpty) {
-      throw TomSecretsMobileSetupException('Choose a master password.', (
-        id: 'setup.problems.noMasterPasswordMessage',
-        params: const {},
-      ));
+      throw TomSecretsMobileSetupException(
+        'Choose a master password.',
+        tomSecretsRef('setup.problems.noMasterPasswordMessage'),
+      );
     }
     final name = device.trim();
     final slot = await TomSecretsSlotKeyPair.generate();

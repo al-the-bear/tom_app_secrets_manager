@@ -182,7 +182,9 @@ class _RotateState extends TomState<TomSecretsRotateDialog> {
     if (moved != null || _outerMode != null) {
       final add = _outerMode == 'add';
       return TomAlertDialog(
-        tomId: add ? 'rotate.outer.addDialog' : 'rotate.outer.removeDialog',
+        tomId: add
+            ? tomSecretsId('rotate.outer.addDialog')
+            : tomSecretsId('rotate.outer.removeDialog'),
         params: {'store': widget.store},
         key: const Key('tsm-rotate'),
         content: SizedBox(

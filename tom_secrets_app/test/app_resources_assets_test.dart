@@ -29,10 +29,13 @@ void main() {
       );
       final texts = TomTextResourceProvider.getAppResources();
       expect(texts.getText('ui.common.okButton.label'), 'OK');
-      expect(texts.getText('desktop.common.cancelButton.label'), 'Cancel');
+      expect(
+        texts.getText('desktop.files.useKeyFileButton.label'),
+        'Use as key file',
+      );
       for (final path in [
         'ui.common.saveButton',
-        'desktop.common.deleteButton',
+        'desktop.files.useKeyFileButton',
         'ui.vaults.notDeclaredButton',
       ]) {
         expect(

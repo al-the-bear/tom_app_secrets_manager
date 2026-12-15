@@ -15,6 +15,8 @@
 /// be named in the URL: the user selects them under Repository access.
 library;
 
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
+
 import 'service_connection.dart';
 import 'text_ref.dart';
 
@@ -52,12 +54,15 @@ final RegExp _slug = RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$');
 /// set, and the permissions are those the vaults need (Contents: read and
 /// write; Metadata: read). Throws [ArgumentError] for a value GitHub would
 /// not take (several owners, an owner that is no slug, an expiry outside
-/// 1..366).
+/// 1..366). The name and the description, which the user reads on GitHub's
+/// page, are worded in [texts] (by default under the current scope).
 Uri tomSecretsNewTokenUrl({
   required List<String> repositories,
   required String device,
   required int expiresInDays,
+  TomTexts? texts,
 }) {
+  final t = texts ?? TomTexts();
   if (repositories.isEmpty) {
     throw ArgumentError.value(repositories, 'repositories', 'none');
   }
@@ -74,14 +79,21 @@ Uri tomSecretsNewTokenUrl({
     throw ArgumentError.value(expiresInDays, 'expiresInDays', '1..366');
   }
   final names = repositories.map((r) => r.split('/').last).join(', ');
-  var name = 'Tom Secrets Manager $device';
+  var name = t.text(
+    'renewToken.template.nameMessage.text',
+    params: {'device': device},
+  );
   if (name.length > TomSecretsTokenTemplateLimits.name) {
     name = name.substring(0, TomSecretsTokenTemplateLimits.name);
   }
-  var description =
-      'The Tom Secrets Manager on $device reads and writes its vaults in '
-      '${repositories.join(', ')}. Under Repository access choose '
-      '"Only select repositories" and select: $names.';
+  var description = t.text(
+    'renewToken.template.descriptionMessage.text',
+    params: {
+      'device': device,
+      'repositories': repositories.join(', '),
+      'names': names,
+    },
+  );
   if (description.length > TomSecretsTokenTemplateLimits.description) {
     description = description.substring(
       0,
@@ -120,8 +132,8 @@ final class TomSecretsTokenRenewed {
   final DateTime? expiresAt;
 
   /// The result in words (`renewToken.result.renewedMessage`).
-  TomSecretsTextRef get description => (
-    id: 'renewToken.result.renewedMessage',
+  TomSecretsTextRef get description => tomSecretsRef(
+    'renewToken.result.renewedMessage',
     params: {
       'repository': repository,
       'keychain': where == 'keychain',

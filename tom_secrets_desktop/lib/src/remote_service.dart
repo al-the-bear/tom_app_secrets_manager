@@ -231,18 +231,17 @@ final class TomSecretsDesktopRemoteServices
           linkKey: me.publicKey,
         );
       } on TomSecretsPairingException catch (e) {
-        final params = {'address': address, 'error': e.message};
         throw TomSecretsRemotePairingException(switch (e.failure) {
           TomSecretsPairingFailure.wrongCode => texts.text(
             'remoteService.wrongCodeMessage.text',
           ),
           TomSecretsPairingFailure.closed => texts.text(
             'remoteService.closedMessage.text',
-            params: params,
+            params: {'address': address, 'error': e.message},
           ),
           _ => texts.text(
             'remoteService.pairingFailedMessage.text',
-            params: params,
+            params: {'error': e.message},
           ),
         });
       }
@@ -376,18 +375,20 @@ final class TomSecretsRemoteServiceHost implements TomSecretsServiceHost {
         ),
       );
     } on TomSecretsAdminException catch (e) {
-      final params = {'address': address, 'error': e.message};
       if (e.kind == tomSecretsServiceKeyChanged ||
           e.kind == 'service_impostor') {
         return TomSecretsServiceKeyChanged(
           texts.text(
             'remoteService.identityChangedMessage.text',
-            params: params,
+            params: {'address': address, 'error': e.message},
           ),
         );
       }
       return TomSecretsServiceStartFailed(
-        texts.text('remoteService.refusedMessage.text', params: params),
+        texts.text(
+          'remoteService.refusedMessage.text',
+          params: {'address': address, 'error': e.message},
+        ),
       );
     }
   }

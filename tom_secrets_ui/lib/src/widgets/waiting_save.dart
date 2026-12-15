@@ -27,8 +27,8 @@ import 'style.dart';
 /// refused the token).
 TomSecretsTextRef tomSecretsWaitingSaveMessage(String? state) =>
     state == 'token_expired'
-    ? (id: 'waitingSave.tokenRefusedMessage', params: const {})
-    : (id: 'waitingSave.offlineMessage', params: const {});
+    ? tomSecretsRef('waitingSave.tokenRefusedMessage')
+    : tomSecretsRef('waitingSave.offlineMessage');
 
 /// [at] in local time as `HH:MM`.
 String _clock(DateTime at) {

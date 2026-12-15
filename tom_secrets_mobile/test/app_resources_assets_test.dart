@@ -32,7 +32,7 @@ void main() {
       expect(texts.getText('mobile.common.cancelButton.label'), 'Cancel');
       for (final path in [
         'ui.common.saveButton',
-        'mobile.common.deleteButton',
+        'mobile.common.cancelButton',
         'ui.vaults.notDeclaredButton',
       ]) {
         expect(

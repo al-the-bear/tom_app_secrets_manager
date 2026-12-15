@@ -39,12 +39,11 @@ import '../widgets/actions.dart';
 /// the failing package wrote (a runtime text, i18n.md § 9).
 TomSecretsTextRef _describe(Object e) => switch (e) {
   TomSecretsAdminException() => tomSecretsDescribeAdminError(e),
-  TomSecretsAgeException(reason: TomSecretsAgeFailure.noMatch) => (
-    id: 'shareDialogs.problems.notForYouMessage',
-    params: const {},
+  TomSecretsAgeException(reason: TomSecretsAgeFailure.noMatch) => tomSecretsRef(
+    'shareDialogs.problems.notForYouMessage',
   ),
-  TomSecretsAgeException(:final message) => (
-    id: 'shareDialogs.problems.damagedMessage',
+  TomSecretsAgeException(:final message) => tomSecretsRef(
+    'shareDialogs.problems.damagedMessage',
     params: {'message': message},
   ),
   TomSecretsShareException(:final message) => tomSecretsLiteral(message),
@@ -659,18 +658,30 @@ class _ImportShareDialogState extends TomState<_ImportShareDialog> {
   /// The `Text` element saying who sent a share of [trust], from its
   /// signature checked against the user's record of the member it names.
   static String _senderId(TomSecretsShareTrust trust) => switch (trust) {
-    TomSecretsShareTrust.verified => 'shareDialogs.importShare.verifiedText',
-    TomSecretsShareTrust.forwarded => 'shareDialogs.importShare.forwardedText',
-    TomSecretsShareTrust.unsigned => 'shareDialogs.importShare.unsignedText',
-    TomSecretsShareTrust.noSigningKeyOnRecord =>
+    TomSecretsShareTrust.verified => tomSecretsId(
+      'shareDialogs.importShare.verifiedText',
+    ),
+    TomSecretsShareTrust.forwarded => tomSecretsId(
+      'shareDialogs.importShare.forwardedText',
+    ),
+    TomSecretsShareTrust.unsigned => tomSecretsId(
+      'shareDialogs.importShare.unsignedText',
+    ),
+    TomSecretsShareTrust.noSigningKeyOnRecord => tomSecretsId(
       'shareDialogs.importShare.noSigningKeyText',
-    TomSecretsShareTrust.wrongSigningKey =>
+    ),
+    TomSecretsShareTrust.wrongSigningKey => tomSecretsId(
       'shareDialogs.importShare.wrongSigningKeyText',
-    TomSecretsShareTrust.badSignature =>
+    ),
+    TomSecretsShareTrust.badSignature => tomSecretsId(
       'shareDialogs.importShare.badSignatureText',
-    TomSecretsShareTrust.unknownSender =>
+    ),
+    TomSecretsShareTrust.unknownSender => tomSecretsId(
       'shareDialogs.importShare.unknownSenderText',
-    TomSecretsShareTrust.anonymous => 'shareDialogs.importShare.anonymousText',
+    ),
+    TomSecretsShareTrust.anonymous => tomSecretsId(
+      'shareDialogs.importShare.anonymousText',
+    ),
   };
 
   @override
@@ -704,8 +715,8 @@ class _ImportShareDialogState extends TomState<_ImportShareDialog> {
                 // A hint and no label: the armour line is data, no Tom
                 // text field draws a field without a label.
                 tomSecretsGraded(
-                  context,
                   'shareDialogs.importShare.shareField',
+                  context,
                   () => TextField(
                     key: const Key('tsm-import-share-text'),
                     controller: _text,
@@ -758,8 +769,8 @@ class _ImportShareDialogState extends TomState<_ImportShareDialog> {
                 TomText(tomId: 'shareDialogs.importShare.passphraseText'),
                 // No label: the line above says what to type.
                 tomSecretsGraded(
-                  context,
                   'shareDialogs.importShare.passphraseField',
+                  context,
                   () => TomSecretsPasswordInput(
                     fieldKey: const Key('tsm-import-share-passphrase'),
                     controller: _passphrase,

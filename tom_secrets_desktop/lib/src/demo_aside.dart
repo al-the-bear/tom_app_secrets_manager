@@ -40,6 +40,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
         tomSecretsSlotKeyHandle;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
+        tomSecretsRef,
         TomSecretsTextRef,
         tomSecretsText,
         tomSecretsDemoVaultOwner,
@@ -137,7 +138,7 @@ Future<String> tomSecretsSetDemoAside({
   final read = texts ?? TomTexts();
   final bootstrap = tomSecretsBootstrapOf(dataDirectory);
   if (!tomSecretsIsDemoVault(bootstrap.primary)) {
-    throw _failure((id: 'demoAside.notDemoMessage', params: const {}), read);
+    throw _failure(tomSecretsRef('demoAside.notDemoMessage'), read);
   }
   return _setAside(
     dataDirectory: dataDirectory,
@@ -231,7 +232,7 @@ Future<String> tomSecretsSetMachineAside({
   );
   final read = texts ?? TomTexts();
   if (!bootstrap.existsSync()) {
-    throw _failure((id: 'demoAside.notSetUpMessage', params: const {}), read);
+    throw _failure(tomSecretsRef('demoAside.notSetUpMessage'), read);
   }
   return _setAside(
     dataDirectory: dataDirectory,
@@ -310,11 +311,16 @@ Future<String> _setAside({
   try {
     await Directory(dataDirectory).rename(folder);
   } on FileSystemException catch (e) {
-    final params = {'folder': folder, 'error': e.message};
     throw _failure(
       demo
-          ? (id: 'demoAside.demoMoveFailedMessage', params: params)
-          : (id: 'demoAside.setupMoveFailedMessage', params: params),
+          ? tomSecretsRef(
+              'demoAside.demoMoveFailedMessage',
+              params: {'folder': folder, 'error': e.message},
+            )
+          : tomSecretsRef(
+              'demoAside.setupMoveFailedMessage',
+              params: {'folder': folder, 'error': e.message},
+            ),
       texts,
     );
   }

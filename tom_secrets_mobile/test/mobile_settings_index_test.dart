@@ -114,11 +114,12 @@ void main() {
   test('every setting of the index has its title and keywords, and every '
       'section its name, in the package\'s file', () {
     for (final ref in tomSecretsMobileSettingsIndex) {
-      final entry = _textEntry(ref.element);
-      expect(entry, isA<Map<String, dynamic>>(), reason: ref.element);
-      final map = entry! as Map<String, dynamic>;
-      expect(map['title'], isA<String>(), reason: '${ref.element}.title');
-      expect(map['keywords'], isA<String>(), reason: '${ref.element}.keywords');
+      expect(_textEntry('${ref.title}.text'), isA<String>(), reason: ref.title);
+      expect(
+        _textEntry('${ref.keywords}.text'),
+        isA<String>(),
+        reason: ref.keywords,
+      );
     }
     for (final section in _englishSections.keys) {
       final id = tomSecretsMobileSettingsSectionTitleId(section);

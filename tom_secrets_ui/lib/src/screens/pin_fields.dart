@@ -115,7 +115,9 @@ class _PinFieldsState extends TomState<TomSecretsPinFields> {
     spacing: TomSecretsSpacing.s,
     children: [
       TomSecretsPasswordInput(
-        tomId: widget.again ? 'pin.fields.yourPinField' : 'pin.fields.pinField',
+        tomId: widget.again
+            ? tomSecretsId('pin.fields.yourPinField')
+            : tomSecretsId('pin.fields.pinField'),
         fieldKey: Key(widget.keyPrefix),
         controller: _pin,
         autofocus: true,
@@ -203,10 +205,14 @@ class _PinStepState extends TomState<TomSecretsPinStepScreen> {
     final c = context.watch<TomSecretsServiceConnection>();
     final rearm = c.pinStep == TomSecretsPinStep.rearm;
     return TomSecretsGateCard(
-      titleId: rearm ? 'pin.step.yourPinText' : 'pin.step.choosePinText',
+      titleId: rearm
+          ? tomSecretsId('pin.step.yourPinText')
+          : tomSecretsId('pin.step.choosePinText'),
       children: [
         TomText(
-          tomId: rearm ? 'pin.step.rearmText' : 'pin.step.chooseText',
+          tomId: rearm
+              ? tomSecretsId('pin.step.rearmText')
+              : tomSecretsId('pin.step.chooseText'),
           key: const Key('tsm-pin-step-text'),
         ),
         SizedBox(height: TomSecretsSpacing.m),

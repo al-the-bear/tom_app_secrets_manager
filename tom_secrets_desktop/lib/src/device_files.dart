@@ -112,7 +112,7 @@ final class TomSecretsDesktopFiles
     // The picker's confirm button is the element: below `full` the picker
     // does not open (ui_authorization.md § 4).
     final grade = TomAuthorization.resolveAuth(
-      _texts.path('files.useKeyFileButton'),
+      _texts.path(tomSecretsId('files.useKeyFileButton')),
     );
     if (grade != TomAuthState.full) return null;
     final file = await openFile(

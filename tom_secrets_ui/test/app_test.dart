@@ -1115,8 +1115,8 @@ void main() {
     testWidgets('a policy hides Lock, makes the search read-only and refuses '
         'the lock shortcut', (tester) async {
       await installPolicy({
-        'tom_secrets_ui.shell.topBar.lockIconButton': 'none',
-        'tom_secrets_ui.shell.topBar.vaultsSearchField': 'read',
+        'tom_secrets_ui.shell.top.lockIconButton': 'none',
+        'tom_secrets_ui.shell.top.vaultsSearchField': 'read',
         'tom_secrets_ui.shell.shortcuts.lockAction': 'none',
       });
       await openIn(tester, 'tom_secrets_ui');

@@ -351,7 +351,7 @@ void main() {
     );
     final ids = tomSecretsDesktopSettingsIndex.map((e) => e.id).toList();
     expect(ids.toSet(), hasLength(ids.length), reason: 'ids are unique');
-    final elements = tomSecretsDesktopSettingsIndex.map((e) => e.element);
+    final elements = tomSecretsDesktopSettingsIndex.map((e) => e.title);
     expect(
       elements.toSet(),
       hasLength(ids.length),
@@ -393,11 +393,12 @@ Widget b() => TomAlertDialog(
   test('every setting of the index has its title and keywords in the '
       'English texts, and every section its name', () {
     for (final ref in tomSecretsDesktopSettingsIndex) {
-      final entry = _textEntry(ref.element);
-      expect(entry, isA<Map<String, dynamic>>(), reason: ref.element);
-      final map = entry! as Map<String, dynamic>;
-      expect(map['title'], isA<String>(), reason: '${ref.element}.title');
-      expect(map['keywords'], isA<String>(), reason: '${ref.element}.keywords');
+      expect(_textEntry('${ref.title}.text'), isA<String>(), reason: ref.title);
+      expect(
+        _textEntry('${ref.keywords}.text'),
+        isA<String>(),
+        reason: ref.keywords,
+      );
     }
     for (final section in _englishSections.keys) {
       final id = tomSecretsSettingsSectionTitleId(section);

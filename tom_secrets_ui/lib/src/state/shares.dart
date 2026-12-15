@@ -73,23 +73,27 @@ final class TomSecretsInboxPackage {
   /// reference, resolved by the screen that shows it (i18n.md § 5).
   TomSecretsTextRef get title {
     final n = share?.entries.length;
-    final params = <String, Object?>{
-      'opened': n != null,
-      'count': n,
-      'sender': sender,
-    };
-    if (sender == null) return (id: 'shares.titleMessage', params: params);
+    final what = tomSecretsRef(
+      'shares.whatMessage',
+      params: {'opened': n != null, 'count': n},
+    );
+    final from = sender;
+    if (from == null) return what;
     return switch (trust) {
-      TomSecretsShareTrust.verified || TomSecretsShareTrust.forwarded => (
-        id: 'shares.fromMessage',
-        params: params,
+      TomSecretsShareTrust.verified ||
+      TomSecretsShareTrust.forwarded => tomSecretsRef(
+        'shares.fromMessage',
+        params: {'what': what, 'sender': from},
       ),
       TomSecretsShareTrust.wrongSigningKey ||
-      TomSecretsShareTrust.badSignature => (
-        id: 'shares.forgedMessage',
-        params: params,
+      TomSecretsShareTrust.badSignature => tomSecretsRef(
+        'shares.forgedMessage',
+        params: {'what': what, 'sender': from},
       ),
-      _ => (id: 'shares.saysFromMessage', params: params),
+      _ => tomSecretsRef(
+        'shares.saysFromMessage',
+        params: {'what': what, 'sender': from},
+      ),
     };
   }
 }

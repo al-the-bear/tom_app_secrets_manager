@@ -82,12 +82,18 @@ final class TomSecretsResolved {
   TomSecretsTextRef? dropReasonOf(TomSecretsExplainedCandidate step) {
     if (step.kept) return null;
     final requested = request[step.dropDimension];
-    final bound = {'dimension': step.dropDimension, 'bound': step.dropBound};
     return requested == null
-        ? (id: 'overlays.which.notDeclaredMessage', params: bound)
-        : (
-            id: 'overlays.which.requestHasMessage',
-            params: {...bound, 'requested': requested},
+        ? tomSecretsRef(
+            'overlays.which.notDeclaredMessage',
+            params: {'dimension': step.dropDimension, 'bound': step.dropBound},
+          )
+        : tomSecretsRef(
+            'overlays.which.requestHasMessage',
+            params: {
+              'dimension': step.dropDimension,
+              'bound': step.dropBound,
+              'requested': requested,
+            },
           );
   }
 }
@@ -130,15 +136,19 @@ final class TomSecretsResolutionModel {
       try {
         config = TomSecretsMetadata.read(vaults.first.file).config ?? config;
       } on TomSecretsMetadataException catch (e) {
-        warnings.add((
-          id: 'overlays.warnings.metadataMessage',
-          params: {'message': e.message},
-        ));
+        warnings.add(
+          tomSecretsRef(
+            'overlays.warnings.metadataMessage',
+            params: {'message': e.message},
+          ),
+        );
       } on TomSecretsConfigException catch (e) {
-        warnings.add((
-          id: 'overlays.warnings.configurationMessage',
-          params: {'message': e.message},
-        ));
+        warnings.add(
+          tomSecretsRef(
+            'overlays.warnings.configurationMessage',
+            params: {'message': e.message},
+          ),
+        );
       }
     }
     final stores = [
@@ -278,10 +288,13 @@ final class TomSecretsResolutionModel {
       if (p.isEmpty) continue;
       final colon = p.indexOf(':');
       if (colon < 1 || colon == p.length - 1) {
-        throw TomSecretsInputRefused((
-          id: 'overlays.which.qualifierMessage',
-          params: {'qualifier': p},
-        ), '"$p" is not <dimension>:<value>');
+        throw TomSecretsInputRefused(
+          tomSecretsRef(
+            'overlays.which.qualifierMessage',
+            params: {'qualifier': p},
+          ),
+          '"$p" is not <dimension>:<value>',
+        );
       }
       out.add(
         TomSecretBinding(

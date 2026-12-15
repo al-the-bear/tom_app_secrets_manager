@@ -87,13 +87,13 @@ class _TomSecretsTotpViewState extends TomState<TomSecretsTotpView> {
           ),
         ),
         SizedBox(width: TomSecretsSpacing.s),
-        TomText(tomId: 'totpView.secondsText', params: {'seconds': left}),
+        TomText(tomId: 'totp.secondsText', params: {'seconds': left}),
         TomIconButton(
-          tomId: 'totpView.copyIconButton',
+          tomId: 'totp.copyIconButton',
           key: const Key('tsm-totp-copy'),
           icon: const Icon(Icons.copy),
           onPressed: _actions.trigger(
-            'totpView.copyIconButton',
+            'totp.copyIconButton',
             () => unawaited(widget.clipboard.copy(code)),
           ),
         ),

@@ -15,7 +15,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
@@ -100,8 +99,8 @@ class _RelaysState extends TomState<TomSecretsRelaysSection> {
     } on TomSecretsAdminException catch (e) {
       setState(() {
         _error = null;
-        _tokenError = (
-          id: 'relays.tokenNotKeptMessage',
+        _tokenError = tomSecretsRef(
+          'relays.tokenNotKeptMessage',
           params: {'message': e.message},
         );
       });
@@ -133,19 +132,22 @@ class _RelaysState extends TomState<TomSecretsRelaysSection> {
   }
 
   /// A service's name, read under the current scope (in [buildContent]).
-  static String _service(TomSecretsRelayService s) =>
-      TomTexts().text(switch (s) {
-        TomSecretsRelayService.pairing => 'relays.pairingMessage.text',
-        TomSecretsRelayService.mailbox => 'relays.mailboxMessage.text',
-        TomSecretsRelayService.link => 'relays.linkMessage.text',
-      });
+  static String _service(TomSecretsRelayService s) => tomSecretsText(
+    tomSecretsRef(switch (s) {
+      TomSecretsRelayService.pairing => tomSecretsId('relays.pairingMessage'),
+      TomSecretsRelayService.mailbox => tomSecretsId('relays.mailboxMessage'),
+      TomSecretsRelayService.link => tomSecretsId('relays.linkMessage'),
+    }),
+  );
 
   /// A kind of relay in words, read under the current scope.
-  static String _kind(TomSecretsRelayKind k) => TomTexts().text(switch (k) {
-    TomSecretsRelayKind.github => 'relays.githubMessage.text',
-    TomSecretsRelayKind.server => 'relays.serverMessage.text',
-    TomSecretsRelayKind.wormhole => 'relays.wormholeMessage.text',
-  });
+  static String _kind(TomSecretsRelayKind k) => tomSecretsText(
+    tomSecretsRef(switch (k) {
+      TomSecretsRelayKind.github => tomSecretsId('relays.githubMessage'),
+      TomSecretsRelayKind.server => tomSecretsId('relays.serverMessage'),
+      TomSecretsRelayKind.wormhole => tomSecretsId('relays.wormholeMessage'),
+    }),
+  );
 
   @override
   Widget buildContent(BuildContext context) {

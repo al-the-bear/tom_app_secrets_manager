@@ -84,8 +84,8 @@ class _ReplaceDialog extends TomStatelessWidget {
     void ok() => Navigator.pop(context, true);
     return TomAlertDialog(
       tomId: certificate
-          ? 'typedKeys.certificate.replace.replaceDialog'
-          : 'typedKeys.pgpKey.replace.replaceDialog',
+          ? tomSecretsId('typedKeys.certificate.replace.replaceDialog')
+          : tomSecretsId('typedKeys.pgpKey.replace.replaceDialog'),
       key: const Key('tsm-typed-replace'),
       content: certificate
           ? TomText(tomId: 'typedKeys.certificate.replace.explanationText')
@@ -246,16 +246,16 @@ Future<String?> _askPassphrase(BuildContext context) async {
   final answer = await TomDialogs.showDialog<_FormAnswer>(
     context: context,
     builder: (context) => _FormDialog(
-      dialogId: 'typedKeys.passphrase.passphraseDialog',
+      dialogId: tomSecretsId('typedKeys.passphrase.passphraseDialog'),
       fields: [
         _field(
           'tsm-typed-passphrase',
-          'typedKeys.passphrase.passphraseField',
+          tomSecretsId('typedKeys.passphrase.passphraseField'),
           obscure: true,
         ),
       ],
       okKey: 'tsm-typed-passphrase-ok',
-      okId: 'common.okButton',
+      okId: tomSecretsId('common.okButton'),
     ),
   );
   return answer?.values.single;
@@ -308,29 +308,29 @@ class _CertificateSectionState extends TomState<TomSecretsCertificateSection> {
       context: context,
       builder: (context) => _FormDialog(
         key: const Key('tsm-cert-generate-dialog'),
-        dialogId: 'typedKeys.certificate.generate.generateDialog',
+        dialogId: tomSecretsId('typedKeys.certificate.generate.generateDialog'),
         fields: [
           _field(
             'tsm-cert-name',
-            'typedKeys.certificate.generate.commonNameField',
+            tomSecretsId('typedKeys.certificate.generate.commonNameField'),
             initial: entry.label ?? '',
           ),
           _field(
             'tsm-cert-sans',
-            'typedKeys.certificate.generate.otherNamesField',
+            tomSecretsId('typedKeys.certificate.generate.otherNamesField'),
           ),
           _field(
             'tsm-cert-days',
-            'typedKeys.certificate.generate.daysField',
+            tomSecretsId('typedKeys.certificate.generate.daysField'),
             initial: '365',
             number: true,
           ),
         ],
         okKey: 'tsm-cert-generate-go',
-        okId: 'typedKeys.certificate.generate.generateButton',
+        okId: tomSecretsId('typedKeys.certificate.generate.generateButton'),
         check: (
           key: 'tsm-cert-rsa',
-          id: 'typedKeys.certificate.generate.rsaCheckbox',
+          id: tomSecretsId('typedKeys.certificate.generate.rsaCheckbox'),
         ),
       ),
     );
@@ -617,25 +617,25 @@ class _PgpKeySectionState extends TomState<TomSecretsPgpKeySection> {
       context: context,
       builder: (context) => _FormDialog(
         key: const Key('tsm-pgp-generate-dialog'),
-        dialogId: 'typedKeys.pgpKey.generate.generateDialog',
+        dialogId: tomSecretsId('typedKeys.pgpKey.generate.generateDialog'),
         fields: [
           _field(
             'tsm-pgp-user-id',
-            'typedKeys.pgpKey.generate.userIdField',
+            tomSecretsId('typedKeys.pgpKey.generate.userIdField'),
             initial: user.contains('@') ? '${entry.label ?? ''} <$user>' : '',
           ),
           _field(
             'tsm-pgp-years',
-            'typedKeys.pgpKey.generate.yearsField',
+            tomSecretsId('typedKeys.pgpKey.generate.yearsField'),
             initial: '2',
             number: true,
           ),
         ],
         okKey: 'tsm-pgp-generate-go',
-        okId: 'typedKeys.pgpKey.generate.generateButton',
+        okId: tomSecretsId('typedKeys.pgpKey.generate.generateButton'),
         check: (
           key: 'tsm-pgp-rsa',
-          id: 'typedKeys.pgpKey.generate.rsaCheckbox',
+          id: tomSecretsId('typedKeys.pgpKey.generate.rsaCheckbox'),
         ),
       ),
     );

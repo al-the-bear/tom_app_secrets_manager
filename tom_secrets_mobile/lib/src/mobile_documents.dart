@@ -20,6 +20,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_service/tom_secrets_service.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
+        tomSecretsRef,
         TomSecretsFiles,
         TomSecretsPreferences,
         TomSecretsTextRef,
@@ -64,9 +65,9 @@ final class TomSecretsNoDocuments implements TomSecretsDocuments {
   /// The none.
   const TomSecretsNoDocuments();
 
-  static Never _none() => throw const TomSecretsDocumentException(
+  static Never _none() => throw TomSecretsDocumentException(
     'this device has no files',
-    text: (id: 'documents.noFilesMessage', params: {}),
+    text: tomSecretsRef('documents.noFilesMessage'),
   );
 
   @override
@@ -255,8 +256,8 @@ final class TomSecretsDocumentOpener implements TomSecretsVaultOpener {
     if (id == null) {
       throw TomSecretsDocumentException(
         '$locator is a file on another device',
-        text: (
-          id: 'documents.otherDeviceMessage',
+        text: tomSecretsRef(
+          'documents.otherDeviceMessage',
           params: {'locator': locator},
         ),
       );

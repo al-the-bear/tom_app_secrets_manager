@@ -245,6 +245,16 @@ assembles from them, into the app's `assets/resources/`:
 - the authorization file (`<app>_auth.json`), from each package's
   `lib/resources/<package>_auth.json` and the app's `auth_policy.yaml`.
 
+The packages' own files are where texts, theme and authorization live:
+`tom_secrets_ui`'s `lib/resources/tom_secrets_ui_en.json` and
+`tom_secrets_ui_auth.json`, its theme
+`lib/resources/theme/tom_secrets_ui_theme.json` (an asset of the package, overridden per machine by the theme overrides
+file), and `tom_secrets_desktop`'s and `tom_secrets_mobile`'s own pair. Each
+package's `test/i18n_coverage_test.dart` and `test/auth_coverage_test.dart`
+(`tom_resource_testing`) hold its code and its files to each other, so
+`:test` fails on a missing or dead text, a wrong parameter, an undeclared
+element or a user-visible literal left in code.
+
 The assembled files are committed. `:resources` fails when one differs from
 a fresh assembly (run `buildkit :tom-resources` in the app and commit the
 result). `:release`, `:mobile`, `:deb`, `:store` and `:ios-store` assemble

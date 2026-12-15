@@ -293,13 +293,14 @@ class _AttributeBodyState extends TomState<_AttributeBody> {
           child: TomTextField(
             tomId: 'conflicts.resolve.valueField',
             key: const Key('tsm-conflict-result'),
+            params: {'label': label},
             controller: _text,
             obscureText: masked,
             contextMenuBuilder: tomSecretsMaskedContextMenu(masked: masked),
             autocorrect: false,
             enableSuggestions: false,
             maxLines: masked ? 1 : null,
-            decoration: InputDecoration(labelText: label, suffixIcon: reveal),
+            decoration: InputDecoration(suffixIcon: reveal),
             onChanged: (t) {
               value.text = t;
               request.onChanged?.call();
@@ -321,7 +322,9 @@ class _AttributeBodyState extends TomState<_AttributeBody> {
                     : (value.shown().isEmpty
                           ? TomCtr.text(
                               TomCtr.resolvePath(
-                                'conflicts.resolve.emptyValueText',
+                                tomSecretsId(
+                                  'conflicts.resolve.emptyValueText',
+                                ),
                                 TomScope.current,
                               ),
                               'label',

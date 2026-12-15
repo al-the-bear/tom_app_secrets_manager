@@ -173,14 +173,14 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
     if (primary == null) {
       return (
         location: null,
-        problem: (id: 'newVault.create.noPrimaryMessage', params: const {}),
+        problem: tomSecretsRef('newVault.create.noPrimaryMessage'),
         refusal: null,
       );
     }
     if (_name.text.trim().isEmpty) {
       return (
         location: null,
-        problem: (id: 'newVault.create.nameMissingMessage', params: const {}),
+        problem: tomSecretsRef('newVault.create.nameMissingMessage'),
         refusal: null,
       );
     }
@@ -308,16 +308,20 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
     } on TomSecretsAdminException catch (e) {
       if (mounted) {
         final id = switch ((e.kind, e.details['reason'])) {
-          ('denied', 'bad_password') => 'newVault.existing.badKeysMessage',
-          ('not_found', _) => 'newVault.existing.notFoundMessage',
-          ('malformed', 'keys') => 'newVault.existing.noKeysKeptMessage',
+          ('denied', 'bad_password') => tomSecretsId(
+            'newVault.existing.badKeysMessage',
+          ),
+          ('not_found', _) => tomSecretsId('newVault.existing.notFoundMessage'),
+          ('malformed', 'keys') => tomSecretsId(
+            'newVault.existing.noKeysKeptMessage',
+          ),
           _ => null,
         };
         setState(() {
           if (id == null) {
             _error = tomSecretsDescribeAdminError(e);
           } else {
-            _problem = (id: id, params: {'location': location});
+            _problem = tomSecretsRef(id, params: {'location': location});
           }
         });
       }
@@ -415,11 +419,11 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
                         TomRadioListTile<String>(
                           tomId: 'newVault.existing.candidateRadio',
                           key: Key('tsm-newvault-candidate-${c.location}'),
+                          // The location is data.
+                          params: {'location': c.location},
                           contentPadding: EdgeInsets.zero,
                           dense: true,
                           value: c.location,
-                          // The location is data.
-                          title: Text(c.location),
                           subtitle: c.keysKept
                               ? TomText(
                                   tomId: 'newVault.existing.keptText',
@@ -773,8 +777,8 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
         if (_place != TomSecretsNewVaultPlace.besidePrimary)
           TomTextField(
             tomId: _place == TomSecretsNewVaultPlace.file
-                ? 'newVault.create.fileFolderField'
-                : 'newVault.create.repositoryFolderField',
+                ? tomSecretsId('newVault.create.fileFolderField')
+                : tomSecretsId('newVault.create.repositoryFolderField'),
             key: const Key('tsm-newvault-folder'),
             controller: _folder,
             enabled: !_running,

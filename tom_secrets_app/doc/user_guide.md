@@ -3043,7 +3043,7 @@ For example, a purple scheme with a darker blue for the first vault colour:
 ```
 
 A list (the vault colours) replaces the shipped list as a whole. The shipped
-file is `tom_secrets_ui`'s `lib/resources/tom_secrets_ui_theme.json`. The
+file is `tom_secrets_ui`'s `lib/resources/theme/tom_secrets_ui_theme.json`. The
 phone has no overrides file.
 
 ## Troubleshooting

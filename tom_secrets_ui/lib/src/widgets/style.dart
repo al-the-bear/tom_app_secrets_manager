@@ -7,7 +7,7 @@
 /// `tomReadableOn` / `tomTintedChip`.
 ///
 /// Every value comes from the theme resource
-/// `lib/resources/tom_secrets_ui_theme.json` (tsm_i18n3), read at start with
+/// `lib/resources/theme/tom_secrets_ui_theme.json` (tsm_i18n3), read at start with
 /// [tomSecretsLoadTheme] and installed with [tomSecretsInstallTheme]; a
 /// value the resource lacks falls back to the one written here.
 library;
@@ -27,7 +27,7 @@ import 'selectable.dart' show TomSecretsCopyBlock, TomSecretsCopyButton;
 
 /// The theme resource as the package ships it, an asset of this package.
 const String tomSecretsThemeAsset =
-    'packages/tom_secrets_ui/lib/resources/tom_secrets_ui_theme.json';
+    'packages/tom_secrets_ui/lib/resources/theme/tom_secrets_ui_theme.json';
 
 TomThemeResources _theme = TomThemeResources.empty;
 

@@ -129,8 +129,8 @@ class _AlertsViewState extends TomState<TomSecretsAlertsView> {
                   }, color: decision == null ? scheme.error : scheme.outline),
                   SizedBox(width: TomSecretsSpacing.s),
                   tomSecretsGraded(
-                    context,
                     'alerts.alert.copyIconButton',
+                    context,
                     () => TomSecretsCopyButton(
                       key: Key('tsm-alert-copy-${a.id}'),
                       tooltip: TomCtr.text(

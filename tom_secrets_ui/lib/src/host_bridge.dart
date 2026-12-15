@@ -165,7 +165,7 @@ final class TomSecretsHostBridge {
         if (window != null) unawaited(window.show());
       },
       actions: [
-        if (_allowed('notifications.turnOffBreachCheckAction'))
+        if (_allowed(tomSecretsId('notifications.turnOffBreachCheckAction')))
           TomSecretsNotificationAction(
             id: 'turn-off-breach-check',
             label: texts.text('notifications.turnOffBreachCheckAction.label'),
@@ -286,8 +286,10 @@ final class TomSecretsHostBridge {
     }) {
       final grade = TomAuthorization.resolveAuth(texts.path(id));
       if (grade == TomAuthState.none) return null;
+      // The item's label; its id is a literal where the item is made.
+      final label = '$id.label';
       return TomSecretsTrayItem(
-        texts.text('$id.label', params: params),
+        texts.text(label, params: params),
         onSelected: grade == TomAuthState.full ? onSelected : null,
       );
     }
@@ -302,17 +304,17 @@ final class TomSecretsHostBridge {
         items: [
           if (window != null)
             ?item(
-              'tray.openMenuItem',
+              tomSecretsId('tray.openMenuItem'),
               onSelected: () => unawaited(window.show()),
             ),
           if (attached && !c.locked && quickAccess != null)
             ?item(
-              'tray.quickAccessMenuItem',
+              tomSecretsId('tray.quickAccessMenuItem'),
               onSelected: () => unawaited(quickAccess!.open()),
             ),
           if (attached && !c.locked)
             ?item(
-              'tray.lockMenuItem',
+              tomSecretsId('tray.lockMenuItem'),
               onSelected: () => unawaited(c.lock().catchError((Object _) {})),
             ),
           if (attached &&
@@ -320,7 +322,7 @@ final class TomSecretsHostBridge {
                   c.quickUnlock.pinArmed ||
                   c.quickUnlock.tokenArmed))
             ?item(
-              'tray.lockCompletelyMenuItem',
+              tomSecretsId('tray.lockCompletelyMenuItem'),
               onSelected: () => unawaited(
                 (osUnlock?.lockCompletely() ?? c.lock(completely: true))
                     .catchError((Object _) {}),
@@ -328,12 +330,12 @@ final class TomSecretsHostBridge {
             ),
           if (attached && c.locked && window != null)
             ?item(
-              'tray.unlockMenuItem',
+              tomSecretsId('tray.unlockMenuItem'),
               onSelected: () => unawaited(window.show()),
             ),
           if (c.pendingApprovals > 0)
             ?item(
-              'tray.approvalsMenuItem',
+              tomSecretsId('tray.approvalsMenuItem'),
               params: {'count': c.pendingApprovals},
               onSelected: window == null
                   ? null
@@ -344,13 +346,13 @@ final class TomSecretsHostBridge {
           if (window != null)
             ?item(
               // The app's own service ends with the app (protocol.md 6.7).
-              'tray.quitMenuItem',
+              tomSecretsId('tray.quitMenuItem'),
               params: {'inApp': inApp},
               onSelected: () => unawaited(window.quit()),
             ),
           if (attached && !inApp)
             ?item(
-              'tray.stopServiceMenuItem',
+              tomSecretsId('tray.stopServiceMenuItem'),
               onSelected: () => unawaited(stopService()),
             ),
         ],

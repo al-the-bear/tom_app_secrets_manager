@@ -184,12 +184,14 @@ final class TomSecretsPluginNotifier implements TomSecretsNotifier {
   static const actionCategories = ['turn-off-breach-check'];
 
   /// The label of each button of [actionCategories], read by [texts]
-  /// (`notifications.<name>Action`).
+  /// (`notifications.<name>Text`). Only the caption the OS draws on its
+  /// button: whether the button is shown is the host bridge's grade check
+  /// in tom_secrets_ui, so these are texts, no declared elements.
   static Map<String, String> actionLabels(TomTexts texts) => {
     for (final id in actionCategories)
       id: switch (id) {
         'turn-off-breach-check' => texts.text(
-          'notifications.turnOffBreachCheckAction.label',
+          'notifications.turnOffBreachCheckText.label',
         ),
         _ => id,
       },
@@ -209,7 +211,7 @@ final class TomSecretsPluginNotifier implements TomSecretsNotifier {
     String appName, {
     TomTexts? texts,
   }) async {
-    final read = texts ?? TomTexts();
+    final t = texts ?? TomTexts();
     final plugin = FlutterLocalNotificationsPlugin();
     final notifier = TomSecretsPluginNotifier._(plugin);
     await plugin.initialize(
@@ -217,7 +219,7 @@ final class TomSecretsPluginNotifier implements TomSecretsNotifier {
         macOS: DarwinInitializationSettings(
           notificationCategories: [
             for (final MapEntry(key: id, value: label) in actionLabels(
-              read,
+              t,
             ).entries)
               DarwinNotificationCategory(
                 id,
@@ -226,7 +228,7 @@ final class TomSecretsPluginNotifier implements TomSecretsNotifier {
           ],
         ),
         linux: LinuxInitializationSettings(
-          defaultActionName: read.text('notifications.openAction.label'),
+          defaultActionName: t.text('notifications.openText.label'),
         ),
         windows: WindowsInitializationSettings(
           appName: appName,

@@ -14,6 +14,7 @@ repositories cloned side by side under `/home/demo/src`.
 - [A manual CI](#a-manual-ci)
 - [Getting the three repositories](#getting-the-three-repositories)
 - [The stages](#the-stages)
+- [Texts, theme and authorization](#texts-theme-and-authorization)
 - [Reading what it says](#reading-what-it-says)
 - [Making a release](#making-a-release)
 - [Signing](#signing)
@@ -127,6 +128,30 @@ flowchart LR
 Several stages can be named at once (`./ci.sh :standalone :docs`); they run
 in the order given. `./ci.sh :all` takes a while; while working, run the
 stages the change touches.
+
+## Texts, theme and authorization
+
+The apps show no text written in code: every text is an element of a
+package's resource file, and every element the user acts on is declared for
+the UI authorization (the workspace guidelines `i18n.md` and
+`ui_authorization.md`).
+
+- **Where they live:** `tom_secrets_ui/lib/resources/tom_secrets_ui_en.json`
+  (the texts) and `tom_secrets_ui_auth.json` (the protectable elements, with
+  their tags), `tom_secrets_desktop/lib/resources/` and
+  `tom_secrets_mobile/lib/resources/` likewise for the apps' own code; the
+  theme in `tom_secrets_ui/lib/resources/theme/tom_secrets_ui_theme.json`.
+- **What an app ships:** `buildkit :tom-resources` assembles each app's
+  `assets/resources/<app>_en.json` and `<app>_auth.json` from the packages
+  it mounts (`ui`, `desktop` or `mobile`) and its `auth_policy.yaml`, which
+  grants every element `full`. The assembled files are committed;
+  `:resources` checks they are current.
+- **What holds them together:** each package's coverage tests
+  (`test/i18n_coverage_test.dart`, `test/auth_coverage_test.dart`, run by
+  `:test`) fail on a text the code names that the file lacks, a dead entry,
+  a wrong parameter, an undeclared element or a user-visible literal left in
+  code; `tom_secrets_ui`'s and the phone's `test/viewer_policy_test.dart`
+  walk every screen under a restrictive role.
 
 ## Reading what it says
 

@@ -338,28 +338,40 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
   Map<ShortcutActivator, VoidCallback> get _shortcuts {
     final session = context.read<TomSecretsSession>();
     final bindings = <ShortcutActivator, VoidCallback>{};
-    final search = _actions.trigger('shell.shortcuts.searchAction', () {
-      // On Settings the field searches the settings; elsewhere the vaults.
-      if (!_onSettings) {
-        setState(() => _destination = TomSecretsDestination.vaults);
-      }
-      _search.requestFocus();
-    });
-    final lock = _actions.trigger('shell.shortcuts.lockAction', _lock);
+    final search = _actions.trigger(
+      tomSecretsId('shell.shortcuts.searchAction'),
+      () {
+        // On Settings the field searches the settings; elsewhere the vaults.
+        if (!_onSettings) {
+          setState(() => _destination = TomSecretsDestination.vaults);
+        }
+        _search.requestFocus();
+      },
+    );
+    final lock = _actions.trigger(
+      tomSecretsId('shell.shortcuts.lockAction'),
+      _lock,
+    );
     final refresh = _actions.trigger(
-      'shell.shortcuts.refreshAction',
+      tomSecretsId('shell.shortcuts.refreshAction'),
       () => context.read<TomSecretsRefresher>().refresh(),
     );
     final newEntry = _actions.trigger(
-      'shell.shortcuts.newEntryAction',
+      tomSecretsId('shell.shortcuts.newEntryAction'),
       () => tomSecretsNewEntry(context),
     );
-    final treeView = _actions.trigger('shell.shortcuts.treeViewAction', () {
-      session.listView = false;
-    });
-    final listView = _actions.trigger('shell.shortcuts.listViewAction', () {
-      session.listView = true;
-    });
+    final treeView = _actions.trigger(
+      tomSecretsId('shell.shortcuts.treeViewAction'),
+      () {
+        session.listView = false;
+      },
+    );
+    final listView = _actions.trigger(
+      tomSecretsId('shell.shortcuts.listViewAction'),
+      () {
+        session.listView = true;
+      },
+    );
     for (final meta in [true, false]) {
       SingleActivator key(LogicalKeyboardKey k) =>
           SingleActivator(k, meta: meta, control: !meta);
@@ -375,18 +387,20 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
 
   /// The `Text` element of [d]'s label on the rail.
   static String _railTextId(TomSecretsDestination d) => switch (d) {
-    TomSecretsDestination.vaults => 'shell.rail.vaultsText',
-    TomSecretsDestination.environments => 'shell.rail.environmentsText',
-    TomSecretsDestination.conflicts => 'shell.rail.conflictsText',
-    TomSecretsDestination.clients => 'shell.rail.clientsText',
-    TomSecretsDestination.proposals => 'shell.rail.proposalsText',
-    TomSecretsDestination.health => 'shell.rail.healthText',
-    TomSecretsDestination.keys => 'shell.rail.keysText',
-    TomSecretsDestination.pairing => 'shell.rail.pairingText',
-    TomSecretsDestination.sharing => 'shell.rail.sharingText',
-    TomSecretsDestination.import => 'shell.rail.importText',
-    TomSecretsDestination.settings => 'shell.rail.settingsText',
-    TomSecretsDestination.status => 'shell.rail.statusText',
+    TomSecretsDestination.vaults => tomSecretsId('shell.rail.vaultsText'),
+    TomSecretsDestination.environments => tomSecretsId(
+      'shell.rail.environmentsText',
+    ),
+    TomSecretsDestination.conflicts => tomSecretsId('shell.rail.conflictsText'),
+    TomSecretsDestination.clients => tomSecretsId('shell.rail.clientsText'),
+    TomSecretsDestination.proposals => tomSecretsId('shell.rail.proposalsText'),
+    TomSecretsDestination.health => tomSecretsId('shell.rail.healthText'),
+    TomSecretsDestination.keys => tomSecretsId('shell.rail.keysText'),
+    TomSecretsDestination.pairing => tomSecretsId('shell.rail.pairingText'),
+    TomSecretsDestination.sharing => tomSecretsId('shell.rail.sharingText'),
+    TomSecretsDestination.import => tomSecretsId('shell.rail.importText'),
+    TomSecretsDestination.settings => tomSecretsId('shell.rail.settingsText'),
+    TomSecretsDestination.status => tomSecretsId('shell.rail.statusText'),
   };
 
   @override
@@ -604,7 +618,9 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                                 const SingleActivator(
                                   LogicalKeyboardKey.escape,
                                 ): _actions.trigger(
-                                  'shell.shortcuts.clearSearchAction',
+                                  tomSecretsId(
+                                    'shell.shortcuts.clearSearchAction',
+                                  ),
                                   () {
                                     if (_onSettings) _clearSettingsSearch();
                                   },
@@ -612,8 +628,12 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                               },
                               child: TomTextField(
                                 tomId: _onSettings
-                                    ? 'shell.topBar.settingsSearchField'
-                                    : 'shell.topBar.vaultsSearchField',
+                                    ? tomSecretsId(
+                                        'shell.top.settingsSearchField',
+                                      )
+                                    : tomSecretsId(
+                                        'shell.top.vaultsSearchField',
+                                      ),
                                 key: const Key('tsm-search'),
                                 controller: _onSettings
                                     ? _settingsQuery
@@ -625,7 +645,9 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                                   // else the field's own.
                                   hintText: narrowBar
                                       ? text(
-                                          'shell.topBar.shortSearchText',
+                                          tomSecretsId(
+                                            'shell.top.shortSearchText',
+                                          ),
                                           'label',
                                         )
                                       : null,
@@ -655,17 +677,17 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                           ),
                           SizedBox(width: TomSecretsSpacing.m),
                           TomSegmentedButton<bool>(
-                            tomId: 'shell.topBar.viewSelect',
+                            tomId: 'shell.top.viewSelect',
                             key: const Key('tsm-view-switch'),
                             segments: [
                               ButtonSegment(
                                 value: false,
                                 icon: const Icon(Icons.account_tree_outlined),
                                 label: wideBar
-                                    ? TomText(tomId: 'shell.topBar.treeOption')
+                                    ? TomText(tomId: 'shell.top.treeOption')
                                     : null,
                                 tooltip: text(
-                                  'shell.topBar.treeOption',
+                                  tomSecretsId('shell.top.treeOption'),
                                   'label',
                                 ),
                               ),
@@ -673,10 +695,10 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                                 value: true,
                                 icon: const Icon(Icons.view_list_outlined),
                                 label: wideBar
-                                    ? TomText(tomId: 'shell.topBar.listOption')
+                                    ? TomText(tomId: 'shell.top.listOption')
                                     : null,
                                 tooltip: text(
-                                  'shell.topBar.listOption',
+                                  tomSecretsId('shell.top.listOption'),
                                   'label',
                                 ),
                               ),
@@ -687,7 +709,7 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                           ),
                           SizedBox(width: TomSecretsSpacing.s),
                           TomSegmentedButton<bool>(
-                            tomId: 'shell.topBar.columnsSelect',
+                            tomId: 'shell.top.columnsSelect',
                             key: const Key('tsm-vaults-switch'),
                             segments: [
                               ButtonSegment(
@@ -695,11 +717,11 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                                 icon: const Icon(Icons.dns_outlined),
                                 label: wideBar
                                     ? TomText(
-                                        tomId: 'shell.topBar.vaultAwareOption',
+                                        tomId: 'shell.top.vaultAwareOption',
                                       )
                                     : null,
                                 tooltip: text(
-                                  'shell.topBar.vaultAwareTooltip',
+                                  tomSecretsId('shell.top.vaultAwareTooltip'),
                                   'tooltip',
                                 ),
                               ),
@@ -707,12 +729,10 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                                 value: false,
                                 icon: const Icon(Icons.table_rows_outlined),
                                 label: wideBar
-                                    ? TomText(
-                                        tomId: 'shell.topBar.uniformOption',
-                                      )
+                                    ? TomText(tomId: 'shell.top.uniformOption')
                                     : null,
                                 tooltip: text(
-                                  'shell.topBar.uniformTooltip',
+                                  tomSecretsId('shell.top.uniformTooltip'),
                                   'tooltip',
                                 ),
                               ),
@@ -738,7 +758,7 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                           if (c.pendingApprovals > 0) ...[
                             Tooltip(
                               message: texts.count(
-                                'shell.topBar.approvalsWaitingMessage',
+                                'shell.top.approvalsWaitingMessage',
                                 c.pendingApprovals,
                               ),
                               child: Badge.count(
@@ -752,10 +772,10 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                           ],
                           if (c.expiringKeys.isNotEmpty)
                             TomIconButton(
-                              tomId: 'shell.topBar.keysDueIconButton',
+                              tomId: 'shell.top.keysDueIconButton',
                               params: {'count': c.expiringKeys.length},
                               onPressed: _actions.trigger(
-                                'shell.topBar.keysDueIconButton',
+                                tomSecretsId('shell.top.keysDueIconButton'),
                                 () => setState(
                                   () =>
                                       _destination = TomSecretsDestination.keys,
@@ -773,11 +793,11 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                           ],
                           TomSecretsRefreshButton(showTime: !narrowBar),
                           TomIconButton(
-                            tomId: 'shell.topBar.lockIconButton',
+                            tomId: 'shell.top.lockIconButton',
                             key: const Key('tsm-lock'),
                             icon: const Icon(Icons.lock_outline),
                             onPressed: _actions.trigger(
-                              'shell.topBar.lockIconButton',
+                              'shell.top.lockIconButton',
                               _lock,
                             ),
                           ),
@@ -789,8 +809,8 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                     if (tomSecretsShowsDemoVault(session))
                       TomSecretsDemoBanner(
                         hintId: tomSecretsMayLeaveDemo(context)
-                            ? 'shell.demo.leaveHintText'
-                            : 'shell.demo.userGuideHintText',
+                            ? tomSecretsId('shell.demo.leaveHintText')
+                            : tomSecretsId('shell.demo.userGuideHintText'),
                       ),
                     if (reminders.shown.isNotEmpty &&
                         _destination != TomSecretsDestination.keys)
@@ -883,6 +903,12 @@ TomSyncSummary tomSecretsSyncSummary(TomSecretsStoreState s, TomTexts texts) =>
       applicationName: texts.text('shell.sync.applicationMessage.text'),
     );
 
+/// The [TomSecretsReminderBanner.openButtonId] of a shell whose keys are
+/// renewed in Settings (the mobile shell).
+final String tomSecretsReminderOpenSettingsId = tomSecretsId(
+  'shell.reminders.openSettingsButton',
+);
+
 /// The banner of the keys due (part-key-rotation, Reminders): what is due,
 /// the button [openButtonId] (to the screen where the key is renewed), and
 /// Snooze until each key's next reminder step.
@@ -893,8 +919,9 @@ class TomSecretsReminderBanner extends TomStatelessWidget {
     required this.keys,
     required this.onOpen,
     required this.onSnooze,
-    this.openButtonId = 'shell.reminders.openKeysButton',
-  });
+    String? openButtonId,
+  }) : openButtonId =
+           openButtonId ?? tomSecretsId('shell.reminders.openKeysButton');
 
   /// The keys due.
   final List<TomSecretsDueKey> keys;
@@ -1012,12 +1039,14 @@ class TomSecretsRefreshButton extends TomStatelessWidget {
           TomText(
             tomId: problem == null
                 ? (last == null
-                      ? 'shell.refresh.notFetchedText'
-                      : 'shell.refresh.fetchedText')
+                      ? tomSecretsId('shell.refresh.notFetchedText')
+                      : tomSecretsId('shell.refresh.fetchedText'))
                 : switch (refresher.problemKind) {
-                    'offline' => 'shell.refresh.offlineText',
-                    'token_expired' => 'shell.refresh.tokenExpiredText',
-                    _ => 'shell.refresh.failedText',
+                    'offline' => tomSecretsId('shell.refresh.offlineText'),
+                    'token_expired' => tomSecretsId(
+                      'shell.refresh.tokenExpiredText',
+                    ),
+                    _ => tomSecretsId('shell.refresh.failedText'),
                   },
             params: params,
             key: const Key('tsm-last-fetch'),

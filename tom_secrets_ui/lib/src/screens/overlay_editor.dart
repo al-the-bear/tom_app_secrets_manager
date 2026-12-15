@@ -320,13 +320,16 @@ class _OverlayEditorState extends TomState<TomSecretsOverlayEditor> {
             children: [
               _MatrixRowView(
                 cell: 'shared',
-                label: text('overlays.matrix.sharedText', 'label'),
+                label: text(
+                  tomSecretsId('overlays.matrix.sharedText'),
+                  'label',
+                ),
                 labelStyle: const TextStyle(fontWeight: FontWeight.w600),
                 value: _text(base.entry),
                 protected:
                     base.entry.getString(KdbxKey(_field)) is ProtectedValue,
                 source: TomSecretsChip(
-                  text('overlays.source.sharedChip', 'label'),
+                  text(tomSecretsId('overlays.source.sharedChip'), 'label'),
                   icon: Icons.inventory_2_outlined,
                 ),
                 reveal: _reveal,
@@ -505,8 +508,8 @@ class _MatrixRowView extends TomStatelessWidget {
             child: TomSecretsMaskGuard(
               masked: protected && reveal.revealed != cell,
               child: tomSecretsGraded(
-                context,
                 'overlays.cell.valueField',
+                context,
                 () => TextField(
                   key: Key('tsm-matrix-edit-$cell'),
                   controller: edit,
@@ -560,14 +563,19 @@ class _MatrixRowView extends TomStatelessWidget {
         builder: scope.wrap2((context, _) {
           final shown = !protected || reveal.revealed == cell;
           final text = value.isEmpty
-              ? (inherited ? '' : textOf('overlays.cell.emptyText'))
+              ? (inherited
+                    ? ''
+                    : textOf(tomSecretsId('overlays.cell.emptyText')))
               : shown
               ? value
               : '•' * 10;
           return InkWell(
             key: Key('tsm-matrix-cell-$cell'),
             onTap: switch (onTap) {
-              final tap? => actions.trigger('overlays.cell.editAction', tap),
+              final tap? => actions.trigger(
+                tomSecretsId('overlays.cell.editAction'),
+                tap,
+              ),
               null => null,
             },
             child: Container(
@@ -595,11 +603,12 @@ class _MatrixRowView extends TomStatelessWidget {
                     child: TomSecretsNoSelect(
                       child: Text(
                         text.isEmpty
-                            ? textOf('overlays.cell.ownValueText')
+                            ? textOf(tomSecretsId('overlays.cell.ownValueText'))
                             : inherited
-                            ? textOf('overlays.cell.inheritedText', {
-                                'value': text,
-                              })
+                            ? textOf(
+                                tomSecretsId('overlays.cell.inheritedText'),
+                                {'value': text},
+                              )
                             : text,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -699,7 +708,7 @@ class _SourceChip extends TomStatelessWidget {
         TomCtr.text(TomCtr.resolvePath(id, TomScope.current), 'label', params);
     return switch (resolved.source) {
       TomSecretsValueSource.shared => TomSecretsChip(
-        text('overlays.source.sharedChip'),
+        text(tomSecretsId('overlays.source.sharedChip')),
         icon: Icons.inventory_2_outlined,
       ),
       TomSecretsValueSource.overlay => TomSecretsChip(
@@ -708,12 +717,14 @@ class _SourceChip extends TomStatelessWidget {
         icon: Icons.layers_rounded,
       ),
       TomSecretsValueSource.otherFile => TomSecretsChip(
-        text('overlays.source.otherFileChip', {'store': winner!.store}),
+        text(tomSecretsId('overlays.source.otherFileChip'), {
+          'store': winner!.store,
+        }),
         colour: tomSecretsVaultColour(winner.store),
         icon: Icons.description_outlined,
       ),
       TomSecretsValueSource.none => TomSecretsChip(
-        text('overlays.source.noneChip'),
+        text(tomSecretsId('overlays.source.noneChip')),
         icon: Icons.block,
       ),
       TomSecretsValueSource.ambiguous => TomTooltip(
@@ -738,7 +749,7 @@ class _SourceChip extends TomStatelessWidget {
         ),
       ),
       TomSecretsValueSource.malformed => TomSecretsChip(
-        resolved.error ?? text('overlays.source.refusedChip'),
+        resolved.error ?? text(tomSecretsId('overlays.source.refusedChip')),
         colour: scheme.error,
         icon: Icons.error_outline,
       ),
@@ -782,7 +793,7 @@ class _WhichBox extends TomStatelessWidget {
     String text(String id, String key, [Map<String, Object?>? params]) =>
         TomCtr.text(TomCtr.resolvePath(id, TomScope.current), key, params);
     return TomSecretsSection(
-      title: text('overlays.which.whichSection', 'title'),
+      title: text(tomSecretsId('overlays.which.whichSection'), 'title'),
       icon: Icons.help_outline_rounded,
       children: [
         Row(
@@ -820,7 +831,7 @@ class _WhichBox extends TomStatelessWidget {
             children: [
               for (final MapEntry(:key, :value) in answer.request.entries)
                 TomSecretsChip(
-                  text('overlays.which.requestChip', 'label', {
+                  text(tomSecretsId('overlays.which.requestChip'), 'label', {
                     'dimension': key,
                     'value': value,
                   }),

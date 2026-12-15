@@ -2,6 +2,24 @@
 
 ## 0.1.0
 
+- The text move checked over the whole package (tsm_i18n11): the coverage
+  checks of the texts and the authorization (`test/i18n_coverage_test.dart`,
+  `test/auth_coverage_test.dart`, `tom_resource_testing` 0.8.1) pass with
+  allowances only for what i18n.md § 9 leaves untranslated; a viewer
+  (`destructive: none`, `admin: read`) walks every screen
+  (`test/viewer_policy_test.dart`). Text references are made with
+  `tomSecretsRef`, ids answered for data marked with `tomSecretsId`;
+  `tomSecretsGraded` takes the id first; sections whose names ended in a
+  type suffix are renamed (`entry`, `demo`, `protectedValue`, `totp`,
+  `deviceKey`, `shell.top`, `sharing.rotate`, `sharing.finishNow`,
+  `sharedVaults.rotate`, `saving`); the settings index's elements are
+  `settingsIndex.<id>TitleMessage` / `KeywordsMessage`
+  (`TomSecretsSettingRef(id, title, keywords, section)`); every
+  section, tile and chip a screen names is declared; dead entries are
+  removed; the new GitHub token's name and description come from the
+  resources; the theme resource moved to
+  `lib/resources/theme/tom_secrets_ui_theme.json`.
+  `doc/api/api_summary_resources.md` summarises the API.
 - The settings index's resolver is shared with the phone
   (`tomSecretsResolveSettings`); `tomSecretsNewPasskeyRule` is gone, the
   phone's Settings read their own text (tsm_i18n10).

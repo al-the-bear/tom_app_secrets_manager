@@ -20,6 +20,8 @@ import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
+        tomSecretsId,
+        tomSecretsRef,
         tomSecretsUiScope,
         tomSecretsUiText,
         tomSecretsGraded,
@@ -228,7 +230,7 @@ class _SetupState extends TomState<TomSecretsMobileSetupScreen> {
   Future<void> _pair() async {
     final device = _device.text.trim();
     if (device.isEmpty) {
-      _fail((id: 'setup.problems.noDeviceMessage', params: const {}));
+      _fail(tomSecretsRef('setup.problems.noDeviceMessage'));
       return;
     }
     final TomSecretsPairingCode code;
@@ -249,10 +251,12 @@ class _SetupState extends TomState<TomSecretsMobileSetupScreen> {
         return;
       }
       if (tomSecretsRelayNeedsToken(relay) && _relayToken.text.trim().isEmpty) {
-        _fail((
-          id: 'setup.problems.relayTokenNeededMessage',
-          params: {'repository': relay.address},
-        ));
+        _fail(
+          tomSecretsRef(
+            'setup.problems.relayTokenNeededMessage',
+            params: {'repository': relay.address},
+          ),
+        );
         return;
       }
     }
@@ -304,8 +308,8 @@ class _SetupState extends TomState<TomSecretsMobileSetupScreen> {
         slotSecret: receipt.slotSecret,
       );
       setState(
-        () => _received = (
-          id: 'setup.pair.receivedMessage',
+        () => _received = tomSecretsRef(
+          'setup.pair.receivedMessage',
           params: {
             'giver': receipt.giver,
             'vaults': [for (final v in receipt.bundle.vaults) v.name],
@@ -314,34 +318,36 @@ class _SetupState extends TomState<TomSecretsMobileSetupScreen> {
       );
       widget.onSetUp();
     } on TomSecretsRelayException catch (e) {
-      _fail((
-        id: 'setup.problems.relayFailedMessage',
-        params: {'relay': e.relay, 'message': e.message},
-      ));
+      _fail(
+        tomSecretsRef(
+          'setup.problems.relayFailedMessage',
+          params: {'relay': e.relay, 'message': e.message},
+        ),
+      );
     } on TomSecretsPairingException catch (e) {
       _fail(switch (e.failure) {
-        TomSecretsPairingFailure.wrongCode => (
-          id: 'setup.problems.wrongCodeMessage',
-          params: const {},
+        TomSecretsPairingFailure.wrongCode => tomSecretsRef(
+          'setup.problems.wrongCodeMessage',
         ),
-        TomSecretsPairingFailure.declined => (
-          id: 'setup.problems.declinedMessage',
-          params: const {},
+        TomSecretsPairingFailure.declined => tomSecretsRef(
+          'setup.problems.declinedMessage',
         ),
-        TomSecretsPairingFailure.refused => (
-          id: 'setup.problems.refusedMessage',
+        TomSecretsPairingFailure.refused => tomSecretsRef(
+          'setup.problems.refusedMessage',
           params: {'message': e.message},
         ),
-        _ => (
-          id: 'setup.problems.pairingFailedMessage',
+        _ => tomSecretsRef(
+          'setup.problems.pairingFailedMessage',
           params: {'error': e.message},
         ),
       });
     } on Object catch (e) {
-      _fail((
-        id: 'setup.problems.pairingFailedMessage',
-        params: {'error': '$e'},
-      ));
+      _fail(
+        tomSecretsRef(
+          'setup.problems.pairingFailedMessage',
+          params: {'error': '$e'},
+        ),
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -375,10 +381,12 @@ class _SetupState extends TomState<TomSecretsMobileSetupScreen> {
         _scanned = true;
       });
     } on FormatException catch (e) {
-      _fail((
-        id: 'setup.problems.notAPairingCodeMessage',
-        params: {'message': e.message},
-      ));
+      _fail(
+        tomSecretsRef(
+          'setup.problems.notAPairingCodeMessage',
+          params: {'message': e.message},
+        ),
+      );
     }
   }
 
@@ -410,10 +418,12 @@ class _SetupState extends TomState<TomSecretsMobileSetupScreen> {
         case TomSecretsGitHubLocationState.free:
           setState(() => _offerCreate = true);
         case TomSecretsGitHubLocationState.notAVault:
-          _fail((
-            id: 'setup.problems.notAVaultMessage',
-            params: {'locator': _locator.text.trim()},
-          ));
+          _fail(
+            tomSecretsRef(
+              'setup.problems.notAVaultMessage',
+              params: {'locator': _locator.text.trim()},
+            ),
+          );
       }
     } on Object catch (e) {
       _fail(_problemOf(e));
@@ -460,14 +470,16 @@ class _SetupState extends TomState<TomSecretsMobileSetupScreen> {
   Future<void> _create() async {
     final password = _password.text;
     if (password.length < tomSecretsMinimumPasswordLength) {
-      _fail((
-        id: 'setup.problems.passwordTooShortMessage',
-        params: {'minimum': tomSecretsMinimumPasswordLength},
-      ));
+      _fail(
+        tomSecretsRef(
+          'setup.problems.passwordTooShortMessage',
+          params: {'minimum': tomSecretsMinimumPasswordLength},
+        ),
+      );
       return;
     }
     if (password != _repeat.text) {
-      _fail((id: 'setup.problems.passwordsDifferMessage', params: const {}));
+      _fail(tomSecretsRef('setup.problems.passwordsDifferMessage'));
       return;
     }
     setState(() {
@@ -495,13 +507,16 @@ class _SetupState extends TomState<TomSecretsMobileSetupScreen> {
   static TomSecretsTextRef _problemOf(Object e) => switch (e) {
     // The service's wording (data, as tom_secrets_ui shows it).
     TomSecretsFirstRunException(:final message) => tomSecretsLiteral(message),
-    TomSecretsLocatorException(:final message) => (
-      id: 'setup.problems.notALocationMessage',
+    TomSecretsLocatorException(:final message) => tomSecretsRef(
+      'setup.problems.notALocationMessage',
       params: {'message': message},
     ),
     TomSecretsMobileSetupException(:final text) => text,
     ArgumentError(:final message) => tomSecretsLiteral('$message'),
-    _ => (id: 'setup.problems.setupFailedMessage', params: {'error': '$e'}),
+    _ => tomSecretsRef(
+      'setup.problems.setupFailedMessage',
+      params: {'error': '$e'},
+    ),
   };
 
   /// The location or the token changed: what was checked no longer holds.
@@ -605,9 +620,15 @@ class _SetupState extends TomState<TomSecretsMobileSetupScreen> {
                 const SizedBox(height: _fieldGap),
                 _secretField(
                   context,
-                  'setup.pair.relayTokenField',
-                  label: _text('setup.pair.relayTokenField', 'label'),
-                  helper: _text('setup.pair.relayTokenField', 'helper'),
+                  tomSecretsId('setup.pair.relayTokenField'),
+                  label: _text(
+                    tomSecretsId('setup.pair.relayTokenField'),
+                    'label',
+                  ),
+                  helper: _text(
+                    tomSecretsId('setup.pair.relayTokenField'),
+                    'helper',
+                  ),
                   helperMaxLines: 3,
                   fieldKey: const Key('tsm-mobile-setup-relay-token'),
                   controller: _relayToken,
@@ -635,8 +656,8 @@ class _SetupState extends TomState<TomSecretsMobileSetupScreen> {
               const SizedBox(height: _fieldGap),
               _secretField(
                 context,
-                'setup.byHand.tokenField',
-                label: _text('setup.byHand.tokenField', 'label'),
+                tomSecretsId('setup.byHand.tokenField'),
+                label: _text(tomSecretsId('setup.byHand.tokenField'), 'label'),
                 fieldKey: const Key('tsm-mobile-setup-token'),
                 controller: _token,
                 onChanged: (_) => _placeChanged(),
@@ -662,19 +683,27 @@ class _SetupState extends TomState<TomSecretsMobileSetupScreen> {
                 const SizedBox(height: _fieldGap),
                 _secretField(
                   context,
-                  'setup.byHand.passwordField',
-                  label: _text('setup.byHand.passwordField', 'label'),
-                  helper: _text('setup.byHand.passwordField', 'helper', {
-                    'minimum': tomSecretsMinimumPasswordLength,
-                  }),
+                  tomSecretsId('setup.byHand.passwordField'),
+                  label: _text(
+                    tomSecretsId('setup.byHand.passwordField'),
+                    'label',
+                  ),
+                  helper: _text(
+                    tomSecretsId('setup.byHand.passwordField'),
+                    'helper',
+                    {'minimum': tomSecretsMinimumPasswordLength},
+                  ),
                   fieldKey: const Key('tsm-mobile-setup-password'),
                   controller: _password,
                 ),
                 const SizedBox(height: _fieldGap),
                 _secretField(
                   context,
-                  'setup.byHand.repeatField',
-                  label: _text('setup.byHand.repeatField', 'label'),
+                  tomSecretsId('setup.byHand.repeatField'),
+                  label: _text(
+                    tomSecretsId('setup.byHand.repeatField'),
+                    'label',
+                  ),
                   fieldKey: const Key('tsm-mobile-setup-repeat'),
                   controller: _repeat,
                 ),
@@ -751,8 +780,8 @@ class _SetupState extends TomState<TomSecretsMobileSetupScreen> {
     required TextEditingController controller,
     ValueChanged<String>? onChanged,
   }) => tomSecretsGraded(
-    context,
     id,
+    context,
     () => tomSecretsUiScope.runInScope(
       () => TomSecretsPasswordInput(
         fieldKey: fieldKey,

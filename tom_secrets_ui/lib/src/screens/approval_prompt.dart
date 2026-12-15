@@ -253,7 +253,7 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
     // An SSH signature's destination: its names, else its host key.
     final destination = ssh == null
         ? null
-        : text('approval.ssh.destinationMessage', 'text', {
+        : text(tomSecretsId('approval.ssh.destinationMessage'), 'text', {
             'names': ssh.hostNames,
             'hostKey': ssh.hostKeyFingerprint,
           });
@@ -334,32 +334,50 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                   style: label,
                 ),
               TomSecretsSection(
-                title: text('approval.program.whoSection', 'title'),
+                title: text(
+                  tomSecretsId('approval.program.whoSection'),
+                  'title',
+                ),
                 icon: Icons.terminal_rounded,
                 children: [
                   line(
                     prompt.script != null
-                        ? 'approval.lines.interpreterText'
-                        : 'approval.lines.executableText',
+                        ? tomSecretsId('approval.lines.interpreterText')
+                        : tomSecretsId('approval.lines.executableText'),
                     prompt.script != null
                         ? (prompt.interpreter ?? prompt.exe)
                         : prompt.exe,
                   ),
-                  line('approval.lines.scriptText', prompt.script),
-                  line('approval.lines.argumentsText', prompt.args.join(' ')),
-                  line('approval.lines.folderText', prompt.cwd),
-                  line('approval.lines.startsText', prompt.command),
-                  line('approval.lines.startedByText', prompt.parentExe),
-                  line('approval.lines.whichRunsText', prompt.parentScript),
                   line(
-                    'approval.lines.whichWasStartedByText',
+                    tomSecretsId('approval.lines.scriptText'),
+                    prompt.script,
+                  ),
+                  line(
+                    tomSecretsId('approval.lines.argumentsText'),
+                    prompt.args.join(' '),
+                  ),
+                  line(tomSecretsId('approval.lines.folderText'), prompt.cwd),
+                  line(
+                    tomSecretsId('approval.lines.startsText'),
+                    prompt.command,
+                  ),
+                  line(
+                    tomSecretsId('approval.lines.startedByText'),
+                    prompt.parentExe,
+                  ),
+                  line(
+                    tomSecretsId('approval.lines.whichRunsText'),
+                    prompt.parentScript,
+                  ),
+                  line(
+                    tomSecretsId('approval.lines.whichWasStartedByText'),
                     prompt.launcherExe,
                   ),
                   if (ownTsm &&
                       prompt.args.firstOrNull != 'run' &&
                       _tsmReceiver(prompt) != null)
                     line(
-                      'approval.lines.chainText',
+                      tomSecretsId('approval.lines.chainText'),
                       tomSecretsText(
                         tomSecretsTsmGetChain(
                           caller: _tsmReceiver(prompt)!,
@@ -367,7 +385,10 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                         ),
                       ),
                     ),
-                  line('approval.lines.systemdUnitText', prompt.unit),
+                  line(
+                    tomSecretsId('approval.lines.systemdUnitText'),
+                    prompt.unit,
+                  ),
                   if (prompt.remote)
                     TomText(
                       tomId: 'approval.program.remoteText',
@@ -393,9 +414,11 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
               if (pick != null)
                 TomSecretsSection(
                   key: const Key('tsm-approval-pick'),
-                  title: text('approval.pick.loginSection', 'title', {
-                    'url': prompt.url,
-                  }),
+                  title: text(
+                    tomSecretsId('approval.pick.loginSection'),
+                    'title',
+                    {'url': prompt.url},
+                  ),
                   icon: Icons.person_search_rounded,
                   children: [
                     RadioGroup<String>(
@@ -424,16 +447,28 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
               else if (passkeyCreate != null)
                 TomSecretsSection(
                   key: const Key('tsm-approval-passkey-create'),
-                  title: text('approval.passkey.newSection', 'title'),
+                  title: text(
+                    tomSecretsId('approval.passkey.newSection'),
+                    'title',
+                  ),
                   icon: Icons.key_rounded,
                   children: [
-                    line('approval.lines.siteText', passkeyCreate.rpId),
-                    line('approval.lines.userText', passkeyCreate.userName),
-                    line('approval.lines.pageText', passkeyCreate.url),
+                    line(
+                      tomSecretsId('approval.lines.siteText'),
+                      passkeyCreate.rpId,
+                    ),
+                    line(
+                      tomSecretsId('approval.lines.userText'),
+                      passkeyCreate.userName,
+                    ),
+                    line(
+                      tomSecretsId('approval.lines.pageText'),
+                      passkeyCreate.url,
+                    ),
                     line(
                       windows
-                          ? 'approval.lines.startedByText'
-                          : 'approval.lines.browserText',
+                          ? tomSecretsId('approval.lines.startedByText')
+                          : tomSecretsId('approval.lines.browserText'),
                       prompt.parentExe,
                     ),
                     if (passkeyCreate.home case final home?)
@@ -479,44 +514,51 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                 TomSecretsSection(
                   key: const Key('tsm-approval-browser'),
                   title: prompt.passkey
-                      ? text('approval.browser.passkeysSection', 'title', {
-                          'site': prompt.site,
-                        })
-                      : text('approval.browser.loginsSection', 'title', {
-                          'site': prompt.site,
-                        }),
+                      ? text(
+                          tomSecretsId('approval.browser.passkeysSection'),
+                          'title',
+                          {'site': prompt.site},
+                        )
+                      : text(
+                          tomSecretsId('approval.browser.loginsSection'),
+                          'title',
+                          {'site': prompt.site},
+                        ),
                   icon: Icons.language_rounded,
                   children: [
-                    line('approval.lines.pageText', prompt.url),
+                    line(tomSecretsId('approval.lines.pageText'), prompt.url),
                     line(
                       windows
-                          ? 'approval.lines.startedByText'
-                          : 'approval.lines.browserText',
+                          ? tomSecretsId('approval.lines.startedByText')
+                          : tomSecretsId('approval.lines.browserText'),
                       prompt.parentExe,
                     ),
                     line(
-                      'approval.lines.extensionText',
+                      tomSecretsId('approval.lines.extensionText'),
                       prompt.browserExtension,
                     ),
                     for (final r in prompt.resolved)
                       line(
                         prompt.passkey
-                            ? 'approval.lines.passkeyText'
-                            : 'approval.lines.loginText',
+                            ? tomSecretsId('approval.lines.passkeyText')
+                            : tomSecretsId('approval.lines.loginText'),
                         '${r.store}/${r.path}',
                       ),
                   ],
                 )
               else if (ssh == null)
                 TomSecretsSection(
-                  title: text('approval.secrets.whichSection', 'title'),
+                  title: text(
+                    tomSecretsId('approval.secrets.whichSection'),
+                    'title',
+                  ),
                   icon: Icons.key_rounded,
                   children: [
                     for (final ref in prompt.refs)
-                      line('approval.lines.referenceText', ref),
+                      line(tomSecretsId('approval.lines.referenceText'), ref),
                     for (final r in prompt.resolved)
                       line(
-                        'approval.lines.entryText',
+                        tomSecretsId('approval.lines.entryText'),
                         '${r.store}/${r.path} (${r.kind})',
                       ),
                   ],
@@ -524,36 +566,53 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
               else
                 TomSecretsSection(
                   key: const Key('tsm-approval-ssh'),
-                  title: text('approval.ssh.keySection', 'title'),
+                  title: text(tomSecretsId('approval.ssh.keySection'), 'title'),
                   icon: Icons.vpn_key_rounded,
                   children: [
                     line(
-                      'approval.lines.keyText',
+                      tomSecretsId('approval.lines.keyText'),
                       ssh.title ?? ssh.keyFingerprint,
                     ),
                     for (final r in prompt.resolved)
-                      line('approval.lines.entryText', '${r.store}/${r.path}'),
+                      line(
+                        tomSecretsId('approval.lines.entryText'),
+                        '${r.store}/${r.path}',
+                      ),
                     line(
-                      'approval.lines.fingerprintText',
+                      tomSecretsId('approval.lines.fingerprintText'),
                       '${ssh.keyType} ${ssh.keyFingerprint}',
                     ),
-                    line('approval.lines.forHostText', destination),
+                    line(
+                      tomSecretsId('approval.lines.forHostText'),
+                      destination,
+                    ),
                     if (ssh.hostNames.isNotEmpty)
                       line(
-                        'approval.lines.hostKeyText',
+                        tomSecretsId('approval.lines.hostKeyText'),
                         ssh.hostKeyFingerprint,
                       ),
-                    line('approval.lines.purposeText', switch (ssh.purpose) {
-                      'userauth' => text('approval.ssh.logInMessage', 'text'),
-                      'sshsig' when ssh.namespace == 'git' => text(
-                        'approval.ssh.signGitMessage',
-                        'text',
-                      ),
-                      'sshsig' => text('approval.ssh.signMessage', 'text', {
-                        'namespace': ssh.namespace,
-                      }),
-                      _ => text('approval.ssh.signMessage', 'text'),
-                    }),
+                    line(
+                      tomSecretsId('approval.lines.purposeText'),
+                      switch (ssh.purpose) {
+                        'userauth' => text(
+                          tomSecretsId('approval.ssh.logInMessage'),
+                          'text',
+                        ),
+                        'sshsig' when ssh.namespace == 'git' => text(
+                          tomSecretsId('approval.ssh.signGitMessage'),
+                          'text',
+                        ),
+                        'sshsig' => text(
+                          tomSecretsId('approval.ssh.signMessage'),
+                          'text',
+                          {'namespace': ssh.namespace},
+                        ),
+                        _ => text(
+                          tomSecretsId('approval.ssh.signMessage'),
+                          'text',
+                        ),
+                      },
+                    ),
                     if (ssh.forwarded)
                       TomText(
                         tomId: 'approval.ssh.forwardedText',
@@ -563,7 +622,10 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                   ],
                 ),
               TomSecretsSection(
-                title: text('approval.decision.answerSection', 'title'),
+                title: text(
+                  tomSecretsId('approval.decision.answerSection'),
+                  'title',
+                ),
                 icon: Icons.rule_rounded,
                 children: [
                   Wrap(
@@ -572,84 +634,172 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                     children: [
                       for (final (value, id)
                           in passkeyCreate != null
-                              ? const [
-                                  ('once', 'approval.decision.saveChip'),
-                                  ('never', 'approval.decision.notNowChip'),
+                              ? [
+                                  (
+                                    'once',
+                                    tomSecretsId('approval.decision.saveChip'),
+                                  ),
+                                  (
+                                    'never',
+                                    tomSecretsId(
+                                      'approval.decision.notNowChip',
+                                    ),
+                                  ),
                                 ]
                               : browser && windows
-                              ? const [
-                                  ('once', 'approval.decision.thisTimeChip'),
-                                  ('always', 'approval.decision.alwaysChip'),
-                                  ('never', 'approval.decision.neverChip'),
+                              ? [
+                                  (
+                                    'once',
+                                    tomSecretsId(
+                                      'approval.decision.thisTimeChip',
+                                    ),
+                                  ),
+                                  (
+                                    'always',
+                                    tomSecretsId(
+                                      'approval.decision.alwaysChip',
+                                    ),
+                                  ),
+                                  (
+                                    'never',
+                                    tomSecretsId('approval.decision.neverChip'),
+                                  ),
                                 ]
                               : browser
-                              ? const [
-                                  ('once', 'approval.decision.thisTimeChip'),
+                              ? [
+                                  (
+                                    'once',
+                                    tomSecretsId(
+                                      'approval.decision.thisTimeChip',
+                                    ),
+                                  ),
                                   (
                                     'always',
-                                    'approval.decision.alwaysBrowserChip',
+                                    tomSecretsId(
+                                      'approval.decision.alwaysBrowserChip',
+                                    ),
                                   ),
-                                  ('never', 'approval.decision.neverChip'),
+                                  (
+                                    'never',
+                                    tomSecretsId('approval.decision.neverChip'),
+                                  ),
                                 ]
                               : pick != null
-                              ? const [
-                                  ('once', 'approval.decision.thisTimeChip'),
+                              ? [
+                                  (
+                                    'once',
+                                    tomSecretsId(
+                                      'approval.decision.thisTimeChip',
+                                    ),
+                                  ),
                                   (
                                     'always',
-                                    'approval.decision.alwaysLoginChip',
+                                    tomSecretsId(
+                                      'approval.decision.alwaysLoginChip',
+                                    ),
                                   ),
                                   (
                                     'confirm',
-                                    'approval.decision.confirmEachUseChip',
+                                    tomSecretsId(
+                                      'approval.decision.confirmEachUseChip',
+                                    ),
                                   ),
-                                  ('never', 'approval.decision.noneChip'),
+                                  (
+                                    'never',
+                                    tomSecretsId('approval.decision.noneChip'),
+                                  ),
                                 ]
                               : confirmOnly
                               ? ssh != null
-                                    ? const [
+                                    ? [
                                         (
                                           'once',
-                                          'approval.decision.allowSignatureChip',
+                                          tomSecretsId(
+                                            'approval.decision.allowSignatureChip',
+                                          ),
                                         ),
                                         (
                                           'never',
-                                          'approval.decision.refuseItChip',
+                                          tomSecretsId(
+                                            'approval.decision.refuseItChip',
+                                          ),
                                         ),
                                       ]
-                                    : const [
+                                    : [
                                         (
                                           'once',
-                                          'approval.decision.allowUseChip',
+                                          tomSecretsId(
+                                            'approval.decision.allowUseChip',
+                                          ),
                                         ),
                                         (
                                           'never',
-                                          'approval.decision.refuseItChip',
+                                          tomSecretsId(
+                                            'approval.decision.refuseItChip',
+                                          ),
                                         ),
                                       ]
                               : tsmUnbound
-                              ? const [
-                                  ('once', 'approval.decision.onceChip'),
-                                  ('never', 'approval.decision.neverChip'),
+                              ? [
+                                  (
+                                    'once',
+                                    tomSecretsId('approval.decision.onceChip'),
+                                  ),
+                                  (
+                                    'never',
+                                    tomSecretsId('approval.decision.neverChip'),
+                                  ),
                                 ]
                               : ownTsm
-                              ? const [
-                                  ('once', 'approval.decision.onceChip'),
-                                  ('always', 'approval.decision.alwaysChip'),
+                              ? [
+                                  (
+                                    'once',
+                                    tomSecretsId('approval.decision.onceChip'),
+                                  ),
+                                  (
+                                    'always',
+                                    tomSecretsId(
+                                      'approval.decision.alwaysChip',
+                                    ),
+                                  ),
                                   (
                                     'confirm',
-                                    'approval.decision.confirmEachUseChip',
+                                    tomSecretsId(
+                                      'approval.decision.confirmEachUseChip',
+                                    ),
                                   ),
-                                  ('never', 'approval.decision.neverChip'),
+                                  (
+                                    'never',
+                                    tomSecretsId('approval.decision.neverChip'),
+                                  ),
                                 ]
-                              : const [
-                                  ('once', 'approval.decision.onceChip'),
-                                  ('always', 'approval.decision.alwaysChip'),
+                              : [
+                                  (
+                                    'once',
+                                    tomSecretsId('approval.decision.onceChip'),
+                                  ),
+                                  (
+                                    'always',
+                                    tomSecretsId(
+                                      'approval.decision.alwaysChip',
+                                    ),
+                                  ),
                                   (
                                     'confirm',
-                                    'approval.decision.confirmEachUseChip',
+                                    tomSecretsId(
+                                      'approval.decision.confirmEachUseChip',
+                                    ),
                                   ),
-                                  ('folder', 'approval.decision.folderChip'),
-                                  ('never', 'approval.decision.neverChip'),
+                                  (
+                                    'folder',
+                                    tomSecretsId(
+                                      'approval.decision.folderChip',
+                                    ),
+                                  ),
+                                  (
+                                    'never',
+                                    tomSecretsId('approval.decision.neverChip'),
+                                  ),
                                 ])
                         TomChoiceChip(
                           tomId: id,
@@ -775,22 +925,25 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                                   ButtonSegment(
                                     value: 'ref',
                                     label: TomText(
-                                      tomId:
-                                          'approval.decision.theseLoginsOption',
+                                      tomId: tomSecretsId(
+                                        'approval.decision.theseLoginsOption',
+                                      ),
                                     ),
                                   ),
                                   ButtonSegment(
                                     value: 'store',
                                     label: TomText(
-                                      tomId:
-                                          'approval.decision.theirVaultsOption',
+                                      tomId: tomSecretsId(
+                                        'approval.decision.theirVaultsOption',
+                                      ),
                                     ),
                                   ),
                                   ButtonSegment(
                                     value: 'all',
                                     label: TomText(
-                                      tomId:
-                                          'approval.decision.allLoginsOption',
+                                      tomId: tomSecretsId(
+                                        'approval.decision.allLoginsOption',
+                                      ),
                                     ),
                                   ),
                                 ]
@@ -799,8 +952,9 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                                   ButtonSegment(
                                     value: 'ref',
                                     label: TomText(
-                                      tomId:
-                                          'approval.decision.thisReferenceOption',
+                                      tomId: tomSecretsId(
+                                        'approval.decision.thisReferenceOption',
+                                      ),
                                     ),
                                   ),
                                   ButtonSegment(
@@ -826,8 +980,9 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                                   ButtonSegment(
                                     value: 'store',
                                     label: TomText(
-                                      tomId:
-                                          'approval.decision.vaultKeysOption',
+                                      tomId: tomSecretsId(
+                                        'approval.decision.vaultKeysOption',
+                                      ),
                                     ),
                                   ),
                                   ButtonSegment(
@@ -900,7 +1055,7 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
               if (_error case final error?)
                 TomSecretsErrorText(
                   error.kind == 'not_found'
-                      ? text('approval.endedMessage', 'text')
+                      ? text(tomSecretsId('approval.endedMessage'), 'text')
                       : tomSecretsText(tomSecretsDescribeAdminError(error)),
                 ),
             ],

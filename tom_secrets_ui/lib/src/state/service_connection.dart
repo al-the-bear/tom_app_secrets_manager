@@ -169,21 +169,16 @@ final class TomSecretsStoreState {
   /// Why it is offline, for the user (a clause the showing text puts in
   /// its sentence), or null.
   TomSecretsTextRef? get offlineReason => switch (state) {
-    _ when keyChanged => (
-      id: 'serviceConnection.offline.keyChangedMessage',
-      params: const {},
+    _ when keyChanged => tomSecretsRef(
+      'serviceConnection.offline.keyChangedMessage',
     ),
-    'token_expired' => (
-      id: 'serviceConnection.offline.tokenExpiredMessage',
-      params: const {},
+    'token_expired' => tomSecretsRef(
+      'serviceConnection.offline.tokenExpiredMessage',
     ),
-    'offline' => (
-      id: 'serviceConnection.offline.unreachableMessage',
-      params: const {},
-    ),
+    'offline' => tomSecretsRef('serviceConnection.offline.unreachableMessage'),
     _ =>
       source == 'cache'
-          ? (id: 'serviceConnection.offline.cacheMessage', params: const {})
+          ? tomSecretsRef('serviceConnection.offline.cacheMessage')
           : null,
   };
 }
@@ -1208,10 +1203,7 @@ final class TomSecretsApprovalPrompt {
   TomSecretsTextRef get who => script != null
       ? tomSecretsLiteral('${interpreter ?? exe} $script')
       : exe.isEmpty
-      ? (
-          id: 'serviceConnection.approval.unknownProgramMessage',
-          params: const {},
-        )
+      ? tomSecretsRef('serviceConnection.approval.unknownProgramMessage')
       : tomSecretsLiteral(exe);
 
   /// The folder a `folder` decision suggests: the script's, else the

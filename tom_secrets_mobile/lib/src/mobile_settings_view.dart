@@ -197,13 +197,19 @@ class _SettingsState extends TomState<TomSecretsMobileSettingsView> {
 
   /// The option of [minutes] minutes.
   static _Option _minutes(int minutes) =>
-      ('settings.refresh.minutesOption', {'minutes': minutes});
+      (tomSecretsId('settings.refresh.minutesOption'), {'minutes': minutes});
 
   /// The option of [seconds] seconds: at once, in seconds, in minutes.
   static _Option _seconds(int seconds) => switch (seconds) {
-    0 => ('settings.refresh.atOnceOption', const {}),
-    < 60 => ('settings.refresh.secondsOption', {'seconds': seconds}),
-    _ => ('settings.refresh.minutesOption', {'minutes': seconds ~/ 60}),
+    0 => (tomSecretsId('settings.refresh.atOnceOption'), const {}),
+    < 60 => (
+      tomSecretsId('settings.refresh.secondsOption'),
+      {'seconds': seconds},
+    ),
+    _ => (
+      tomSecretsId('settings.refresh.minutesOption'),
+      {'minutes': seconds ~/ 60},
+    ),
   };
 
   /// The parameters of a seconds select's hint (the value it holds).
@@ -296,8 +302,8 @@ class _SettingsState extends TomState<TomSecretsMobileSettingsView> {
           ),
         ),
         _choice(
-          tileId: 'settings.refresh.backgroundTile',
-          selectId: 'settings.refresh.backgroundSelect',
+          tileId: tomSecretsId('settings.refresh.backgroundTile'),
+          selectId: tomSecretsId('settings.refresh.backgroundSelect'),
           key: TomSecretsMobileKeys.refreshMinutes,
           value: _settings.refreshMinutes,
           options: const [5, 15, 30, 60],
@@ -305,8 +311,8 @@ class _SettingsState extends TomState<TomSecretsMobileSettingsView> {
           selectParams: {'minutes': _settings.refreshMinutes},
         ),
         _choice(
-          tileId: 'settings.refresh.lockTile',
-          selectId: 'settings.refresh.lockSelect',
+          tileId: tomSecretsId('settings.refresh.lockTile'),
+          selectId: tomSecretsId('settings.refresh.lockSelect'),
           key: TomSecretsMobileKeys.lockSeconds,
           value: _settings.lockSeconds,
           options: const [0, 30, 60, 300],
@@ -314,8 +320,8 @@ class _SettingsState extends TomState<TomSecretsMobileSettingsView> {
           selectParams: _secondsHint(_settings.lockSeconds),
         ),
         _choice(
-          tileId: 'settings.refresh.clipboardTile',
-          selectId: 'settings.refresh.clipboardSelect',
+          tileId: tomSecretsId('settings.refresh.clipboardTile'),
+          selectId: tomSecretsId('settings.refresh.clipboardSelect'),
           key: TomSecretsMobileKeys.clipboardSeconds,
           value: _settings.clipboardSeconds,
           options: const [15, 30, 60, 120],
@@ -557,8 +563,8 @@ class _AddFileVaultDialogState extends TomState<_AddFileVaultDialog> {
           // tom_secrets_ui's field, constructed in its mount (`ui`), under
           // the phone element's grade.
           tomSecretsGraded(
-            context,
             'settings.fileVault.passwordField',
+            context,
             () => tomSecretsUiScope.runInScope(
               () => TomSecretsPasswordInput(
                 fieldKey: const Key('tsm-mobile-file-vault-password'),

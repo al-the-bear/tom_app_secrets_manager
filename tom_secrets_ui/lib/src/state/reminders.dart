@@ -53,20 +53,39 @@ final class TomSecretsDueKey {
     final subject = key.contains(':')
         ? key.substring(key.indexOf(':') + 1)
         : key;
-    final params = <String, Object?>{
-      'subject': subject,
-      'key': key,
-      'days': daysLeft,
-      'expired': daysLeft < 0,
-      'today': daysLeft == 0,
-    };
+    final when = tomSecretsRef(
+      'reminders.whenMessage',
+      params: {
+        'days': daysLeft,
+        'expired': daysLeft < 0,
+        'today': daysLeft == 0,
+      },
+    );
     return switch (key.split(':').first) {
-      'github-token' => (id: 'reminders.gitHubTokenMessage', params: params),
-      'vault-keys' => (id: 'reminders.vaultKeysMessage', params: params),
-      'approver-key' => (id: 'reminders.approverKeyMessage', params: params),
-      'link-key' => (id: 'reminders.linkKeyMessage', params: params),
-      'secret-age' => (id: 'reminders.secretAgeMessage', params: params),
-      _ => (id: 'reminders.otherKeyMessage', params: params),
+      'github-token' => tomSecretsRef(
+        'reminders.gitHubTokenMessage',
+        params: {'subject': subject, 'when': when},
+      ),
+      'vault-keys' => tomSecretsRef(
+        'reminders.vaultKeysMessage',
+        params: {'subject': subject, 'when': when},
+      ),
+      'approver-key' => tomSecretsRef(
+        'reminders.approverKeyMessage',
+        params: {'subject': subject, 'when': when},
+      ),
+      'link-key' => tomSecretsRef(
+        'reminders.linkKeyMessage',
+        params: {'subject': subject, 'when': when},
+      ),
+      'secret-age' => tomSecretsRef(
+        'reminders.secretAgeMessage',
+        params: {'subject': subject, 'when': when},
+      ),
+      _ => tomSecretsRef(
+        'reminders.otherKeyMessage',
+        params: {'key': key, 'when': when},
+      ),
     };
   }
 

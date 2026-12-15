@@ -17,41 +17,50 @@ import 'text_ref.dart';
 /// The exports the app reads.
 enum TomSecretsImportFormat {
   /// 1Password's 1PUX export (a zip; recommended).
-  onePux((id: 'import.formats.onePuxMessage', params: {})),
+  onePux,
 
   /// 1Password's CSV export.
-  onePasswordCsv((id: 'import.formats.onePasswordCsvMessage', params: {})),
+  onePasswordCsv,
 
   /// Enpass's JSON export (recommended).
-  enpassJson((id: 'import.formats.enpassJsonMessage', params: {})),
+  enpassJson,
 
   /// Enpass's CSV export.
-  enpassCsv((id: 'import.formats.enpassCsvMessage', params: {})),
+  enpassCsv,
 
   /// Bitwarden's JSON export, plain or password-protected.
-  bitwardenJson((id: 'import.formats.bitwardenJsonMessage', params: {})),
+  bitwardenJson,
 
   /// Chrome's password export (also other Chromium browsers).
-  chromeCsv((id: 'import.formats.chromeCsvMessage', params: {})),
+  chromeCsv,
 
   /// Edge's password export.
-  edgeCsv((id: 'import.formats.edgeCsvMessage', params: {})),
+  edgeCsv,
 
   /// Firefox's password export.
-  firefoxCsv((id: 'import.formats.firefoxCsvMessage', params: {})),
+  firefoxCsv,
 
   /// Safari's (and the Passwords app's) export.
-  safariCsv((id: 'import.formats.safariCsvMessage', params: {})),
+  safariCsv,
 
   /// Another KDBX file (KeePass, KeePassXC, …): imported as a group or
   /// merged, opened with its own password or key file.
-  keepass((id: 'import.formats.keepassMessage', params: {}));
-
-  const TomSecretsImportFormat(this.label);
+  keepass;
 
   /// How the user reads it: a text reference, rendered with
   /// `tomSecretsText` where it is shown.
-  final TomSecretsTextRef label;
+  TomSecretsTextRef get label => switch (this) {
+    onePux => tomSecretsRef('import.formats.onePuxMessage'),
+    onePasswordCsv => tomSecretsRef('import.formats.onePasswordCsvMessage'),
+    enpassJson => tomSecretsRef('import.formats.enpassJsonMessage'),
+    enpassCsv => tomSecretsRef('import.formats.enpassCsvMessage'),
+    bitwardenJson => tomSecretsRef('import.formats.bitwardenJsonMessage'),
+    chromeCsv => tomSecretsRef('import.formats.chromeCsvMessage'),
+    edgeCsv => tomSecretsRef('import.formats.edgeCsvMessage'),
+    firefoxCsv => tomSecretsRef('import.formats.firefoxCsvMessage'),
+    safariCsv => tomSecretsRef('import.formats.safariCsvMessage'),
+    keepass => tomSecretsRef('import.formats.keepassMessage'),
+  };
 
   /// Whether the export names no vault of its own (Enpass exports one
   /// vault per file): the user names it.

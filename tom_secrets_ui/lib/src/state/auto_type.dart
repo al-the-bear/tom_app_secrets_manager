@@ -194,19 +194,19 @@ final class TomSecretsAutoTyper {
     }
     final target = window ?? keyboard.activeWindow();
     if (target == null) {
-      return const TomSecretsAutoTypeOutcome(TomSecretsAutoTypeResult.refused, (
-        id: 'autoType.windowUnknownMessage',
-        params: {},
-      ));
+      return TomSecretsAutoTypeOutcome(
+        TomSecretsAutoTypeResult.refused,
+        tomSecretsRef('autoType.windowUnknownMessage'),
+      );
     }
     final chosen =
         sequence ??
         tomSecretsAutoTypeSequenceFor(entry, windowTitle: target.title);
     if (chosen == null) {
-      return const TomSecretsAutoTypeOutcome(TomSecretsAutoTypeResult.refused, (
-        id: 'autoType.offForEntryMessage',
-        params: {},
-      ));
+      return TomSecretsAutoTypeOutcome(
+        TomSecretsAutoTypeResult.refused,
+        tomSecretsRef('autoType.offForEntryMessage'),
+      );
     }
     final List<TomSecretsAutoTypeAction> actions;
     try {
@@ -215,10 +215,13 @@ final class TomSecretsAutoTyper {
         values: tomSecretsAutoTypeValues(entry, now: _clock()),
       );
     } on TomSecretsAutoTypeException catch (e) {
-      return TomSecretsAutoTypeOutcome(TomSecretsAutoTypeResult.refused, (
-        id: 'autoType.badSequenceMessage',
-        params: {'message': e.message},
-      ));
+      return TomSecretsAutoTypeOutcome(
+        TomSecretsAutoTypeResult.refused,
+        tomSecretsRef(
+          'autoType.badSequenceMessage',
+          params: {'message': e.message},
+        ),
+      );
     }
     return type(actions, target: target);
   }
@@ -233,15 +236,15 @@ final class TomSecretsAutoTyper {
     var delay = keyDelay;
     TomSecretsAutoTypeOutcome? check() {
       if (keyboard.secureInputActive()) {
-        return const TomSecretsAutoTypeOutcome(
+        return TomSecretsAutoTypeOutcome(
           TomSecretsAutoTypeResult.stopped,
-          (id: 'autoType.secureInputMessage', params: {}),
+          tomSecretsRef('autoType.secureInputMessage'),
         );
       }
       if (!target.isSameWindow(keyboard.activeWindow())) {
-        return const TomSecretsAutoTypeOutcome(
+        return TomSecretsAutoTypeOutcome(
           TomSecretsAutoTypeResult.stopped,
-          (id: 'autoType.windowChangedMessage', params: {}),
+          tomSecretsRef('autoType.windowChangedMessage'),
         );
       }
       return null;
@@ -492,9 +495,9 @@ class TomSecretsQuickAccess extends ChangeNotifier {
   /// What auto-type can do here now.
   TomSecretsAutoTypeSupport get support =>
       keyboard?.support() ??
-      const TomSecretsAutoTypeSupport(
+      TomSecretsAutoTypeSupport(
         available: false,
-        reason: (id: 'autoType.notBuiltInMessage', params: {}),
+        reason: tomSecretsRef('autoType.notBuiltInMessage'),
       );
 
   /// The hotkey kept under [key] ([TomSecretsQuickAccessKeys]), its default
@@ -532,8 +535,8 @@ class TomSecretsQuickAccess extends ChangeNotifier {
       try {
         await keys.register(id, hotkey, run);
       } on Object catch (e) {
-        _hotkeyError = (
-          id: 'autoType.hotkeyRefusedMessage',
+        _hotkeyError = tomSecretsRef(
+          'autoType.hotkeyRefusedMessage',
           params: {'hotkey': '$hotkey', 'error': '$e'},
         );
       }
@@ -565,7 +568,7 @@ class TomSecretsQuickAccess extends ChangeNotifier {
       _request = TomSecretsQuickAccessRequest(
         window: active,
         message: support.available
-            ? (id: 'autoType.activeWindowUnknownMessage', params: const {})
+            ? tomSecretsRef('autoType.activeWindowUnknownMessage')
             : support.reason,
       );
       notifyListeners();
@@ -588,9 +591,9 @@ class TomSecretsQuickAccess extends ChangeNotifier {
         for (final c in candidates) TomSecretsEntryRef(c.store, c.entry.uuid),
       ],
       message: candidates.isEmpty
-          ? (id: 'autoType.noEntryMessage', params: {'title': title})
-          : (
-              id: 'autoType.candidatesMessage',
+          ? tomSecretsRef('autoType.noEntryMessage', params: {'title': title})
+          : tomSecretsRef(
+              'autoType.candidatesMessage',
               params: {'count': candidates.length, 'title': title},
             ),
     );
@@ -620,8 +623,7 @@ class TomSecretsQuickAccess extends ChangeNotifier {
       return _record(
         TomSecretsAutoTypeOutcome(
           TomSecretsAutoTypeResult.refused,
-          support.reason ??
-              (id: 'autoType.entryNotOpenMessage', params: const {}),
+          support.reason ?? tomSecretsRef('autoType.entryNotOpenMessage'),
         ),
       );
     }
@@ -629,10 +631,10 @@ class TomSecretsQuickAccess extends ChangeNotifier {
     _wasHidden = false;
     if (target == null) {
       return _record(
-        const TomSecretsAutoTypeOutcome(TomSecretsAutoTypeResult.refused, (
-          id: 'autoType.popupWindowUnknownMessage',
-          params: {},
-        )),
+        TomSecretsAutoTypeOutcome(
+          TomSecretsAutoTypeResult.refused,
+          tomSecretsRef('autoType.popupWindowUnknownMessage'),
+        ),
       );
     }
     // That very window must be active again before a key goes out.
@@ -642,10 +644,13 @@ class TomSecretsQuickAccess extends ChangeNotifier {
     }
     if (!target.isSameWindow(keyboard!.activeWindow())) {
       return _record(
-        TomSecretsAutoTypeOutcome(TomSecretsAutoTypeResult.stopped, (
-          id: 'autoType.keyboardNotBackMessage',
-          params: {'title': target.title},
-        )),
+        TomSecretsAutoTypeOutcome(
+          TomSecretsAutoTypeResult.stopped,
+          tomSecretsRef(
+            'autoType.keyboardNotBackMessage',
+            params: {'title': target.title},
+          ),
+        ),
       );
     }
     return _record(await typer.typeEntry(entry, window: target));
@@ -662,8 +667,7 @@ class TomSecretsQuickAccess extends ChangeNotifier {
       return _record(
         TomSecretsAutoTypeOutcome(
           TomSecretsAutoTypeResult.refused,
-          support.reason ??
-              (id: 'autoType.entryNotOpenMessage', params: const {}),
+          support.reason ?? tomSecretsRef('autoType.entryNotOpenMessage'),
         ),
       );
     }
@@ -674,10 +678,10 @@ class TomSecretsQuickAccess extends ChangeNotifier {
     final target = _activeOther();
     if (target == null) {
       return _record(
-        const TomSecretsAutoTypeOutcome(TomSecretsAutoTypeResult.refused, (
-          id: 'autoType.noOtherWindowMessage',
-          params: {},
-        )),
+        TomSecretsAutoTypeOutcome(
+          TomSecretsAutoTypeResult.refused,
+          tomSecretsRef('autoType.noOtherWindowMessage'),
+        ),
       );
     }
     return _record(await typer.typeEntry(entry, window: target));

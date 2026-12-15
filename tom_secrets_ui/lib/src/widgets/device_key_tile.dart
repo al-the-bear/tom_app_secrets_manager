@@ -32,20 +32,20 @@ class TomSecretsDeviceKeyTile extends TomStatelessWidget {
     final actions = TomSecretsActions();
     final texts = TomTexts();
     return TomListTile(
-      tomId: 'deviceKeyTile.deviceKeyTile',
+      tomId: 'deviceKey.deviceKeyTile',
       params: {'id': c.deviceKeyId},
       key: const Key('tsm-device-key'),
       trailing: TomTextButton(
-        tomId: 'deviceKeyTile.copyButton',
+        tomId: 'deviceKey.copyButton',
         key: const Key('tsm-device-key-copy'),
         icon: const Icon(Icons.copy, size: 18),
-        onPressed: actions.trigger('deviceKeyTile.copyButton', () async {
+        onPressed: actions.trigger('deviceKey.copyButton', () async {
           final messenger = ScaffoldMessenger.maybeOf(context);
           await Clipboard.setData(ClipboardData(text: key));
           tomShowNotice(
             messenger,
             kind: 'copied',
-            message: texts.text('deviceKeyTile.copiedMessage.text'),
+            message: texts.text('deviceKey.copiedMessage.text'),
           );
         }),
       ),

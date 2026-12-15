@@ -359,12 +359,11 @@ final class TomSecretsEmergencySheet {
       scope.runInScope(() => _pdf(TomTexts(), compress: compress));
 
   Future<Uint8List> _pdf(TomTexts t, {required bool compress}) async {
-    String text(String id, [Map<String, Object?>? params]) =>
-        t.text(id, params: params);
-    final title = text('emergencySheet.titleMessage.text', {
-      'name': primaryName,
-    });
-    final none = text('emergencySheet.noneMessage.text');
+    final title = t.text(
+      'emergencySheet.titleMessage.text',
+      params: {'name': primaryName},
+    );
+    final none = t.text('emergencySheet.noneMessage.text');
     final doc = pw.Document(
       compress: compress,
       title: title,
@@ -374,29 +373,30 @@ final class TomSecretsEmergencySheet {
     final bold = pw.TextStyle(fontWeight: pw.FontWeight.bold);
     // Resolved here, in the sheet's scope: the page's build runs later.
     final made = [
-      text('emergencySheet.madeByMessage.text', {'date': _date}),
-      text('emergencySheet.keepOfflineMessage.text'),
-      text('emergencySheet.opensEveryVaultMessage.text'),
+      t.text('emergencySheet.madeByMessage.text', params: {'date': _date}),
+      t.text('emergencySheet.keepOfflineMessage.text'),
+      t.text('emergencySheet.opensEveryVaultMessage.text'),
     ].join(' ');
-    final masterPassword = text('emergencySheet.masterPasswordMessage.text');
-    final byHand = text('emergencySheet.writeByHandMessage.text');
-    final vaultsHeading = text('emergencySheet.vaultsMessage.text');
+    final masterPassword = t.text('emergencySheet.masterPasswordMessage.text');
+    final byHand = t.text('emergencySheet.writeByHandMessage.text');
+    final vaultsHeading = t.text('emergencySheet.vaultsMessage.text');
     final headers = [
-      text('emergencySheet.vaultColumnMessage.text'),
-      text('emergencySheet.locatorColumnMessage.text'),
-      text('emergencySheet.repositoryColumnMessage.text'),
-      text('emergencySheet.formatColumnMessage.text'),
-      text('emergencySheet.cipherColumnMessage.text'),
-      text('emergencySheet.keyFileColumnMessage.text'),
-      text('emergencySheet.repositoryKeyColumnMessage.text'),
+      t.text('emergencySheet.vaultColumnMessage.text'),
+      t.text('emergencySheet.locatorColumnMessage.text'),
+      t.text('emergencySheet.repositoryColumnMessage.text'),
+      t.text('emergencySheet.formatColumnMessage.text'),
+      t.text('emergencySheet.cipherColumnMessage.text'),
+      t.text('emergencySheet.keyFileColumnMessage.text'),
+      t.text('emergencySheet.repositoryKeyColumnMessage.text'),
     ];
     final rows = [
       for (final v in vaults)
         [
           v.primary
-              ? text('emergencySheet.primaryVaultMessage.text', {
-                  'name': v.name,
-                })
+              ? t.text(
+                  'emergencySheet.primaryVaultMessage.text',
+                  params: {'name': v.name},
+                )
               : v.name,
           v.locator,
           v.repository,
@@ -406,14 +406,17 @@ final class TomSecretsEmergencySheet {
           v.repositoryKeyId ?? none,
         ],
     ];
-    final formats = text('emergencySheet.formatsMessage.text');
-    final keysHeading = text('emergencySheet.keysMessage.text');
+    final formats = t.text('emergencySheet.formatsMessage.text');
+    final keysHeading = t.text('emergencySheet.keysMessage.text');
     final keyTexts = [
       for (final k in keys)
         (
           key: k,
           title: k.titleIn(t),
-          opens: text('emergencySheet.opensMessage.text', {'vaults': k.usedBy}),
+          opens: t.text(
+            'emergencySheet.opensMessage.text',
+            params: {'vaults': k.usedBy},
+          ),
           restore: k.restoreIn(t),
         ),
     ];

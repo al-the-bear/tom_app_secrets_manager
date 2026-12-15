@@ -114,9 +114,7 @@ class _ImportState extends TomState<TomSecretsImportView> {
   Future<void> _pick() async {
     final files = context.read<TomSecretsHost>().files;
     if (files == null) {
-      setState(
-        () => _error = (id: 'import.messages.noFilesMessage', params: const {}),
-      );
+      setState(() => _error = tomSecretsRef('import.messages.noFilesMessage'));
       return;
     }
     final path = await files.choosePath(save: false);
@@ -206,7 +204,7 @@ class _ImportState extends TomState<TomSecretsImportView> {
         _source = source;
         _report = null;
         _error = writable.isEmpty
-            ? (id: 'import.messages.noWritableVaultMessage', params: const {})
+            ? tomSecretsRef('import.messages.noWritableVaultMessage')
             : null;
         for (final c in _groups.values) {
           c.dispose();
@@ -253,8 +251,8 @@ class _ImportState extends TomState<TomSecretsImportView> {
       } on KdbxInvalidKeyException {
         if (mounted) {
           setState(
-            () => _error = (
-              id: 'import.messages.wrongKeyMessage',
+            () => _error = tomSecretsRef(
+              'import.messages.wrongKeyMessage',
               params: {'file': _fileName},
             ),
           );
@@ -263,8 +261,8 @@ class _ImportState extends TomState<TomSecretsImportView> {
       } on Object catch (e) {
         if (mounted) {
           setState(
-            () => _error = (
-              id: 'import.messages.notKdbxMessage',
+            () => _error = tomSecretsRef(
+              'import.messages.notKdbxMessage',
               params: {'error': '$e'},
             ),
           );
@@ -274,12 +272,12 @@ class _ImportState extends TomState<TomSecretsImportView> {
       if (_kdbxMerge) {
         final r = await session.importKdbxMerged(source, store: store);
         _kdbxResult = r.isClean
-            ? (
-                id: 'import.keepass.mergedCleanMessage',
+            ? tomSecretsRef(
+                'import.keepass.mergedCleanMessage',
                 params: {'store': store},
               )
-            : (
-                id: 'import.keepass.mergedMessage',
+            : tomSecretsRef(
+                'import.keepass.mergedMessage',
                 params: {
                   'store': store,
                   'conflicts': r.conflicts.length,
@@ -295,8 +293,8 @@ class _ImportState extends TomState<TomSecretsImportView> {
               ? 'KeePass'
               : _kdbxName.text.trim(),
         );
-        _kdbxResult = (
-          id: 'import.keepass.copiedMessage',
+        _kdbxResult = tomSecretsRef(
+          'import.keepass.copiedMessage',
           params: {
             'entries': r.entries,
             'groups': r.groups,
@@ -306,15 +304,15 @@ class _ImportState extends TomState<TomSecretsImportView> {
         );
       }
     } on TomMergeRefusedException {
-      _error = (
-        id: 'import.messages.notACopyMessage',
+      _error = tomSecretsRef(
+        'import.messages.notACopyMessage',
         params: {'file': _fileName, 'store': store},
       );
     } on TomSecretsAdminException catch (e) {
       // The service's refusal, as `tomSecretsDescribeAdminError` says it
       // (a text reference, rendered with the error).
-      _error = (
-        id: 'import.messages.notSavedMessage',
+      _error = tomSecretsRef(
+        'import.messages.notSavedMessage',
         params: {'reason': tomSecretsDescribeAdminError(e)},
       );
     } finally {
@@ -342,12 +340,12 @@ class _ImportState extends TomState<TomSecretsImportView> {
     // (data).
     setState(
       () => _error = _needsPassword
-          ? (
-              id: 'import.messages.cannotOpenMessage',
+          ? tomSecretsRef(
+              'import.messages.cannotOpenMessage',
               params: {'format': format.label, 'reason': why},
             )
-          : (
-              id: 'import.messages.notTheFormatMessage',
+          : tomSecretsRef(
+              'import.messages.notTheFormatMessage',
               params: {'format': format.label, 'reason': why},
             ),
     );
@@ -403,8 +401,8 @@ class _ImportState extends TomState<TomSecretsImportView> {
       if (mounted) {
         setState(() {
           _report = null;
-          _error = (
-            id: 'import.messages.notSavedMessage',
+          _error = tomSecretsRef(
+            'import.messages.notSavedMessage',
             params: {'reason': tomSecretsDescribeAdminError(e)},
           );
         });
@@ -450,7 +448,10 @@ class _ImportState extends TomState<TomSecretsImportView> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 TomSecretsSection(
-                  title: _text('import.export.exportSection', 'title'),
+                  title: _text(
+                    tomSecretsId('import.export.exportSection'),
+                    'title',
+                  ),
                   icon: Icons.file_open_rounded,
                   children: [
                     TomText(tomId: 'import.export.formatsText'),
@@ -541,7 +542,10 @@ class _ImportState extends TomState<TomSecretsImportView> {
                 ),
                 if (source != null)
                   TomSecretsSection(
-                    title: _text('import.mapping.mappingSection', 'title'),
+                    title: _text(
+                      tomSecretsId('import.mapping.mappingSection'),
+                      'title',
+                    ),
                     icon: Icons.account_tree_rounded,
                     children: [
                       TomText(
@@ -649,7 +653,9 @@ class _ImportState extends TomState<TomSecretsImportView> {
                             onPressed: _running || _stores.isEmpty
                                 ? null
                                 : _actions.trigger(
-                                    'import.mapping.previewButton',
+                                    tomSecretsId(
+                                      'import.mapping.previewButton',
+                                    ),
                                     () => _run(dryRun: true),
                                   ),
                           ),
@@ -664,7 +670,7 @@ class _ImportState extends TomState<TomSecretsImportView> {
                                     _stores.isEmpty
                                 ? null
                                 : _actions.trigger(
-                                    'import.mapping.importButton',
+                                    tomSecretsId('import.mapping.importButton'),
                                     () => _run(dryRun: false),
                                   ),
                           ),
@@ -713,7 +719,7 @@ class _ImportState extends TomState<TomSecretsImportView> {
     final result = _kdbxResult;
     return TomSecretsSection(
       key: const Key('tsm-import-kdbx'),
-      title: _text('import.keepass.keepassSection', 'title'),
+      title: _text(tomSecretsId('import.keepass.keepassSection'), 'title'),
       icon: Icons.key_rounded,
       children: [
         Row(
@@ -861,35 +867,35 @@ class _ImportState extends TomState<TomSecretsImportView> {
   static String _outcomeName(TomSecretsImportOutcome outcome) =>
       switch (outcome) {
         TomSecretsImportOutcome.added => _text(
-          'import.report.outcomes.addedText',
+          tomSecretsId('import.report.outcomes.addedText'),
           'label',
         ),
         TomSecretsImportOutcome.updated => _text(
-          'import.report.outcomes.updatedText',
+          tomSecretsId('import.report.outcomes.updatedText'),
           'label',
         ),
         TomSecretsImportOutcome.conflict => _text(
-          'import.report.outcomes.conflictText',
+          tomSecretsId('import.report.outcomes.conflictText'),
           'label',
         ),
         TomSecretsImportOutcome.unchanged => _text(
-          'import.report.outcomes.unchangedText',
+          tomSecretsId('import.report.outcomes.unchangedText'),
           'label',
         ),
         TomSecretsImportOutcome.notInExport => _text(
-          'import.report.outcomes.notInExportText',
+          tomSecretsId('import.report.outcomes.notInExportText'),
           'label',
         ),
         TomSecretsImportOutcome.leftOut => _text(
-          'import.report.outcomes.leftOutText',
+          tomSecretsId('import.report.outcomes.leftOutText'),
           'label',
         ),
         TomSecretsImportOutcome.notImported => _text(
-          'import.report.outcomes.notImportedText',
+          tomSecretsId('import.report.outcomes.notImportedText'),
           'label',
         ),
         TomSecretsImportOutcome.passkeyKept => _text(
-          'import.report.outcomes.passkeyKeptText',
+          tomSecretsId('import.report.outcomes.passkeyKeptText'),
           'label',
         ),
       };
@@ -899,8 +905,8 @@ class _ImportState extends TomState<TomSecretsImportView> {
     return TomSecretsSection(
       key: const Key('tsm-import-report'),
       title: report.dryRun
-          ? _text('import.report.previewSection', 'title')
-          : _text('import.report.reportSection', 'title'),
+          ? _text(tomSecretsId('import.report.previewSection'), 'title')
+          : _text(tomSecretsId('import.report.reportSection'), 'title'),
       icon: report.dryRun ? Icons.visibility_rounded : Icons.fact_check_rounded,
       children: [
         Wrap(

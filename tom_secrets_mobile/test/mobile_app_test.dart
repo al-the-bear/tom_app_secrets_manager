@@ -778,7 +778,7 @@ void main() {
     );
     final ids = tomSecretsMobileSettingsIndex.map((e) => e.id).toList();
     expect(ids.toSet(), hasLength(ids.length));
-    final elements = tomSecretsMobileSettingsIndex.map((e) => e.element);
+    final elements = tomSecretsMobileSettingsIndex.map((e) => e.title);
     expect(
       elements.toSet(),
       hasLength(ids.length),
@@ -1594,11 +1594,11 @@ void main() {
         absorbedAt(find.byKey(const Key('tsm-mobile-search'))),
         findsWidgets,
       );
-      await installPolicy({'mobile.shell.appBar.lockIconButton': 'none'});
+      await installPolicy({'mobile.shell.top.lockIconButton': 'none'});
       var ran = false;
       inPackage(
         TomSecretsActions.new,
-      ).trigger('shell.appBar.lockIconButton', () => ran = true)();
+      ).trigger('shell.top.lockIconButton', () => ran = true)();
       expect(ran, isFalse);
     });
 

@@ -99,7 +99,7 @@ class _ClientsViewState extends TomState<TomSecretsClientsView> {
                           child: Text(
                             tabText(
                               TomCtr.resolvePath(
-                                'clients.tabs.approvalsTab',
+                                tomSecretsId('clients.tabs.approvalsTab'),
                                 TomScope.current,
                               ),
                             ),
@@ -121,7 +121,7 @@ class _ClientsViewState extends TomState<TomSecretsClientsView> {
                             child: Text(
                               tabText(
                                 TomCtr.resolvePath(
-                                  'clients.tabs.alertsTab',
+                                  tomSecretsId('clients.tabs.alertsTab'),
                                   TomScope.current,
                                 ),
                               ),
@@ -143,7 +143,7 @@ class _ClientsViewState extends TomState<TomSecretsClientsView> {
                             child: Text(
                               tabText(
                                 TomCtr.resolvePath(
-                                  'clients.tabs.watchTab',
+                                  tomSecretsId('clients.tabs.watchTab'),
                                   TomScope.current,
                                 ),
                               ),
@@ -485,12 +485,12 @@ class _WatchAnswerDialogState extends TomState<_WatchAnswerDialog> {
               spacing: TomSecretsSpacing.s,
               runSpacing: TomSecretsSpacing.s,
               children: [
-                for (final (value, id) in const [
-                  ('once', 'clients.watchAnswer.onceChip'),
-                  ('always', 'clients.watchAnswer.alwaysChip'),
-                  ('confirm', 'clients.watchAnswer.confirmChip'),
-                  ('folder', 'clients.watchAnswer.folderChip'),
-                  ('never', 'clients.watchAnswer.neverChip'),
+                for (final (value, id) in [
+                  ('once', tomSecretsId('clients.watchAnswer.onceChip')),
+                  ('always', tomSecretsId('clients.watchAnswer.alwaysChip')),
+                  ('confirm', tomSecretsId('clients.watchAnswer.confirmChip')),
+                  ('folder', tomSecretsId('clients.watchAnswer.folderChip')),
+                  ('never', tomSecretsId('clients.watchAnswer.neverChip')),
                 ])
                   TomChoiceChip(
                     tomId: id,
@@ -513,10 +513,16 @@ class _WatchAnswerDialogState extends TomState<_WatchAnswerDialog> {
               Wrap(
                 spacing: TomSecretsSpacing.s,
                 children: [
-                  for (final (value, id) in const [
-                    ('ref', 'clients.watchAnswer.thisSecretChip'),
-                    ('store', 'clients.watchAnswer.wholeVaultChip'),
-                    ('all', 'clients.watchAnswer.everySecretChip'),
+                  for (final (value, id) in [
+                    ('ref', tomSecretsId('clients.watchAnswer.thisSecretChip')),
+                    (
+                      'store',
+                      tomSecretsId('clients.watchAnswer.wholeVaultChip'),
+                    ),
+                    (
+                      'all',
+                      tomSecretsId('clients.watchAnswer.everySecretChip'),
+                    ),
                   ])
                     TomChoiceChip(
                       tomId: id,
@@ -577,12 +583,12 @@ class _WatchAnswerDialogState extends TomState<_WatchAnswerDialog> {
 
 /// The subject kinds a pre-approval or a code's grant may name, with the
 /// option that names each.
-const _subjectKinds = [
-  ('exe', 'clients.grantFields.exeOption'),
-  ('exe-from', 'clients.grantFields.exeFromOption'),
-  ('script', 'clients.grantFields.scriptOption'),
-  ('folder', 'clients.grantFields.folderOption'),
-  ('interpreter', 'clients.grantFields.interpreterOption'),
+final _subjectKinds = [
+  ('exe', tomSecretsId('clients.grantFields.exeOption')),
+  ('exe-from', tomSecretsId('clients.grantFields.exeFromOption')),
+  ('script', tomSecretsId('clients.grantFields.scriptOption')),
+  ('folder', tomSecretsId('clients.grantFields.folderOption')),
+  ('interpreter', tomSecretsId('clients.grantFields.interpreterOption')),
 ];
 
 /// Host, subject, secret and pin fields, shared by the pre-approval and the
@@ -659,10 +665,12 @@ class _GrantFields extends TomStatelessWidget {
         ),
       TomTextField(
         tomId: switch (kind) {
-          'script' => 'clients.grantFields.scriptPathField',
-          'folder' => 'clients.grantFields.folderPathField',
-          'interpreter' => 'clients.grantFields.interpreterPathField',
-          _ => 'clients.grantFields.executablePathField',
+          'script' => tomSecretsId('clients.grantFields.scriptPathField'),
+          'folder' => tomSecretsId('clients.grantFields.folderPathField'),
+          'interpreter' => tomSecretsId(
+            'clients.grantFields.interpreterPathField',
+          ),
+          _ => tomSecretsId('clients.grantFields.executablePathField'),
         },
         key: const Key('tsm-grant-path'),
         controller: path,
@@ -670,8 +678,8 @@ class _GrantFields extends TomStatelessWidget {
       ),
       TomTextField(
         tomId: sshKeys
-            ? 'clients.grantFields.keysField'
-            : 'clients.grantFields.secretField',
+            ? tomSecretsId('clients.grantFields.keysField')
+            : tomSecretsId('clients.grantFields.secretField'),
         key: const Key('tsm-grant-secret'),
         controller: secret,
         decoration: const InputDecoration(isDense: true),
@@ -763,7 +771,7 @@ class _PreApproveState extends TomState<_PreApproveTab> {
       forward: _forward,
     );
     if (!ssh.valid) {
-      _say((id: 'clients.preApprove.forwardingMessage', params: const {}));
+      _say(tomSecretsRef('clients.preApprove.forwardingMessage'));
       return null;
     }
     return ssh.text;
@@ -779,7 +787,7 @@ class _PreApproveState extends TomState<_PreApproveTab> {
     if (_host.text.trim().isEmpty ||
         subject == null ||
         _secret.text.trim().isEmpty) {
-      _say((id: 'clients.preApprove.neededMessage', params: const {}));
+      _say(tomSecretsRef('clients.preApprove.neededMessage'));
       return;
     }
     final secret = _secretOf();
@@ -796,10 +804,12 @@ class _PreApproveState extends TomState<_PreApproveTab> {
         pin: _pin ? 'hash' : 'off',
       );
       if (mounted) {
-        _say((
-          id: 'clients.preApprove.addedMessage',
-          params: {'host': _host.text.trim()},
-        ));
+        _say(
+          tomSecretsRef(
+            'clients.preApprove.addedMessage',
+            params: {'host': _host.text.trim()},
+          ),
+        );
       }
     } on TomSecretsAdminException catch (e) {
       if (mounted) {
@@ -962,7 +972,7 @@ class _ApprovalCodeState extends TomState<_ApprovalCodeTab> {
     final code = _code.text.trim();
     if (host.isEmpty || code.isEmpty) {
       setState(() {
-        _message = (id: 'clients.code.neededMessage', params: const {});
+        _message = tomSecretsRef('clients.code.neededMessage');
         _failure = null;
       });
       return;
@@ -980,7 +990,7 @@ class _ApprovalCodeState extends TomState<_ApprovalCodeTab> {
         : null;
     if (_lasting && (subject == null || _secret.text.trim().isEmpty)) {
       setState(() {
-        _message = (id: 'clients.code.lastingMessage', params: const {});
+        _message = tomSecretsRef('clients.code.lastingMessage');
         _failure = null;
       });
       return;
@@ -1009,7 +1019,10 @@ class _ApprovalCodeState extends TomState<_ApprovalCodeTab> {
           _failure = null;
           _message = subject == null
               ? null
-              : (id: 'clients.code.writtenMessage', params: {'host': host});
+              : tomSecretsRef(
+                  'clients.code.writtenMessage',
+                  params: {'host': host},
+                );
         });
       }
     } on TomSecretsAdminException catch (e) {
@@ -1017,8 +1030,8 @@ class _ApprovalCodeState extends TomState<_ApprovalCodeTab> {
         setState(() {
           _token = null;
           if (e.kind == 'not_found') {
-            _message = (
-              id: 'clients.code.notPairedMessage',
+            _message = tomSecretsRef(
+              'clients.code.notPairedMessage',
               params: {'host': host},
             );
             _failure = null;
@@ -1071,11 +1084,11 @@ class _ApprovalCodeState extends TomState<_ApprovalCodeTab> {
                 spacing: TomSecretsSpacing.s,
                 runSpacing: TomSecretsSpacing.s,
                 children: [
-                  for (final (value, id) in const [
-                    ('once', 'clients.code.onceChip'),
-                    ('always', 'clients.code.alwaysChip'),
-                    ('folder', 'clients.code.folderChip'),
-                    ('never', 'clients.code.neverChip'),
+                  for (final (value, id) in [
+                    ('once', tomSecretsId('clients.code.onceChip')),
+                    ('always', tomSecretsId('clients.code.alwaysChip')),
+                    ('folder', tomSecretsId('clients.code.folderChip')),
+                    ('never', tomSecretsId('clients.code.neverChip')),
                   ])
                     TomChoiceChip(
                       tomId: id,
@@ -1151,11 +1164,11 @@ class _AuditTab extends TomStatefulWidget {
 
 class _AuditState extends TomState<_AuditTab> {
   late final _actions = TomSecretsActions(widget.constructionScope);
-  static const _periods = [
-    ('clients.audit.lastHourOption', Duration(hours: 1)),
-    ('clients.audit.lastDayOption', Duration(hours: 24)),
-    ('clients.audit.lastWeekOption', Duration(days: 7)),
-    ('clients.audit.lastMonthOption', Duration(days: 30)),
+  static final _periods = [
+    (tomSecretsId('clients.audit.lastHourOption'), Duration(hours: 1)),
+    (tomSecretsId('clients.audit.lastDayOption'), Duration(hours: 24)),
+    (tomSecretsId('clients.audit.lastWeekOption'), Duration(days: 7)),
+    (tomSecretsId('clients.audit.lastMonthOption'), Duration(days: 30)),
   ];
   Duration _period = const Duration(hours: 24);
   final _client = TextEditingController();
@@ -1231,8 +1244,8 @@ class _AuditState extends TomState<_AuditTab> {
       final v = await api.verifyAudit(host);
       final from = (v['baseSeq'] as int? ?? 0) + 1;
       final TomSecretsTextRef found = v['ok'] == true
-          ? (
-              id: 'clients.audit.wholeMessage',
+          ? tomSecretsRef(
+              'clients.audit.wholeMessage',
               params: {
                 'host': host,
                 'from': from,
@@ -1240,8 +1253,8 @@ class _AuditState extends TomState<_AuditTab> {
                 'signed': v['signedSeq'],
               },
             )
-          : (
-              id: 'clients.audit.brokenMessage',
+          : tomSecretsRef(
+              'clients.audit.brokenMessage',
               params: {
                 'host': host,
                 'reason': v['brokenReason'],
@@ -1281,12 +1294,11 @@ class _AuditState extends TomState<_AuditTab> {
     );
     final saved = await files?.save(name, bytes) ?? false;
     if (mounted && saved) {
+      final texts = TomTexts(widget.constructionScope);
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         TomSnackBar(
           content: Text(
-            TomTexts(
-              widget.constructionScope,
-            ).count('clients.audit.savedMessage', shown.length),
+            texts.count('clients.audit.savedMessage', shown.length),
           ),
         ),
       );
@@ -1468,8 +1480,8 @@ class _AuditState extends TomState<_AuditTab> {
               ),
               // The records shown, as lines (tsm_ux15).
               tomSecretsGraded(
-                context,
                 'clients.audit.copyIconButton',
+                context,
                 () => TomSecretsCopyButton(
                   key: const Key('tsm-audit-copy'),
                   tooltip: TomCtr.text(
@@ -1481,15 +1493,17 @@ class _AuditState extends TomState<_AuditTab> {
                   ),
                   text: [
                     for (final r in shown)
-                      tomSecretsText((
-                        id: 'clients.audit.recordLineMessage',
-                        params: {
-                          ..._recordParams(r),
-                          'time': r.time.toLocal().toIso8601String(),
-                          'host': r.host,
-                          'client': r.client,
-                        },
-                      )),
+                      tomSecretsText(
+                        tomSecretsRef(
+                          tomSecretsId('clients.audit.recordLineMessage'),
+                          params: {
+                            ..._recordParams(r),
+                            'time': r.time.toLocal().toIso8601String(),
+                            'host': r.host,
+                            'client': r.client,
+                          },
+                        ),
+                      ),
                   ].join('\n'),
                 ),
               ),

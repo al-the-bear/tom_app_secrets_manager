@@ -99,8 +99,8 @@ class _DeviceKeysState extends TomState<_DeviceKeysDialog> {
     final perDevice = widget.perDevice;
     return TomAlertDialog(
       tomId: perDevice
-          ? 'deviceKeys.move.perDeviceDialog'
-          : 'deviceKeys.move.sharedKeyDialog',
+          ? tomSecretsId('deviceKeys.move.perDeviceDialog')
+          : tomSecretsId('deviceKeys.move.sharedKeyDialog'),
       params: {'store': store},
       key: const Key('tsm-device-keys-dialog'),
       content: SizedBox(
@@ -112,8 +112,8 @@ class _DeviceKeysState extends TomState<_DeviceKeysDialog> {
             if (!_done)
               TomText(
                 tomId: perDevice
-                    ? 'deviceKeys.move.perDeviceText'
-                    : 'deviceKeys.move.sharedKeyText',
+                    ? tomSecretsId('deviceKeys.move.perDeviceText')
+                    : tomSecretsId('deviceKeys.move.sharedKeyText'),
                 params: {'store': store},
                 key: const Key('tsm-device-keys-text'),
               ),

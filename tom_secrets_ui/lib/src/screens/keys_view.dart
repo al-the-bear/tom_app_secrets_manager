@@ -398,7 +398,10 @@ class _KeysState extends TomState<TomSecretsKeysView> {
                   ),
                 TomSecretsGitHubSignInSection(),
                 TomSecretsSection(
-                  title: _sectionText('keys.list.keysSection', 'title'),
+                  title: _sectionText(
+                    tomSecretsId('keys.list.keysSection'),
+                    'title',
+                  ),
                   copyable: true,
                   icon: Icons.key_rounded,
                   trailing: TomIconButton(
@@ -570,10 +573,13 @@ class _KeysState extends TomState<TomSecretsKeysView> {
                 tomId: switch (k.kind) {
                   'certificate' ||
                   'pgp_key' ||
-                  'secret_age' => 'keys.list.openEntryButton',
-                  'approver_key' || 'link_key' => 'keys.list.rotatePairsButton',
-                  'member_key' => 'keys.list.rotateMemberKeyButton',
-                  _ => 'keys.list.rotateVaultButton',
+                  'secret_age' => tomSecretsId('keys.list.openEntryButton'),
+                  'approver_key' ||
+                  'link_key' => tomSecretsId('keys.list.rotatePairsButton'),
+                  'member_key' => tomSecretsId(
+                    'keys.list.rotateMemberKeyButton',
+                  ),
+                  _ => tomSecretsId('keys.list.rotateVaultButton'),
                 },
                 onPressed: null,
               ),
@@ -632,7 +638,7 @@ class _KeysState extends TomState<TomSecretsKeysView> {
     if (primary == null) return const SizedBox.shrink();
     final listed = TomSecretsPrimaryVaults(primary.file).list();
     return TomSecretsSection(
-      title: _sectionText('keys.vaults.vaultsSection', 'title'),
+      title: _sectionText(tomSecretsId('keys.vaults.vaultsSection'), 'title'),
       icon: Icons.autorenew_rounded,
       children: [
         TomText(
@@ -1091,28 +1097,52 @@ class _KeysState extends TomState<TomSecretsKeysView> {
     }
 
     return TomSecretsSection(
-      title: _sectionText('keys.ages.agesSection', 'title'),
+      title: _sectionText(tomSecretsId('keys.ages.agesSection'), 'title'),
       copyable: true,
       icon: Icons.schedule_rounded,
       children: [
         number(
           'keyExpiryWarningDays',
-          'keys.ages.tokenWarningText',
+          tomSecretsId('keys.ages.tokenWarningText'),
           14,
           1,
           365,
         ),
-        number('otherKeyWarningDays', 'keys.ages.otherWarningText', 30, 1, 365),
-        number('keyPairAgeMonths', 'keys.ages.keyPairAgeText', 24, 1, 120),
-        number('memberKeyAgeMonths', 'keys.ages.memberKeyAgeText', 24, 1, 120),
         number(
-          'primaryKeyAgeMonths',
-          'keys.ages.primaryKeyAgeText',
+          'otherKeyWarningDays',
+          tomSecretsId('keys.ages.otherWarningText'),
+          30,
+          1,
+          365,
+        ),
+        number(
+          'keyPairAgeMonths',
+          tomSecretsId('keys.ages.keyPairAgeText'),
           24,
           1,
           120,
         ),
-        number('vaultKeyAgeMonths', 'keys.ages.vaultKeyAgeText', 12, 1, 120),
+        number(
+          'memberKeyAgeMonths',
+          tomSecretsId('keys.ages.memberKeyAgeText'),
+          24,
+          1,
+          120,
+        ),
+        number(
+          'primaryKeyAgeMonths',
+          tomSecretsId('keys.ages.primaryKeyAgeText'),
+          24,
+          1,
+          120,
+        ),
+        number(
+          'vaultKeyAgeMonths',
+          tomSecretsId('keys.ages.vaultKeyAgeText'),
+          12,
+          1,
+          120,
+        ),
         // The secrets programs use (tsm_vuln28): shortens every system
         // vault's maximum age on this machine, never lengthens one.
         Row(
@@ -1122,8 +1152,8 @@ class _KeysState extends TomState<TomSecretsKeysView> {
               width: 96,
               // A field without a label: the text beside it names it.
               child: tomSecretsGraded(
-                context,
                 'keys.ages.secretMaxAgeField',
+                context,
                 () => TextFormField(
                   key: const Key('tsm-keys-secret-max-age'),
                   initialValue: '${_draft['secretMaxAgeDays'] ?? ''}',

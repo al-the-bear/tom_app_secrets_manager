@@ -65,8 +65,8 @@ final class TomSecretsWatchedRequest {
   /// [command] a `tsm run` starts (the section `approvalWatch`, shown by
   /// the Clients screen and the notification). A reference compares by
   /// identity: group by [executable] and [command].
-  TomSecretsTextRef get programText => (
-    id: 'approvalWatch.programMessage',
+  TomSecretsTextRef get programText => tomSecretsRef(
+    'approvalWatch.programMessage',
     params: {'program': executable, 'command': command},
   );
 

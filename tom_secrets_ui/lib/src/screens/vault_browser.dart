@@ -176,8 +176,8 @@ class _NarrowBrowserState extends TomState<_NarrowBrowser> {
                 ),
                 label: TomText(
                   tomId: list
-                      ? 'vaults.narrow.filtersOption'
-                      : 'vaults.narrow.groupsOption',
+                      ? tomSecretsId('vaults.narrow.filtersOption')
+                      : tomSecretsId('vaults.narrow.groupsOption'),
                 ),
               ),
               ButtonSegment(
@@ -261,23 +261,16 @@ Future<bool> _confirm(
     ) ??
     false;
 
-/// Asks for one line in the dialog [dialogId] with the field [fieldId];
-/// [labelId] names a shared `Text` element whose label the field shows
-/// instead of its own.
+/// Asks for one line in the dialog [dialogId] with the field [fieldId].
 Future<String?> _ask(
   BuildContext context, {
   required String dialogId,
   required String fieldId,
-  String? labelId,
   String initial = '',
 }) => TomDialogs.showDialog<String>(
   context: context,
-  builder: (_) => _AskDialog(
-    dialogId: dialogId,
-    fieldId: fieldId,
-    labelId: labelId,
-    initial: initial,
-  ),
+  builder: (_) =>
+      _AskDialog(dialogId: dialogId, fieldId: fieldId, initial: initial),
 );
 
 /// A dialog asking for one line of text. It owns its controller, so the
@@ -286,13 +279,11 @@ class _AskDialog extends TomStatefulWidget {
   _AskDialog({
     required this.dialogId,
     required this.fieldId,
-    required this.labelId,
     required this.initial,
   });
 
   final String dialogId;
   final String fieldId;
-  final String? labelId;
   final String initial;
 
   @override
@@ -317,7 +308,6 @@ class _AskDialogState extends TomState<_AskDialog> {
       'common.okButton',
       () => Navigator.of(context).pop(_text.text.trim()),
     );
-    final labelId = widget.labelId;
     return TomAlertDialog(
       tomId: widget.dialogId,
       content: TomTextField(
@@ -325,14 +315,6 @@ class _AskDialogState extends TomState<_AskDialog> {
         key: const Key('tsm-ask'),
         controller: _text,
         autofocus: true,
-        decoration: InputDecoration(
-          labelText: labelId == null
-              ? null
-              : TomCtr.text(
-                  TomCtr.resolvePath(labelId, TomScope.current),
-                  'label',
-                ),
-        ),
         onSubmitted: (_) => ok(),
       ),
       actions: [
@@ -395,8 +377,10 @@ Iterable<(KdbxGroup, List<String>)> _walk(
 
 /// What a group named [name] is, when it is an overlay group: a text
 /// reference to render with `tomSecretsText` where it is shown.
-TomSecretsTextRef tomSecretsOverlayGroupNotice(String name) =>
-    (id: 'vaults.overlayNotice.overlayGroupMessage', params: {'name': name});
+TomSecretsTextRef tomSecretsOverlayGroupNotice(String name) => tomSecretsRef(
+  'vaults.overlayNotice.overlayGroupMessage',
+  params: {'name': name},
+);
 
 /// Tells the user that the group [name] just created or renamed is an
 /// overlay group, with a way to show the overlay groups.
@@ -596,8 +580,8 @@ class _VaultHeader extends TomStatelessWidget {
     Future<void> newGroup() async {
       final name = await _ask(
         context,
-        dialogId: 'vaults.newGroup.groupDialog',
-        fieldId: 'vaults.newGroup.nameField',
+        dialogId: tomSecretsId('vaults.newGroup.groupDialog'),
+        fieldId: tomSecretsId('vaults.newGroup.nameField'),
       );
       if (name == null || name.isEmpty || !context.mounted) return;
       await tomSecretsGuarded(
@@ -624,8 +608,8 @@ class _VaultHeader extends TomStatelessWidget {
       final current = session.maxAgeDaysOf(vault.store);
       final text = await _ask(
         context,
-        dialogId: 'vaults.vaultMenu.maxAgeDialog',
-        fieldId: 'vaults.vaultMenu.daysField',
+        dialogId: tomSecretsId('vaults.vaultMenu.maxAgeDialog'),
+        fieldId: tomSecretsId('vaults.vaultMenu.daysField'),
         initial: current == null ? '' : '$current',
       );
       if (text == null || !context.mounted) return;
@@ -858,9 +842,9 @@ class _GroupRow extends TomStatelessWidget {
       final contents = session.groupContents(store, group.uuid);
       final sure = await _confirm(
         context,
-        dialogId: 'vaults.recycleBin.emptyDialog',
-        textId: 'vaults.recycleBin.emptyText',
-        buttonId: 'vaults.recycleBin.emptyButton',
+        dialogId: tomSecretsId('vaults.recycleBin.emptyDialog'),
+        textId: tomSecretsId('vaults.recycleBin.emptyText'),
+        buttonId: tomSecretsId('vaults.recycleBin.emptyButton'),
         params: {
           'entries': contents.entries,
           'groups': contents.groups,
@@ -874,8 +858,8 @@ class _GroupRow extends TomStatelessWidget {
     Future<void> newGroup() async {
       final name = await _ask(
         context,
-        dialogId: 'vaults.newGroup.groupDialog',
-        fieldId: 'vaults.newGroup.nameField',
+        dialogId: tomSecretsId('vaults.newGroup.groupDialog'),
+        fieldId: tomSecretsId('vaults.newGroup.nameField'),
       );
       if (name == null || name.isEmpty || !context.mounted) return;
       await tomSecretsGuarded(
@@ -888,8 +872,8 @@ class _GroupRow extends TomStatelessWidget {
     Future<void> rename() async {
       final name = await _ask(
         context,
-        dialogId: 'vaults.groupMenu.renameDialog',
-        fieldId: 'vaults.groupMenu.nameField',
+        dialogId: tomSecretsId('vaults.groupMenu.renameDialog'),
+        fieldId: tomSecretsId('vaults.groupMenu.nameField'),
         initial: group.name.get() ?? '',
       );
       if (name == null || name.isEmpty || !context.mounted) return;
@@ -903,7 +887,7 @@ class _GroupRow extends TomStatelessWidget {
     Future<void> move() async {
       final target = await _pickGroup(
         context,
-        'vaults.groupMenu.moveDialog',
+        tomSecretsId('vaults.groupMenu.moveDialog'),
         only: store,
       );
       if (target == null || !context.mounted) return;
@@ -918,13 +902,13 @@ class _GroupRow extends TomStatelessWidget {
       final empty = contents.entries == 0 && contents.groups == 0;
       final sure = await _confirm(
         context,
-        dialogId: 'vaults.groupMenu.deleteDialog',
+        dialogId: tomSecretsId('vaults.groupMenu.deleteDialog'),
         textId: empty
-            ? 'vaults.groupMenu.deleteEmptyText'
-            : 'vaults.groupMenu.deleteNotEmptyText',
+            ? tomSecretsId('vaults.groupMenu.deleteEmptyText')
+            : tomSecretsId('vaults.groupMenu.deleteNotEmptyText'),
         buttonId: empty
-            ? 'vaults.groupMenu.deleteButton'
-            : 'vaults.groupMenu.deleteAllButton',
+            ? tomSecretsId('vaults.groupMenu.deleteButton')
+            : tomSecretsId('vaults.groupMenu.deleteAllButton'),
         params: {
           'name': group.name.get() ?? '',
           'entries': contents.entries,
@@ -1101,10 +1085,10 @@ class _GroupRow extends TomStatelessWidget {
 
 /// The `Option` element of an entry type in the list view's type filter.
 String _typeOptionId(TomSecretsEntryType type) => switch (type) {
-  TomSecretsEntryType.apiToken => 'vaults.filters.apiTokenOption',
-  TomSecretsEntryType.note => 'vaults.filters.noteOption',
-  TomSecretsEntryType.sshKey => 'vaults.filters.sshKeyOption',
-  _ => 'vaults.filters.loginOption',
+  TomSecretsEntryType.apiToken => tomSecretsId('vaults.filters.apiTokenOption'),
+  TomSecretsEntryType.note => tomSecretsId('vaults.filters.noteOption'),
+  TomSecretsEntryType.sshKey => tomSecretsId('vaults.filters.sshKeyOption'),
+  _ => tomSecretsId('vaults.filters.loginOption'),
 };
 
 class _ListFilters extends TomStatelessWidget {
@@ -1217,20 +1201,28 @@ class _ListFilters extends TomStatelessWidget {
 
 /// The `Text` element of an entry type's name (`common.entryTypes`).
 String tomSecretsTypeNameId(TomSecretsEntryType type) => switch (type) {
-  TomSecretsEntryType.apiToken => 'common.entryTypes.apiTokenText',
-  TomSecretsEntryType.note => 'common.entryTypes.noteText',
-  TomSecretsEntryType.sshKey => 'common.entryTypes.sshKeyText',
-  TomSecretsEntryType.certificate => 'common.entryTypes.certificateText',
-  TomSecretsEntryType.pgpKey => 'common.entryTypes.pgpKeyText',
-  TomSecretsEntryType.memberKey => 'common.entryTypes.memberKeyText',
-  TomSecretsEntryType.member => 'common.entryTypes.memberText',
-  TomSecretsEntryType.login => 'common.entryTypes.loginText',
+  TomSecretsEntryType.apiToken => tomSecretsId(
+    'common.entryTypes.apiTokenText',
+  ),
+  TomSecretsEntryType.note => tomSecretsId('common.entryTypes.noteText'),
+  TomSecretsEntryType.sshKey => tomSecretsId('common.entryTypes.sshKeyText'),
+  TomSecretsEntryType.certificate => tomSecretsId(
+    'common.entryTypes.certificateText',
+  ),
+  TomSecretsEntryType.pgpKey => tomSecretsId('common.entryTypes.pgpKeyText'),
+  TomSecretsEntryType.memberKey => tomSecretsId(
+    'common.entryTypes.memberKeyText',
+  ),
+  TomSecretsEntryType.member => tomSecretsId('common.entryTypes.memberText'),
+  TomSecretsEntryType.login => tomSecretsId('common.entryTypes.loginText'),
 };
 
 /// The name of an entry type for the user, read under the current scope
 /// (a widget's `buildContent`).
-String tomSecretsTypeName(TomSecretsEntryType type) =>
-    TomTexts().text('${tomSecretsTypeNameId(type)}.label');
+String tomSecretsTypeName(TomSecretsEntryType type) {
+  final label = '${tomSecretsTypeNameId(type)}.label';
+  return TomTexts().text(label);
+}
 
 /// The columns an entry's line shows after its path, by the vault-aware or
 /// uniform view (BP-25): in the vault-aware view a system vault's entry shows
@@ -1262,10 +1254,10 @@ List<TomSecretsTextRef> tomSecretsEntryDetails(
     if (view.key case final key?)
       tomSecretsLiteral(key)
     else if (session.vaultAware)
-      (id: 'vaults.details.noKeyMessage', params: const {}),
+      tomSecretsRef('vaults.details.noKeyMessage'),
     if (indexed != null && indexed.bindings.isNotEmpty)
-      (
-        id: 'vaults.details.boundMessage',
+      tomSecretsRef(
+        'vaults.details.boundMessage',
         params: {
           'bindings': [
             for (final MapEntry(:key, :value) in indexed.bindings.entries)
@@ -1274,8 +1266,8 @@ List<TomSecretsTextRef> tomSecretsEntryDetails(
         },
       ),
     if (readers.isNotEmpty)
-      (
-        id: 'vaults.details.readersMessage',
+      tomSecretsRef(
+        'vaults.details.readersMessage',
         params: {
           'count': readers.length,
           'lastUsed': last == null ? null : tomSecretsAge(last),
@@ -1290,14 +1282,22 @@ List<TomSecretsTextRef> tomSecretsEntryDetails(
 /// the clock (tests).
 TomSecretsTextRef tomSecretsAge(DateTime time, {DateTime? now}) {
   final d = (now ?? DateTime.now()).difference(time);
-  if (d.inMinutes < 1) return (id: 'status.age.justNowMessage', params: {});
+  if (d.inMinutes < 1) {
+    return tomSecretsRef('status.age.justNowMessage');
+  }
   if (d.inHours < 1) {
-    return (id: 'status.age.minutesMessage', params: {'count': d.inMinutes});
+    return tomSecretsRef(
+      'status.age.minutesMessage',
+      params: {'count': d.inMinutes},
+    );
   }
   if (d.inDays < 1) {
-    return (id: 'status.age.hoursMessage', params: {'count': d.inHours});
+    return tomSecretsRef(
+      'status.age.hoursMessage',
+      params: {'count': d.inHours},
+    );
   }
-  return (id: 'status.age.daysMessage', params: {'count': d.inDays});
+  return tomSecretsRef('status.age.daysMessage', params: {'count': d.inDays});
 }
 
 /// Creates an entry where the user is: the tree view's group, else the first
@@ -1335,9 +1335,8 @@ Future<void> tomSecretsNewEntry(
   }
   final title = await _ask(
     context,
-    dialogId: 'vaults.newEntry.entryDialog',
-    fieldId: 'vaults.newEntry.titleField',
-    labelId: 'common.fields.titleText',
+    dialogId: tomSecretsId('vaults.newEntry.entryDialog'),
+    fieldId: tomSecretsId('vaults.newEntry.titleField'),
   );
   if (title == null || title.isEmpty || !context.mounted) return;
   await tomSecretsGuarded(
@@ -1348,10 +1347,12 @@ Future<void> tomSecretsNewEntry(
 
 /// The `MenuItem` element of an entry type in the list's "New entry" menu.
 String _newEntryMenuItemId(TomSecretsEntryType type) => switch (type) {
-  TomSecretsEntryType.apiToken => 'vaults.list.newApiTokenMenuItem',
-  TomSecretsEntryType.note => 'vaults.list.newNoteMenuItem',
-  TomSecretsEntryType.sshKey => 'vaults.list.newSshKeyMenuItem',
-  _ => 'vaults.list.newLoginMenuItem',
+  TomSecretsEntryType.apiToken => tomSecretsId(
+    'vaults.list.newApiTokenMenuItem',
+  ),
+  TomSecretsEntryType.note => tomSecretsId('vaults.list.newNoteMenuItem'),
+  TomSecretsEntryType.sshKey => tomSecretsId('vaults.list.newSshKeyMenuItem'),
+  _ => tomSecretsId('vaults.list.newLoginMenuItem'),
 };
 
 class _EntryList extends TomStatelessWidget {
@@ -1375,12 +1376,9 @@ class _EntryList extends TomStatelessWidget {
           child: marked.isEmpty
               ? Row(
                   children: [
-                    Text(
-                      texts.count(
-                        'vaults.entriesMessage',
-                        entries.length,
-                        params: {'entries': entries.length},
-                      ),
+                    TomText(
+                      tomId: 'vaults.list.entriesText',
+                      params: {'entries': entries.length},
                     ),
                     const Spacer(),
                     TomPopupMenuButton<TomSecretsEntryType>(
@@ -1428,7 +1426,7 @@ class _EntryList extends TomStatelessWidget {
                         () async {
                           final target = await _pickGroup(
                             context,
-                            'vaults.marked.moveDialog',
+                            tomSecretsId('vaults.marked.moveDialog'),
                           );
                           if (target == null || !context.mounted) return;
                           await tomSecretsGuarded(
@@ -1464,8 +1462,8 @@ class _EntryList extends TomStatelessWidget {
                         () async {
                           final tag = await _ask(
                             context,
-                            dialogId: 'vaults.marked.tagDialog',
-                            fieldId: 'vaults.marked.tagField',
+                            dialogId: tomSecretsId('vaults.marked.tagDialog'),
+                            fieldId: tomSecretsId('vaults.marked.tagField'),
                           );
                           if (tag == null || tag.isEmpty || !context.mounted) {
                             return;
@@ -1640,8 +1638,8 @@ class _EntryRow extends TomStatelessWidget {
           if (expires != null)
             TomTooltip(
               tomId: expires.isBefore(now)
-                  ? 'vaults.list.expiredTooltip'
-                  : 'vaults.list.expiresTooltip',
+                  ? tomSecretsId('vaults.list.expiredTooltip')
+                  : tomSecretsId('vaults.list.expiresTooltip'),
               child: Icon(
                 Icons.timer_outlined,
                 size: 18,

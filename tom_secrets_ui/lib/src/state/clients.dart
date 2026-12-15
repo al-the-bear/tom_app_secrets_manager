@@ -53,19 +53,24 @@ final class TomSecretsGrant {
   /// whether it allows forwarding.
   TomSecretsTextRef get secretTextRef {
     final s = ssh;
-    if (s == null) {
-      return (id: 'grantGroups.secretMessage', params: {'secret': secret});
-    }
+    // A value grant's secret as written (data).
+    if (s == null) return tomSecretsLiteral(secret);
     final target = s.target;
-    return (
-      id: 'grantGroups.secretMessage',
+    return tomSecretsRef(
+      'grantGroups.secretMessage',
       params: {
-        'ssh': true,
         'allKeys': target == 'all',
         'store': target.startsWith('store ') ? target.substring(6) : null,
         'key': target,
-        'hostCount': s.hosts.isEmpty ? null : s.hosts.length,
-        'host': s.hosts.length == 1 ? s.hosts.single : null,
+        'hosts': s.hosts.isEmpty
+            ? null
+            : tomSecretsRef(
+                'grantGroups.hostsMessage',
+                params: {
+                  'hostCount': s.hosts.length,
+                  'host': s.hosts.length == 1 ? s.hosts.single : null,
+                },
+              ),
         'forward': s.forward,
       },
     );
@@ -104,8 +109,8 @@ final class TomSecretsGrant {
     final space = rest.indexOf(' ');
     final cut = rest.indexOf(' => ');
     if (space <= 0 || cut <= space) return _subjectGroup;
-    return (
-      id: 'grantGroups.extensionMessage',
+    return tomSecretsRef(
+      'grantGroups.extensionMessage',
       params: {
         'browser': rest.substring(space + 1, cut),
         'extension': rest.substring(0, space),
@@ -118,15 +123,15 @@ final class TomSecretsGrant {
   TomSecretsTextRef _chainGroup(String rest) {
     final parts = rest.split(' => ');
     if (parts.length != 3) return _subjectGroup;
-    return (
-      id: 'grantGroups.chainMessage',
+    return tomSecretsRef(
+      'grantGroups.chainMessage',
       params: {'path': parts[2], 'tool': parts[1], 'launcher': parts[0]},
     );
   }
 
   /// The group of a subject no other group fits: the subject as written.
   TomSecretsTextRef get _subjectGroup =>
-      (id: 'grantGroups.subjectMessage', params: {'subject': subject});
+      tomSecretsRef('grantGroups.subjectMessage', params: {'subject': subject});
 
   /// The group the allow list shows it in (part-app, Clients), as a text
   /// (`grantGroups.<kind>Message`): by executable (a token grant under its
@@ -137,13 +142,13 @@ final class TomSecretsGrant {
         ? subject.substring(subject.indexOf(' ') + 1)
         : '';
     TomSecretsTextRef executable(String path) =>
-        (id: 'grantGroups.executableMessage', params: {'path': path});
+        tomSecretsRef('grantGroups.executableMessage', params: {'path': path});
     return switch (subjectKind) {
       'exe' => executable(rest),
       'exe-from' =>
         rest.contains(' => ')
-            ? (
-                id: 'grantGroups.startedByMessage',
+            ? tomSecretsRef(
+                'grantGroups.startedByMessage',
                 params: {
                   'path': rest.substring(rest.indexOf(' => ') + 4),
                   'launcher': rest.substring(0, rest.indexOf(' => ')),
@@ -155,14 +160,20 @@ final class TomSecretsGrant {
       'exe-token' => executable(
         rest.contains(' ') ? rest.substring(0, rest.lastIndexOf(' ')) : rest,
       ),
-      'script' => (id: 'grantGroups.scriptMessage', params: {'script': rest}),
-      'folder' => (id: 'grantGroups.folderMessage', params: {'folder': rest}),
-      'interpreter' => (
-        id: 'grantGroups.interpreterMessage',
+      'script' => tomSecretsRef(
+        'grantGroups.scriptMessage',
+        params: {'script': rest},
+      ),
+      'folder' => tomSecretsRef(
+        'grantGroups.folderMessage',
+        params: {'folder': rest},
+      ),
+      'interpreter' => tomSecretsRef(
+        'grantGroups.interpreterMessage',
         params: {'interpreter': rest},
       ),
-      'tsm-command' => (
-        id: 'grantGroups.tsmCommandMessage',
+      'tsm-command' => tomSecretsRef(
+        'grantGroups.tsmCommandMessage',
         params: {'command': rest},
       ),
       'tsm-get' => _tsmGetGroup(rest),
@@ -178,7 +189,7 @@ final class TomSecretsGrant {
     final parts = rest.split(' => ');
     if (parts.length != 3) return _subjectGroup;
     final chain = tomSecretsTsmGetChain(caller: parts[1], launcher: parts[0]);
-    return (id: 'grantGroups.tsmGetMessage', params: chain.params);
+    return tomSecretsRef('grantGroups.tsmGetMessage', params: chain.params);
   }
 
   /// A `tsm run` grant's group: the folder and the command it starts
@@ -187,8 +198,8 @@ final class TomSecretsGrant {
     final parts = rest.split(' => ');
     if (parts.length != 4) return _subjectGroup;
     final args = parts[3].trim();
-    return (
-      id: 'grantGroups.tsmRunMessage',
+    return tomSecretsRef(
+      'grantGroups.tsmRunMessage',
       params: {
         'folder': parts[1],
         'command': parts[2],
@@ -206,8 +217,8 @@ final class TomSecretsGrant {
 TomSecretsTextRef tomSecretsTsmGetChain({
   required String caller,
   String? launcher,
-}) => (
-  id: 'grantGroups.tsmGetChainMessage',
+}) => tomSecretsRef(
+  'grantGroups.tsmGetChainMessage',
   params: {'caller': caller, 'launcher': launcher == '-' ? null : launcher},
 );
 
@@ -299,8 +310,8 @@ final class TomSecretsAuditLine {
     final ssh = wire['ssh'];
     if (ssh is! Map) return null;
     final namespace = ssh['namespace'];
-    return (
-      id: 'clients.audit.sshMessage',
+    return tomSecretsRef(
+      'clients.audit.sshMessage',
       params: {
         'key': '${ssh['title'] ?? ssh['key']}',
         'names': (ssh['hostNames'] as List? ?? const []).cast<String>(),
@@ -371,16 +382,39 @@ final class TomSecretsKeyInfo {
   /// The key's use, for the user (`keyInfo.<kind>Message`); a kind this
   /// app does not know is named by its key (data).
   TomSecretsTextRef get title {
-    final params = {'subject': subject};
     return switch (kind) {
-      'github_token' => (id: 'keyInfo.gitHubTokenMessage', params: params),
-      'vault_keys' => (id: 'keyInfo.vaultKeysMessage', params: params),
-      'approver_key' => (id: 'keyInfo.approverKeyMessage', params: params),
-      'link_key' => (id: 'keyInfo.linkKeyMessage', params: params),
-      'member_key' => (id: 'keyInfo.memberKeyMessage', params: params),
-      'certificate' => (id: 'keyInfo.certificateMessage', params: params),
-      'pgp_key' => (id: 'keyInfo.pgpKeyMessage', params: params),
-      'secret_age' => (id: 'keyInfo.secretAgeMessage', params: params),
+      'github_token' => tomSecretsRef(
+        'keyInfo.gitHubTokenMessage',
+        params: {'subject': subject},
+      ),
+      'vault_keys' => tomSecretsRef(
+        'keyInfo.vaultKeysMessage',
+        params: {'subject': subject},
+      ),
+      'approver_key' => tomSecretsRef(
+        'keyInfo.approverKeyMessage',
+        params: {'subject': subject},
+      ),
+      'link_key' => tomSecretsRef(
+        'keyInfo.linkKeyMessage',
+        params: {'subject': subject},
+      ),
+      'member_key' => tomSecretsRef(
+        'keyInfo.memberKeyMessage',
+        params: {'subject': subject},
+      ),
+      'certificate' => tomSecretsRef(
+        'keyInfo.certificateMessage',
+        params: {'subject': subject},
+      ),
+      'pgp_key' => tomSecretsRef(
+        'keyInfo.pgpKeyMessage',
+        params: {'subject': subject},
+      ),
+      'secret_age' => tomSecretsRef(
+        'keyInfo.secretAgeMessage',
+        params: {'subject': subject},
+      ),
       _ => tomSecretsLiteral(key),
     };
   }
@@ -423,8 +457,8 @@ final class TomSecretsPairsRotation {
   final List<String> pending;
 
   /// The result in words (`keyInfo.pairsRotatedMessage`).
-  TomSecretsTextRef get description => (
-    id: 'keyInfo.pairsRotatedMessage',
+  TomSecretsTextRef get description => tomSecretsRef(
+    'keyInfo.pairsRotatedMessage',
     params: {
       'approverKeyId': approverKeyId,
       'resigned': resigned > 0 ? resigned : null,
@@ -707,43 +741,58 @@ final class TomSecretsClientsApi {
 TomSecretsTextRef tomSecretsSettingName(String key) {
   const none = <String, Object?>{};
   return switch (key) {
-    'servedStores' => (id: 'settingNames.servedStoresMessage', params: none),
-    'servePrimary' => (id: 'settingNames.servePrimaryMessage', params: none),
-    'defaultEnvironment' => (
-      id: 'settingNames.defaultEnvironmentMessage',
+    'servedStores' => tomSecretsRef(
+      'settingNames.servedStoresMessage',
       params: none,
     ),
-    'approvalLink' => (id: 'settingNames.approvalLinkMessage', params: none),
-    'serviceLock' => (id: 'settingNames.serviceLockMessage', params: none),
-    'approvalTimeoutSeconds' => (
-      id: 'settingNames.approvalTimeoutMessage',
+    'servePrimary' => tomSecretsRef(
+      'settingNames.servePrimaryMessage',
       params: none,
     ),
-    'codeTimeoutSeconds' => (
-      id: 'settingNames.codeTimeoutMessage',
+    'defaultEnvironment' => tomSecretsRef(
+      'settingNames.defaultEnvironmentMessage',
       params: none,
     ),
-    'refreshMinutes' => (
-      id: 'settingNames.refreshMinutesMessage',
+    'approvalLink' => tomSecretsRef(
+      'settingNames.approvalLinkMessage',
       params: none,
     ),
-    'offlineCache' => (id: 'settingNames.offlineCacheMessage', params: none),
-    'keyExpiryWarningDays' => (
-      id: 'settingNames.keyExpiryWarningMessage',
+    'serviceLock' => tomSecretsRef(
+      'settingNames.serviceLockMessage',
       params: none,
     ),
-    'allowedInjectionVariables' => (
-      id: 'settingNames.injectionVariablesMessage',
+    'approvalTimeoutSeconds' => tomSecretsRef(
+      'settingNames.approvalTimeoutMessage',
       params: none,
     ),
-    'security' => (id: 'settingNames.securityMessage', params: none),
-    'browserDevelopmentExtension' => (
-      id: 'settingNames.developmentExtensionMessage',
+    'codeTimeoutSeconds' => tomSecretsRef(
+      'settingNames.codeTimeoutMessage',
+      params: none,
+    ),
+    'refreshMinutes' => tomSecretsRef(
+      'settingNames.refreshMinutesMessage',
+      params: none,
+    ),
+    'offlineCache' => tomSecretsRef(
+      'settingNames.offlineCacheMessage',
+      params: none,
+    ),
+    'keyExpiryWarningDays' => tomSecretsRef(
+      'settingNames.keyExpiryWarningMessage',
+      params: none,
+    ),
+    'allowedInjectionVariables' => tomSecretsRef(
+      'settingNames.injectionVariablesMessage',
+      params: none,
+    ),
+    'security' => tomSecretsRef('settingNames.securityMessage', params: none),
+    'browserDevelopmentExtension' => tomSecretsRef(
+      'settingNames.developmentExtensionMessage',
       params: none,
     ),
     _ => switch (tomSecretsSettingKey(key)) {
       final setting? => tomSecretsLiteral(setting.label.toLowerCase()),
-      null => (id: 'settingNames.otherMessage', params: none),
+      null => tomSecretsRef('settingNames.otherMessage', params: none),
     },
   };
 }

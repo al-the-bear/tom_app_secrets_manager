@@ -154,7 +154,7 @@ String tomSecretsNewVaultLocation(
   if (!tomSecretsStoreNamePattern.hasMatch(spec.name) ||
       spec.name.length > 64) {
     throw TomSecretsNewVaultRefused(
-      (id: 'newVault.create.storeNameMessage', params: const {}),
+      tomSecretsRef('newVault.create.storeNameMessage'),
       spec.name,
       'name',
       'a store name is lower-case letters, digits, - and _',
@@ -185,7 +185,7 @@ String tomSecretsNewVaultLocation(
         r'^[A-Za-z0-9-]+/[A-Za-z0-9._-]+(@[^/\s]+)?$',
       ).hasMatch(repository)) {
         throw TomSecretsNewVaultRefused(
-          (id: 'newVault.create.repositoryNameMessage', params: const {}),
+          tomSecretsRef('newVault.create.repositoryNameMessage'),
           repository,
           'repository',
           'a GitHub repository is owner/name',
@@ -200,7 +200,7 @@ String tomSecretsNewVaultLocation(
       final folder = (spec.folder ?? '').trim();
       if (folder.isEmpty) {
         throw TomSecretsNewVaultRefused(
-          (id: 'newVault.create.folderMissingMessage', params: const {}),
+          tomSecretsRef('newVault.create.folderMissingMessage'),
           folder,
           'folder',
           'name the folder',

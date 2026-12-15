@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
+import '../state/text_ref.dart' show tomSecretsId;
 import 'actions.dart';
 import 'style.dart';
 import 'selectable.dart' show TomSecretsNoSelect;
@@ -131,10 +132,18 @@ class _TomSecretsGeneratorDialogState
           for (final cls in TomSecretsCharacterClass.values)
             TomCheckboxListTile(
               tomId: switch (cls) {
-                TomSecretsCharacterClass.lower => 'generator.lowerCheckbox',
-                TomSecretsCharacterClass.upper => 'generator.upperCheckbox',
-                TomSecretsCharacterClass.digits => 'generator.digitsCheckbox',
-                TomSecretsCharacterClass.symbols => 'generator.symbolsCheckbox',
+                TomSecretsCharacterClass.lower => tomSecretsId(
+                  'generator.lowerCheckbox',
+                ),
+                TomSecretsCharacterClass.upper => tomSecretsId(
+                  'generator.upperCheckbox',
+                ),
+                TomSecretsCharacterClass.digits => tomSecretsId(
+                  'generator.digitsCheckbox',
+                ),
+                TomSecretsCharacterClass.symbols => tomSecretsId(
+                  'generator.symbolsCheckbox',
+                ),
               },
               key: Key('tsm-class-${cls.name}'),
               dense: true,

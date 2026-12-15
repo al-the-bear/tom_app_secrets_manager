@@ -391,7 +391,7 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
       ),
     );
     return [
-      _whose('settings.alerts.whoseText'),
+      _whose(tomSecretsId('settings.alerts.whoseText')),
       TomSecretsSetting(
         id: 'alerts-firstUse',
         child: TomSwitchListTile(
@@ -405,36 +405,36 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
       ),
       choice(
         'volumeLimit',
-        'settings.alerts.volumeLimitText',
-        'settings.alerts.volumeLimitSelect',
+        tomSecretsId('settings.alerts.volumeLimitText'),
+        tomSecretsId('settings.alerts.volumeLimitSelect'),
         TomSecretsAlertRules.defaultVolumeLimit,
         const [20, 15, 10, 5],
       ),
       choice(
         'volumeFactor',
-        'settings.alerts.volumeFactorText',
-        'settings.alerts.volumeFactorSelect',
+        tomSecretsId('settings.alerts.volumeFactorText'),
+        tomSecretsId('settings.alerts.volumeFactorSelect'),
         TomSecretsAlertRules.defaultVolumeFactor,
         const [3, 2, 1],
       ),
       choice(
         'volumeFloor',
-        'settings.alerts.volumeFloorText',
-        'settings.alerts.volumeFloorSelect',
+        tomSecretsId('settings.alerts.volumeFloorText'),
+        tomSecretsId('settings.alerts.volumeFloorSelect'),
         TomSecretsAlertRules.defaultVolumeFloor,
         const [10, 8, 5, 3],
       ),
       choice(
         'developmentFactor',
-        'settings.alerts.developmentFactorText',
-        'settings.alerts.developmentFactorSelect',
+        tomSecretsId('settings.alerts.developmentFactorText'),
+        tomSecretsId('settings.alerts.developmentFactorSelect'),
         TomSecretsAlertRules.defaultDevelopmentFactor,
         const [5, 3, 2, 1],
       ),
       choice(
         'refusals',
-        'settings.alerts.refusalsText',
-        'settings.alerts.refusalsSelect',
+        tomSecretsId('settings.alerts.refusalsText'),
+        tomSecretsId('settings.alerts.refusalsSelect'),
         TomSecretsAlertRules.defaultRefusals,
         const [5, 4, 3, 2],
       ),
@@ -482,8 +482,8 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
     final injection = _injectionNames;
     if (injection == null) {
       setState(
-        () => _deviceMessage = (
-          id: 'settings.machine.notInjectionMessage',
+        () => _deviceMessage = tomSecretsRef(
+          'settings.machine.notInjectionMessage',
           params: {'variables': tomSecretsInjectionVariables.toList()..sort()},
         ),
       );
@@ -523,9 +523,12 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
           tomSecretsText(tomSecretsSettingName(k), _texts),
       ];
       final TomSecretsTextRef message = later.isEmpty
-          ? (id: 'settings.machine.changedMessage', params: {'names': names})
-          : (
-              id: 'settings.machine.changedLaterMessage',
+          ? tomSecretsRef(
+              'settings.machine.changedMessage',
+              params: {'names': names},
+            )
+          : tomSecretsRef(
+              'settings.machine.changedLaterMessage',
               params: {
                 'names': names,
                 'later': [
@@ -568,8 +571,8 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
       setState(() {
         _writing = false;
         _showDevice(before);
-        _deviceMessage = (
-          id: 'settings.machine.refusedMessage',
+        _deviceMessage = tomSecretsRef(
+          'settings.machine.refusedMessage',
           params: {
             'error': tomSecretsText(tomSecretsDescribeAdminError(e), _texts),
           },
@@ -733,7 +736,7 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
     final report = _report;
     if (_error != null) {
       return TomSecretsSection(
-        title: _text('settings.machine.machineSection', 'title'),
+        title: _text(tomSecretsId('settings.machine.machineSection'), 'title'),
         icon: Icons.dns_rounded,
         children: [TomSecretsErrorText(tomSecretsText(_error!))],
       );
@@ -758,9 +761,12 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
       TomScope.current,
     );
     return TomSecretsSection(
-      title: _text('settings.machine.machineSection', 'title'),
+      title: _text(tomSecretsId('settings.machine.machineSection'), 'title'),
       icon: Icons.dns_rounded,
-      description: _text('settings.machine.machineSection', 'description'),
+      description: _text(
+        tomSecretsId('settings.machine.machineSection'),
+        'description',
+      ),
       children: [
         if (tomSecretsMayLeaveDemo(context))
           TomSecretsSetting(
@@ -906,7 +912,7 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
         if (!never)
           _number(
             'tsm-settings-idle',
-            'settings.machine.idleMinutesText',
+            tomSecretsId('settings.machine.idleMinutesText'),
             ((lock['idleSeconds'] as int?) ?? 1800) ~/ 60,
             (v) => _setLock('idleSeconds', v * 60),
             min: 1,
@@ -924,27 +930,27 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
         ),
         _number(
           'tsm-settings-max',
-          'settings.machine.maxUnlockedHoursText',
+          tomSecretsId('settings.machine.maxUnlockedHoursText'),
           ((lock['maxUnlockedSeconds'] as int?) ?? 0) ~/ 3600,
           (v) => _setLock('maxUnlockedSeconds', v == 0 ? null : v * 3600),
         ),
         _number(
           'tsm-settings-approval-timeout',
-          'settings.machine.approvalTimeoutText',
+          tomSecretsId('settings.machine.approvalTimeoutText'),
           seconds('approvalTimeoutSeconds', 180),
           (v) => _set('approvalTimeoutSeconds', v),
           min: 5,
         ),
         _number(
           'tsm-settings-code-timeout',
-          'settings.machine.codeTimeoutText',
+          tomSecretsId('settings.machine.codeTimeoutText'),
           seconds('codeTimeoutSeconds', 300) ~/ 60,
           (v) => _set('codeTimeoutSeconds', v * 60),
           min: 1,
         ),
         _number(
           'tsm-settings-refresh',
-          'settings.machine.refreshMinutesText',
+          tomSecretsId('settings.machine.refreshMinutesText'),
           seconds('refreshMinutes', 5),
           (v) => _set('refreshMinutes', v),
         ),
@@ -962,7 +968,7 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
         ),
         _number(
           'tsm-settings-reminders',
-          'settings.machine.reminderDaysText',
+          tomSecretsId('settings.machine.reminderDaysText'),
           seconds('keyExpiryWarningDays', 14),
           (v) => _set('keyExpiryWarningDays', v),
           min: 1,
@@ -1222,9 +1228,12 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
         host.preferences.read(TomSecretsHostPreferenceKeys.captureExcluded) !=
         'off';
     return TomSecretsSection(
-      title: _text('settings.app.appSection', 'title'),
+      title: _text(tomSecretsId('settings.app.appSection'), 'title'),
       icon: Icons.desktop_windows_rounded,
-      description: _text('settings.app.appSection', 'description'),
+      description: _text(
+        tomSecretsId('settings.app.appSection'),
+        'description',
+      ),
       children: [
         TomSecretsSetting(
           id: 'capture',
@@ -1402,14 +1411,20 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
     final ssh = states?[TomSecretsIntegration.ssh];
     return TomSecretsSection(
       key: const Key('tsm-settings-integrations'),
-      title: _text('settings.integrations.integrationsSection', 'title'),
+      title: _text(
+        tomSecretsId('settings.integrations.integrationsSection'),
+        'title',
+      ),
       icon: Icons.extension_rounded,
       description: _text(
-        'settings.integrations.integrationsSection',
+        tomSecretsId('settings.integrations.integrationsSection'),
         'description',
       ),
       children: [
-        row(TomSecretsIntegration.ssh, 'settings.integrations.sshSwitch'),
+        row(
+          TomSecretsIntegration.ssh,
+          tomSecretsId('settings.integrations.sshSwitch'),
+        ),
         TomSecretsSetting(
           id: 'integration-ssh-hosts',
           child: TomTextField(
@@ -1421,8 +1436,14 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
             onTapOutside: (_) => _commitSshHosts(ssh),
           ),
         ),
-        row(TomSecretsIntegration.git, 'settings.integrations.gitSwitch'),
-        row(TomSecretsIntegration.aws, 'settings.integrations.awsSwitch'),
+        row(
+          TomSecretsIntegration.git,
+          tomSecretsId('settings.integrations.gitSwitch'),
+        ),
+        row(
+          TomSecretsIntegration.aws,
+          tomSecretsId('settings.integrations.awsSwitch'),
+        ),
         for (final MapEntry(key: name, value: ref)
             in (states?[TomSecretsIntegration.aws]?.profiles ??
                     const <String, String>{})
@@ -1486,7 +1507,10 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
             ],
           ),
         ),
-        row(TomSecretsIntegration.docker, 'settings.integrations.dockerSwitch'),
+        row(
+          TomSecretsIntegration.docker,
+          tomSecretsId('settings.integrations.dockerSwitch'),
+        ),
         for (final registry
             in states?[TomSecretsIntegration.docker]?.registries ??
                 const <String>[])
@@ -1587,9 +1611,12 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
     final written = autofill.lastWritten;
     return TomSecretsSection(
       key: const Key('tsm-settings-autofill'),
-      title: _text('settings.autofill.autofillSection', 'title'),
+      title: _text(tomSecretsId('settings.autofill.autofillSection'), 'title'),
       icon: Icons.password_rounded,
-      description: _text('settings.autofill.autofillSection', 'description'),
+      description: _text(
+        tomSecretsId('settings.autofill.autofillSection'),
+        'description',
+      ),
       children: [
         if (!state.available)
           // The reason the platform layer gives is data; without one, the
@@ -1690,10 +1717,13 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
     const stateKey = Key('tsm-windows-passkeys-state');
     return TomSecretsSection(
       key: const Key('tsm-settings-windows-passkeys'),
-      title: _text('settings.windowsPasskeys.windowsPasskeysSection', 'title'),
+      title: _text(
+        tomSecretsId('settings.windowsPasskeys.windowsPasskeysSection'),
+        'title',
+      ),
       icon: Icons.key_rounded,
       description: _text(
-        'settings.windowsPasskeys.windowsPasskeysSection',
+        tomSecretsId('settings.windowsPasskeys.windowsPasskeysSection'),
         'description',
       ),
       children: [
@@ -1789,7 +1819,7 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
         tomId: 'settings.integrations.browsersText',
         style: theme.textTheme.titleSmall,
       ),
-      _whose('settings.integrations.browsersWhoseText'),
+      _whose(tomSecretsId('settings.integrations.browsersWhoseText')),
       if (missing)
         TomText(
           tomId: 'settings.integrations.browserHostMissingText',
@@ -1875,17 +1905,20 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
       (context.watch<TomSecretsSession>().sharedConfigYaml ?? '').trim();
 
   Widget _shared(BuildContext context, ThemeData theme) => TomSecretsSection(
-    title: _text('settings.shared.sharedSection', 'title'),
+    title: _text(tomSecretsId('settings.shared.sharedSection'), 'title'),
     icon: Icons.hub_rounded,
-    description: _text('settings.shared.sharedSection', 'description'),
+    description: _text(
+      tomSecretsId('settings.shared.sharedSection'),
+      'description',
+    ),
     children: [
       TomSecretsSetting(
         id: 'shared-config',
         // A field without a label: the section names it; its hint is an
         // example of the document.
         child: tomSecretsGraded(
-          context,
           'settings.shared.configField',
+          context,
           () => TextField(
             key: const Key('tsm-settings-config'),
             controller: _config,
@@ -1895,7 +1928,10 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               hintMaxLines: 14,
-              hintText: _text('settings.shared.configField', 'hint'),
+              hintText: _text(
+                tomSecretsId('settings.shared.configField'),
+                'hint',
+              ),
               errorText: _configError == null
                   ? null
                   : tomSecretsText(_configError!),
@@ -1976,8 +2012,8 @@ class _AutoTypeSettingsState extends TomState<_AutoTypeSettings> {
     final hotkey = text.isEmpty ? null : TomSecretsHotkey.parse(text);
     if (text.isNotEmpty && hotkey == null) {
       setState(
-        () => _notHotkey = (
-          id: 'settings.autoType.notHotkeyMessage',
+        () => _notHotkey = tomSecretsRef(
+          'settings.autoType.notHotkeyMessage',
           params: {'text': text},
         ),
       );
@@ -2030,8 +2066,8 @@ class _AutoTypeSettingsState extends TomState<_AutoTypeSettings> {
             SizedBox(
               width: 220,
               child: tomSecretsGraded(
-                context,
                 fieldId,
+                context,
                 () => TextField(
                   key: Key('tsm-settings-hotkey-$key'),
                   controller: _field(quick, key),
@@ -2053,7 +2089,7 @@ class _AutoTypeSettingsState extends TomState<_AutoTypeSettings> {
     final error = shownError == null ? null : tomSecretsText(shownError);
     return TomSecretsSection(
       key: const Key('tsm-settings-auto-type'),
-      title: _text('settings.autoType.autoTypeSection', 'title'),
+      title: _text(tomSecretsId('settings.autoType.autoTypeSection'), 'title'),
       icon: Icons.keyboard_rounded,
       children: [
         TomText(
@@ -2108,11 +2144,11 @@ class _AutoTypeSettingsState extends TomState<_AutoTypeSettings> {
         if (quick.hotkeys != null) ...[
           hotkey(
             TomSecretsQuickAccessKeys.quickAccessHotkey,
-            'settings.autoType.quickAccessHotkeyField',
+            tomSecretsId('settings.autoType.quickAccessHotkeyField'),
           ),
           hotkey(
             TomSecretsQuickAccessKeys.autoTypeHotkey,
-            'settings.autoType.autoTypeHotkeyField',
+            tomSecretsId('settings.autoType.autoTypeHotkeyField'),
           ),
           TomText(
             tomId: 'settings.autoType.hotkeyHelpText',
@@ -2288,8 +2324,8 @@ class _ServiceInstallTileState extends TomState<_ServiceInstallTile> {
     if (state == null) return const SizedBox.shrink();
     final installed = state.installed;
     final installId = installed
-        ? 'settings.serviceInstall.updateButton'
-        : 'settings.serviceInstall.installButton';
+        ? tomSecretsId('settings.serviceInstall.updateButton')
+        : tomSecretsId('settings.serviceInstall.installButton');
     final failure = _failure;
     final done = _done;
     final message = failure ?? (done == null ? null : tomSecretsText(done));
@@ -2341,13 +2377,15 @@ class _ServiceInstallTileState extends TomState<_ServiceInstallTile> {
                         () => _do(
                           widget.installer.install,
                           installed
-                              ? (
-                                  id: 'settings.serviceInstall.updatedMessage',
-                                  params: const {},
+                              ? tomSecretsRef(
+                                  tomSecretsId(
+                                    'settings.serviceInstall.updatedMessage',
+                                  ),
                                 )
-                              : (
-                                  id: 'settings.serviceInstall.installedMessage',
-                                  params: const {},
+                              : tomSecretsRef(
+                                  tomSecretsId(
+                                    'settings.serviceInstall.installedMessage',
+                                  ),
                                 ),
                         ),
                       ),
@@ -2360,10 +2398,14 @@ class _ServiceInstallTileState extends TomState<_ServiceInstallTile> {
                       ? null
                       : _actions.trigger(
                           'settings.serviceInstall.removeButton',
-                          () => _do(widget.installer.uninstall, (
-                            id: 'settings.serviceInstall.removedMessage',
-                            params: const {},
-                          )),
+                          () => _do(
+                            widget.installer.uninstall,
+                            tomSecretsRef(
+                              tomSecretsId(
+                                'settings.serviceInstall.removedMessage',
+                              ),
+                            ),
+                          ),
                         ),
                 ),
             ],
@@ -2475,7 +2517,7 @@ class _UnlockSectionState extends TomState<TomSecretsUnlockSettings> {
     final shown = _failure ?? _done;
     final message = shown == null ? null : tomSecretsText(shown);
     return TomSecretsSection(
-      title: _text('settings.unlock.unlockSection', 'title'),
+      title: _text(tomSecretsId('settings.unlock.unlockSection'), 'title'),
       icon: Icons.pin_rounded,
       children: [
         TomText(tomId: 'settings.unlock.keptText', style: muted),
@@ -2495,10 +2537,9 @@ class _UnlockSectionState extends TomState<TomSecretsUnlockSettings> {
                       ? null
                       : _actions.trigger(
                           'settings.unlock.setPinButton',
-                          () => _setPin((
-                            id: 'settings.unlock.pinSetMessage',
-                            params: const {},
-                          )),
+                          () => _setPin(
+                            tomSecretsRef('settings.unlock.pinSetMessage'),
+                          ),
                         ),
                 ),
               if (quick.pinToRearm)
@@ -2510,10 +2551,9 @@ class _UnlockSectionState extends TomState<TomSecretsUnlockSettings> {
                       ? null
                       : _actions.trigger(
                           'settings.unlock.typePinButton',
-                          () => _setPin((
-                            id: 'settings.unlock.pinRearmedMessage',
-                            params: const {},
-                          )),
+                          () => _setPin(
+                            tomSecretsRef('settings.unlock.pinRearmedMessage'),
+                          ),
                         ),
                 ),
               if (quick.pinOn && !quick.pinToRearm)
@@ -2524,10 +2564,9 @@ class _UnlockSectionState extends TomState<TomSecretsUnlockSettings> {
                       ? null
                       : _actions.trigger(
                           'settings.unlock.changePinButton',
-                          () => _setPin((
-                            id: 'settings.unlock.pinChangedMessage',
-                            params: const {},
-                          )),
+                          () => _setPin(
+                            tomSecretsRef('settings.unlock.pinChangedMessage'),
+                          ),
                         ),
                 ),
               if (quick.pinOn)
@@ -2538,10 +2577,10 @@ class _UnlockSectionState extends TomState<TomSecretsUnlockSettings> {
                       ? null
                       : _actions.trigger(
                           'settings.unlock.removePinButton',
-                          () => _run(c.removeQuickPin, (
-                            id: 'settings.unlock.pinRemovedMessage',
-                            params: const {},
-                          )),
+                          () => _run(
+                            c.removeQuickPin,
+                            tomSecretsRef('settings.unlock.pinRemovedMessage'),
+                          ),
                         ),
                 ),
             ],
@@ -2595,10 +2634,16 @@ class TomSecretsRefreshWhileOpenField extends TomStatelessWidget {
   /// The menu item of [seconds] (its `Option` element and parameters).
   static TomDropdownMenuItem<int> _option(int seconds) {
     final (String id, Map<String, Object?> params) = switch (seconds) {
-      0 => ('settings.refreshOpen.offOption', const {}),
-      < 60 => ('settings.refreshOpen.secondsOption', {'seconds': seconds}),
-      60 => ('settings.refreshOpen.oneMinuteOption', const {}),
-      _ => ('settings.refreshOpen.minutesOption', {'minutes': seconds ~/ 60}),
+      0 => (tomSecretsId('settings.refreshOpen.offOption'), const {}),
+      < 60 => (
+        tomSecretsId('settings.refreshOpen.secondsOption'),
+        {'seconds': seconds},
+      ),
+      60 => (tomSecretsId('settings.refreshOpen.oneMinuteOption'), const {}),
+      _ => (
+        tomSecretsId('settings.refreshOpen.minutesOption'),
+        {'minutes': seconds ~/ 60},
+      ),
     };
     return TomDropdownMenuItem(
       tomId: id,

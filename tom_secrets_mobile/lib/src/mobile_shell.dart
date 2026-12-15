@@ -80,10 +80,10 @@ enum _Tab { vaults, search, generator, settings }
 
 /// The `Text` element of [tab]'s label in the bottom bar and on the rail.
 String _tabTextId(_Tab tab) => switch (tab) {
-  _Tab.vaults => 'shell.tabs.vaultsText',
-  _Tab.search => 'shell.tabs.searchText',
-  _Tab.generator => 'shell.tabs.generatorText',
-  _Tab.settings => 'shell.tabs.settingsText',
+  _Tab.vaults => tomSecretsId('shell.tabs.vaultsText'),
+  _Tab.search => tomSecretsId('shell.tabs.searchText'),
+  _Tab.generator => tomSecretsId('shell.tabs.generatorText'),
+  _Tab.settings => tomSecretsId('shell.tabs.settingsText'),
 };
 
 /// The text [key] of the element [id], under the current scope (call it in
@@ -232,7 +232,8 @@ class _ShellState extends TomState<TomSecretsMobileShell> {
         // The public demo vault (store publishing, D8).
         if (tomSecretsShowsDemoVault(context.watch<TomSecretsSession>()))
           tomSecretsUiScope.runInScope(
-            () => TomSecretsDemoBanner(hintId: 'shell.demo.phoneHintText'),
+            // An id of tom_secrets_ui's texts, read in its scope.
+            () => TomSecretsDemoBanner(hintId: tomSecretsPhoneDemoHintId),
           ),
         // Shares in the user's inbox folders (part-sharing).
         if (inbox.isNotEmpty)
@@ -305,7 +306,8 @@ class _ShellState extends TomState<TomSecretsMobileShell> {
           tomSecretsUiScope.runInScope(
             () => TomSecretsReminderBanner(
               keys: reminders.shown,
-              openButtonId: 'shell.reminders.openSettingsButton',
+              // An element of tom_secrets_ui, read and declared there.
+              openButtonId: tomSecretsReminderOpenSettingsId,
               onOpen: () => setState(() => _tab = _Tab.settings),
               onSnooze: () async {
                 await reminders.snooze(reminders.shown);
@@ -324,7 +326,7 @@ class _ShellState extends TomState<TomSecretsMobileShell> {
             );
       final scaffold = Scaffold(
         appBar: AppBar(
-          title: TomText(tomId: 'shell.appBar.titleText'),
+          title: TomText(tomId: 'shell.top.titleText'),
           actions: [
             if (context.watch<TomSecretsSession>().saving.isNotEmpty)
               Padding(
@@ -339,7 +341,7 @@ class _ShellState extends TomState<TomSecretsMobileShell> {
                 final refresher = context.watch<TomSecretsRefresher>();
                 final last = refresher.lastFetch;
                 return TomIconButton(
-                  tomId: 'shell.appBar.syncIconButton',
+                  tomId: 'shell.top.syncIconButton',
                   key: const Key('tsm-mobile-sync'),
                   params: {
                     'time': last == null ? null : tomSecretsClockTime(last),
@@ -354,18 +356,18 @@ class _ShellState extends TomState<TomSecretsMobileShell> {
                   onPressed: refresher.refreshing
                       ? null
                       : _actions.trigger(
-                          'shell.appBar.syncIconButton',
+                          'shell.top.syncIconButton',
                           () => _sync(context),
                         ),
                 );
               }),
             ),
             TomIconButton(
-              tomId: 'shell.appBar.lockIconButton',
+              tomId: 'shell.top.lockIconButton',
               key: const Key('tsm-mobile-lock'),
               icon: const Icon(Icons.lock_rounded),
               onPressed: _actions.trigger(
-                'shell.appBar.lockIconButton',
+                'shell.top.lockIconButton',
                 () => _lock(context),
               ),
             ),
@@ -597,13 +599,13 @@ class _VaultsPane extends TomStatelessWidget {
     TomSecretsOpenVault vault,
   ) => [
     if (state?.rolledBack ?? false)
-      _text('shell.vaults.rolledBackText', 'label'),
+      _text(tomSecretsId('shell.vaults.rolledBackText'), 'label'),
     if (session.readOnlyReason(vault.store) case final why?)
       tomSecretsUiText(why),
     if (state?.state == 'token_expired')
-      _text('shell.vaults.tokenExpiredText', 'label'),
+      _text(tomSecretsId('shell.vaults.tokenExpiredText'), 'label'),
     if (state?.fetchedAt case final at?)
-      _text('shell.vaults.fetchedText', 'label', {
+      _text(tomSecretsId('shell.vaults.fetchedText'), 'label', {
         'ago': _ago(at),
         'size': switch (state?.fetchedBytes) {
           final bytes? => _size(bytes),
@@ -615,24 +617,28 @@ class _VaultsPane extends TomStatelessWidget {
   ];
 
   static String _size(int bytes) => bytes < 1024
-      ? _text('shell.vaults.bytesText', 'label', {'bytes': bytes})
+      ? _text(tomSecretsId('shell.vaults.bytesText'), 'label', {'bytes': bytes})
       : bytes < 1 << 20
-      ? _text('shell.vaults.kilobytesText', 'label', {
+      ? _text(tomSecretsId('shell.vaults.kilobytesText'), 'label', {
           'kilobytes': (bytes / 1024).round(),
         })
-      : _text('shell.vaults.megabytesText', 'label', {
+      : _text(tomSecretsId('shell.vaults.megabytesText'), 'label', {
           'megabytes': (bytes / (1 << 20)).toStringAsFixed(1),
         });
 
   static String _ago(DateTime at) {
     final d = DateTime.now().difference(at);
-    if (d.inMinutes < 1) return _text('shell.vaults.justNowText', 'label');
+    if (d.inMinutes < 1) {
+      return _text(tomSecretsId('shell.vaults.justNowText'), 'label');
+    }
     if (d.inHours < 1) {
-      return _text('shell.vaults.minutesAgoText', 'label', {
+      return _text(tomSecretsId('shell.vaults.minutesAgoText'), 'label', {
         'minutes': d.inMinutes,
       });
     }
-    return _text('shell.vaults.hoursAgoText', 'label', {'hours': d.inHours});
+    return _text(tomSecretsId('shell.vaults.hoursAgoText'), 'label', {
+      'hours': d.inHours,
+    });
   }
 }
 

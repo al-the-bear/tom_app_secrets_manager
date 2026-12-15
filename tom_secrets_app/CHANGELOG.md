@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.69
+
+- The text move is complete: every text of the app comes from the
+  resources and every element the user acts on is declared for the UI
+  authorization, both checked by the packages' coverage tests; the
+  GitHub token's name and description on GitHub's new-token page too. No
+  visible change.
+
 ## 0.1.68
 
 - The phone app's own screens (the shell, the setup, Settings and its

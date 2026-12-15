@@ -157,11 +157,14 @@ class TomSecretsPairingModel extends ChangeNotifier {
     final error = _window?.relayError;
     if (error == null) return null;
     return error is TomSecretsRelayException
-        ? (
-            id: 'pairing.window.relayFailedMessage',
+        ? tomSecretsRef(
+            'pairing.window.relayFailedMessage',
             params: {'relay': error.relay, 'message': error.message},
           )
-        : (id: 'pairing.window.relayErrorMessage', params: {'error': '$error'});
+        : tomSecretsRef(
+            'pairing.window.relayErrorMessage',
+            params: {'error': '$error'},
+          );
   }
 
   /// mDNS for announcing the window on the LAN, or null.
@@ -527,8 +530,8 @@ class TomSecretsPairingModel extends ChangeNotifier {
         ], device).host();
         _relay = chosen;
       } on TomSecretsRelayException catch (e) {
-        _relayFailure = (
-          id: 'pairing.window.relayCannotHostMessage',
+        _relayFailure = tomSecretsRef(
+          'pairing.window.relayCannotHostMessage',
           params: {'relay': e.relay, 'message': e.message},
         );
       }
@@ -536,10 +539,10 @@ class TomSecretsPairingModel extends ChangeNotifier {
     if (addresses.isEmpty && channel == null) {
       _fail(
         _relayFailure == null
-            ? (id: 'pairing.window.noAddressMessage', params: const {})
-            : (
-                id: 'pairing.window.relayCannotHostNoAddressMessage',
-                params: _relayFailure!.params,
+            ? tomSecretsRef('pairing.window.noAddressMessage')
+            : tomSecretsRef(
+                'pairing.window.relayCannotHostNoAddressMessage',
+                params: {'failure': _relayFailure},
               ),
       );
       return;
@@ -738,38 +741,42 @@ class TomSecretsPairingModel extends ChangeNotifier {
       try {
         await _record(given);
       } on Object catch (e) {
-        _fail((id: 'pairing.outcome.notKeptMessage', params: {'error': '$e'}));
+        _fail(
+          tomSecretsRef(
+            'pairing.outcome.notKeptMessage',
+            params: {'error': '$e'},
+          ),
+        );
       }
     } on TomSecretsPairingException catch (e) {
       if (_window != opened) return;
       _fail(switch (e.failure) {
-        TomSecretsPairingFailure.wrongCode => (
-          id: 'pairing.outcome.wrongCodeMessage',
-          params: const {},
+        TomSecretsPairingFailure.wrongCode => tomSecretsRef(
+          'pairing.outcome.wrongCodeMessage',
         ),
-        TomSecretsPairingFailure.declined => (
-          id: 'pairing.outcome.declinedMessage',
-          params: const {},
+        TomSecretsPairingFailure.declined => tomSecretsRef(
+          'pairing.outcome.declinedMessage',
         ),
-        TomSecretsPairingFailure.closed => (
-          id: 'pairing.outcome.closedMessage',
-          params: const {},
+        TomSecretsPairingFailure.closed => tomSecretsRef(
+          'pairing.outcome.closedMessage',
         ),
-        TomSecretsPairingFailure.refused => (
-          id: 'pairing.outcome.refusedMessage',
+        TomSecretsPairingFailure.refused => tomSecretsRef(
+          'pairing.outcome.refusedMessage',
           params: {'message': e.message},
         ),
-        _ => (
-          id: 'pairing.outcome.failedMessage',
+        _ => tomSecretsRef(
+          'pairing.outcome.failedMessage',
           params: {'message': e.message},
         ),
       });
     } on TomSecretsRelayException catch (e) {
       if (_window != opened) return;
-      _fail((
-        id: 'pairing.outcome.relayFailedMessage',
-        params: {'relay': e.relay, 'message': e.message},
-      ));
+      _fail(
+        tomSecretsRef(
+          'pairing.outcome.relayFailedMessage',
+          params: {'relay': e.relay, 'message': e.message},
+        ),
+      );
     } finally {
       if (_window == opened) await _stop();
     }
@@ -817,8 +824,8 @@ class TomSecretsPairingModel extends ChangeNotifier {
         'vaults': names,
       });
       _stage = TomSecretsPairingStage.paired;
-      _message = (
-        id: 'pairing.outcome.serverPairedMessage',
+      _message = tomSecretsRef(
+        'pairing.outcome.serverPairedMessage',
         params: {'receiver': given.receiver, 'count': names.length},
       );
       notifyListeners();
@@ -826,8 +833,8 @@ class TomSecretsPairingModel extends ChangeNotifier {
       return;
     }
     _stage = TomSecretsPairingStage.paired;
-    _message = (
-      id: 'pairing.outcome.pairedMessage',
+    _message = tomSecretsRef(
+      'pairing.outcome.pairedMessage',
       params: {
         'receiver': given.receiver,
         'count': _choices.where((c) => c.chosen).length,

@@ -349,8 +349,8 @@ class TomSecretsStatusView extends TomStatelessWidget {
 /// unreachable link, with the relay's reason.
 TomSecretsTextRef tomSecretsLinkStateText(Map<String, Object?> link) {
   final reason = link['reason'];
-  return (
-    id: 'status.links.stateMessage',
+  return tomSecretsRef(
+    'status.links.stateMessage',
     params: {
       'state': link['state'],
       'via': link['via'],

@@ -26,7 +26,7 @@ void main() {
     expect(labels.keys, TomSecretsPluginNotifier.actionCategories);
     expect(
       labels['turn-off-breach-check'],
-      fileText('notifications.turnOffBreachCheckAction', 'label'),
+      fileText('notifications.turnOffBreachCheckText', 'label'),
     );
     expect(labels['turn-off-breach-check'], 'Turn off breach check');
   });

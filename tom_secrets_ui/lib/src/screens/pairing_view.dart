@@ -185,8 +185,8 @@ class _PairingState extends TomState<TomSecretsPairingView> {
       _say(error: tomSecretsDescribeAdminError(e));
     } on Object catch (e) {
       _say(
-        notice: (
-          id: 'pairing.window.openFailedMessage',
+        notice: tomSecretsRef(
+          'pairing.window.openFailedMessage',
           params: {'error': '$e'},
         ),
       );
@@ -678,13 +678,13 @@ class _PairingState extends TomState<TomSecretsPairingView> {
                   Wrap(
                     children: [
                       tomSecretsGraded(
+                        tomSecretsId('pairing.devices.copyIconButton'),
                         context,
-                        'pairing.devices.copyIconButton',
                         () => TomSecretsCopyButton(
                           key: Key('tsm-paired-copy-${d.device}'),
                           tooltip: TomCtr.text(
                             TomCtr.resolvePath(
-                              'pairing.devices.copyIconButton',
+                              tomSecretsId('pairing.devices.copyIconButton'),
                               TomScope.current,
                             ),
                             'tooltip',
@@ -1053,10 +1053,10 @@ class _PairingState extends TomState<TomSecretsPairingView> {
   Future<void> _labels(TomSecretsDeviceRecord d) async {
     final text = await tomSecretsAskText(
       context,
-      dialogId: 'pairing.labels.labelsDialog',
+      dialogId: tomSecretsId('pairing.labels.labelsDialog'),
       params: {'device': d.device},
-      fieldId: 'pairing.labels.labelsField',
-      goId: 'common.saveButton',
+      fieldId: tomSecretsId('pairing.labels.labelsField'),
+      goId: tomSecretsId('common.saveButton'),
       value: d.labels.join(', '),
       dialogKey: const Key('tsm-paired-labels'),
       fieldKey: const Key('tsm-paired-labels-field'),
@@ -1204,8 +1204,8 @@ class _PairingState extends TomState<TomSecretsPairingView> {
       );
       if (started.state == 'pending') {
         _say(
-          notice: (
-            id: 'pairing.devices.waitingMessage',
+          notice: tomSecretsRef(
+            'pairing.devices.waitingMessage',
             params: {
               'approvers': started.approvers,
               'action': action,
@@ -1237,9 +1237,9 @@ class _PairingState extends TomState<TomSecretsPairingView> {
         final actions = TomSecretsActions();
         // The button that carries the change out, by what it does.
         final goId = switch (action) {
-          'revoke' => 'pairing.password.revokeButton',
-          'slot' => 'pairing.password.setButton',
-          _ => 'pairing.password.forgetButton',
+          'revoke' => tomSecretsId('pairing.password.revokeButton'),
+          'slot' => tomSecretsId('pairing.password.setButton'),
+          _ => tomSecretsId('pairing.password.forgetButton'),
         };
         return TomAlertDialog(
           tomId: 'pairing.password.passwordDialog',
@@ -1316,8 +1316,8 @@ class _PairingState extends TomState<TomSecretsPairingView> {
 /// reaches GitHub neither way.
 TomSecretsTextRef tomSecretsLostDeviceGitHubAdvice(
   TomSecretsGitHubAuth? auth,
-) => (
-  id: 'pairing.revoke.gitHubAdviceMessage',
+) => tomSecretsRef(
+  'pairing.revoke.gitHubAdviceMessage',
   params: {'auth': auth?.name ?? 'none'},
 );
 
@@ -1349,8 +1349,8 @@ TomSecretsTextRef tomSecretsHostStateText(
   }
 
   final current = state.stores.where((s) => s['state'] == 'current').length;
-  return (
-    id: 'pairing.devices.hostStateMessage',
+  return tomSecretsRef(
+    'pairing.devices.hostStateMessage',
     params: {
       'keys': switch (state.hostKeys) {
         final keys? => said(keys),
@@ -1371,7 +1371,10 @@ TomSecretsTextRef tomSecretsHostStateText(
 /// A server's hardening [warnings] (tsm_vuln28, the kinds of its audit's
 /// `hardening` record) as the device list says them.
 TomSecretsTextRef tomSecretsHardeningWarningText(List<String> warnings) =>
-    (id: 'pairing.devices.hardeningMessage', params: {'warnings': warnings});
+    tomSecretsRef(
+      'pairing.devices.hardeningMessage',
+      params: {'warnings': warnings},
+    );
 
 /// How a device's platform (`macos`, `ios`, ...) is shown; another name
 /// is shown as it is.
@@ -1454,7 +1457,7 @@ class _DeviceKeyDialogState extends TomState<_DeviceKeyDialog> {
                   errorText: _notAKey
                       ? TomCtr.text(
                           TomCtr.resolvePath(
-                            'pairing.deviceKey.keyField',
+                            tomSecretsId('pairing.deviceKey.keyField'),
                             TomScope.current,
                           ),
                           'error.notAKey',
@@ -1554,12 +1557,18 @@ class _SecurityProfileDialogState extends TomState<_SecurityProfileDialog> {
               children: [
                 // The profiles by their names (data), each with its
                 // description.
-                for (final (id, tomId) in const [
-                  ('production', 'pairing.securityProfile.productionRadio'),
-                  ('dev-server', 'pairing.securityProfile.devServerRadio'),
+                for (final (id, tomId) in [
+                  (
+                    'production',
+                    tomSecretsId('pairing.securityProfile.productionRadio'),
+                  ),
+                  (
+                    'dev-server',
+                    tomSecretsId('pairing.securityProfile.devServerRadio'),
+                  ),
                   (
                     'dev-workstation',
-                    'pairing.securityProfile.devWorkstationRadio',
+                    tomSecretsId('pairing.securityProfile.devWorkstationRadio'),
                   ),
                 ])
                   TomRadioListTile<String>(
@@ -1727,8 +1736,8 @@ Future<({bool done, TomSecretsTextRef? pending})?> tomSecretsDeclareCompromised(
   if (result.report.state == 'pending') {
     return (
       done: false,
-      pending: (
-        id: 'pairing.compromise.pendingMessage',
+      pending: tomSecretsRef(
+        'pairing.compromise.pendingMessage',
         params: {'device': device, 'approvers': result.report.approvers},
       ),
     );

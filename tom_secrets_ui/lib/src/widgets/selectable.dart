@@ -164,8 +164,8 @@ class TomSecretsCopyButton extends StatelessWidget {
     context,
     () => tooltip == null
         ? tomSecretsGraded(
-            context,
             'selectable.copyDetailsIconButton',
+            context,
             () => _button(
               context,
               TomCtr.text(
@@ -224,8 +224,8 @@ class TomSecretsErrorText extends StatelessWidget {
       tomSecretsInScopeOf(
         context,
         () => tomSecretsGraded(
-          context,
           'selectable.copyMessageIconButton',
+          context,
           () => TomSecretsCopyButton(
             tooltip: TomCtr.text(
               TomCtr.resolvePath(

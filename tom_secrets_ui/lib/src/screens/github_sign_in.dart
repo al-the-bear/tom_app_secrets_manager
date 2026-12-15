@@ -207,10 +207,10 @@ class _SignInState extends TomState<TomSecretsGitHubSignInSection> {
         ] else ...[
           TomText(
             tomId: switch (state) {
-              'signed_in' => 'gitHubSignIn.signedInText',
-              'sign_in_again' => 'gitHubSignIn.signInAgainText',
-              'pending' => 'gitHubSignIn.pendingText',
-              _ => 'gitHubSignIn.notSignedInText',
+              'signed_in' => tomSecretsId('gitHubSignIn.signedInText'),
+              'sign_in_again' => tomSecretsId('gitHubSignIn.signInAgainText'),
+              'pending' => tomSecretsId('gitHubSignIn.pendingText'),
+              _ => tomSecretsId('gitHubSignIn.notSignedInText'),
             },
             params: {
               'login': app?['login'],
@@ -248,8 +248,8 @@ class _SignInState extends TomState<TomSecretsGitHubSignInSection> {
               if (state != 'signed_in')
                 TomFilledButton(
                   tomId: state == 'sign_in_again'
-                      ? 'gitHubSignIn.signInAgainButton'
-                      : 'gitHubSignIn.signInButton',
+                      ? tomSecretsId('gitHubSignIn.signInAgainButton')
+                      : tomSecretsId('gitHubSignIn.signInButton'),
                   key: const Key('tsm-github-sign-in-button'),
                   icon: const Icon(Icons.login_rounded),
                   onPressed: _busy
@@ -279,15 +279,22 @@ class _SignInState extends TomState<TomSecretsGitHubSignInSection> {
         if (_note case final note?)
           TomText(
             tomId: switch (note) {
-              _Note.signedIn => 'gitHubSignIn.signedInNoteText',
-              _Note.signedOut => 'gitHubSignIn.signedOutNoteText',
-              _Note.denied => 'gitHubSignIn.deniedNoteText',
-              _Note.expired => 'gitHubSignIn.expiredNoteText',
-              _Note.deviceFlowDisabled =>
+              _Note.signedIn => tomSecretsId('gitHubSignIn.signedInNoteText'),
+              _Note.signedOut => tomSecretsId('gitHubSignIn.signedOutNoteText'),
+              _Note.denied => tomSecretsId('gitHubSignIn.deniedNoteText'),
+              _Note.expired => tomSecretsId('gitHubSignIn.expiredNoteText'),
+              _Note.deviceFlowDisabled => tomSecretsId(
                 'gitHubSignIn.deviceFlowDisabledNoteText',
-              _Note.badClientId => 'gitHubSignIn.badClientIdNoteText',
-              _Note.notFinished => 'gitHubSignIn.notFinishedNoteText',
-              _Note.addressCopied => 'gitHubSignIn.addressCopiedNoteText',
+              ),
+              _Note.badClientId => tomSecretsId(
+                'gitHubSignIn.badClientIdNoteText',
+              ),
+              _Note.notFinished => tomSecretsId(
+                'gitHubSignIn.notFinishedNoteText',
+              ),
+              _Note.addressCopied => tomSecretsId(
+                'gitHubSignIn.addressCopiedNoteText',
+              ),
             },
             params: {'login': _noteLogin},
             key: const Key('tsm-github-message'),

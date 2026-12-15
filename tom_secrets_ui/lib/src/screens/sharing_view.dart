@@ -106,10 +106,12 @@ class _SharingState extends TomState<TomSecretsSharingView> {
       await session.ensureMemberSigningKey();
     } on Object catch (e) {
       if (mounted) {
-        _say((
-          id: 'sharing.problems.signingFailedMessage',
-          params: {'error': tomSecretsText(_describe(e), _texts)},
-        ));
+        _say(
+          tomSecretsRef(
+            'sharing.problems.signingFailedMessage',
+            params: {'error': tomSecretsText(_describe(e), _texts)},
+          ),
+        );
       }
     } finally {
       _signing = false;
@@ -138,10 +140,12 @@ class _SharingState extends TomState<TomSecretsSharingView> {
       await session.createMemberKey(name: _name.text);
     } on Object catch (e) {
       if (mounted) {
-        _say((
-          id: 'sharing.problems.createFailedMessage',
-          params: {'error': tomSecretsText(_describe(e), _texts)},
-        ));
+        _say(
+          tomSecretsRef(
+            'sharing.problems.createFailedMessage',
+            params: {'error': tomSecretsText(_describe(e), _texts)},
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _creating = false);
@@ -229,10 +233,12 @@ class _SharingState extends TomState<TomSecretsSharingView> {
     );
     if (same == null || !mounted) return;
     if (!same) {
-      _say((
-        id: 'sharing.problems.fingerprintsDifferMessage',
-        params: {'name': member.name},
-      ));
+      _say(
+        tomSecretsRef(
+          'sharing.problems.fingerprintsDifferMessage',
+          params: {'name': member.name},
+        ),
+      );
       return;
     }
     await _run(
@@ -603,10 +609,10 @@ class _SharingState extends TomState<TomSecretsSharingView> {
       builder: (context) {
         final actions = TomSecretsActions();
         return TomAlertDialog(
-          tomId: 'sharing.rotateDialog.rotateDialog',
+          tomId: 'sharing.rotate.rotateDialog',
           content: SizedBox(
             width: 460,
-            child: TomText(tomId: 'sharing.rotateDialog.explanationText'),
+            child: TomText(tomId: 'sharing.rotate.explanationText'),
           ),
           actions: [
             TomTextButton(
@@ -617,10 +623,10 @@ class _SharingState extends TomState<TomSecretsSharingView> {
               ),
             ),
             TomFilledButton(
-              tomId: 'sharing.rotateDialog.rotateButton',
+              tomId: 'sharing.rotate.rotateButton',
               key: const Key('tsm-member-key-rotate-go'),
               onPressed: actions.trigger(
-                'sharing.rotateDialog.rotateButton',
+                'sharing.rotate.rotateButton',
                 () => Navigator.pop(context, true),
               ),
             ),
@@ -642,8 +648,8 @@ class _SharingState extends TomState<TomSecretsSharingView> {
         builder: (context) {
           final actions = TomSecretsActions();
           return TomAlertDialog(
-            tomId: 'sharing.finishNowDialog.finishNowDialog',
-            content: TomText(tomId: 'sharing.finishNowDialog.explanationText'),
+            tomId: 'sharing.finishNow.finishNowDialog',
+            content: TomText(tomId: 'sharing.finishNow.explanationText'),
             actions: [
               TomTextButton(
                 tomId: 'common.cancelButton',
@@ -653,10 +659,10 @@ class _SharingState extends TomState<TomSecretsSharingView> {
                 ),
               ),
               TomFilledButton(
-                tomId: 'sharing.finishNowDialog.finishNowButton',
+                tomId: 'sharing.finishNow.finishNowButton',
                 key: const Key('tsm-member-key-finish-now-go'),
                 onPressed: actions.trigger(
-                  'sharing.finishNowDialog.finishNowButton',
+                  'sharing.finishNow.finishNowButton',
                   () => Navigator.pop(context, true),
                 ),
               ),
@@ -669,11 +675,13 @@ class _SharingState extends TomState<TomSecretsSharingView> {
     await _run(() async {
       final left = await session.finishMemberKeyRotation(early: early);
       if (left.isNotEmpty && mounted) {
-        _say((
-          id: 'sharing.problems.notFinishedMessage',
-          // The vaults not written (data).
-          params: {'stores': left},
-        ));
+        _say(
+          tomSecretsRef(
+            'sharing.problems.notFinishedMessage',
+            // The vaults not written (data).
+            params: {'stores': left},
+          ),
+        );
       }
     });
   }
@@ -839,8 +847,8 @@ class _AddMemberState extends TomState<_AddMemberDialog> {
       _text.text = utf8.decode(picked.bytes);
     } on FormatException {
       setState(() {
-        _problem = (
-          id: 'sharing.addMember.notTextMessage',
+        _problem = tomSecretsRef(
+          'sharing.addMember.notTextMessage',
           params: {'name': picked.name},
         );
         _failure = null;
@@ -904,8 +912,8 @@ class _AddMemberState extends TomState<_AddMemberDialog> {
             _problem = null;
             _failure = _describe(e);
           } else {
-            _problem = (
-              id: 'sharing.addMember.partlyAddedMessage',
+            _problem = tomSecretsRef(
+              'sharing.addMember.partlyAddedMessage',
               params: {
                 'count': added,
                 'error': tomSecretsText(_describe(e), _texts),
@@ -986,8 +994,8 @@ class _AddMemberState extends TomState<_AddMemberDialog> {
                 ),
               TomTextField(
                 tomId: _keys.length > 1
-                    ? 'sharing.addMember.defaultNameField'
-                    : 'sharing.addMember.nameField',
+                    ? tomSecretsId('sharing.addMember.defaultNameField')
+                    : tomSecretsId('sharing.addMember.nameField'),
                 key: const Key('tsm-add-member-name'),
                 controller: _name,
                 decoration: const InputDecoration(),

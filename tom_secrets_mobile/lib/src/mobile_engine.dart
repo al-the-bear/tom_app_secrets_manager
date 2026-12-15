@@ -32,12 +32,16 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_service/tom_secrets_service.dart';
 import 'mobile_documents.dart';
 import 'mobile_kdf_guard.dart';
+import 'mobile_scope.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
         TomSecretsAdminChannel,
         TomSecretsPasskeyVaultNeeded,
         TomSecretsPreferences,
-        tomSecretsPasskeyTarget;
+        TomSecretsTextRef,
+        tomSecretsPasskeyTarget,
+        tomSecretsRef,
+        tomSecretsText;
 
 /// The device preference keys of the mobile app.
 abstract final class TomSecretsMobileKeys {
@@ -453,6 +457,12 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
     Map<String, Object?> details = const {},
   ]) => throw TomSecretsAdminException(kind, message, details: details);
 
+  /// [text] as the user reads it, for a refusal whose message the screens
+  /// show as it came (it says what to do; i18n.md § 5): resolved in the
+  /// phone's scope when the refusal is made.
+  static String _said(TomSecretsTextRef text) =>
+      tomSecretsMobileScope.runInScope(() => tomSecretsText(text));
+
   void _unlocked() {
     if (isLocked) _refuse('locked', 'unlock first');
   }
@@ -569,7 +579,7 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
       rethrow;
     } on TomSecretsVaultTooHeavyException catch (e) {
       _vaults.lock();
-      _refuse('unavailable', e.message, {
+      _refuse('unavailable', _said(e.text), {
         'reason': 'kdf_memory',
         'locator': e.locator,
         'needed': e.needed,
@@ -582,12 +592,11 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
         final kind = TomSecretsStoreState.offlineFor(failure).wireName;
         _refuse(
           kind,
-          kind == 'token_expired'
-              ? 'GitHub refused this device\'s token: it expired or was '
-                    'revoked. Make a new one and set this device up again '
-                    '(below), by pairing or by hand.'
-              : 'No connection: the vaults are only on GitHub. The unlock '
-                    'is tried again by itself when the network is back.',
+          _said(
+            kind == 'token_expired'
+                ? tomSecretsRef('engine.unlock.tokenExpiredMessage')
+                : tomSecretsRef('engine.unlock.offlineMessage'),
+          ),
           {
             'reason': 'no_copy',
             'stores': [primaryLocator],
@@ -958,7 +967,7 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
           'reason': 'bad_password',
         });
       } on TomSecretsVaultTooHeavyException catch (e) {
-        _refuse('unavailable', e.message, {
+        _refuse('unavailable', _said(e.text), {
           'reason': 'kdf_memory',
           'locator': e.locator,
           'needed': e.needed,
@@ -992,8 +1001,7 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
         _vaults.dropUnwritten(primary);
         _refuse(
           'offline',
-          'the primary could not be written to GitHub: add the file when '
-              'the network is back',
+          _said(tomSecretsRef('engine.addVault.notWrittenMessage')),
           {'reason': 'no_copy'},
         );
       }

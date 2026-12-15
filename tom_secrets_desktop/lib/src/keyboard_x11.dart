@@ -36,10 +36,10 @@ TomSecretsTextRef? tomSecretsX11Unavailable(Map<String, String> environment) {
   final session = (environment['XDG_SESSION_TYPE'] ?? '').toLowerCase();
   if (session == 'wayland' ||
       (environment['WAYLAND_DISPLAY'] ?? '').isNotEmpty) {
-    return (id: 'autoType.waylandMessage', params: const {});
+    return tomSecretsRef('autoType.waylandMessage');
   }
   if ((environment['DISPLAY'] ?? '').isEmpty) {
-    return (id: 'autoType.noDisplayMessage', params: const {});
+    return tomSecretsRef('autoType.noDisplayMessage');
   }
   return null;
 }
@@ -65,17 +65,14 @@ final class TomSecretsX11Keyboard implements TomSecretsKeyboard {
           >('XOpenDisplay');
       final display = openDisplay(nullptr);
       if (display == nullptr) {
-        return _Unavailable((
-          id: 'autoType.displayClosedMessage',
-          params: const {},
-        ), texts);
+        return _Unavailable(
+          tomSecretsRef('autoType.displayClosedMessage'),
+          texts,
+        );
       }
       return TomSecretsX11Keyboard._(x11, xtst, display);
     } on ArgumentError {
-      return _Unavailable((
-        id: 'autoType.librariesMessage',
-        params: const {},
-      ), texts);
+      return _Unavailable(tomSecretsRef('autoType.librariesMessage'), texts);
     }
   }
 

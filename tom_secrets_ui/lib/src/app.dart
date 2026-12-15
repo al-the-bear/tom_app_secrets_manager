@@ -35,6 +35,7 @@ import 'state/service_choice.dart';
 import 'state/service_connection.dart';
 import 'state/session_state.dart';
 import 'state/stale_login_items.dart';
+import 'state/text_ref.dart' show tomSecretsId;
 import 'state/usage_alerts.dart';
 import 'state/windows_passkeys.dart';
 import 'widgets/style.dart';
@@ -355,7 +356,7 @@ class _FirstRunGateState extends TomState<_FirstRunGate> {
     final model = _model;
     if (model != null) return TomSecretsFirstRunWizard(model: model);
     return TomSecretsGateCard(
-      titleId: 'app.firstRunGate.titleText',
+      titleId: tomSecretsId('app.firstRunGate.titleText'),
       icon: Icons.key_rounded,
       children: [
         if (_failure == null)

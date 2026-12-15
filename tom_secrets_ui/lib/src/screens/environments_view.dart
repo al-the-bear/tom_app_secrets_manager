@@ -26,6 +26,7 @@ import '../widgets/split_pane.dart';
 import '../widgets/protected_field.dart';
 import '../widgets/style.dart';
 import 'new_vault_dialog.dart';
+import '../state/text_ref.dart' show tomSecretsId;
 import 'vault_browser.dart' show tomSecretsGuarded;
 import '../widgets/selectable.dart' show TomSecretsNoSelect;
 
@@ -536,8 +537,8 @@ class _EnvironmentsState extends TomState<TomSecretsEnvironmentsView> {
             child: TomSecretsMaskGuard(
               masked: protected && _reveal.revealed != cell,
               child: tomSecretsGraded(
-                context,
                 'environments.cell.valueField',
+                context,
                 () => TextField(
                   key: Key('tsm-env-edit-$cell'),
                   controller: _edit,
@@ -592,7 +593,7 @@ class _EnvironmentsState extends TomState<TomSecretsEnvironmentsView> {
           onTap: readOnly != null
               ? null
               : actions.trigger(
-                  'environments.cell.editAction',
+                  tomSecretsId('environments.cell.editAction'),
                   () => setState(() {
                     _editing = cell;
                     _edit.text = text;
@@ -609,7 +610,7 @@ class _EnvironmentsState extends TomState<TomSecretsEnvironmentsView> {
                       text.isEmpty
                           ? TomCtr.text(
                               TomCtr.resolvePath(
-                                'environments.cell.emptyText',
+                                tomSecretsId('environments.cell.emptyText'),
                                 TomScope.current,
                               ),
                               'label',

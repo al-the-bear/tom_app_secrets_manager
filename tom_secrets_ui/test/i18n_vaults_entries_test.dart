@@ -128,9 +128,9 @@ void main() {
     testWidgets('a policy hides a custom field\'s Remove, makes the user name '
         'read-only and refuses the removal', (tester) async {
       await installPolicy({
-        'tom_secrets_ui.entryEditor.custom.removeIconButton': 'none',
-        'tom_secrets_ui.entryEditor.fields.userNameField': 'read',
-        'tom_secrets_ui.entryEditor.fields.notesField': 'read',
+        'tom_secrets_ui.entry.custom.removeIconButton': 'none',
+        'tom_secrets_ui.entry.fields.userNameField': 'read',
+        'tom_secrets_ui.entry.fields.notesField': 'read',
       });
       await unlocked(tester);
       await openMain(tester);
@@ -152,7 +152,7 @@ void main() {
       var ran = false;
       inPackage(
         TomSecretsActions.new,
-      ).trigger('entryEditor.custom.removeIconButton', () => ran = true)();
+      ).trigger('entry.custom.removeIconButton', () => ran = true)();
       expect(ran, isFalse);
     });
   });

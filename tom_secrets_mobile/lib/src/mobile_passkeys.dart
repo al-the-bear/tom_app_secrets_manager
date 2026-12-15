@@ -28,7 +28,7 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/services.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
-    show TomSecretsTextRef, tomSecretsLiteral;
+    show tomSecretsRef, TomSecretsTextRef, tomSecretsLiteral;
 
 import 'mobile_autofill.dart';
 
@@ -116,10 +116,10 @@ final class TomSecretsPasskeyRequest {
     if (rp is String && rp.isNotEmpty) return rp.toLowerCase();
     final host = origin == null ? null : Uri.tryParse(origin!)?.host;
     if (host != null && host.isNotEmpty) return host.toLowerCase();
-    throw const TomSecretsPasskeyRefusal(
+    throw TomSecretsPasskeyRefusal(
       TomSecretsPasskeyError.notAllowed,
       'the request names no relying party',
-      (id: 'passkeys.refusals.noRelyingPartyMessage', params: {}),
+      tomSecretsRef('passkeys.refusals.noRelyingPartyMessage'),
     );
   }
 
@@ -230,8 +230,8 @@ final class TomSecretsPasskeyAnswerer {
         throw TomSecretsPasskeyRefusal(
           TomSecretsPasskeyError.notAllowed,
           '$origin may not use passkeys of $rp',
-          (
-            id: 'passkeys.refusals.originNotAllowedMessage',
+          tomSecretsRef(
+            'passkeys.refusals.originNotAllowedMessage',
             params: {'origin': origin, 'rp': rp},
           ),
         );
@@ -243,8 +243,8 @@ final class TomSecretsPasskeyAnswerer {
       throw TomSecretsPasskeyRefusal(
         TomSecretsPasskeyError.notAllowed,
         "$rp's Digital Asset Links do not name ${request.packageName}",
-        (
-          id: 'passkeys.refusals.appNotListedMessage',
+        tomSecretsRef(
+          'passkeys.refusals.appNotListedMessage',
           params: {'rp': rp, 'app': request.packageName},
         ),
       );
@@ -268,10 +268,10 @@ final class TomSecretsPasskeyAnswerer {
     if (given != null) return (hash: given, json: null);
     final challenge = request.options['challenge'];
     if (challenge is! String) {
-      throw const TomSecretsPasskeyRefusal(
+      throw TomSecretsPasskeyRefusal(
         TomSecretsPasskeyError.notAllowed,
         'the request has no challenge',
-        (id: 'passkeys.refusals.noChallengeMessage', params: {}),
+        tomSecretsRef('passkeys.refusals.noChallengeMessage'),
       );
     }
     final json = tomSecretsPasskeyClientDataJson(
@@ -325,8 +325,8 @@ final class TomSecretsPasskeyAnswerer {
       throw TomSecretsPasskeyRefusal(
         TomSecretsPasskeyError.notAllowed,
         'no passkey of ${request.rpId} in your personal and shared vaults',
-        (
-          id: 'passkeys.refusals.noPasskeyMessage',
+        tomSecretsRef(
+          'passkeys.refusals.noPasskeyMessage',
           params: {'rp': request.rpId},
         ),
       );
@@ -338,8 +338,8 @@ final class TomSecretsPasskeyAnswerer {
       throw TomSecretsPasskeyRefusal(
         TomSecretsPasskeyError.unknown,
         'the passkey of ${held.title} cannot be used: ${e.message}',
-        (
-          id: 'passkeys.refusals.unusableMessage',
+        tomSecretsRef(
+          'passkeys.refusals.unusableMessage',
           params: {'title': held.title, 'problem': e.message},
         ),
       );
@@ -366,16 +366,19 @@ final class TomSecretsPasskeyAnswerer {
       throw TomSecretsPasskeyRefusal(
         TomSecretsPasskeyError.invalidState,
         'a passkey for this account of $rp is in your vaults already',
-        (id: 'passkeys.refusals.heldAlreadyMessage', params: {'rp': rp}),
+        tomSecretsRef(
+          'passkeys.refusals.heldAlreadyMessage',
+          params: {'rp': rp},
+        ),
       );
     }
     final user = (request.options['user'] as Map?) ?? const {};
     final userId = user['id'];
     if (userId is! String) {
-      throw const TomSecretsPasskeyRefusal(
+      throw TomSecretsPasskeyRefusal(
         TomSecretsPasskeyError.notAllowed,
         'the request names no user',
-        (id: 'passkeys.refusals.noUserMessage', params: {}),
+        tomSecretsRef('passkeys.refusals.noUserMessage'),
       );
     }
     final algorithms = [
@@ -452,7 +455,10 @@ final class TomSecretsPasskeyAnswerer {
           throw TomSecretsPasskeyRefusal(
             TomSecretsPasskeyError.unknown,
             'the passkey could not be kept in a vault: $e',
-            (id: 'passkeys.refusals.notKeptMessage', params: {'problem': '$e'}),
+            tomSecretsRef(
+              'passkeys.refusals.notKeptMessage',
+              params: {'problem': '$e'},
+            ),
           );
         }
         final identities = tomSecretsPasskeyIdentities(stores);

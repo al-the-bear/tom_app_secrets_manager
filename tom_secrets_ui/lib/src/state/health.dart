@@ -66,28 +66,27 @@ final class TomSecretsBreachRun {
   /// When it ran.
   final DateTime at;
 
-  /// The parameters of its texts.
-  Map<String, Object?> get _params => {
-    'checked': checked,
-    'breached': breached,
-    'full': full,
-  };
-
   /// The notification's title (`health.breachRun.titleMessage`).
-  TomSecretsTextRef get title =>
-      (id: 'health.breachRun.titleMessage', params: _params);
+  TomSecretsTextRef get title => tomSecretsRef(
+    'health.breachRun.titleMessage',
+    params: {'breached': breached},
+  );
 
   /// The notification's text (`health.breachRun.bodyMessage`): the
   /// [summary], and "Open Health" when something was found; never a
   /// password or a title.
-  TomSecretsTextRef get body =>
-      (id: 'health.breachRun.bodyMessage', params: _params);
+  TomSecretsTextRef get body => tomSecretsRef(
+    'health.breachRun.bodyMessage',
+    params: {'summary': summary, 'breached': breached},
+  );
 
   /// What the run found, as the Health screen itself says it (no "Open
   /// Health", `health.breachRun.summaryMessage`); never a password or a
   /// title.
-  TomSecretsTextRef get summary =>
-      (id: 'health.breachRun.summaryMessage', params: _params);
+  TomSecretsTextRef get summary => tomSecretsRef(
+    'health.breachRun.summaryMessage',
+    params: {'checked': checked, 'breached': breached, 'full': full},
+  );
 }
 
 /// The health report and the breach check over a [TomSecretsSession].

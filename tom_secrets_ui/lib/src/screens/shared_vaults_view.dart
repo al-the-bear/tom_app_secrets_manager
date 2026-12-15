@@ -33,7 +33,7 @@ import '../widgets/actions.dart';
 TomSecretsTextRef _describe(Object e) => switch (e) {
   TomSecretsAdminException(details: final d)
       when d['reason'] == 'no_recipients' =>
-    (id: 'sharedVaults.problems.noRecipientsMessage', params: const {}),
+    tomSecretsRef('sharedVaults.problems.noRecipientsMessage'),
   TomSecretsAdminException() => tomSecretsDescribeAdminError(e),
   TomSecretsSharedVaultException(:final message) => tomSecretsLiteral(message),
   TomSecretsMemberKeyException(:final message) => tomSecretsLiteral(message),
@@ -255,11 +255,11 @@ class _SharedVaultsState extends TomState<TomSecretsSharedVaultsSection> {
       builder: (context) {
         final actions = TomSecretsActions();
         return TomAlertDialog(
-          tomId: 'sharedVaults.rotateDialog.rotateDialog',
+          tomId: 'sharedVaults.rotate.rotateDialog',
           params: {'store': store},
           content: SizedBox(
             width: 460,
-            child: TomText(tomId: 'sharedVaults.rotateDialog.explanationText'),
+            child: TomText(tomId: 'sharedVaults.rotate.explanationText'),
           ),
           actions: [
             TomTextButton(
@@ -270,10 +270,10 @@ class _SharedVaultsState extends TomState<TomSecretsSharedVaultsSection> {
               ),
             ),
             TomFilledButton(
-              tomId: 'sharedVaults.rotateDialog.rotateButton',
+              tomId: 'sharedVaults.rotate.rotateButton',
               key: const Key('tsm-shared-rotate-go'),
               onPressed: actions.trigger(
-                'sharedVaults.rotateDialog.rotateButton',
+                'sharedVaults.rotate.rotateButton',
                 () => Navigator.pop(context, true),
               ),
             ),
@@ -297,8 +297,8 @@ class _SharedVaultsState extends TomState<TomSecretsSharedVaultsSection> {
       );
       if (failed != null && mounted) {
         setState(() {
-          _message = (
-            id: 'sharedVaults.problems.compactFailedMessage',
+          _message = tomSecretsRef(
+            'sharedVaults.problems.compactFailedMessage',
             // Why the compaction failed, as the session words it (data).
             params: {'error': failed},
           );
@@ -723,8 +723,10 @@ class _NewSharedState extends TomState<_NewSharedVaultDialog> {
             if (_place != TomSecretsNewVaultPlace.besidePrimary)
               TomTextField(
                 tomId: _place == TomSecretsNewVaultPlace.file
-                    ? 'sharedVaults.newVault.folderField'
-                    : 'sharedVaults.newVault.repositoryFolderField',
+                    ? tomSecretsId('sharedVaults.newVault.folderField')
+                    : tomSecretsId(
+                        'sharedVaults.newVault.repositoryFolderField',
+                      ),
                 key: const Key('tsm-shared-new-folder'),
                 controller: _folder,
                 decoration: const InputDecoration(),

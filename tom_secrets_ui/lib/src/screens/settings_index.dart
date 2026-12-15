@@ -15,6 +15,8 @@ import 'package:flutter/foundation.dart';
 import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 
 import '../state/settings_search.dart';
+import '../state/text_ref.dart'
+    show tomSecretsId, tomSecretsRef, tomSecretsText;
 
 /// The sections of the desktop Settings screen: the keys the index and the
 /// section gates name them by (never shown; the shown name is the section's
@@ -47,18 +49,30 @@ abstract final class TomSecretsSettingsSections {
 
 /// The element of the [section]'s shown name (its `title`).
 String tomSecretsSettingsSectionTitleId(String section) => switch (section) {
-  TomSecretsSettingsSections.machine => 'settingsIndex.sections.machineSection',
-  TomSecretsSettingsSections.unlock => 'settingsIndex.sections.unlockSection',
-  TomSecretsSettingsSections.app => 'settingsIndex.sections.appSection',
-  TomSecretsSettingsSections.autoType =>
+  TomSecretsSettingsSections.machine => tomSecretsId(
+    'settingsIndex.sections.machineSection',
+  ),
+  TomSecretsSettingsSections.unlock => tomSecretsId(
+    'settingsIndex.sections.unlockSection',
+  ),
+  TomSecretsSettingsSections.app => tomSecretsId(
+    'settingsIndex.sections.appSection',
+  ),
+  TomSecretsSettingsSections.autoType => tomSecretsId(
     'settingsIndex.sections.autoTypeSection',
-  TomSecretsSettingsSections.integrations =>
+  ),
+  TomSecretsSettingsSections.integrations => tomSecretsId(
     'settingsIndex.sections.integrationsSection',
-  TomSecretsSettingsSections.autofill =>
+  ),
+  TomSecretsSettingsSections.autofill => tomSecretsId(
     'settingsIndex.sections.autofillSection',
-  TomSecretsSettingsSections.windowsPasskeys =>
+  ),
+  TomSecretsSettingsSections.windowsPasskeys => tomSecretsId(
     'settingsIndex.sections.windowsPasskeysSection',
-  TomSecretsSettingsSections.shared => 'settingsIndex.sections.sharedSection',
+  ),
+  TomSecretsSettingsSections.shared => tomSecretsId(
+    'settingsIndex.sections.sharedSection',
+  ),
   _ => throw ArgumentError.value(section, 'section', 'no such section'),
 };
 
@@ -68,13 +82,17 @@ String tomSecretsSettingsSectionTitleId(String section) => switch (section) {
 @immutable
 final class TomSecretsSettingRef {
   /// A reference.
-  const TomSecretsSettingRef(this.id, this.element, this.section);
+  const TomSecretsSettingRef(this.id, this.title, this.keywords, this.section);
 
   /// The anchor's id, unique in the index.
   final String id;
 
-  /// The element of its texts, `settingsIndex.<name>Setting`.
-  final String element;
+  /// The element of its title, `settingsIndex.<name>TitleMessage`.
+  final String title;
+
+  /// The element of the words it is found by, comma-separated,
+  /// `settingsIndex.<name>KeywordsMessage`.
+  final String keywords;
 
   /// The key of the section that holds it (the desktop's:
   /// [TomSecretsSettingsSections]).
@@ -91,221 +109,341 @@ const _windowsPasskeys = TomSecretsSettingsSections.windowsPasskeys;
 const _shared = TomSecretsSettingsSections.shared;
 
 /// Every setting of the desktop Settings screen, in the screen's order.
-const List<TomSecretsSettingRef> tomSecretsDesktopSettingsIndex = [
+final List<TomSecretsSettingRef> tomSecretsDesktopSettingsIndex = [
   TomSecretsSettingRef(
     'demo-leave',
-    'settingsIndex.demoLeaveSetting',
+    tomSecretsId('settingsIndex.demoLeaveTitleMessage'),
+    tomSecretsId('settingsIndex.demoLeaveKeywordsMessage'),
     _machine,
   ),
-  TomSecretsSettingRef('serve-all', 'settingsIndex.serveAllSetting', _machine),
+  TomSecretsSettingRef(
+    'serve-all',
+    tomSecretsId('settingsIndex.serveAllTitleMessage'),
+    tomSecretsId('settingsIndex.serveAllKeywordsMessage'),
+    _machine,
+  ),
   TomSecretsSettingRef(
     'serve-primary',
-    'settingsIndex.servePrimarySetting',
+    tomSecretsId('settingsIndex.servePrimaryTitleMessage'),
+    tomSecretsId('settingsIndex.servePrimaryKeywordsMessage'),
     _machine,
   ),
   TomSecretsSettingRef(
     'serve-files',
-    'settingsIndex.serveFilesSetting',
+    tomSecretsId('settingsIndex.serveFilesTitleMessage'),
+    tomSecretsId('settingsIndex.serveFilesKeywordsMessage'),
     _machine,
   ),
-  TomSecretsSettingRef('env', 'settingsIndex.envSetting', _machine),
-  TomSecretsSettingRef('lock', 'settingsIndex.lockSetting', _machine),
+  TomSecretsSettingRef(
+    'env',
+    tomSecretsId('settingsIndex.envTitleMessage'),
+    tomSecretsId('settingsIndex.envKeywordsMessage'),
+    _machine,
+  ),
+  TomSecretsSettingRef(
+    'lock',
+    tomSecretsId('settingsIndex.lockTitleMessage'),
+    tomSecretsId('settingsIndex.lockKeywordsMessage'),
+    _machine,
+  ),
   TomSecretsSettingRef(
     'os-unlock-saved',
-    'settingsIndex.osUnlockSavedSetting',
+    tomSecretsId('settingsIndex.osUnlockSavedTitleMessage'),
+    tomSecretsId('settingsIndex.osUnlockSavedKeywordsMessage'),
     _machine,
   ),
-  TomSecretsSettingRef('idle', 'settingsIndex.idleSetting', _machine),
+  TomSecretsSettingRef(
+    'idle',
+    tomSecretsId('settingsIndex.idleTitleMessage'),
+    tomSecretsId('settingsIndex.idleKeywordsMessage'),
+    _machine,
+  ),
   TomSecretsSettingRef(
     'lock-sleep',
-    'settingsIndex.lockSleepSetting',
+    tomSecretsId('settingsIndex.lockSleepTitleMessage'),
+    tomSecretsId('settingsIndex.lockSleepKeywordsMessage'),
     _machine,
   ),
-  TomSecretsSettingRef('max', 'settingsIndex.maxSetting', _machine),
+  TomSecretsSettingRef(
+    'max',
+    tomSecretsId('settingsIndex.maxTitleMessage'),
+    tomSecretsId('settingsIndex.maxKeywordsMessage'),
+    _machine,
+  ),
   TomSecretsSettingRef(
     'approval-timeout',
-    'settingsIndex.approvalTimeoutSetting',
+    tomSecretsId('settingsIndex.approvalTimeoutTitleMessage'),
+    tomSecretsId('settingsIndex.approvalTimeoutKeywordsMessage'),
     _machine,
   ),
   TomSecretsSettingRef(
     'code-timeout',
-    'settingsIndex.codeTimeoutSetting',
+    tomSecretsId('settingsIndex.codeTimeoutTitleMessage'),
+    tomSecretsId('settingsIndex.codeTimeoutKeywordsMessage'),
     _machine,
   ),
-  TomSecretsSettingRef('refresh', 'settingsIndex.refreshSetting', _machine),
+  TomSecretsSettingRef(
+    'refresh',
+    tomSecretsId('settingsIndex.refreshTitleMessage'),
+    tomSecretsId('settingsIndex.refreshKeywordsMessage'),
+    _machine,
+  ),
   TomSecretsSettingRef(
     'refresh-open',
-    'settingsIndex.refreshOpenSetting',
+    tomSecretsId('settingsIndex.refreshOpenTitleMessage'),
+    tomSecretsId('settingsIndex.refreshOpenKeywordsMessage'),
     _machine,
   ),
-  TomSecretsSettingRef('cache', 'settingsIndex.cacheSetting', _machine),
-  TomSecretsSettingRef('reminders', 'settingsIndex.remindersSetting', _machine),
-  TomSecretsSettingRef('link', 'settingsIndex.linkSetting', _machine),
-  TomSecretsSettingRef('injection', 'settingsIndex.injectionSetting', _machine),
+  TomSecretsSettingRef(
+    'cache',
+    tomSecretsId('settingsIndex.cacheTitleMessage'),
+    tomSecretsId('settingsIndex.cacheKeywordsMessage'),
+    _machine,
+  ),
+  TomSecretsSettingRef(
+    'reminders',
+    tomSecretsId('settingsIndex.remindersTitleMessage'),
+    tomSecretsId('settingsIndex.remindersKeywordsMessage'),
+    _machine,
+  ),
+  TomSecretsSettingRef(
+    'link',
+    tomSecretsId('settingsIndex.linkTitleMessage'),
+    tomSecretsId('settingsIndex.linkKeywordsMessage'),
+    _machine,
+  ),
+  TomSecretsSettingRef(
+    'injection',
+    tomSecretsId('settingsIndex.injectionTitleMessage'),
+    tomSecretsId('settingsIndex.injectionKeywordsMessage'),
+    _machine,
+  ),
   TomSecretsSettingRef(
     'alerts-firstUse',
-    'settingsIndex.alertsFirstUseSetting',
+    tomSecretsId('settingsIndex.alertsFirstUseTitleMessage'),
+    tomSecretsId('settingsIndex.alertsFirstUseKeywordsMessage'),
     _machine,
   ),
   TomSecretsSettingRef(
     'alerts-volumeLimit',
-    'settingsIndex.alertsVolumeLimitSetting',
+    tomSecretsId('settingsIndex.alertsVolumeLimitTitleMessage'),
+    tomSecretsId('settingsIndex.alertsVolumeLimitKeywordsMessage'),
     _machine,
   ),
   TomSecretsSettingRef(
     'alerts-volumeFactor',
-    'settingsIndex.alertsVolumeFactorSetting',
+    tomSecretsId('settingsIndex.alertsVolumeFactorTitleMessage'),
+    tomSecretsId('settingsIndex.alertsVolumeFactorKeywordsMessage'),
     _machine,
   ),
   TomSecretsSettingRef(
     'alerts-volumeFloor',
-    'settingsIndex.alertsVolumeFloorSetting',
+    tomSecretsId('settingsIndex.alertsVolumeFloorTitleMessage'),
+    tomSecretsId('settingsIndex.alertsVolumeFloorKeywordsMessage'),
     _machine,
   ),
   TomSecretsSettingRef(
     'alerts-developmentFactor',
-    'settingsIndex.alertsDevelopmentFactorSetting',
+    tomSecretsId('settingsIndex.alertsDevelopmentFactorTitleMessage'),
+    tomSecretsId('settingsIndex.alertsDevelopmentFactorKeywordsMessage'),
     _machine,
   ),
   TomSecretsSettingRef(
     'alerts-refusals',
-    'settingsIndex.alertsRefusalsSetting',
+    tomSecretsId('settingsIndex.alertsRefusalsTitleMessage'),
+    tomSecretsId('settingsIndex.alertsRefusalsKeywordsMessage'),
     _machine,
   ),
-  TomSecretsSettingRef('cli', 'settingsIndex.cliSetting', _machine),
+  TomSecretsSettingRef(
+    'cli',
+    tomSecretsId('settingsIndex.cliTitleMessage'),
+    tomSecretsId('settingsIndex.cliKeywordsMessage'),
+    _machine,
+  ),
   TomSecretsSettingRef(
     'service-choice',
-    'settingsIndex.serviceChoiceSetting',
+    tomSecretsId('settingsIndex.serviceChoiceTitleMessage'),
+    tomSecretsId('settingsIndex.serviceChoiceKeywordsMessage'),
     _machine,
   ),
   TomSecretsSettingRef(
     'service-install',
-    'settingsIndex.serviceInstallSetting',
+    tomSecretsId('settingsIndex.serviceInstallTitleMessage'),
+    tomSecretsId('settingsIndex.serviceInstallKeywordsMessage'),
     _machine,
   ),
   TomSecretsSettingRef(
     'set-up-again',
-    'settingsIndex.setUpAgainSetting',
+    tomSecretsId('settingsIndex.setUpAgainTitleMessage'),
+    tomSecretsId('settingsIndex.setUpAgainKeywordsMessage'),
     _machine,
   ),
-  TomSecretsSettingRef('unlock-pin', 'settingsIndex.unlockPinSetting', _unlock),
   TomSecretsSettingRef(
-    'unlock-biometric',
-    'settingsIndex.unlockBiometricSetting',
+    'unlock-pin',
+    tomSecretsId('settingsIndex.unlockPinTitleMessage'),
+    tomSecretsId('settingsIndex.unlockPinKeywordsMessage'),
     _unlock,
   ),
-  TomSecretsSettingRef('capture', 'settingsIndex.captureSetting', _app),
+  TomSecretsSettingRef(
+    'unlock-biometric',
+    tomSecretsId('settingsIndex.unlockBiometricTitleMessage'),
+    tomSecretsId('settingsIndex.unlockBiometricKeywordsMessage'),
+    _unlock,
+  ),
+  TomSecretsSettingRef(
+    'capture',
+    tomSecretsId('settingsIndex.captureTitleMessage'),
+    tomSecretsId('settingsIndex.captureKeywordsMessage'),
+    _app,
+  ),
   TomSecretsSettingRef(
     'breach-check',
-    'settingsIndex.breachCheckSetting',
+    tomSecretsId('settingsIndex.breachCheckTitleMessage'),
+    tomSecretsId('settingsIndex.breachCheckKeywordsMessage'),
     _app,
   ),
-  TomSecretsSettingRef('login', 'settingsIndex.loginSetting', _app),
+  TomSecretsSettingRef(
+    'login',
+    tomSecretsId('settingsIndex.loginTitleMessage'),
+    tomSecretsId('settingsIndex.loginKeywordsMessage'),
+    _app,
+  ),
   TomSecretsSettingRef(
     'other-builds',
-    'settingsIndex.otherBuildsSetting',
+    tomSecretsId('settingsIndex.otherBuildsTitleMessage'),
+    tomSecretsId('settingsIndex.otherBuildsKeywordsMessage'),
     _app,
   ),
-  TomSecretsSettingRef('stop', 'settingsIndex.stopSetting', _app),
-  TomSecretsSettingRef('auto-type', 'settingsIndex.autoTypeSetting', _autoType),
+  TomSecretsSettingRef(
+    'stop',
+    tomSecretsId('settingsIndex.stopTitleMessage'),
+    tomSecretsId('settingsIndex.stopKeywordsMessage'),
+    _app,
+  ),
+  TomSecretsSettingRef(
+    'auto-type',
+    tomSecretsId('settingsIndex.autoTypeTitleMessage'),
+    tomSecretsId('settingsIndex.autoTypeKeywordsMessage'),
+    _autoType,
+  ),
   TomSecretsSettingRef(
     'hotkey-quickAccess.hotkey',
-    'settingsIndex.hotkeyQuickAccessHotkeySetting',
+    tomSecretsId('settingsIndex.hotkeyQuickAccessHotkeyTitleMessage'),
+    tomSecretsId('settingsIndex.hotkeyQuickAccessHotkeyKeywordsMessage'),
     _autoType,
   ),
   TomSecretsSettingRef(
     'hotkey-autoType.hotkey',
-    'settingsIndex.hotkeyAutoTypeHotkeySetting',
+    tomSecretsId('settingsIndex.hotkeyAutoTypeHotkeyTitleMessage'),
+    tomSecretsId('settingsIndex.hotkeyAutoTypeHotkeyKeywordsMessage'),
     _autoType,
   ),
   TomSecretsSettingRef(
     'integration-ssh',
-    'settingsIndex.integrationSshSetting',
+    tomSecretsId('settingsIndex.integrationSshTitleMessage'),
+    tomSecretsId('settingsIndex.integrationSshKeywordsMessage'),
     _integrations,
   ),
   TomSecretsSettingRef(
     'integration-ssh-hosts',
-    'settingsIndex.integrationSshHostsSetting',
+    tomSecretsId('settingsIndex.integrationSshHostsTitleMessage'),
+    tomSecretsId('settingsIndex.integrationSshHostsKeywordsMessage'),
     _integrations,
   ),
   TomSecretsSettingRef(
     'integration-git',
-    'settingsIndex.integrationGitSetting',
+    tomSecretsId('settingsIndex.integrationGitTitleMessage'),
+    tomSecretsId('settingsIndex.integrationGitKeywordsMessage'),
     _integrations,
   ),
   TomSecretsSettingRef(
     'integration-aws',
-    'settingsIndex.integrationAwsSetting',
+    tomSecretsId('settingsIndex.integrationAwsTitleMessage'),
+    tomSecretsId('settingsIndex.integrationAwsKeywordsMessage'),
     _integrations,
   ),
   TomSecretsSettingRef(
     'integration-aws-profiles',
-    'settingsIndex.integrationAwsProfilesSetting',
+    tomSecretsId('settingsIndex.integrationAwsProfilesTitleMessage'),
+    tomSecretsId('settingsIndex.integrationAwsProfilesKeywordsMessage'),
     _integrations,
   ),
   TomSecretsSettingRef(
     'integration-aws-add',
-    'settingsIndex.integrationAwsAddSetting',
+    tomSecretsId('settingsIndex.integrationAwsAddTitleMessage'),
+    tomSecretsId('settingsIndex.integrationAwsAddKeywordsMessage'),
     _integrations,
   ),
   TomSecretsSettingRef(
     'integration-docker',
-    'settingsIndex.integrationDockerSetting',
+    tomSecretsId('settingsIndex.integrationDockerTitleMessage'),
+    tomSecretsId('settingsIndex.integrationDockerKeywordsMessage'),
     _integrations,
   ),
   TomSecretsSettingRef(
     'integration-docker-registries',
-    'settingsIndex.integrationDockerRegistriesSetting',
+    tomSecretsId('settingsIndex.integrationDockerRegistriesTitleMessage'),
+    tomSecretsId('settingsIndex.integrationDockerRegistriesKeywordsMessage'),
     _integrations,
   ),
   TomSecretsSettingRef(
     'integration-docker-add',
-    'settingsIndex.integrationDockerAddSetting',
+    tomSecretsId('settingsIndex.integrationDockerAddTitleMessage'),
+    tomSecretsId('settingsIndex.integrationDockerAddKeywordsMessage'),
     _integrations,
   ),
   TomSecretsSettingRef(
     'integration-docker-every',
-    'settingsIndex.integrationDockerEverySetting',
+    tomSecretsId('settingsIndex.integrationDockerEveryTitleMessage'),
+    tomSecretsId('settingsIndex.integrationDockerEveryKeywordsMessage'),
     _integrations,
   ),
   TomSecretsSettingRef(
     'browser-development-extension',
-    'settingsIndex.browserDevelopmentExtensionSetting',
+    tomSecretsId('settingsIndex.browserDevelopmentExtensionTitleMessage'),
+    tomSecretsId('settingsIndex.browserDevelopmentExtensionKeywordsMessage'),
     _integrations,
   ),
   TomSecretsSettingRef(
     'browsers',
-    'settingsIndex.browsersSetting',
+    tomSecretsId('settingsIndex.browsersTitleMessage'),
+    tomSecretsId('settingsIndex.browsersKeywordsMessage'),
     _integrations,
   ),
   TomSecretsSettingRef(
     'autofill-provider',
-    'settingsIndex.autofillProviderSetting',
+    tomSecretsId('settingsIndex.autofillProviderTitleMessage'),
+    tomSecretsId('settingsIndex.autofillProviderKeywordsMessage'),
     _autofill,
   ),
   TomSecretsSettingRef(
     'autofill-enabled',
-    'settingsIndex.autofillEnabledSetting',
+    tomSecretsId('settingsIndex.autofillEnabledTitleMessage'),
+    tomSecretsId('settingsIndex.autofillEnabledKeywordsMessage'),
     _autofill,
   ),
   TomSecretsSettingRef(
     'autofill-quicktype',
-    'settingsIndex.autofillQuicktypeSetting',
+    tomSecretsId('settingsIndex.autofillQuicktypeTitleMessage'),
+    tomSecretsId('settingsIndex.autofillQuicktypeKeywordsMessage'),
     _autofill,
   ),
   TomSecretsSettingRef(
     'autofill-passkey-rule',
-    'settingsIndex.autofillPasskeyRuleSetting',
+    tomSecretsId('settingsIndex.autofillPasskeyRuleTitleMessage'),
+    tomSecretsId('settingsIndex.autofillPasskeyRuleKeywordsMessage'),
     _autofill,
   ),
   TomSecretsSettingRef(
     'windows-passkeys',
-    'settingsIndex.windowsPasskeysSetting',
+    tomSecretsId('settingsIndex.windowsPasskeysTitleMessage'),
+    tomSecretsId('settingsIndex.windowsPasskeysKeywordsMessage'),
     _windowsPasskeys,
   ),
   TomSecretsSettingRef(
     'shared-config',
-    'settingsIndex.sharedConfigSetting',
+    tomSecretsId('settingsIndex.sharedConfigTitleMessage'),
+    tomSecretsId('settingsIndex.sharedConfigKeywordsMessage'),
     _shared,
   ),
 ];
@@ -326,6 +464,12 @@ List<TomSecretsSettingEntry> tomSecretsDesktopSettingsEntries([
 /// element, its section's shown name from the element [sectionTitleId]
 /// answers for its section key, all under [texts]' scope (by default the
 /// scope current now); the keywords split at the commas.
+/// The shown name of the section element [id] (its `title`).
+String _sectionTitle(TomTexts texts, String id) {
+  final path = '$id.title';
+  return texts.text(path);
+}
+
 List<TomSecretsSettingEntry> tomSecretsResolveSettings(
   List<TomSecretsSettingRef> refs,
   String Function(String section) sectionTitleId, [
@@ -336,11 +480,14 @@ List<TomSecretsSettingEntry> tomSecretsResolveSettings(
     for (final ref in refs)
       TomSecretsSettingEntry.titled(
         ref.id,
-        t.text('${ref.element}.title'),
+        tomSecretsText(tomSecretsRef(ref.title), t),
         ref.section,
-        sectionTitle: t.text('${sectionTitleId(ref.section)}.title'),
+        sectionTitle: _sectionTitle(t, sectionTitleId(ref.section)),
         keywords: [
-          for (final word in t.text('${ref.element}.keywords').split(','))
+          for (final word in tomSecretsText(
+            tomSecretsRef(ref.keywords),
+            t,
+          ).split(','))
             if (word.trim().isNotEmpty) word.trim(),
         ],
       ),

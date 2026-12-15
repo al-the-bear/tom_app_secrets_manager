@@ -221,9 +221,9 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
   Future<void> _range() async {
     final text = await tomSecretsAskText(
       context,
-      dialogId: 'grants.range.rangeDialog',
-      fieldId: 'grants.range.rangeField',
-      goId: 'grants.range.filterButton',
+      dialogId: tomSecretsId('grants.range.rangeDialog'),
+      fieldId: tomSecretsId('grants.range.rangeField'),
+      goId: tomSecretsId('grants.range.filterButton'),
       value: _filter.hostsIn.firstOrNull,
       fieldKey: const Key('tsm-grants-ask-field'),
       goKey: const Key('tsm-grants-ask-go'),
@@ -250,9 +250,9 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
   Future<void> _program() async {
     final text = await tomSecretsAskText(
       context,
-      dialogId: 'grants.program.programDialog',
-      fieldId: 'grants.program.pathField',
-      goId: 'grants.program.filterButton',
+      dialogId: tomSecretsId('grants.program.programDialog'),
+      fieldId: tomSecretsId('grants.program.pathField'),
+      goId: tomSecretsId('grants.program.filterButton'),
       value: _filter.program,
       fieldKey: const Key('tsm-grants-ask-field'),
       goKey: const Key('tsm-grants-ask-go'),
@@ -316,9 +316,9 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
 
   /// The `Option` element of the decision [d].
   static String _decisionOptionId(String d) => switch (d) {
-    'allow' => 'grants.filters.allowOption',
-    'confirm' => 'grants.filters.confirmOption',
-    _ => 'grants.filters.neverOption',
+    'allow' => tomSecretsId('grants.filters.allowOption'),
+    'confirm' => tomSecretsId('grants.filters.confirmOption'),
+    _ => tomSecretsId('grants.filters.neverOption'),
   };
 
   List<Widget> _chips(List<TomSecretsGrant> grants) {
@@ -337,8 +337,8 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
       if (widget.host == null)
         _menuChip<String>(
           key: const Key('tsm-grants-chip-host'),
-          selectId: 'grants.filters.deviceSelect',
-          chipId: 'grants.filters.deviceChip',
+          selectId: tomSecretsId('grants.filters.deviceSelect'),
+          chipId: tomSecretsId('grants.filters.deviceChip'),
           options: [for (final h in hosts) (h, h, null)],
           selected: f.hosts,
           onChanged: (v) => _set(_with(hosts: v)),
@@ -346,8 +346,8 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
       if (labels.isNotEmpty || f.labels.isNotEmpty)
         _menuChip<String>(
           key: const Key('tsm-grants-chip-label'),
-          selectId: 'grants.filters.labelSelect',
-          chipId: 'grants.filters.labelChip',
+          selectId: tomSecretsId('grants.filters.labelSelect'),
+          chipId: tomSecretsId('grants.filters.labelChip'),
           options: [for (final l in labels) (l, l, null)],
           selected: f.labels,
           onChanged: (v) => _set(_with(labels: v)),
@@ -368,8 +368,8 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
         ),
       _menuChip<TomSecretsGrantKind>(
         key: const Key('tsm-grants-chip-kind'),
-        selectId: 'grants.filters.kindSelect',
-        chipId: 'grants.filters.kindChip',
+        selectId: tomSecretsId('grants.filters.kindSelect'),
+        chipId: tomSecretsId('grants.filters.kindChip'),
         options: [
           for (final k in TomSecretsGrantKind.values) (k, k.label, null),
         ],
@@ -378,8 +378,8 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
       ),
       _menuChip<String>(
         key: const Key('tsm-grants-chip-decision'),
-        selectId: 'grants.filters.decisionSelect',
-        chipId: 'grants.filters.decisionChip',
+        selectId: tomSecretsId('grants.filters.decisionSelect'),
+        chipId: tomSecretsId('grants.filters.decisionChip'),
         options: [
           for (final d in const ['allow', 'confirm', 'never'])
             (d, optionName(_decisionOptionId(d)), _decisionOptionId(d)),
@@ -390,8 +390,8 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
       if (stores.isNotEmpty)
         _menuChip<String>(
           key: const Key('tsm-grants-chip-store'),
-          selectId: 'grants.filters.storeSelect',
-          chipId: 'grants.filters.storeChip',
+          selectId: tomSecretsId('grants.filters.storeSelect'),
+          chipId: tomSecretsId('grants.filters.storeChip'),
           options: [for (final s in stores) (s, s, null)],
           selected: {?f.store},
           onChanged: (v) {
@@ -548,8 +548,8 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
     await _run(() async {
       final r = await _api.revokeMany(picked);
       final later = r.revoked - r.delivered;
-      return (
-        id: 'grants.revoke.doneMessage',
+      return tomSecretsRef(
+        'grants.revoke.doneMessage',
         params: {'count': r.revoked, 'later': later == 0 ? null : later},
       );
     });
@@ -564,8 +564,8 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
         );
         final notApprover = r.refused.where((x) => x == 'not_approver').length;
         final never = r.refused.where((x) => x == 'never').length;
-        return (
-          id: 'grants.update.doneMessage',
+        return tomSecretsRef(
+          'grants.update.doneMessage',
           params: {
             'count': r.updated,
             'never': never == 0 ? null : never,
@@ -631,10 +631,14 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
 
   /// The `Option` element of the grouping [g].
   static String _groupingOptionId(TomSecretsGrantGrouping g) => switch (g) {
-    TomSecretsGrantGrouping.program => 'grants.toolbar.programOption',
-    TomSecretsGrantGrouping.device => 'grants.toolbar.deviceOption',
-    TomSecretsGrantGrouping.kind => 'grants.toolbar.kindOption',
-    TomSecretsGrantGrouping.store => 'grants.toolbar.storeOption',
+    TomSecretsGrantGrouping.program => tomSecretsId(
+      'grants.toolbar.programOption',
+    ),
+    TomSecretsGrantGrouping.device => tomSecretsId(
+      'grants.toolbar.deviceOption',
+    ),
+    TomSecretsGrantGrouping.kind => tomSecretsId('grants.toolbar.kindOption'),
+    TomSecretsGrantGrouping.store => tomSecretsId('grants.toolbar.storeOption'),
   };
 
   @override

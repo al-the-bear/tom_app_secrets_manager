@@ -110,8 +110,8 @@ Future<Uint8List> tomSecretsFetchDemoVault({
       throw TomSecretsDemoVaultException(
         'The demo vault could not be fetched from GitHub '
         '(HTTP ${response.statusCode}). Try again later.',
-        (
-          id: 'demoVault.fetchFailedMessage',
+        tomSecretsRef(
+          'demoVault.fetchFailedMessage',
           params: {'status': response.statusCode},
         ),
       );
@@ -122,7 +122,7 @@ Future<Uint8List> tomSecretsFetchDemoVault({
   } on Object catch (e) {
     throw TomSecretsDemoVaultException(
       'GitHub cannot be reached to fetch the demo vault: $e',
-      (id: 'demoVault.unreachableMessage', params: {'error': '$e'}),
+      tomSecretsRef('demoVault.unreachableMessage', params: {'error': '$e'}),
     );
   } finally {
     if (own) c.close();
@@ -141,10 +141,10 @@ Future<String> tomSecretsDemoVaultTokenOf(Uint8List kdbx) async {
       tomSecretsVaultCredentials(password: tomSecretsDemoVaultPassword),
     );
   } on Object {
-    throw const TomSecretsDemoVaultException(
+    throw TomSecretsDemoVaultException(
       'The demo vault does not open with its published password: it is '
       'being reset. Try again later.',
-      (id: 'demoVault.doesNotOpenMessage', params: <String, Object?>{}),
+      tomSecretsRef('demoVault.doesNotOpenMessage'),
     );
   }
   final product = file.body.rootGroup.groups
@@ -158,16 +158,22 @@ Future<String> tomSecretsDemoVaultTokenOf(Uint8List kdbx) async {
       .firstOrNull;
   final token = entry?.getString(KdbxKeyCommon.PASSWORD)?.getText()?.trim();
   if (token == null || token.isEmpty) {
-    throw const TomSecretsDemoVaultException(
+    throw TomSecretsDemoVaultException(
       'The demo vault carries no GitHub token: it is being reset. Try again '
       'later.',
-      (id: 'demoVault.noTokenMessage', params: <String, Object?>{}),
+      tomSecretsRef('demoVault.noTokenMessage'),
     );
   }
   return token;
 }
 
-KdbxEntry _add(KdbxFile file, String path, Map<String, String> fields) {
+/// Adds the demo entry at [path] (groups by `/`) with [fields]: demo data
+/// written into the vault.
+KdbxEntry _addDemoEntry(
+  KdbxFile file,
+  String path,
+  Map<String, String> fields,
+) {
   final parts = path.split('/');
   var group = file.body.rootGroup;
   for (final name in parts.sublist(0, parts.length - 1)) {
@@ -196,7 +202,7 @@ Future<void> tomSecretsFillDemoVault(
   Random? random,
 }) async {
   final generator = TomSecretsPasswordGenerator(random: random);
-  _add(file, 'Read me', {
+  _addDemoEntry(file, 'Read me', {
     'tsm.type': 'note',
     'Notes':
         'This is a demo vault of Tom Secrets Manager in the public '
@@ -206,12 +212,12 @@ Future<void> tomSecretsFillDemoVault(
         'entries, but never store a real secret. "Reset the demo vault" '
         'puts the demo entries back.',
   });
-  _add(file, 'Mail', {
+  _addDemoEntry(file, 'Mail', {
     'UserName': 'demo@example.com',
     'Password': generator.generate(),
     'URL': 'https://mail.example.com',
   });
-  final code = _add(file, 'Code hosting', {
+  final code = _addDemoEntry(file, 'Code hosting', {
     'UserName': 'demo-user',
     'Password': generator.generate(),
     'URL': 'https://code.example.org/login',
@@ -222,23 +228,23 @@ Future<void> tomSecretsFillDemoVault(
     issuer: 'Code hosting',
     account: 'demo-user',
   ).writeTo(code);
-  _add(file, 'Shopping/Online shop', {
+  _addDemoEntry(file, 'Shopping/Online shop', {
     'UserName': 'demo.shopper',
     'Password': generator.generate(),
     'URL': 'https://shop.example.net',
   });
-  _add(file, 'Work/Intranet', {
+  _addDemoEntry(file, 'Work/Intranet', {
     'UserName': 'demo',
     'Password': generator.generate(),
     'URL': 'https://intranet.example.com',
   });
-  _add(file, 'Work/Weather API', {
+  _addDemoEntry(file, 'Work/Weather API', {
     'tsm.type': 'api-token',
     'tsm.key': 'weather.api_token',
     'Password': 'demo-${generator.generate()}',
     'Notes': 'A program reads it as tsm get weather.api_token.',
   });
-  final ssh = _add(file, 'Work/Deploy key', {
+  final ssh = _addDemoEntry(file, 'Work/Deploy key', {
     'Notes': 'A demo SSH key: its public key is on no server.',
   });
   final key = await tomSecretsGenerateSshKey(
@@ -250,7 +256,7 @@ Future<void> tomSecretsFillDemoVault(
     attachmentName: 'id_ed25519',
     privateKey: key.privateKey,
   );
-  final wifi = _add(file, 'Home/Wi-Fi', {
+  final wifi = _addDemoEntry(file, 'Home/Wi-Fi', {
     'tsm.type': 'note',
     'Notes': 'Network: demo-home\nPassword: correct-horse-battery-staple',
   });
@@ -332,7 +338,7 @@ Future<String> tomSecretsCreateDemoVault({
   } on Object catch (e) {
     throw TomSecretsDemoVaultException(
       'Your demo vault could not be written to GitHub: $e',
-      (id: 'demoVault.writeFailedMessage', params: {'error': '$e'}),
+      tomSecretsRef('demoVault.writeFailedMessage', params: {'error': '$e'}),
     );
   } finally {
     storage.close();

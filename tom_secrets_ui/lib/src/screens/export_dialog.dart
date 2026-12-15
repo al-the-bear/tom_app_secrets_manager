@@ -148,21 +148,16 @@ class _ExportDialogState extends TomState<_ExportDialog> {
     final files = context.read<TomSecretsHost>().files;
     final session = context.read<TomSecretsSession>();
     if (files == null) {
-      setState(() => _error = (id: 'export.noFilesMessage', params: const {}));
+      setState(() => _error = tomSecretsRef('export.noFilesMessage'));
       return;
     }
     if (_format == TomSecretsExportFormat.kdbx) {
       if (_password.text.length < 8) {
-        setState(
-          () => _error = (id: 'export.shortPasswordMessage', params: const {}),
-        );
+        setState(() => _error = tomSecretsRef('export.shortPasswordMessage'));
         return;
       }
       if (_password.text != _repeat.text) {
-        setState(
-          () =>
-              _error = (id: 'export.passwordsDifferMessage', params: const {}),
-        );
+        setState(() => _error = tomSecretsRef('export.passwordsDifferMessage'));
         return;
       }
     }
@@ -183,7 +178,10 @@ class _ExportDialogState extends TomState<_ExportDialog> {
     } on Object catch (e) {
       if (mounted) {
         setState(
-          () => _error = (id: 'export.failedMessage', params: {'error': '$e'}),
+          () => _error = tomSecretsRef(
+            'export.failedMessage',
+            params: {'error': '$e'},
+          ),
         );
       }
     } finally {
@@ -221,10 +219,15 @@ class _ExportDialogState extends TomState<_ExportDialog> {
                 for (final f in TomSecretsExportFormat.values)
                   TomChoiceChip(
                     tomId: switch (f) {
-                      TomSecretsExportFormat.kdbx => 'export.formats.kdbxChip',
-                      TomSecretsExportFormat.csv => 'export.formats.csvChip',
-                      TomSecretsExportFormat.bitwardenJson =>
+                      TomSecretsExportFormat.kdbx => tomSecretsId(
+                        'export.formats.kdbxChip',
+                      ),
+                      TomSecretsExportFormat.csv => tomSecretsId(
+                        'export.formats.csvChip',
+                      ),
+                      TomSecretsExportFormat.bitwardenJson => tomSecretsId(
                         'export.formats.bitwardenJsonChip',
+                      ),
                     },
                     key: Key('tsm-export-format-${f.name}'),
                     selected: _format == f,

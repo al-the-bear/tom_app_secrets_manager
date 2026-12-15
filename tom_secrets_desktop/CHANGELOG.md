@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- The coverage checks of the texts and the authorization pass
+  (tsm_i18n11); the notification buttons' captions are `Text` elements
+  (`notifications.turnOffBreachCheckText`, `openText`: tom_secrets_ui's
+  bridge checks the action's grade); the unused `common` entries are gone.
 - Texts from resources (tsm_i18n9): every user-visible text of the package
   (the notifications' buttons, auto-type, AutoFill, the file dialogs, the QR
   sources, the demo and machine asides, the service host and the remote

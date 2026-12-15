@@ -120,52 +120,52 @@ class TomSecretsConnectionScreen extends TomStatelessWidget {
         c.canTrustService;
     final (titleId, textId, textParams, busy) = switch (c.phase) {
       TomSecretsConnectionPhase.connecting => (
-        'gate.connection.connectingTitleText',
-        'gate.connection.connectingText',
+        tomSecretsId('gate.connection.connectingTitleText'),
+        tomSecretsId('gate.connection.connectingText'),
         null,
         true,
       ),
       TomSecretsConnectionPhase.starting => (
-        'gate.connection.startingTitleText',
-        'gate.connection.startingText',
+        tomSecretsId('gate.connection.startingTitleText'),
+        tomSecretsId('gate.connection.startingText'),
         null,
         true,
       ),
       TomSecretsConnectionPhase.noService => (
-        'gate.connection.noServiceTitleText',
-        'gate.connection.noServiceText',
+        tomSecretsId('gate.connection.noServiceTitleText'),
+        tomSecretsId('gate.connection.noServiceText'),
         null,
         false,
       ),
       TomSecretsConnectionPhase.dropped => (
-        'gate.connection.droppedTitleText',
-        'gate.connection.droppedText',
+        tomSecretsId('gate.connection.droppedTitleText'),
+        tomSecretsId('gate.connection.droppedText'),
         null,
         false,
       ),
       TomSecretsConnectionPhase.cannotStart => (
-        'gate.connection.cannotStartTitleText',
-        'gate.connection.cannotStartText',
+        tomSecretsId('gate.connection.cannotStartTitleText'),
+        tomSecretsId('gate.connection.cannotStartText'),
         <String, Object?>{'message': c.message ?? ''},
         false,
       ),
       TomSecretsConnectionPhase.startFailed => (
-        'gate.connection.startFailedTitleText',
-        'gate.connection.startFailedText',
+        tomSecretsId('gate.connection.startFailedTitleText'),
+        tomSecretsId('gate.connection.startFailedText'),
         <String, Object?>{'message': c.message ?? ''},
         false,
       ),
       // A service this app has not met: its words, to compare.
       TomSecretsConnectionPhase.untrusted when unpinned => (
-        'gate.connection.unpinnedTitleText',
-        'gate.connection.unpinnedText',
+        tomSecretsId('gate.connection.unpinnedTitleText'),
+        tomSecretsId('gate.connection.unpinnedText'),
         null,
         false,
       ),
       // What is wrong, then what to do; never a password field.
       TomSecretsConnectionPhase.untrusted => (
-        'gate.connection.untrustedTitleText',
-        'gate.connection.untrustedText',
+        tomSecretsId('gate.connection.untrustedTitleText'),
+        tomSecretsId('gate.connection.untrustedText'),
         <String, Object?>{
           'message': _sentence(c.message ?? ''),
           'advice': tomSecretsUntrustedAdvice(c.untrustedReason),
@@ -173,8 +173,8 @@ class TomSecretsConnectionScreen extends TomStatelessWidget {
         false,
       ),
       TomSecretsConnectionPhase.keyChanged => (
-        'gate.connection.keyChangedTitleText',
-        'gate.connection.keyChangedText',
+        tomSecretsId('gate.connection.keyChangedTitleText'),
+        tomSecretsId('gate.connection.keyChangedText'),
         <String, Object?>{
           'pinned': c.changedKey.pinned,
           'presented': c.changedKey.presented,
@@ -183,8 +183,8 @@ class TomSecretsConnectionScreen extends TomStatelessWidget {
         false,
       ),
       _ => (
-        'gate.connection.otherTitleText',
-        'gate.connection.otherText',
+        tomSecretsId('gate.connection.otherTitleText'),
+        tomSecretsId('gate.connection.otherText'),
         null,
         false,
       ),
@@ -351,7 +351,7 @@ class _ClaimScreenState extends TomState<TomSecretsClaimScreen> {
 
   @override
   Widget buildContent(BuildContext context) => TomSecretsGateCard(
-    titleId: 'gate.claim.titleText',
+    titleId: tomSecretsId('gate.claim.titleText'),
     icon: Icons.admin_panel_settings_outlined,
     children: [
       TomText(
@@ -665,7 +665,7 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
     final withPin = quick.pinArmed && !_usePassword;
     if (withPin) return _pinCard(c, os, kept);
     return TomSecretsGateCard(
-      titleId: 'gate.unlock.titleText',
+      titleId: tomSecretsId('gate.unlock.titleText'),
       children: [
         if (kept) ...[
           TomFilledButton(
@@ -841,8 +841,9 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
     bool kept,
   ) {
     final quick = c.quickUnlock;
+    final texts = TomTexts(widget.constructionScope);
     return TomSecretsGateCard(
-      titleId: 'gate.unlock.titleText',
+      titleId: tomSecretsId('gate.unlock.titleText'),
       children: [
         if (kept) ...[
           TomFilledButton(
@@ -899,9 +900,7 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
           Padding(
             padding: EdgeInsets.only(top: TomSecretsSpacing.s),
             child: Text(
-              TomTexts(
-                widget.constructionScope,
-              ).count('gate.unlock.pinAttemptsMessage', quick.attemptsLeft),
+              texts.count('gate.unlock.pinAttemptsMessage', quick.attemptsLeft),
               key: const Key('tsm-unlock-pin-attempts'),
             ),
           ),
@@ -1067,88 +1066,64 @@ class _UnlockStoreDialogState extends TomState<_UnlockStoreDialog> {
 /// never a value. Where the service's own message says what to do, it is
 /// shown as it came (a literal, § 9), and an error no element names shows
 /// its kind, reason and message as parameters.
-TomSecretsTextRef tomSecretsDescribeAdminError(
-  TomSecretsAdminException e,
-) => switch ((e.kind, e.details['reason'])) {
-  ('denied', 'bad_password') when e.details['keyFileHeld'] == false => (
-    id: 'adminErrors.badPasswordKeyFileMessage',
-    params: const {},
-  ),
-  ('denied', 'bad_password') => (
-    id: 'adminErrors.badPasswordMessage',
-    params: const {},
-  ),
-  ('denied', 'needs_key') => (
-    id: 'adminErrors.needsKeyMessage',
-    params: const {},
-  ),
-  ('denied', 'bad_pin') => (
-    id: 'adminErrors.badPinMessage',
-    params: {'attemptsLeft': e.details['attemptsLeft']},
-  ),
-  ('denied', 'pin_wiped') => (
-    id: 'adminErrors.pinWipedMessage',
-    params: const {},
-  ),
-  ('denied', 'quick_expired') => (
-    id: 'adminErrors.quickExpiredMessage',
-    params: const {},
-  ),
-  ('denied', 'no_quick_unlock') => (
-    id: 'adminErrors.noQuickUnlockMessage',
-    params: const {},
-  ),
-  ('denied', 'rekeyed') => (id: 'adminErrors.rekeyedMessage', params: const {}),
-  ('malformed', 'pin') => tomSecretsLiteral(e.message),
-  ('denied', 'password_first') => (
-    id: 'adminErrors.passwordFirstMessage',
-    params: const {},
-  ),
-  ('denied', 'wrong_executable') => (
-    id: 'adminErrors.wrongExecutableMessage',
-    params: const {},
-  ),
-  ('denied', 'history_rewritten') => (
-    id: 'adminErrors.historyRewrittenMessage',
-    params: const {},
-  ),
-  ('denied', 'stale_base') => (
-    id: 'adminErrors.staleBaseMessage',
-    params: const {},
-  ),
-  // Where there is no copy to serve (the mobile app holds none): the
-  // refusal says what to do itself.
-  ('offline', 'no_copy') ||
-  ('token_expired', 'no_copy') => tomSecretsLiteral(e.message),
-  ('offline', _) => (id: 'adminErrors.offlineMessage', params: const {}),
-  ('token_expired', _) => (
-    id: 'adminErrors.tokenExpiredMessage',
-    params: const {},
-  ),
-  ('denied', 'token_refused') => (
-    id: 'adminErrors.tokenRefusedMessage',
-    params: const {},
-  ),
-  ('denied', 'token_no_access') => (
-    id: 'adminErrors.tokenNoAccessMessage',
-    params: const {},
-  ),
-  ('denied', 'token_read_only') => (
-    id: 'adminErrors.tokenReadOnlyMessage',
-    params: const {},
-  ),
-  // The phone's memory guard: its message says what to do.
-  ('unavailable', 'kdf_memory') => tomSecretsLiteral(e.message),
-  ('not_running', _) => (id: 'adminErrors.notRunningMessage', params: const {}),
-  (final kind, final reason?) => (
-    id: 'adminErrors.otherWithReasonMessage',
-    params: {'kind': kind, 'reason': reason, 'message': e.message},
-  ),
-  (final kind, _) => (
-    id: 'adminErrors.otherMessage',
-    params: {'kind': kind, 'message': e.message},
-  ),
-};
+TomSecretsTextRef tomSecretsDescribeAdminError(TomSecretsAdminException e) =>
+    switch ((e.kind, e.details['reason'])) {
+      ('denied', 'bad_password') when e.details['keyFileHeld'] == false =>
+        tomSecretsRef('adminErrors.badPasswordKeyFileMessage'),
+      ('denied', 'bad_password') => tomSecretsRef(
+        'adminErrors.badPasswordMessage',
+      ),
+      ('denied', 'needs_key') => tomSecretsRef('adminErrors.needsKeyMessage'),
+      ('denied', 'bad_pin') => tomSecretsRef(
+        'adminErrors.badPinMessage',
+        params: {'attemptsLeft': e.details['attemptsLeft']},
+      ),
+      ('denied', 'pin_wiped') => tomSecretsRef('adminErrors.pinWipedMessage'),
+      ('denied', 'quick_expired') => tomSecretsRef(
+        'adminErrors.quickExpiredMessage',
+      ),
+      ('denied', 'no_quick_unlock') => tomSecretsRef(
+        'adminErrors.noQuickUnlockMessage',
+      ),
+      ('denied', 'rekeyed') => tomSecretsRef('adminErrors.rekeyedMessage'),
+      ('malformed', 'pin') => tomSecretsLiteral(e.message),
+      ('denied', 'password_first') => tomSecretsRef(
+        'adminErrors.passwordFirstMessage',
+      ),
+      ('denied', 'wrong_executable') => tomSecretsRef(
+        'adminErrors.wrongExecutableMessage',
+      ),
+      ('denied', 'history_rewritten') => tomSecretsRef(
+        'adminErrors.historyRewrittenMessage',
+      ),
+      ('denied', 'stale_base') => tomSecretsRef('adminErrors.staleBaseMessage'),
+      // Where there is no copy to serve (the mobile app holds none): the
+      // refusal says what to do itself.
+      ('offline', 'no_copy') ||
+      ('token_expired', 'no_copy') => tomSecretsLiteral(e.message),
+      ('offline', _) => tomSecretsRef('adminErrors.offlineMessage'),
+      ('token_expired', _) => tomSecretsRef('adminErrors.tokenExpiredMessage'),
+      ('denied', 'token_refused') => tomSecretsRef(
+        'adminErrors.tokenRefusedMessage',
+      ),
+      ('denied', 'token_no_access') => tomSecretsRef(
+        'adminErrors.tokenNoAccessMessage',
+      ),
+      ('denied', 'token_read_only') => tomSecretsRef(
+        'adminErrors.tokenReadOnlyMessage',
+      ),
+      // The phone's memory guard: its message says what to do.
+      ('unavailable', 'kdf_memory') => tomSecretsLiteral(e.message),
+      ('not_running', _) => tomSecretsRef('adminErrors.notRunningMessage'),
+      (final kind, final reason?) => tomSecretsRef(
+        'adminErrors.otherWithReasonMessage',
+        params: {'kind': kind, 'reason': reason, 'message': e.message},
+      ),
+      (final kind, _) => tomSecretsRef(
+        'adminErrors.otherMessage',
+        params: {'kind': kind, 'message': e.message},
+      ),
+    };
 
 /// The host's preferences, for widgets below the root.
 TomSecretsPreferences tomSecretsPreferencesOf(BuildContext context) =>

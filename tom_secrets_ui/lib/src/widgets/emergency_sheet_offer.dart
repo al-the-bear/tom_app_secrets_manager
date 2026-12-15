@@ -15,6 +15,7 @@ import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 
 import '../ports/desktop_ports.dart';
 import '../state/emergency_sheet.dart';
+import '../state/text_ref.dart' show tomSecretsId;
 import 'actions.dart';
 import 'selectable.dart' show TomSecretsErrorText;
 
@@ -116,8 +117,8 @@ class _OfferState extends TomState<TomSecretsEmergencySheetOffer> {
         if (_done case final done?)
           TomText(
             tomId: switch (done) {
-              _Done.printed => 'emergencySheetOffer.printedText',
-              _Done.saved => 'emergencySheetOffer.savedText',
+              _Done.printed => tomSecretsId('emergencySheetOffer.printedText'),
+              _Done.saved => tomSecretsId('emergencySheetOffer.savedText'),
             },
             key: const Key('tsm-sheet-done'),
           ),

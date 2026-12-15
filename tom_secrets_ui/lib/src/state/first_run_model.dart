@@ -212,10 +212,12 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
         return;
       }
       if (tomSecretsRelayNeedsToken(relayId) && pairRelayToken.trim().isEmpty) {
-        fail((
-          id: 'firstRun.problems.relayTokenMessage',
-          params: {'repository': relayId.address},
-        ));
+        fail(
+          tomSecretsRef(
+            'firstRun.problems.relayTokenMessage',
+            params: {'repository': relayId.address},
+          ),
+        );
         return;
       }
     }
@@ -275,26 +277,26 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
         _pairedThrough = relayId!.text;
       });
     } on TomSecretsRelayException catch (e) {
-      fail((
-        id: 'firstRun.problems.relayFailedMessage',
-        params: {'relay': e.relay, 'message': e.message},
-      ));
+      fail(
+        tomSecretsRef(
+          'firstRun.problems.relayFailedMessage',
+          params: {'relay': e.relay, 'message': e.message},
+        ),
+      );
     } on TomSecretsPairingException catch (e) {
       fail(switch (e.failure) {
-        TomSecretsPairingFailure.wrongCode => (
-          id: 'firstRun.problems.wrongCodeMessage',
-          params: const {},
+        TomSecretsPairingFailure.wrongCode => tomSecretsRef(
+          'firstRun.problems.wrongCodeMessage',
         ),
-        TomSecretsPairingFailure.declined => (
-          id: 'firstRun.problems.declinedMessage',
-          params: const {},
+        TomSecretsPairingFailure.declined => tomSecretsRef(
+          'firstRun.problems.declinedMessage',
         ),
-        TomSecretsPairingFailure.refused => (
-          id: 'firstRun.problems.refusedMessage',
+        TomSecretsPairingFailure.refused => tomSecretsRef(
+          'firstRun.problems.refusedMessage',
           params: {'message': e.message},
         ),
-        _ => (
-          id: 'firstRun.problems.pairingFailedMessage',
+        _ => tomSecretsRef(
+          'firstRun.problems.pairingFailedMessage',
           params: {'message': e.message},
         ),
       });
@@ -308,7 +310,7 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
   Future<(String, int)?> _find(int number) async {
     final d = discovery;
     if (d == null) {
-      fail((id: 'firstRun.problems.typeAddressMessage', params: const {}));
+      fail(tomSecretsRef('firstRun.problems.typeAddressMessage'));
       return null;
     }
     final found = await tomSecretsFindPairingWindow(
@@ -501,39 +503,33 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
     switch (_step) {
       case TomSecretsFirstRunStep.primary when _byPairing:
         if (_receipt == null) {
-          return (id: 'firstRun.blockers.receiveMessage', params: const {});
+          return tomSecretsRef('firstRun.blockers.receiveMessage');
         }
         if (password.isEmpty) {
-          return (id: 'firstRun.blockers.passwordMessage', params: const {});
+          return tomSecretsRef('firstRun.blockers.passwordMessage');
         }
         return null;
       case TomSecretsFirstRunStep.primary:
         if (locator == null) {
           return _onGitHub
-              ? (id: 'firstRun.blockers.repositoryMessage', params: const {})
-              : (id: 'firstRun.blockers.filePathMessage', params: const {});
+              ? tomSecretsRef('firstRun.blockers.repositoryMessage')
+              : tomSecretsRef('firstRun.blockers.filePathMessage');
         }
         if (_onGitHub && _checked == null) {
-          return (
-            id: 'firstRun.blockers.checkRepositoryMessage',
-            params: const {},
-          );
+          return tomSecretsRef('firstRun.blockers.checkRepositoryMessage');
         }
         if (_create) {
           if (password.length < tomSecretsMinimumPasswordLength) {
-            return (
-              id: 'firstRun.blockers.passwordLengthMessage',
+            return tomSecretsRef(
+              'firstRun.blockers.passwordLengthMessage',
               params: {'min': tomSecretsMinimumPasswordLength},
             );
           }
           if (password != repeat) {
-            return (
-              id: 'firstRun.blockers.passwordsDifferMessage',
-              params: const {},
-            );
+            return tomSecretsRef('firstRun.blockers.passwordsDifferMessage');
           }
         } else if (password.isEmpty) {
-          return (id: 'firstRun.blockers.passwordMessage', params: const {});
+          return tomSecretsRef('firstRun.blockers.passwordMessage');
         }
         return null;
       case TomSecretsFirstRunStep.protection:
@@ -541,19 +537,16 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
           try {
             TomSecretsRepositoryKey.fromBase64(openRepositoryKey.trim());
           } on Object {
-            return (
-              id: 'firstRun.blockers.repositoryKeyMessage',
-              params: const {},
-            );
+            return tomSecretsRef('firstRun.blockers.repositoryKeyMessage');
           }
         }
         return null;
       case TomSecretsFirstRunStep.machine:
         if (!RegExp(r'^[a-z0-9][a-z0-9-]*$').hasMatch(host)) {
-          return (id: 'firstRun.blockers.hostNameMessage', params: const {});
+          return tomSecretsRef('firstRun.blockers.hostNameMessage');
         }
         if (lock == TomSecretsFirstRunLock.idle && idleMinutes < 1) {
-          return (id: 'firstRun.blockers.idlePeriodMessage', params: const {});
+          return tomSecretsRef('firstRun.blockers.idlePeriodMessage');
         }
         return null;
       case TomSecretsFirstRunStep.done:
@@ -720,10 +713,14 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
       password = was.password;
       _token = was.token;
       _checked = null;
-      fail((
-        id: 'firstRun.problems.demoTokenMessage',
-        params: {'error': e is TomSecretsFirstRunException ? e.message : '$e'},
-      ));
+      fail(
+        tomSecretsRef(
+          'firstRun.problems.demoTokenMessage',
+          params: {
+            'error': e is TomSecretsFirstRunException ? e.message : '$e',
+          },
+        ),
+      );
       return;
     }
     _busy = false;
@@ -836,8 +833,8 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
       // leave the spinner up for good, with nothing set up and nothing said.
       _busy = false;
       _step = TomSecretsFirstRunStep.machine;
-      _error = (
-        id: 'firstRun.problems.setupFailedMessage',
+      _error = tomSecretsRef(
+        'firstRun.problems.setupFailedMessage',
         params: {'error': '$e'},
       );
       notifyListeners();
@@ -847,8 +844,8 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
     if (connection.phase != TomSecretsConnectionPhase.attached) {
       _busy = false;
       _step = TomSecretsFirstRunStep.done;
-      _error = (
-        id: 'firstRun.problems.notStartedMessage',
+      _error = tomSecretsRef(
+        'firstRun.problems.notStartedMessage',
         params: {'message': connection.message ?? connection.phase.name},
       );
       notifyListeners();
@@ -873,13 +870,13 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
         );
       }
     } on TomSecretsAdminException catch (e) {
-      _error = (
-        id: 'firstRun.problems.notUnlockedMessage',
+      _error = tomSecretsRef(
+        'firstRun.problems.notUnlockedMessage',
         params: {'message': e.message},
       );
     } on Object catch (e) {
-      _error = (
-        id: 'firstRun.problems.notUnlockedMessage',
+      _error = tomSecretsRef(
+        'firstRun.problems.notUnlockedMessage',
         params: {'message': '$e'},
       );
     }

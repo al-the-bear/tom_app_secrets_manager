@@ -112,7 +112,7 @@ class _QuickAccessState extends TomState<TomSecretsQuickAccessDialog> {
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowDown:
         _actions.trigger(
-          'quickAccess.keys.nextAction',
+          tomSecretsId('quickAccess.keys.nextAction'),
           () => setState(
             () => _selected = (_selected + 1).clamp(0, results.length - 1),
           ),
@@ -120,14 +120,17 @@ class _QuickAccessState extends TomState<TomSecretsQuickAccessDialog> {
         return KeyEventResult.handled;
       case LogicalKeyboardKey.arrowUp:
         _actions.trigger(
-          'quickAccess.keys.previousAction',
+          tomSecretsId('quickAccess.keys.previousAction'),
           () => setState(
             () => _selected = (_selected - 1).clamp(0, results.length - 1),
           ),
         )();
         return KeyEventResult.handled;
       case LogicalKeyboardKey.escape:
-        _actions.trigger('quickAccess.keys.closeAction', _finish)();
+        _actions.trigger(
+          tomSecretsId('quickAccess.keys.closeAction'),
+          _finish,
+        )();
         return KeyEventResult.handled;
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
         if (results.isEmpty) return KeyEventResult.handled;
@@ -135,18 +138,18 @@ class _QuickAccessState extends TomState<TomSecretsQuickAccessDialog> {
         if (keys.isAltPressed) {
           if (canType) {
             _actions.trigger(
-              'quickAccess.keys.typeAction',
+              tomSecretsId('quickAccess.keys.typeAction'),
               () => _type(view),
             )();
           }
         } else if (keys.isShiftPressed) {
           _actions.trigger(
-            'quickAccess.keys.copyUserNameAction',
+            tomSecretsId('quickAccess.keys.copyUserNameAction'),
             () => _copy(view, 'UserName'),
           )();
         } else {
           _actions.trigger(
-            'quickAccess.keys.copyPasswordAction',
+            tomSecretsId('quickAccess.keys.copyPasswordAction'),
             () => _copy(view, 'Password'),
           )();
         }
@@ -256,22 +259,28 @@ class _QuickAccessState extends TomState<TomSecretsQuickAccessDialog> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 TomIconButton(
-                                  tomId:
-                                      'quickAccess.results.copyPasswordIconButton',
+                                  tomId: tomSecretsId(
+                                    'quickAccess.results.copyPasswordIconButton',
+                                  ),
                                   key: Key('tsm-quick-access-password-$i'),
                                   icon: const Icon(Icons.key),
                                   onPressed: _actions.trigger(
-                                    'quickAccess.results.copyPasswordIconButton',
+                                    tomSecretsId(
+                                      'quickAccess.results.copyPasswordIconButton',
+                                    ),
                                     () => _copy(v, 'Password'),
                                   ),
                                 ),
                                 TomIconButton(
-                                  tomId:
-                                      'quickAccess.results.copyUserNameIconButton',
+                                  tomId: tomSecretsId(
+                                    'quickAccess.results.copyUserNameIconButton',
+                                  ),
                                   key: Key('tsm-quick-access-user-$i'),
                                   icon: const Icon(Icons.person),
                                   onPressed: _actions.trigger(
-                                    'quickAccess.results.copyUserNameIconButton',
+                                    tomSecretsId(
+                                      'quickAccess.results.copyUserNameIconButton',
+                                    ),
                                     () => _copy(v, 'UserName'),
                                   ),
                                 ),
@@ -288,7 +297,9 @@ class _QuickAccessState extends TomState<TomSecretsQuickAccessDialog> {
                                   icon: const Icon(Icons.keyboard),
                                   onPressed: support.available
                                       ? _actions.trigger(
-                                          'quickAccess.results.typeIconButton',
+                                          tomSecretsId(
+                                            'quickAccess.results.typeIconButton',
+                                          ),
                                           () => _type(v),
                                         )
                                       : null,

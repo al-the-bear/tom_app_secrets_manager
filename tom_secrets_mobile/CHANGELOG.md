@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
+- The coverage checks of the texts and the authorization pass and a viewer
+  walks the phone (`test/viewer_policy_test.dart`) (tsm_i18n11); the
+  engine's refusals the screens show word for word (no copy of the vaults,
+  the primary not written, a vault too big for the memory) come from the
+  resources; the unused `common` entries are gone.
 - Texts from resources (tsm_i18n10): the shell (bottom bar, two and three
   panes, banners, snack bars), the setup screen, Settings with its search
   index (`settingsIndex.<id>Setting`, `tomSecretsMobileSettingsEntries`),

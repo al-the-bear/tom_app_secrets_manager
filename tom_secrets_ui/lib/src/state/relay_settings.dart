@@ -142,8 +142,10 @@ final class TomSecretsRelayListedError extends StateError {
   final TomSecretsRelayId relay;
 
   /// What the user is told.
-  TomSecretsTextRef get text =>
-      (id: 'relays.listedAlreadyMessage', params: {'relay': relay.text});
+  TomSecretsTextRef get text => tomSecretsRef(
+    'relays.listedAlreadyMessage',
+    params: {'relay': relay.text},
+  );
 }
 
 /// **[C]** Which of [relays] (relay servers) have an instance token kept

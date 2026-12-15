@@ -110,14 +110,14 @@ class TomSecretsOsUnlock extends ChangeNotifier {
   static String handleOf(String store) => 'tom_secrets.os_unlock.$store';
 
   /// The reason the OS prompt shows.
-  static const TomSecretsTextRef unlockReason = (
-    id: 'osUnlock.unlockReasonMessage',
+  static final TomSecretsTextRef unlockReason = tomSecretsRef(
+    'osUnlock.unlockReasonMessage',
     params: <String, Object?>{'product': 'Tom Secrets Manager'},
   );
 
   /// The reason of a write that prompts (Windows Hello).
-  static const TomSecretsTextRef keepReason = (
-    id: 'osUnlock.keepReasonMessage',
+  static final TomSecretsTextRef keepReason = tomSecretsRef(
+    'osUnlock.keepReasonMessage',
     params: <String, Object?>{'product': 'Tom Secrets Manager'},
   );
 
@@ -138,7 +138,7 @@ class TomSecretsOsUnlock extends ChangeNotifier {
 
   /// The check's name for the user: [name], else the OS unlock in words.
   TomSecretsTextRef get label =>
-      (id: 'osUnlock.labelMessage', params: {'label': name});
+      tomSecretsRef('osUnlock.labelMessage', params: {'label': name});
 
   /// What the last attempt said, for the user, or null.
   TomSecretsTextRef? get message => _message;
@@ -150,7 +150,7 @@ class TomSecretsOsUnlock extends ChangeNotifier {
 
   /// The sentence of [note].
   TomSecretsTextRef get worksAgainNote =>
-      (id: 'osUnlock.worksAgainMessage', params: {'label': name});
+      tomSecretsRef('osUnlock.worksAgainMessage', params: {'label': label});
 
   /// Whether an OS unlock or a write runs.
   bool get busy => _busy;
@@ -380,16 +380,19 @@ class TomSecretsOsUnlock extends ChangeNotifier {
     } on TomGatedSecretStoreException catch (e) {
       _message = e.kind == TomGatedSecretErrorKind.cancelled
           ? null
-          : (
-              id: 'osUnlock.notKeptMessage',
-              params: {'label': name, 'kind': e.kind.name},
+          : tomSecretsRef(
+              'osUnlock.notKeptMessage',
+              params: {'label': label, 'kind': e.kind.name},
             );
     } on TomSecretsAdminException catch (e) {
       // A connection that cannot carry sealed fields keeps nothing now; the
       // next one does (tsm_bug2).
       _message = e.kind == 'unsupported'
           ? null
-          : (id: 'osUnlock.keepFailedMessage', params: {'message': e.message});
+          : tomSecretsRef(
+              'osUnlock.keepFailedMessage',
+              params: {'message': e.message},
+            );
     } finally {
       bundle?.dispose();
       plain?.fillRange(0, plain.length, 0);
@@ -422,22 +425,25 @@ class TomSecretsOsUnlock extends ChangeNotifier {
             return false;
           case TomGatedSecretErrorKind.invalidated:
             await forget(item.store);
-            _message = (
-              id: 'osUnlock.invalidatedMessage',
-              params: {'label': name},
+            _message = tomSecretsRef(
+              'osUnlock.invalidatedMessage',
+              params: {'label': label},
             );
           case TomGatedSecretErrorKind.lockedOut:
-            _message = (
-              id: 'osUnlock.lockedOutMessage',
-              params: {'label': name},
+            _message = tomSecretsRef(
+              'osUnlock.lockedOutMessage',
+              params: {'label': label},
             );
           case TomGatedSecretErrorKind.unavailable:
-            _message = (
-              id: 'osUnlock.unavailableMessage',
-              params: {'label': name},
+            _message = tomSecretsRef(
+              'osUnlock.unavailableMessage',
+              params: {'label': label},
             );
           case TomGatedSecretErrorKind.failed:
-            _message = (id: 'osUnlock.failedMessage', params: {'label': name});
+            _message = tomSecretsRef(
+              'osUnlock.failedMessage',
+              params: {'label': label},
+            );
         }
         return false;
       }
@@ -479,27 +485,30 @@ class TomSecretsOsUnlock extends ChangeNotifier {
         // limit, "Lock completely"): the master password, then it is kept
         // again.
         await forget(item.store);
-        _message = (id: 'osUnlock.quickEndedMessage', params: {'label': name});
+        _message = tomSecretsRef(
+          'osUnlock.quickEndedMessage',
+          params: {'label': label},
+        );
         return false;
       }
       if (e.kind == 'denied' || e.kind == 'not_found') {
         // Re-keyed (perhaps on another machine): the composite key no longer
         // opens the vault.
         await forget(item.store);
-        _message = (
-          id: 'osUnlock.rekeyedMessage',
+        _message = tomSecretsRef(
+          'osUnlock.rekeyedMessage',
           params: {'store': item.store},
         );
       } else {
-        _message = (
-          id: 'osUnlock.unlockFailedMessage',
+        _message = tomSecretsRef(
+          'osUnlock.unlockFailedMessage',
           params: {'message': e.message},
         );
       }
       return false;
     } on Object {
       await forget(item.store);
-      _message = (id: 'osUnlock.unreadableMessage', params: const {});
+      _message = tomSecretsRef('osUnlock.unreadableMessage');
       return false;
     } finally {
       bundle?.dispose();

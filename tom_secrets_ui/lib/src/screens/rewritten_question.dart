@@ -63,6 +63,7 @@ class _RewrittenDialogState extends TomState<_RewrittenDialog> {
       Navigator.of(context).pop();
       // Built after the answer came: in the dialog's scope, given.
       final scope = widget.constructionScope;
+      final texts = TomTexts(scope);
       messenger?.showSnackBar(
         takeRemote
             ? TomSnackBar(
@@ -73,9 +74,7 @@ class _RewrittenDialogState extends TomState<_RewrittenDialog> {
             : TomSnackBar(
                 scope: scope,
                 content: Text(
-                  TomTexts(
-                    scope,
-                  ).count('rewritten.forcePush.mergedMessage', conflicts),
+                  texts.count('rewritten.forcePush.mergedMessage', conflicts),
                 ),
               ),
       );

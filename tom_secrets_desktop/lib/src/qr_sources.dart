@@ -204,11 +204,9 @@ Future<Uint8List?> tomSecretsPortalScreenshot({TomTexts? texts}) async {
         replySignature: DBusSignature('o'),
       );
     } on DBusMethodResponseException catch (e) {
+      final t = texts ?? TomTexts();
       throw TomSecretsQrException(
-        (texts ?? TomTexts()).text(
-          'qrSources.portalMessage.text',
-          params: {'error': e.errorName},
-        ),
+        t.text('qrSources.portalMessage.text', params: {'error': e.errorName}),
       );
     }
     // An older portal names its own request path.

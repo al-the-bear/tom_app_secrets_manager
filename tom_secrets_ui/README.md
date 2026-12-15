@@ -563,76 +563,56 @@ the primary vault; the Settings screen edits both.
 
 ## Texts and authorization
 
-The screens are moving onto Tom Core's text resources and UI authorization
-(the workspace guidelines `i18n.md` and `ui_authorization.md`).
+Every screen takes its texts from Tom Core's text resources and checks its
+elements against the UI authorization (the workspace guidelines `i18n.md`
+and `ui_authorization.md`). The API is summarised in
+`doc/api/api_summary_resources.md`.
 
 - **Where they live:** the package's English texts are in
   `lib/resources/tom_secrets_ui_en.json`, its protectable elements in
-  `lib/resources/tom_secrets_ui_auth.json`. Both files are a nested map
-  under the package name: a section (`common`, a screen, a dialog), then
-  the element, then its keys. Code names an element by its id relative to
-  the package (`common.cancelButton`), never by its English text.
+  `lib/resources/tom_secrets_ui_auth.json`, the theme in
+  `lib/resources/theme/tom_secrets_ui_theme.json` (below). The two
+  resource files are a nested map under the package name: a section
+  (`common`, a screen, a dialog), then the element, then its keys. Code
+  names an element by its id relative to the package
+  (`common.cancelButton`), never by its English text. A section's name
+  never ends in a type suffix (`entry`, not `entryEditor`), so it is never
+  read as an element.
 - **Adding one:** give the widget the `tom_flutter_ui` component with a
   `tomId` (`TomTextButton(tomId: 'common.cancelButton', ...)`), and add the
   element to the texts file in the order of the screen, with the keys its
   type suffix asks for (`label` for a `Button`, `tooltip` for an
-  `IconButton`, ...). An element the user acts on (a button, a field, a
-  select, a dialog) is also declared in the authorization file, with a tag
-  when it edits, deletes, exports or shows a secret. Text used in several
-  places goes into `common` once.
-- **The apps** mount the package under the scope `ui`
-  (`tomSecretsUiScope`). Each app assembles its own files from the packages
-  it mounts (`buildkit :tom-resources`, its `buildkit.yaml`) and installs
-  them at start (`tomSecretsInstallAppResources`,
-  `TomSecretsAppResourcesRoot`). Its `auth_policy.yaml` lets everyone do
-  everything; it is the place to narrow a role later.
-- **Tests** run with the package's English texts installed
-  (`test/flutter_test_config.dart`, `test/support/texts.dart`) and construct
-  the widgets in the scope `tom_secrets_ui` (`inPackage` in
-  `test/support/scope.dart`; `inScopePath('a.b', ...)` for another mount).
-  `test/support/auth.dart`'s `installPolicy` puts a narrowing policy over the
-  package's own declarations, as an application would.
-- **Moved so far:** the gate screens, the First run, the service choice, the
-  PIN fields, the GitHub sign-in, the rewritten-branch questions, the other
-  builds, the main shell and its banners, the password field, the
-  emergency-sheet offer and the root (`TomSecretsApp`); the vault browser,
-  the entry editor with its certificate and PGP sections, the attachment
-  viewer, the protected field, the password generator, the overlay editor,
-  Environments, Conflicts and the quick-access popup; the approval and
-  device-change prompts, Clients (approvals, allow list, pre-approval,
-  approval code, audit, waiting on a server), Grants, Alerts, Proposals,
-  Health and the development checks; Keys with its rotation, token-renewal
-  and device-key dialogs, Pairing with a paired host's settings (one element
-  per setting key, `hostSettings.<key>Field`: `tsm` keeps the client
-  package's labels), Sharing with the shared vaults, the share dialogs and
-  the relays, and the emergency sheet's text and PDF (read under the scope
-  the sheet was made in, `TomSecretsEmergencySheet.scope`); Settings,
-  Status, Import, Export, the New vault and Remove vault dialogs. The
-  settings search index is a list of references
-  (`tomSecretsDesktopSettingsIndex`, `TomSecretsSettingRef`): each setting's
-  title and search words are an element `settingsIndex.<id>Setting`
-  (`title`, `keywords`), each section's name `settingsIndex.sections.*`,
-  resolved under the shell's scope (`tomSecretsDesktopSettingsEntries`), so
-  the search finds settings in the shown language. The entry types' names
-  and the standard field names are shared texts (`common.entryTypes`,
-  `common.fields`; `tomSecretsTypeNameId`); the KDBX field keys written into
-  vaults stay as they are. The other screens move
-  in the following steps; until then a moved widget they construct is wrapped
-  in `tomSecretsInScopeOf(context, ...)`, which finds the nearest Tom scope.
+  `IconButton`, ...). A wrapper that reads no text (`TomSegmentedButton`,
+  `TomCheckbox`, `TomSwitch`, `TomDialog`) needs no text entry. An element
+  the user acts on (a button, a field, a select, a dialog, a tile, a chip,
+  a section) is also declared in the authorization file, with a tag when it
+  edits, deletes, exports, shows a secret or administers. Text used in
+  several places goes into `common` once.
 - **Texts outside widgets** (i18n.md § 5) are `TomSecretsTextRef`s
-  (`lib/src/state/text_ref.dart`): a `Message` element and its parameters,
-  rendered with `tomSecretsText` where they are shown; a parameter that is
-  a reference itself is rendered too, and a runtime text shown as it came
-  (a message of the service or another package) is a literal
-  (`tomSecretsLiteral`). So are the service's errors
-  (`tomSecretsDescribeAdminError`, `adminErrors.*`) and every text the
-  state layer builds (a grant's group, a host's state, an age, the First
-  run's errors, the read-only reasons, the setting names). Notices are
-  resolved when they are shown, with a `TomTexts` of the screen's scope;
-  the notifications and the tray menu with the `TomTexts` the app hands
-  the host bridge, which checks the tray items' and the notification
-  action's grades. The apps' own code renders a reference under the
-  package's mount with `tomSecretsUiText`.
+  (`lib/src/state/text_ref.dart`), made with `tomSecretsRef('<id>', params:
+  {...})`: a `Message` element and its parameters, rendered with
+  `tomSecretsText` where they are shown; a parameter that is a reference
+  itself is rendered too, and a runtime text shown as it came (a message
+  of the service or another package) is a literal (`tomSecretsLiteral`).
+  So are the service's errors (`tomSecretsDescribeAdminError`,
+  `adminErrors.*`), the session's refusals (`*.refusals.*`) and every text
+  the state layer builds. Notices are resolved when they are shown, with a
+  `TomTexts` of the screen's scope; the notifications and the tray menu
+  with the `TomTexts` the app hands the host bridge, which checks the tray
+  items' and the notification action's grades. The apps' own code renders
+  a reference under the package's mount with `tomSecretsUiText`.
+- **Ids answered for data** (a `switch` over an entry type, a setting key,
+  a section) are wrapped in `tomSecretsId('<id>')`, so the coverage check
+  finds them: `tomSecretsTypeNameId`, `tomSecretsHostSettingFieldId`,
+  `tomSecretsSettingsSectionTitleId`, ...
+- **The settings search index** is a list of references
+  (`tomSecretsDesktopSettingsIndex`, `TomSecretsSettingRef`): each
+  setting's title and search words are the elements
+  `settingsIndex.<id>TitleMessage` and `settingsIndex.<id>KeywordsMessage`
+  (the words comma-separated), each section's name
+  `settingsIndex.sections.*`, resolved under the shell's scope
+  (`tomSecretsDesktopSettingsEntries`, `tomSecretsResolveSettings`, which
+  the phone shares), so the search finds settings in the shown language.
 - **A screen's root** extends `TomStatelessWidget` or `TomStatefulWidget` and
   builds in `buildContent`, so the widgets it constructs read under its
   scope; a builder closure (a `LayoutBuilder`, a dialog's builder) captures
@@ -643,12 +623,33 @@ The screens are moving onto Tom Core's text resources and UI authorization
   when it is shown and again when it runs; rows of one list share an id,
   and each row runs its own callback. A plain Flutter widget no Tom
   component replaces (a text field without a label) is graded with
-  `tomSecretsGraded(context, '<id>', ...)`.
+  `tomSecretsGraded('<id>', context, ...)`.
+- **The apps** mount the package under the scope `ui`
+  (`tomSecretsUiScope`). Each app assembles its own files from the packages
+  it mounts (`buildkit :tom-resources`, its `buildkit.yaml`) and installs
+  them at start (`tomSecretsInstallAppResources`,
+  `TomSecretsAppResourcesRoot`). Its `auth_policy.yaml` grants every
+  element `full`; it is the place to narrow a role.
+- **Tests** run with the package's English texts installed
+  (`test/flutter_test_config.dart`, `test/support/texts.dart`) and construct
+  the widgets in the scope `tom_secrets_ui` (`inPackage` in
+  `test/support/scope.dart`; `inScopePath('a.b', ...)` for another mount).
+  `test/support/auth.dart`'s `installPolicy` puts a narrowing policy over the
+  package's own declarations, as an application would;
+  `test/viewer_policy_test.dart` walks every screen as a `viewer`
+  (`destructive: none`, `admin: read`). The coverage checks
+  (`test/i18n_coverage_test.dart`, `test/auth_coverage_test.dart`, with
+  `tom_resource_testing`; the carriers in `test/support/coverage_carriers.dart`)
+  hold the code and the two files to each other: every id used exists,
+  every entry and declaration is used, every element has its keys and
+  parameters, and no user-visible literal is left in `lib/` beyond the
+  allowances, each with its reason (i18n.md § 9: product, platform, key and
+  font names, format markers, data written into vaults, developer text).
 
 ## The theme
 
 Every colour, text style, radius and spacing of the screens comes from the
-theme resource `lib/resources/tom_secrets_ui_theme.json` (an asset of this
+theme resource `lib/resources/theme/tom_secrets_ui_theme.json` (an asset of this
 package), read through `tom_flutter_ui`'s `TomThemeResources`.
 
 - **Its layout:** a section per brightness (`light`, `dark`, each with

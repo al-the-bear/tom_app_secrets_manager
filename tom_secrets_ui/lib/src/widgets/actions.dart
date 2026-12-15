@@ -110,8 +110,8 @@ T tomSecretsInScopeOf<T>(BuildContext context, T Function() body) =>
 /// `full`. For a plain Flutter widget no Tom component can replace
 /// (ui_authorization.md § 4), e.g. a text field that shows no label.
 Widget tomSecretsGraded(
-  BuildContext context,
   String id,
+  BuildContext context,
   Widget Function() build,
 ) => TomThemeScope.applyAuthState(
   context,

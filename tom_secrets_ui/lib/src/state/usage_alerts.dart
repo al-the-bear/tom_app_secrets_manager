@@ -116,33 +116,36 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
   /// when this device reads it.
   TomSecretsTextRef? grantLabel(String grantId) =>
       switch (_grantKinds[grantId]) {
-        'all' => (id: 'alerts.grant.allMessage', params: const {}),
-        'store' => (id: 'alerts.grant.storeMessage', params: const {}),
-        'reference' => (id: 'alerts.grant.referenceMessage', params: const {}),
+        'all' => tomSecretsRef('alerts.grant.allMessage'),
+        'store' => tomSecretsRef('alerts.grant.storeMessage'),
+        'reference' => tomSecretsRef('alerts.grant.referenceMessage'),
         _ => null,
       };
 
   /// [alert] in one sentence (`alerts.alert.<kind>Message`): each grant
   /// named by what it covers when this device reads it, else by its id.
-  TomSecretsTextRef messageOf(TomSecretsUsageAlert alert) => (
-    id: switch (alert.kind) {
-      TomSecretsUsageAlertKind.firstUse => 'alerts.alert.firstUseMessage',
-      TomSecretsUsageAlertKind.volume => 'alerts.alert.volumeMessage',
-      TomSecretsUsageAlertKind.refusals => 'alerts.alert.refusalsMessage',
-    },
-    params: _messageParams(alert),
-  );
+  TomSecretsTextRef messageOf(TomSecretsUsageAlert alert) =>
+      tomSecretsRef(switch (alert.kind) {
+        TomSecretsUsageAlertKind.firstUse => tomSecretsId(
+          'alerts.alert.firstUseMessage',
+        ),
+        TomSecretsUsageAlertKind.volume => tomSecretsId(
+          'alerts.alert.volumeMessage',
+        ),
+        TomSecretsUsageAlertKind.refusals => tomSecretsId(
+          'alerts.alert.refusalsMessage',
+        ),
+      }, params: _messageParams(alert));
 
-  /// The parameters of [alert]'s sentence; a grant's words are imported
-  /// from `alerts.grant.<grantKind>Message` (`none`, `all`, `store`,
-  /// `reference`, or `id`: named by its id).
+  /// The parameters of [alert]'s sentence; a grant's words are
+  /// `alerts.grant.<kind>Message` (`none`, `all`, `store`, `reference`, or
+  /// `id`: named by its id).
   Map<String, Object?> _messageParams(TomSecretsUsageAlert alert) {
     final minutes = switch (alert.kind) {
       TomSecretsUsageAlertKind.volume => alert.window?.inMinutes ?? 10,
       _ => (alert.window ?? TomSecretsAlertRules.window).inMinutes,
     };
     return {
-      'kind': alert.kind.name,
       'host': alert.host,
       'program': alert.program,
       'count': alert.kind == TomSecretsUsageAlertKind.firstUse
@@ -157,10 +160,15 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
           {
             'ref': i.ref,
             'program': i.program,
-            'grantId': i.grantId,
-            'grantKind': i.grantId == null
-                ? 'none'
-                : _grantKinds[i.grantId] ?? 'id',
+            'grant': switch (i.grantId) {
+              null => tomSecretsRef('alerts.grant.noneMessage'),
+              final id =>
+                grantLabel(id) ??
+                    tomSecretsRef(
+                      'alerts.grant.idMessage',
+                      params: {'grantId': id},
+                    ),
+            },
           },
       ],
       'more': alert.items.length > 5 ? alert.items.length - 5 : null,
@@ -234,17 +242,26 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
     if (n == null) return;
     final w = window;
     await n.notify(
-      title: texts.text(switch (alert.kind) {
-        TomSecretsUsageAlertKind.firstUse =>
-          'alerts.notification.firstUseMessage.text',
-        TomSecretsUsageAlertKind.volume =>
-          'alerts.notification.volumeMessage.text',
-        TomSecretsUsageAlertKind.refusals =>
-          'alerts.notification.refusalsMessage.text',
-      }),
-      body: texts.text(
-        'alerts.notification.bodyMessage.text',
-        params: _messageParams(alert),
+      title: tomSecretsText(
+        tomSecretsRef(switch (alert.kind) {
+          TomSecretsUsageAlertKind.firstUse => tomSecretsId(
+            'alerts.notification.firstUseMessage',
+          ),
+          TomSecretsUsageAlertKind.volume => tomSecretsId(
+            'alerts.notification.volumeMessage',
+          ),
+          TomSecretsUsageAlertKind.refusals => tomSecretsId(
+            'alerts.notification.refusalsMessage',
+          ),
+        }),
+        texts,
+      ),
+      body: tomSecretsText(
+        tomSecretsRef(
+          'alerts.notification.bodyMessage',
+          params: {'sentence': messageOf(alert)},
+        ),
+        texts,
       ),
       onClick: w == null ? null : () => unawaited(w.show()),
     );

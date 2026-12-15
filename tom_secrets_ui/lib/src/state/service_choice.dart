@@ -271,16 +271,16 @@ class TomSecretsServiceChoice extends ChangeNotifier {
   /// service, the remote service by its name and address.
   TomSecretsTextRef nameOf(TomSecretsServiceKind kind) {
     if (kind == TomSecretsServiceKind.inApp) {
-      return (id: 'serviceChoice.names.ownMessage', params: const {});
+      return tomSecretsRef('serviceChoice.names.ownMessage');
     }
     if (kind == TomSecretsServiceKind.local) {
-      return (id: 'serviceChoice.names.localMessage', params: const {});
+      return tomSecretsRef('serviceChoice.names.localMessage');
     }
     final remote = remoteOf(kind);
     return remote == null
-        ? (id: 'serviceChoice.names.remoteMessage', params: const {})
-        : (
-            id: 'serviceChoice.names.remoteNamedMessage',
+        ? tomSecretsRef('serviceChoice.names.remoteMessage')
+        : tomSecretsRef(
+            'serviceChoice.names.remoteNamedMessage',
             params: {'service': remote.service, 'address': remote.address},
           );
   }
@@ -361,7 +361,7 @@ class TomSecretsServiceChoice extends ChangeNotifier {
     _ask(
       message != null
           ? tomSecretsLiteral(message)
-          : (id: 'serviceChoice.choice.noAnswerMessage', params: const {}),
+          : tomSecretsRef('serviceChoice.choice.noAnswerMessage'),
     );
   }
 

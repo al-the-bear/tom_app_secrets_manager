@@ -28,10 +28,12 @@ final class _Clipboard implements TomClipboardPort {
 void main() {
   group('the new-token page', () {
     test('filled in: name, description, owner, expiry, permissions', () {
-      final url = tomSecretsNewTokenUrl(
-        repositories: ['al-the-bear/demo-vaults'],
-        device: 'mbp',
-        expiresInDays: 90,
+      final url = inPackage(
+        () => tomSecretsNewTokenUrl(
+          repositories: ['al-the-bear/demo-vaults'],
+          device: 'mbp',
+          expiresInDays: 90,
+        ),
       );
       expect(
         '${url.scheme}://${url.host}${url.path}',
@@ -58,12 +60,14 @@ void main() {
     test('within GitHub\'s limits: the name cut at 40, the description at '
         '1024; refused: several owners, a bad owner, an expiry outside '
         '1..366', () {
-      final long = tomSecretsNewTokenUrl(
-        repositories: [
-          for (var i = 0; i < 40; i++) 'al-the-bear/vault-repository-$i',
-        ],
-        device: 'a-machine-with-a-very-long-host-name.example.com',
-        expiresInDays: 366,
+      final long = inPackage(
+        () => tomSecretsNewTokenUrl(
+          repositories: [
+            for (var i = 0; i < 40; i++) 'al-the-bear/vault-repository-$i',
+          ],
+          device: 'a-machine-with-a-very-long-host-name.example.com',
+          expiresInDays: 366,
+        ),
       ).queryParameters;
       expect(long['name']!.length, TomSecretsTokenTemplateLimits.name);
       expect(

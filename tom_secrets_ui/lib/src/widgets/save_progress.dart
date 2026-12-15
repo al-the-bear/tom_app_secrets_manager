@@ -22,15 +22,15 @@ String tomSecretsMegabytes(int bytes) =>
 /// The line a save's [progress] reads as.
 TomSecretsTextRef tomSecretsSaveProgressText(TomSecretsSaveProgress progress) =>
     progress.isSent
-    ? (
-        id: 'saveProgress.writingMessage',
+    ? tomSecretsRef(
+        'saving.writingMessage',
         params: {
           'store': progress.store,
           'total': tomSecretsMegabytes(progress.total),
         },
       )
-    : (
-        id: 'saveProgress.sendingMessage',
+    : tomSecretsRef(
+        'saving.sendingMessage',
         params: {
           'store': progress.store,
           'sent': tomSecretsMegabytes(progress.sent),

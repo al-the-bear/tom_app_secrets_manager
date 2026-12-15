@@ -129,10 +129,10 @@ Future<({int width, int height, Uint8List pixels})> _decode(
   try {
     codec = await ui.instantiateImageCodec(bytes);
   } on Exception {
-    throw const TomSecretsQrException('the file is not an image it can read', (
-      id: 'qrReader.notImageMessage',
-      params: <String, Object?>{},
-    ));
+    throw TomSecretsQrException(
+      'the file is not an image it can read',
+      tomSecretsRef('qrReader.notImageMessage'),
+    );
   }
   try {
     final frame = await codec.getNextFrame();
@@ -140,10 +140,10 @@ Future<({int width, int height, Uint8List pixels})> _decode(
     try {
       final data = await image.toByteData();
       if (data == null) {
-        throw const TomSecretsQrException('the image could not be read', (
-          id: 'qrReader.unreadableMessage',
-          params: <String, Object?>{},
-        ));
+        throw TomSecretsQrException(
+          'the image could not be read',
+          tomSecretsRef('qrReader.unreadableMessage'),
+        );
       }
       return (
         width: image.width,

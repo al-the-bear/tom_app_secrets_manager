@@ -15,6 +15,7 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
         TomSecretsSettingEntry,
         TomSecretsSettingRef,
+        tomSecretsId,
         tomSecretsResolveSettings;
 
 import 'mobile_engine.dart' show TomSecretsMobileKeys;
@@ -42,16 +43,21 @@ abstract final class TomSecretsMobileSettingsSections {
 /// The element of the phone's [section]'s shown name (its `title`).
 String tomSecretsMobileSettingsSectionTitleId(String section) =>
     switch (section) {
-      TomSecretsMobileSettingsSections.unlock =>
+      TomSecretsMobileSettingsSections.unlock => tomSecretsId(
         'settingsIndex.sections.unlockSection',
-      TomSecretsMobileSettingsSections.refresh =>
+      ),
+      TomSecretsMobileSettingsSections.refresh => tomSecretsId(
         'settingsIndex.sections.refreshSection',
-      TomSecretsMobileSettingsSections.passwords =>
+      ),
+      TomSecretsMobileSettingsSections.passwords => tomSecretsId(
         'settingsIndex.sections.passwordsSection',
-      TomSecretsMobileSettingsSections.vaults =>
+      ),
+      TomSecretsMobileSettingsSections.vaults => tomSecretsId(
         'settingsIndex.sections.vaultsSection',
-      TomSecretsMobileSettingsSections.device =>
+      ),
+      TomSecretsMobileSettingsSections.device => tomSecretsId(
         'settingsIndex.sections.deviceSection',
+      ),
       _ => throw ArgumentError.value(section, 'section', 'no such section'),
     };
 
@@ -62,57 +68,115 @@ const _vaults = TomSecretsMobileSettingsSections.vaults;
 const _device = TomSecretsMobileSettingsSections.device;
 
 /// Every setting of the phone's Settings, in the screen's order.
-const List<TomSecretsSettingRef> tomSecretsMobileSettingsIndex = [
-  TomSecretsSettingRef('biometric', 'settingsIndex.biometricSetting', _unlock),
+final List<TomSecretsSettingRef> tomSecretsMobileSettingsIndex = [
+  TomSecretsSettingRef(
+    'biometric',
+    tomSecretsId('settingsIndex.biometricTitleMessage'),
+    tomSecretsId('settingsIndex.biometricKeywordsMessage'),
+    _unlock,
+  ),
   TomSecretsSettingRef(
     'refresh-open',
-    'settingsIndex.refreshOpenSetting',
+    tomSecretsId('settingsIndex.refreshOpenTitleMessage'),
+    tomSecretsId('settingsIndex.refreshOpenKeywordsMessage'),
     _refresh,
   ),
   TomSecretsSettingRef(
     TomSecretsMobileKeys.refreshMinutes,
-    'settingsIndex.mobileRefreshMinutesSetting',
+    tomSecretsId('settingsIndex.mobileRefreshMinutesTitleMessage'),
+    tomSecretsId('settingsIndex.mobileRefreshMinutesKeywordsMessage'),
     _refresh,
   ),
   TomSecretsSettingRef(
     TomSecretsMobileKeys.lockSeconds,
-    'settingsIndex.mobileLockSecondsSetting',
+    tomSecretsId('settingsIndex.mobileLockSecondsTitleMessage'),
+    tomSecretsId('settingsIndex.mobileLockSecondsKeywordsMessage'),
     _refresh,
   ),
   TomSecretsSettingRef(
     TomSecretsMobileKeys.clipboardSeconds,
-    'settingsIndex.mobileClipboardSecondsSetting',
+    tomSecretsId('settingsIndex.mobileClipboardSecondsTitleMessage'),
+    tomSecretsId('settingsIndex.mobileClipboardSecondsKeywordsMessage'),
     _refresh,
   ),
-  TomSecretsSettingRef('health', 'settingsIndex.healthSetting', _passwords),
+  TomSecretsSettingRef(
+    'health',
+    tomSecretsId('settingsIndex.healthTitleMessage'),
+    tomSecretsId('settingsIndex.healthKeywordsMessage'),
+    _passwords,
+  ),
   TomSecretsSettingRef(
     'breach-check',
-    'settingsIndex.breachCheckSetting',
+    tomSecretsId('settingsIndex.breachCheckTitleMessage'),
+    tomSecretsId('settingsIndex.breachCheckKeywordsMessage'),
     _passwords,
   ),
-  TomSecretsSettingRef('shares', 'settingsIndex.sharesSetting', _passwords),
-  TomSecretsSettingRef('autofill', 'settingsIndex.autofillSetting', _passwords),
+  TomSecretsSettingRef(
+    'shares',
+    tomSecretsId('settingsIndex.sharesTitleMessage'),
+    tomSecretsId('settingsIndex.sharesKeywordsMessage'),
+    _passwords,
+  ),
+  TomSecretsSettingRef(
+    'autofill',
+    tomSecretsId('settingsIndex.autofillTitleMessage'),
+    tomSecretsId('settingsIndex.autofillKeywordsMessage'),
+    _passwords,
+  ),
   TomSecretsSettingRef(
     'passkey-rule',
-    'settingsIndex.passkeyRuleSetting',
+    tomSecretsId('settingsIndex.passkeyRuleTitleMessage'),
+    tomSecretsId('settingsIndex.passkeyRuleKeywordsMessage'),
     _passwords,
   ),
-  TomSecretsSettingRef('vaults', 'settingsIndex.vaultsSetting', _vaults),
+  TomSecretsSettingRef(
+    'vaults',
+    tomSecretsId('settingsIndex.vaultsTitleMessage'),
+    tomSecretsId('settingsIndex.vaultsKeywordsMessage'),
+    _vaults,
+  ),
   TomSecretsSettingRef(
     'add-file-vault',
-    'settingsIndex.addFileVaultSetting',
+    tomSecretsId('settingsIndex.addFileVaultTitleMessage'),
+    tomSecretsId('settingsIndex.addFileVaultKeywordsMessage'),
     _vaults,
   ),
   TomSecretsSettingRef(
     'show-product',
-    'settingsIndex.showProductSetting',
+    tomSecretsId('settingsIndex.showProductTitleMessage'),
+    tomSecretsId('settingsIndex.showProductKeywordsMessage'),
     _vaults,
   ),
-  TomSecretsSettingRef('device', 'settingsIndex.deviceSetting', _device),
-  TomSecretsSettingRef('device-key', 'settingsIndex.deviceKeySetting', _device),
-  TomSecretsSettingRef('kept', 'settingsIndex.keptSetting', _device),
-  TomSecretsSettingRef('forget', 'settingsIndex.forgetSetting', _device),
-  TomSecretsSettingRef('unlock-pin', 'settingsIndex.unlockPinSetting', _unlock),
+  TomSecretsSettingRef(
+    'device',
+    tomSecretsId('settingsIndex.deviceTitleMessage'),
+    tomSecretsId('settingsIndex.deviceKeywordsMessage'),
+    _device,
+  ),
+  TomSecretsSettingRef(
+    'device-key',
+    tomSecretsId('settingsIndex.deviceKeyTitleMessage'),
+    tomSecretsId('settingsIndex.deviceKeyKeywordsMessage'),
+    _device,
+  ),
+  TomSecretsSettingRef(
+    'kept',
+    tomSecretsId('settingsIndex.keptTitleMessage'),
+    tomSecretsId('settingsIndex.keptKeywordsMessage'),
+    _device,
+  ),
+  TomSecretsSettingRef(
+    'forget',
+    tomSecretsId('settingsIndex.forgetTitleMessage'),
+    tomSecretsId('settingsIndex.forgetKeywordsMessage'),
+    _device,
+  ),
+  TomSecretsSettingRef(
+    'unlock-pin',
+    tomSecretsId('settingsIndex.unlockPinTitleMessage'),
+    tomSecretsId('settingsIndex.unlockPinKeywordsMessage'),
+    _unlock,
+  ),
 ];
 
 /// The settings of [tomSecretsMobileSettingsIndex] as the search works on

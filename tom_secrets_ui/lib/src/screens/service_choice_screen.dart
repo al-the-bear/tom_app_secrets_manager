@@ -112,7 +112,7 @@ class _TomSecretsServiceChoiceScreenState
         return ub.compareTo(ua);
       });
     return TomSecretsGateCard(
-      titleId: 'serviceChoice.choice.titleText',
+      titleId: tomSecretsId('serviceChoice.choice.titleText'),
       icon: Icons.dns_outlined,
       children: [
         if (choice.reason case final reason?) ...[

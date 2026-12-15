@@ -37,84 +37,130 @@ import '../widgets/selectable.dart' show TomSecretsErrorText;
 /// text field's `hint`): the app's words for `tomSecretsSettingKeys`.
 @visibleForTesting
 String tomSecretsHostSettingFieldId(String key) => switch (key) {
-  'serviceLock.mode' => 'hostSettings.serviceLockModeField',
-  'serviceLock.idleSeconds' => 'hostSettings.serviceLockIdleSecondsField',
-  'serviceLock.maxUnlockedSeconds' =>
+  'serviceLock.mode' => tomSecretsId('hostSettings.serviceLockModeField'),
+  'serviceLock.idleSeconds' => tomSecretsId(
+    'hostSettings.serviceLockIdleSecondsField',
+  ),
+  'serviceLock.maxUnlockedSeconds' => tomSecretsId(
     'hostSettings.serviceLockMaxUnlockedSecondsField',
-  'serviceLock.lockOnSleep' => 'hostSettings.serviceLockLockOnSleepField',
-  'appLock.mode' => 'hostSettings.appLockModeField',
-  'appLock.idleSeconds' => 'hostSettings.appLockIdleSecondsField',
-  'appLock.maxUnlockedSeconds' => 'hostSettings.appLockMaxUnlockedSecondsField',
-  'appLock.lockOnSleep' => 'hostSettings.appLockLockOnSleepField',
-  'defaultEnvironment' => 'hostSettings.defaultEnvironmentField',
-  'servedStores' => 'hostSettings.servedStoresField',
-  'servePrimary' => 'hostSettings.servePrimaryField',
-  'refreshMinutes' => 'hostSettings.refreshMinutesField',
-  'offlineCache' => 'hostSettings.offlineCacheField',
-  'keyExpiryWarningDays' => 'hostSettings.keyExpiryWarningDaysField',
-  'otherKeyWarningDays' => 'hostSettings.otherKeyWarningDaysField',
-  'secretMaxAgeDays' => 'hostSettings.secretMaxAgeDaysField',
-  'approvalTimeoutSeconds' => 'hostSettings.approvalTimeoutSecondsField',
-  'codeTimeoutSeconds' => 'hostSettings.codeTimeoutSecondsField',
-  'approvalLink' => 'hostSettings.approvalLinkField',
-  'remoteAdmin' => 'hostSettings.remoteAdminField',
-  'keyPairAgeMonths' => 'hostSettings.keyPairAgeMonthsField',
-  'primaryKeyAgeMonths' => 'hostSettings.primaryKeyAgeMonthsField',
-  'vaultKeyAgeMonths' => 'hostSettings.vaultKeyAgeMonthsField',
-  'memberKeyAgeMonths' => 'hostSettings.memberKeyAgeMonthsField',
-  'allowedInjectionVariables' => 'hostSettings.allowedInjectionVariablesField',
-  'browserDevelopmentExtension' =>
+  ),
+  'serviceLock.lockOnSleep' => tomSecretsId(
+    'hostSettings.serviceLockLockOnSleepField',
+  ),
+  'appLock.mode' => tomSecretsId('hostSettings.appLockModeField'),
+  'appLock.idleSeconds' => tomSecretsId('hostSettings.appLockIdleSecondsField'),
+  'appLock.maxUnlockedSeconds' => tomSecretsId(
+    'hostSettings.appLockMaxUnlockedSecondsField',
+  ),
+  'appLock.lockOnSleep' => tomSecretsId('hostSettings.appLockLockOnSleepField'),
+  'defaultEnvironment' => tomSecretsId('hostSettings.defaultEnvironmentField'),
+  'servedStores' => tomSecretsId('hostSettings.servedStoresField'),
+  'servePrimary' => tomSecretsId('hostSettings.servePrimaryField'),
+  'refreshMinutes' => tomSecretsId('hostSettings.refreshMinutesField'),
+  'offlineCache' => tomSecretsId('hostSettings.offlineCacheField'),
+  'keyExpiryWarningDays' => tomSecretsId(
+    'hostSettings.keyExpiryWarningDaysField',
+  ),
+  'otherKeyWarningDays' => tomSecretsId(
+    'hostSettings.otherKeyWarningDaysField',
+  ),
+  'secretMaxAgeDays' => tomSecretsId('hostSettings.secretMaxAgeDaysField'),
+  'approvalTimeoutSeconds' => tomSecretsId(
+    'hostSettings.approvalTimeoutSecondsField',
+  ),
+  'codeTimeoutSeconds' => tomSecretsId('hostSettings.codeTimeoutSecondsField'),
+  'approvalLink' => tomSecretsId('hostSettings.approvalLinkField'),
+  'remoteAdmin' => tomSecretsId('hostSettings.remoteAdminField'),
+  'keyPairAgeMonths' => tomSecretsId('hostSettings.keyPairAgeMonthsField'),
+  'primaryKeyAgeMonths' => tomSecretsId(
+    'hostSettings.primaryKeyAgeMonthsField',
+  ),
+  'vaultKeyAgeMonths' => tomSecretsId('hostSettings.vaultKeyAgeMonthsField'),
+  'memberKeyAgeMonths' => tomSecretsId('hostSettings.memberKeyAgeMonthsField'),
+  'allowedInjectionVariables' => tomSecretsId(
+    'hostSettings.allowedInjectionVariablesField',
+  ),
+  'browserDevelopmentExtension' => tomSecretsId(
     'hostSettings.browserDevelopmentExtensionField',
-  'security.injectionVariables' =>
+  ),
+  'security.injectionVariables' => tomSecretsId(
     'hostSettings.securityInjectionVariablesField',
-  'security.folderPin' => 'hostSettings.securityFolderPinField',
-  'security.pins' => 'hostSettings.securityPinsField',
-  'security.tsmRunCommand' => 'hostSettings.securityTsmRunCommandField',
-  'security.prompts' => 'hostSettings.securityPromptsField',
-  'security.folderDecision' => 'hostSettings.securityFolderDecisionField',
-  'security.serveDerivationSource' =>
+  ),
+  'security.folderPin' => tomSecretsId('hostSettings.securityFolderPinField'),
+  'security.pins' => tomSecretsId('hostSettings.securityPinsField'),
+  'security.tsmRunCommand' => tomSecretsId(
+    'hostSettings.securityTsmRunCommandField',
+  ),
+  'security.prompts' => tomSecretsId('hostSettings.securityPromptsField'),
+  'security.folderDecision' => tomSecretsId(
+    'hostSettings.securityFolderDecisionField',
+  ),
+  'security.serveDerivationSource' => tomSecretsId(
     'hostSettings.securityServeDerivationSourceField',
-  'security.quieterAlerts' => 'hostSettings.securityQuieterAlertsField',
-  'security.alerts.firstUse' => 'hostSettings.securityAlertsFirstUseField',
-  'security.alerts.volumeLimit' =>
+  ),
+  'security.quieterAlerts' => tomSecretsId(
+    'hostSettings.securityQuieterAlertsField',
+  ),
+  'security.alerts.firstUse' => tomSecretsId(
+    'hostSettings.securityAlertsFirstUseField',
+  ),
+  'security.alerts.volumeLimit' => tomSecretsId(
     'hostSettings.securityAlertsVolumeLimitField',
-  'security.alerts.volumeFactor' =>
+  ),
+  'security.alerts.volumeFactor' => tomSecretsId(
     'hostSettings.securityAlertsVolumeFactorField',
-  'security.alerts.volumeFloor' =>
+  ),
+  'security.alerts.volumeFloor' => tomSecretsId(
     'hostSettings.securityAlertsVolumeFloorField',
-  'security.alerts.developmentFactor' =>
+  ),
+  'security.alerts.developmentFactor' => tomSecretsId(
     'hostSettings.securityAlertsDevelopmentFactorField',
-  'security.alerts.refusals' => 'hostSettings.securityAlertsRefusalsField',
-  'security.ageReminders' => 'hostSettings.securityAgeRemindersField',
-  'security.auditShipDevelopment' =>
+  ),
+  'security.alerts.refusals' => tomSecretsId(
+    'hostSettings.securityAlertsRefusalsField',
+  ),
+  'security.ageReminders' => tomSecretsId(
+    'hostSettings.securityAgeRemindersField',
+  ),
+  'security.auditShipDevelopment' => tomSecretsId(
     'hostSettings.securityAuditShipDevelopmentField',
+  ),
   _ => throw ArgumentError.value(key, 'key', 'no device setting'),
 };
 
 /// The `Select` element of the choice setting [key] (its `hint`).
 @visibleForTesting
 String tomSecretsHostSettingSelectId(String key) => switch (key) {
-  'serviceLock.mode' => 'hostSettings.serviceLockModeSelect',
-  'appLock.mode' => 'hostSettings.appLockModeSelect',
+  'serviceLock.mode' => tomSecretsId('hostSettings.serviceLockModeSelect'),
+  'appLock.mode' => tomSecretsId('hostSettings.appLockModeSelect'),
   _ => throw ArgumentError.value(key, 'key', 'no choice setting'),
 };
 
 /// The `Option` element of [choice] of the choice setting [key] (its
 /// `label`).
 @visibleForTesting
-String tomSecretsHostSettingOptionId(String key, String choice) => switch ((
-  key,
-  choice,
-)) {
-  ('serviceLock.mode', 'never') => 'hostSettings.serviceLockMode.neverOption',
-  ('serviceLock.mode', 'idle') => 'hostSettings.serviceLockMode.idleOption',
-  ('serviceLock.mode', 'osUnlock') =>
-    'hostSettings.serviceLockMode.osUnlockOption',
-  ('appLock.mode', 'never') => 'hostSettings.appLockMode.neverOption',
-  ('appLock.mode', 'idle') => 'hostSettings.appLockMode.idleOption',
-  ('appLock.mode', 'osUnlock') => 'hostSettings.appLockMode.osUnlockOption',
-  _ => throw ArgumentError.value('$key=$choice', 'choice', 'no choice'),
-};
+String tomSecretsHostSettingOptionId(String key, String choice) =>
+    switch ((key, choice)) {
+      ('serviceLock.mode', 'never') => tomSecretsId(
+        'hostSettings.serviceLockMode.neverOption',
+      ),
+      ('serviceLock.mode', 'idle') => tomSecretsId(
+        'hostSettings.serviceLockMode.idleOption',
+      ),
+      ('serviceLock.mode', 'osUnlock') => tomSecretsId(
+        'hostSettings.serviceLockMode.osUnlockOption',
+      ),
+      ('appLock.mode', 'never') => tomSecretsId(
+        'hostSettings.appLockMode.neverOption',
+      ),
+      ('appLock.mode', 'idle') => tomSecretsId(
+        'hostSettings.appLockMode.idleOption',
+      ),
+      ('appLock.mode', 'osUnlock') => tomSecretsId(
+        'hostSettings.appLockMode.osUnlockOption',
+      ),
+      _ => throw ArgumentError.value('$key=$choice', 'choice', 'no choice'),
+    };
 
 /// Shows [host]'s device settings over its approval link and writes what
 /// the user changes; answers whether anything was written.
@@ -296,12 +342,12 @@ class _HostSettingsState extends TomState<_HostSettingsDialog> {
     final label = _text(tomSecretsHostSettingFieldId(k.key), 'label');
     return switch (k.type) {
       TomSecretsSettingType.integer => _text(
-        'hostSettings.takesRangeMessage',
+        tomSecretsId('hostSettings.takesRangeMessage'),
         'text',
         {'label': label, 'min': k.min, 'max': k.max},
       ),
       TomSecretsSettingType.choice => _text(
-        'hostSettings.takesChoicesMessage',
+        tomSecretsId('hostSettings.takesChoicesMessage'),
         'text',
         {
           'label': label,
@@ -312,17 +358,17 @@ class _HostSettingsState extends TomState<_HostSettingsDialog> {
         },
       ),
       TomSecretsSettingType.list => _text(
-        'hostSettings.takesNamesMessage',
+        tomSecretsId('hostSettings.takesNamesMessage'),
         'text',
         {'label': label},
       ),
       TomSecretsSettingType.boolean => _text(
-        'hostSettings.takesOnOffMessage',
+        tomSecretsId('hostSettings.takesOnOffMessage'),
         'text',
         {'label': label},
       ),
       TomSecretsSettingType.text => _text(
-        'hostSettings.takesTextMessage',
+        tomSecretsId('hostSettings.takesTextMessage'),
         'text',
         {'label': label},
       ),

@@ -154,8 +154,14 @@ Future<TomSecretsPairingFind> tomSecretsFindPairingWindow(
   if (advert == null) {
     return TomSecretsPairingFind._(
       problem: seen.any((a) => a.number == number)
-          ? (id: 'pairingDiscovery.severalMessage', params: {'number': number})
-          : (id: 'pairingDiscovery.noneMessage', params: {'number': number}),
+          ? tomSecretsRef(
+              'pairingDiscovery.severalMessage',
+              params: {'number': number},
+            )
+          : tomSecretsRef(
+              'pairingDiscovery.noneMessage',
+              params: {'number': number},
+            ),
     );
   }
   return TomSecretsPairingFind._(

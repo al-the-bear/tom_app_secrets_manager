@@ -11,7 +11,8 @@ import 'dart:typed_data';
 
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_service/tom_secrets_service.dart';
-import 'package:tom_secrets_ui/tom_secrets_ui.dart' show TomSecretsTextRef;
+import 'package:tom_secrets_ui/tom_secrets_ui.dart'
+    show tomSecretsRef, TomSecretsTextRef;
 
 /// The memory Argon2 takes to open the KDBX file [kdbx] (its header's
 /// KdfParameters `M`, read by `tomSecretsKdfOf`), or null: a KDBX 3 file
@@ -51,8 +52,8 @@ final class TomSecretsVaultTooHeavyException implements Exception {
   }
 
   /// For the user: a text of this package, rendered where it is shown.
-  TomSecretsTextRef get text => (
-    id: 'kdfGuard.tooHeavyMessage',
+  TomSecretsTextRef get text => tomSecretsRef(
+    'kdfGuard.tooHeavyMessage',
     params: {
       'vault': TomSecretsVaultLocator.parse(locator).fileName,
       'needed': needed >> 20,

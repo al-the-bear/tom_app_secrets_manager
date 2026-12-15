@@ -13,6 +13,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
@@ -79,10 +80,16 @@ class _RenewState extends TomState<TomSecretsRenewTokenDialog> {
     super.dispose();
   }
 
+  // The new token's name and description, worded in the dialog's scope.
+  late final TomTexts _texts = widget.constructionScope.runInScope(
+    TomTexts.new,
+  );
+
   Uri get _newTokenUrl => tomSecretsNewTokenUrl(
     repositories: [widget.repository],
     device: widget.device,
     expiresInDays: _days,
+    texts: _texts,
   );
 
   Future<void> _open(Uri url) async {
@@ -232,8 +239,7 @@ class _RenewState extends TomState<TomSecretsRenewTokenDialog> {
         SizedBox(height: TomSecretsSpacing.s),
         TomSecretsErrorText(
           tomSecretsText(
-            _error ??
-                (id: 'renewToken.form.notOpenedMessage', params: const {}),
+            _error ?? tomSecretsRef('renewToken.form.notOpenedMessage'),
           ),
           textKey: const Key('tsm-renew-error'),
         ),

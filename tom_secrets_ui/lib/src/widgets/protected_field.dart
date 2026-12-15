@@ -19,6 +19,7 @@ import 'package:tom_core_kernel/tom_core_kernel.dart' show ScopeCapture;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_ui_support/tom_ui_support.dart';
 
+import '../state/text_ref.dart' show tomSecretsId;
 import 'actions.dart';
 import 'selectable.dart' show TomSecretsNoSelect;
 
@@ -72,7 +73,7 @@ class TomSecretsProtectedField extends TomStatelessWidget {
   /// A field [name] editing [controller]. Its label is [label] (a text the
   /// caller read) or, without one, the `label` of the field element
   /// [tomId]; the field's grade is [tomId]'s, by default the element
-  /// `protectedField.valueField`.
+  /// `protectedValue.valueField`.
   TomSecretsProtectedField({
     super.key,
     required this.name,
@@ -90,7 +91,7 @@ class TomSecretsProtectedField extends TomStatelessWidget {
   final String name;
 
   /// The field's `Field` element (`<section>.<name>Field`), or null for
-  /// `protectedField.valueField` with the caller's [label].
+  /// `protectedValue.valueField` with the caller's [label].
   final String? tomId;
 
   /// The label, or null for the label of [tomId].
@@ -128,8 +129,10 @@ class TomSecretsProtectedField extends TomStatelessWidget {
         }
 
         final field = TomTextField(
-          tomId: tomId ?? 'protectedField.valueField',
+          tomId: tomId ?? tomSecretsId('protectedValue.valueField'),
           key: Key('tsm-field-$name'),
+          // The caller's label, shown by the element of the default id.
+          params: {'label': label},
           controller: controller,
           readOnly: readOnly,
           obscureText: !shown,
@@ -137,37 +140,37 @@ class TomSecretsProtectedField extends TomStatelessWidget {
           autocorrect: false,
           enableSuggestions: false,
           decoration: InputDecoration(
-            labelText: label,
+            labelText: tomId == null ? null : label,
             suffixIcon: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (shown)
                   TomIconButton(
-                    tomId: 'protectedField.hideIconButton',
+                    tomId: 'protectedValue.hideIconButton',
                     key: Key('tsm-reveal-$name'),
                     icon: const Icon(Icons.visibility_off),
                     onPressed: actions.trigger(
-                      'protectedField.hideIconButton',
+                      'protectedValue.hideIconButton',
                       () => reveal.toggle(name),
                     ),
                   )
                 else
                   TomIconButton(
-                    tomId: 'protectedField.revealIconButton',
+                    tomId: 'protectedValue.revealIconButton',
                     key: Key('tsm-reveal-$name'),
                     icon: const Icon(Icons.visibility),
                     onPressed: actions.trigger(
-                      'protectedField.revealIconButton',
+                      'protectedValue.revealIconButton',
                       () => reveal.toggle(name),
                     ),
                   ),
                 TomIconButton(
-                  tomId: 'protectedField.copyIconButton',
+                  tomId: 'protectedValue.copyIconButton',
                   key: Key('tsm-copy-$name'),
                   icon: const Icon(Icons.copy),
                   onPressed: controller.text.isEmpty
                       ? null
-                      : actions.trigger('protectedField.copyIconButton', copy),
+                      : actions.trigger('protectedValue.copyIconButton', copy),
                 ),
                 ?extra,
               ],

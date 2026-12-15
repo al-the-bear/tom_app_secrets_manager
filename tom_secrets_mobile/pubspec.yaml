@@ -50,6 +50,9 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # The coverage checks of the texts and the authorization (i18n.md § 7,
+  # ui_authorization.md § 8).
+  tom_resource_testing: ^0.8.1
   # The golden baseline on the simulators (integration_test/baseline_test.dart,
   # tom_secrets_build/tool/simulator_baseline.sh).
   integration_test:

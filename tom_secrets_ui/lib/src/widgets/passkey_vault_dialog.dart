@@ -79,8 +79,8 @@ class _PasskeyVaultDialogState extends TomState<_PasskeyVaultDialog> {
                   // The vaults' names are data: no text of the resources.
                   for (final v in widget.vaults)
                     tomSecretsGraded(
-                      context,
                       'passkeyVault.vaultRadio',
+                      context,
                       () => RadioListTile<String>(
                         key: Key('tsm-passkey-vault-$v'),
                         dense: true,

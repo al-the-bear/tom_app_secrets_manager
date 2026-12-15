@@ -18,6 +18,7 @@ import '../ports/service_host.dart';
 import '../state/demo_vault.dart';
 import '../state/service_choice.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart' show tomSecretsId;
 import 'actions.dart';
 import 'set_up_again.dart' show tomSecretsMoveSetupAside;
 
@@ -59,9 +60,9 @@ Future<void> tomSecretsLeaveDemo(BuildContext context) async {
     builder: (context) {
       final actions = TomSecretsActions();
       return TomAlertDialog(
-        tomId: 'demoBanner.leaveDialog',
+        tomId: 'demo.leaveDialog',
         content: TomText(
-          tomId: 'demoBanner.leaveText',
+          tomId: 'demo.leaveText',
           params: {'standalone': standalone},
         ),
         actions: [
@@ -73,10 +74,10 @@ Future<void> tomSecretsLeaveDemo(BuildContext context) async {
             ),
           ),
           TomFilledButton(
-            tomId: 'demoBanner.leaveConfirmButton',
+            tomId: 'demo.leaveConfirmButton',
             key: const Key('tsm-demo-leave-confirm'),
             onPressed: actions.trigger(
-              'demoBanner.leaveConfirmButton',
+              'demo.leaveConfirmButton',
               () => Navigator.pop(context, true),
             ),
           ),
@@ -90,11 +91,17 @@ Future<void> tomSecretsLeaveDemo(BuildContext context) async {
     kind: 'demo-leave',
     move: leave,
     done: (aside) =>
-        texts.text('demoBanner.leftMessage.text', params: {'aside': aside}),
+        texts.text('demo.leftMessage.text', params: {'aside': aside}),
     failed: (error) =>
-        texts.text('demoBanner.notLeftMessage.text', params: {'error': error}),
+        texts.text('demo.notLeftMessage.text', params: {'error': error}),
   );
 }
+
+/// The [TomSecretsDemoBanner.hintId] of a phone, whose demo is left in
+/// Settings › Set this device up again (the mobile shell).
+final String tomSecretsPhoneDemoHintId = tomSecretsId(
+  'shell.demo.phoneHintText',
+);
 
 /// "Demo vault: anything you store here is public." [hintId] says how to
 /// leave it on this device; "Reset the demo vault" puts its demo entries
@@ -122,8 +129,8 @@ class _DemoBannerState extends TomState<TomSecretsDemoBanner> {
     final sure = await TomDialogs.showDialog<bool>(
       context: context,
       builder: (context) => TomAlertDialog(
-        tomId: 'demoBanner.resetDialog',
-        content: TomText(tomId: 'demoBanner.resetText'),
+        tomId: 'demo.resetDialog',
+        content: TomText(tomId: 'demo.resetText'),
         actions: [
           TomTextButton(
             tomId: 'common.cancelButton',
@@ -133,10 +140,10 @@ class _DemoBannerState extends TomState<TomSecretsDemoBanner> {
             ),
           ),
           TomFilledButton(
-            tomId: 'demoBanner.resetConfirmButton',
+            tomId: 'demo.resetConfirmButton',
             key: const Key('tsm-demo-reset-confirm'),
             onPressed: _actions.trigger(
-              'demoBanner.resetConfirmButton',
+              'demo.resetConfirmButton',
               () => Navigator.pop(context, true),
             ),
           ),
@@ -152,16 +159,13 @@ class _DemoBannerState extends TomState<TomSecretsDemoBanner> {
       tomShowNotice(
         messenger,
         kind: 'demo-reset',
-        message: _texts.text('demoBanner.resetDoneMessage.text'),
+        message: _texts.text('demo.resetDoneMessage.text'),
       );
     } on Object catch (e) {
       tomShowNotice(
         messenger,
         kind: 'demo-reset',
-        message: _texts.text(
-          'demoBanner.notResetMessage.text',
-          params: {'error': e},
-        ),
+        message: _texts.text('demo.notResetMessage.text', params: {'error': e}),
       );
     } finally {
       if (mounted) setState(() => _resetting = false);
@@ -181,26 +185,26 @@ class _DemoBannerState extends TomState<TomSecretsDemoBanner> {
       backgroundColor: scheme.errorContainer,
       leading: Icon(Icons.public_rounded, color: scheme.error),
       content: TomText(
-        tomId: 'demoBanner.warningText',
+        tomId: 'demo.warningText',
         params: {'hint': hint},
         style: TextStyle(color: scheme.onErrorContainer),
       ),
       actions: [
         TomTextButton(
-          tomId: 'demoBanner.resetButton',
+          tomId: 'demo.resetButton',
           key: const Key('tsm-demo-reset'),
           onPressed: _resetting
               ? null
-              : _actions.trigger('demoBanner.resetButton', _reset),
+              : _actions.trigger('demo.resetButton', _reset),
         ),
         if (tomSecretsMayLeaveDemo(context))
           TomTextButton(
-            tomId: 'demoBanner.leaveButton',
+            tomId: 'demo.leaveButton',
             key: const Key('tsm-demo-leave'),
             onPressed: _resetting
                 ? null
                 : _actions.trigger(
-                    'demoBanner.leaveButton',
+                    'demo.leaveButton',
                     () => tomSecretsLeaveDemo(context),
                   ),
           ),

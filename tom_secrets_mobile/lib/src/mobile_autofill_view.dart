@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
+        tomSecretsRef,
         TomSecretsActions,
         TomSecretsSpacing,
         TomSecretsTextRef,
@@ -63,8 +64,8 @@ class _AnswerState extends TomState<TomSecretsAutofillAnswer> {
     if (logins.isEmpty) {
       if (mounted) {
         setState(
-          () => _message = (
-            id: 'autofill.answer.noLoginMessage',
+          () => _message = tomSecretsRef(
+            'autofill.answer.noLoginMessage',
             params: {'target': request.target},
           ),
         );
@@ -162,7 +163,7 @@ class TomSecretsAutofillMessage extends TomStatelessWidget {
 
   /// The unlock started on a phone that is not set up: open the app first.
   TomSecretsAutofillMessage.notSetUp({super.key, required this.onClose})
-    : message = (id: 'autofill.unlock.notSetUpMessage', params: const {});
+    : message = tomSecretsRef('autofill.unlock.notSetUpMessage');
 
   final TomSecretsTextRef message;
   final Future<void> Function() onClose;
