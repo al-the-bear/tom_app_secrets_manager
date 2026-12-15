@@ -176,12 +176,12 @@ class _SignInState extends State<TomSecretsGitHubSignInSection> {
                   ),
                 ),
               ),
-              const SizedBox(width: TomSecretsSpacing.s),
+              SizedBox(width: TomSecretsSpacing.s),
               TextButton(
                 onPressed: () => unawaited(_open(tomSecretsNewGitHubAppUrl)),
                 child: const Text('Register on GitHub…'),
               ),
-              const SizedBox(width: TomSecretsSpacing.s),
+              SizedBox(width: TomSecretsSpacing.s),
               FilledButton(
                 key: const Key('tsm-github-configure'),
                 onPressed: _busy ? null : () => unawaited(_configure()),
@@ -210,7 +210,7 @@ class _SignInState extends State<TomSecretsGitHubSignInSection> {
             Card(
               key: const Key('tsm-github-code'),
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: EdgeInsets.all(TomSecretsSpacing.m),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -218,7 +218,7 @@ class _SignInState extends State<TomSecretsGitHubSignInSection> {
                     SelectableText(
                       '${code['userCode']}',
                       style: theme.textTheme.headlineSmall?.copyWith(
-                        fontFamily: 'monospace',
+                        fontFamily: tomSecretsMonospace().fontFamily,
                       ),
                     ),
                     Text(

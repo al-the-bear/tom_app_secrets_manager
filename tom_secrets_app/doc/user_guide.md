@@ -27,6 +27,7 @@ It goes task by task; the labels in quotes are the ones the app shows.
 - [Quick access and auto-type](#quick-access-and-auto-type)
 - [Settings](#settings)
 - [Status](#status)
+- [Changing the look (advanced)](#changing-the-look-advanced)
 - [Troubleshooting](#troubleshooting)
 
 ## The idea in one page
@@ -2999,6 +3000,51 @@ key…". It appears after the service's first unlock.
 unreachable, over the network or the VPN or through the relay server. A
 relay that refuses the link (no instance token, or too many links for the
 token) reads as unreachable, with the relay's reason.
+
+## Changing the look (advanced)
+
+The app's colours, text sizes, corner radii and spacing come from its theme
+file, which ships with the app. On a desktop you can change any of them with
+a **theme overrides file**, read when the app starts; nothing in Settings
+edits it.
+
+- **Where it is:** `theme.json` beside the service pins:
+  `~/.config/tsm/theme.json` (macOS, Linux;
+  `$XDG_CONFIG_HOME/tsm/theme.json` when that is set),
+  `%APPDATA%\tsm\theme.json` on Windows, `$TSM_CONFIG_DIR/theme.json` when
+  that is set.
+- **What it holds:** only the values you change, in the shipped file's
+  layout. The file has a section per look (`light`, `dark`) and one both read
+  (`shared`); your values are laid over the shipped ones key by key, so
+  everything you leave out stays as shipped. Colours are written
+  `#AARRGGBB` (alpha first) or `#RRGGBB`.
+- **What can be changed:** the scheme's seed colour and any of its roles
+  (`colorScheme.seed`, `colorScheme.primary`, ...), the text styles
+  (`textTheme.bodyMedium`, ...; `monospace` for keys and codes), the vault
+  colours (`vaultPalette`), the entry types' colours (`typeColours`), the
+  status colours (`status.success`, `status.warning`), the spacing scale
+  (`spacing.xs` ... `spacing.xxl`), the corner radii (`radius`) and how
+  read-only and unavailable controls are dimmed (`tomTheme.readonly`,
+  `tomTheme.disabled`).
+- **A mistake:** a file that is no JSON object is ignored and the app starts
+  with the shipped look; remove the file to go back to it.
+
+For example, a purple scheme with a darker blue for the first vault colour:
+
+```json
+{
+  "light": { "colorScheme": { "seed": "#FF6A1B9A" } },
+  "dark": { "colorScheme": { "seed": "#FF6A1B9A" } },
+  "shared": {
+    "vaultPalette": ["#FF0D47A1", "#FF8E24AA", "#FF00897B", "#FFF4511E",
+                     "#FF3949AB", "#FF7CB342", "#FFD81B60", "#FF6D4C41"]
+  }
+}
+```
+
+A list (the vault colours) replaces the shipped list as a whole. The shipped
+file is `tom_secrets_ui`'s `lib/resources/tom_secrets_ui_theme.json`. The
+phone has no overrides file.
 
 ## Troubleshooting
 

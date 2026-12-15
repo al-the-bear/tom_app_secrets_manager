@@ -234,7 +234,7 @@ class _HostSettingsState extends State<_HostSettingsDialog> {
         );
       case _:
         return Padding(
-          padding: const EdgeInsets.only(bottom: 8),
+          padding: EdgeInsets.only(bottom: TomSecretsSpacing.s),
           child: TextField(
             key: Key('tsm-host-setting-${k.key}'),
             controller: _texts[k.key],
@@ -264,15 +264,15 @@ class _HostSettingsState extends State<_HostSettingsDialog> {
             '${widget.host}, which records it in its audit log.'
             '${_stores.isEmpty ? '' : ' Its primary lists: ${_stores.join(', ')}.'}',
           ),
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           if (_error != null)
             TomSecretsErrorText(
               _error!,
               textKey: const Key('tsm-host-settings-error'),
             ),
           if (_device == null && _busy)
-            const Padding(
-              padding: EdgeInsets.all(24),
+            Padding(
+              padding: EdgeInsets.all(TomSecretsSpacing.xl),
               child: Center(child: CircularProgressIndicator()),
             ),
           if (_device != null)

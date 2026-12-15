@@ -401,8 +401,11 @@ class _MainShellState extends State<TomSecretsMainShell> {
                         key: const Key('tsm-rail'),
                         selectedIndex: _destination.index,
                         labelType: NavigationRailLabelType.all,
-                        leading: const Padding(
-                          padding: EdgeInsets.only(top: 8, bottom: 12),
+                        leading: Padding(
+                          padding: EdgeInsets.only(
+                            top: TomSecretsSpacing.s,
+                            bottom: TomSecretsSpacing.m,
+                          ),
                           child: Tooltip(
                             message: 'Tom Secrets Manager',
                             child: TomSecretsAvatar(
@@ -514,9 +517,9 @@ class _MainShellState extends State<TomSecretsMainShell> {
                   children: [
                     Container(
                       color: Theme.of(context).colorScheme.surfaceContainerLow,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: TomSecretsSpacing.m,
+                        vertical: TomSecretsSpacing.s,
                       ),
                       child: Row(
                         children: [
@@ -566,7 +569,7 @@ class _MainShellState extends State<TomSecretsMainShell> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: TomSecretsSpacing.m),
+                          SizedBox(width: TomSecretsSpacing.m),
                           SegmentedButton<bool>(
                             key: const Key('tsm-view-switch'),
                             segments: [
@@ -587,7 +590,7 @@ class _MainShellState extends State<TomSecretsMainShell> {
                             onSelectionChanged: (s) =>
                                 session.listView = s.single,
                           ),
-                          const SizedBox(width: TomSecretsSpacing.s),
+                          SizedBox(width: TomSecretsSpacing.s),
                           SegmentedButton<bool>(
                             key: const Key('tsm-vaults-switch'),
                             segments: [
@@ -613,10 +616,12 @@ class _MainShellState extends State<TomSecretsMainShell> {
                             onSelectionChanged: (s) =>
                                 session.vaultAware = s.single,
                           ),
-                          const SizedBox(width: TomSecretsSpacing.m),
+                          SizedBox(width: TomSecretsSpacing.m),
                           for (final s in github)
                             Padding(
-                              padding: const EdgeInsets.only(right: 8),
+                              padding: EdgeInsets.only(
+                                right: TomSecretsSpacing.s,
+                              ),
                               child: TomSyncIndicator(
                                 key: Key('tsm-sync-${s.name}'),
                                 iconOnly: true,
@@ -636,7 +641,7 @@ class _MainShellState extends State<TomSecretsMainShell> {
                               ),
                             ),
                             // Clear of what follows, the badge included.
-                            const SizedBox(width: TomSecretsSpacing.m),
+                            SizedBox(width: TomSecretsSpacing.m),
                           ],
                           if (c.expiringKeys.isNotEmpty)
                             IconButton(
@@ -654,7 +659,7 @@ class _MainShellState extends State<TomSecretsMainShell> {
                             ),
                           if (session.saving.isNotEmpty) ...[
                             const TomSecretsSavingIndicator(),
-                            const SizedBox(width: TomSecretsSpacing.s),
+                            SizedBox(width: TomSecretsSpacing.s),
                           ],
                           TomSecretsRefreshButton(showTime: !narrowBar),
                           IconButton(
@@ -842,10 +847,10 @@ class TomSecretsSavingIndicator extends StatelessWidget {
       child: Row(
         key: const Key('tsm-saving'),
         mainAxisSize: MainAxisSize.min,
-        children: const [
+        children: [
           SizedBox(
-            width: 14,
-            height: 14,
+            width: TomSecretsSpacing.ml,
+            height: TomSecretsSpacing.ml,
             child: CircularProgressIndicator(strokeWidth: 2),
           ),
           SizedBox(width: TomSecretsSpacing.s),

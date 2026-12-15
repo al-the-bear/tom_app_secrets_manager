@@ -114,13 +114,13 @@ class _PinFieldsState extends State<TomSecretsPinFields> {
         ),
       if (_problem != null)
         Padding(
-          padding: const EdgeInsets.only(top: 8),
+          padding: EdgeInsets.only(top: TomSecretsSpacing.s),
           child: TomSecretsErrorText(
             _problem!,
             textKey: Key('${widget.keyPrefix}-problem'),
           ),
         ),
-      const SizedBox(height: TomSecretsSpacing.m),
+      SizedBox(height: TomSecretsSpacing.m),
       FilledButton(
         key: Key('${widget.keyPrefix}-save'),
         onPressed: widget.busy ? null : _submit,
@@ -184,7 +184,7 @@ class _PinStepState extends State<TomSecretsPinStepScreen> {
               : 'At least 6 characters, letters allowed. $tomSecretsPinSurvives',
           key: const Key('tsm-pin-step-text'),
         ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         TomSecretsPinFields(
           keyPrefix: 'tsm-pin-step',
           confirm: !rearm,
@@ -195,7 +195,7 @@ class _PinStepState extends State<TomSecretsPinStepScreen> {
         ),
         if (_error != null)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: EdgeInsets.only(top: TomSecretsSpacing.s),
             child: TomSecretsErrorText(
               _error!,
               textKey: const Key('tsm-pin-step-error'),
@@ -271,7 +271,7 @@ class _SetPinDialogState extends State<_SetPinDialog> {
           ),
           if (_error != null)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: EdgeInsets.only(top: TomSecretsSpacing.s),
               child: TomSecretsErrorText(
                 _error!,
                 textKey: const Key('tsm-pin-dialog-error'),

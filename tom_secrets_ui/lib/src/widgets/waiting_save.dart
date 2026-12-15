@@ -86,7 +86,7 @@ class _WaitingState extends State<TomSecretsWaitingSaveBanner> {
       key: const Key('tsm-waiting-save'),
       color: scheme.tertiaryContainer,
       child: Padding(
-        padding: const EdgeInsets.symmetric(
+        padding: EdgeInsets.symmetric(
           horizontal: TomSecretsSpacing.m,
           vertical: TomSecretsSpacing.s,
         ),
@@ -96,7 +96,7 @@ class _WaitingState extends State<TomSecretsWaitingSaveBanner> {
               Icons.cloud_upload_outlined,
               color: scheme.onTertiaryContainer,
             ),
-            const SizedBox(width: TomSecretsSpacing.m),
+            SizedBox(width: TomSecretsSpacing.m),
             Expanded(
               child: Text(
                 '${[for (final s in stores) '$s (since ${_clock(waiting[s]!)})'].join(', ')}: '

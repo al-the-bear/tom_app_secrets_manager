@@ -11,6 +11,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../widgets/style.dart';
+
 import '../widgets/selectable.dart' show TomSecretsNoSelect;
 
 /// How an attachment can be shown.
@@ -127,7 +129,12 @@ class _AttachmentDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 8, 4),
+              padding: EdgeInsets.fromLTRB(
+                TomSecretsSpacing.lx,
+                TomSecretsSpacing.m,
+                TomSecretsSpacing.s,
+                TomSecretsSpacing.xs,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -156,15 +163,15 @@ class _AttachmentDialog extends StatelessWidget {
                           key: const Key('tsm-attachment-image'),
                           image: image!,
                           fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const Padding(
-                            padding: EdgeInsets.all(24),
+                          errorBuilder: (_, _, _) => Padding(
+                            padding: EdgeInsets.all(TomSecretsSpacing.xl),
                             child: Text('This picture cannot be shown.'),
                           ),
                         ),
                       ),
                     )
                   : SingleChildScrollView(
-                      padding: const EdgeInsets.all(16),
+                      padding: EdgeInsets.all(TomSecretsSpacing.l),
                       // Selectable on its own (it may be a private key),
                       // never with the screen (tsm_ux15).
                       child: TomSecretsNoSelect(
@@ -172,7 +179,7 @@ class _AttachmentDialog extends StatelessWidget {
                           shown!,
                           key: const Key('tsm-attachment-text'),
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            fontFamily: 'monospace',
+                            fontFamily: tomSecretsMonospace().fontFamily,
                             fontFamilyFallback: const [
                               'Menlo',
                               'Consolas',
@@ -185,7 +192,7 @@ class _AttachmentDialog extends StatelessWidget {
             ),
             if (shown != null && shown.length < text!.length)
               Padding(
-                padding: const EdgeInsets.all(12),
+                padding: EdgeInsets.all(TomSecretsSpacing.m),
                 child: Text(
                   'Only the first 2 MiB are shown; save the file to see it '
                   'all.',

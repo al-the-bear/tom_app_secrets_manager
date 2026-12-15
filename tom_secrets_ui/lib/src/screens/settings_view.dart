@@ -618,7 +618,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
         TomSecretsSettingsSectionGate(section: section, child: child);
     final list = ListView(
       key: const Key('tsm-settings'),
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(TomSecretsSpacing.m),
       children: [
         Align(
           alignment: Alignment.topLeft,
@@ -628,7 +628,12 @@ class _SettingsState extends State<TomSecretsSettingsView> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                  padding: EdgeInsets.fromLTRB(
+                    TomSecretsSpacing.xs,
+                    0,
+                    TomSecretsSpacing.xs,
+                    TomSecretsSpacing.s,
+                  ),
                   child: Text(
                     tomSecretsSettingsApplyNote,
                     key: const Key('tsm-settings-apply-note'),
@@ -680,7 +685,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
   }
 
   Widget _whose(String text) => Padding(
-    padding: const EdgeInsets.only(bottom: 4),
+    padding: EdgeInsets.only(bottom: TomSecretsSpacing.xs),
     child: Text(
       text,
       style: Theme.of(context).textTheme.labelSmall?.copyWith(
@@ -1046,9 +1051,9 @@ class _SettingsState extends State<TomSecretsSettingsView> {
       key: const Key('tsm-settings-device-state'),
       children: [
         if (pending)
-          const SizedBox(
-            width: 14,
-            height: 14,
+          SizedBox(
+            width: TomSecretsSpacing.ml,
+            height: TomSecretsSpacing.ml,
             child: CircularProgressIndicator(strokeWidth: 2),
           )
         else
@@ -1057,7 +1062,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
             size: 16,
             color: theme.colorScheme.primary,
           ),
-        const SizedBox(width: TomSecretsSpacing.s),
+        SizedBox(width: TomSecretsSpacing.s),
         Expanded(
           child: Text(
             pending ? 'Applying…' : message!,
@@ -1272,7 +1277,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                 : null,
             style: Theme.of(context).textTheme.bodySmall,
           ),
-          const SizedBox(height: TomSecretsSpacing.m),
+          SizedBox(height: TomSecretsSpacing.m),
         ],
         TomSecretsSetting(
           id: 'stop',
@@ -1443,7 +1448,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                   ),
                 ),
               ),
-              const SizedBox(width: TomSecretsSpacing.s),
+              SizedBox(width: TomSecretsSpacing.s),
               Expanded(
                 flex: 2,
                 child: TextField(
@@ -1456,7 +1461,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                   ),
                 ),
               ),
-              const SizedBox(width: TomSecretsSpacing.s),
+              SizedBox(width: TomSecretsSpacing.s),
               TextButton(
                 key: const Key('tsm-integration-aws-add'),
                 onPressed: () => unawaited(
@@ -1514,7 +1519,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                   ),
                 ),
               ),
-              const SizedBox(width: TomSecretsSpacing.s),
+              SizedBox(width: TomSecretsSpacing.s),
               TextButton(
                 key: const Key('tsm-integration-docker-add'),
                 onPressed: () => unawaited(
@@ -1729,7 +1734,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                       : () => unawaited(passkeys.unregister()),
                   child: const Text('Remove from Windows'),
                 ),
-              const SizedBox(width: TomSecretsSpacing.s),
+              SizedBox(width: TomSecretsSpacing.s),
               TextButton(
                 key: const Key('tsm-windows-passkeys-refresh'),
                 onPressed: passkeys.busy
@@ -1767,7 +1772,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
         if (b.present || b.installed || b.sandboxed != null) b,
     ];
     return [
-      const SizedBox(height: TomSecretsSpacing.s),
+      SizedBox(height: TomSecretsSpacing.s),
       Text('Browsers', style: theme.textTheme.titleSmall),
       _whose(
         'The browser extension reaches the vaults through the browser host, '
@@ -1875,7 +1880,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
           controller: _config,
           maxLines: 14,
           minLines: 6,
-          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          style: tomSecretsMonospace(fontSize: 12),
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
             hintMaxLines: 14,
@@ -1899,7 +1904,7 @@ class _SettingsState extends State<TomSecretsSettingsView> {
                   : null,
               child: const Text('Save in the primary vault'),
             ),
-            const SizedBox(width: TomSecretsSpacing.m),
+            SizedBox(width: TomSecretsSpacing.m),
             Expanded(
               child: Text(
                 _configChanged(context)
@@ -1990,7 +1995,7 @@ class _AutoTypeSettingsState extends State<_AutoTypeSettings> {
     Widget hotkey(String key, String label) => TomSecretsSetting(
       id: 'hotkey-$key',
       child: Padding(
-        padding: const EdgeInsets.only(top: 8),
+        padding: EdgeInsets.only(top: TomSecretsSpacing.s),
         child: Row(
           children: [
             Expanded(child: Text(label)),
@@ -2033,7 +2038,7 @@ class _AutoTypeSettingsState extends State<_AutoTypeSettings> {
                     ? theme.colorScheme.primary
                     : theme.colorScheme.error,
               ),
-              const SizedBox(width: TomSecretsSpacing.s),
+              SizedBox(width: TomSecretsSpacing.s),
               Expanded(
                 child: Text(
                   support.available
@@ -2108,7 +2113,7 @@ class _ServiceChoiceTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('The service this app uses', style: theme.textTheme.titleSmall),
-        const SizedBox(height: TomSecretsSpacing.xs),
+        SizedBox(height: TomSecretsSpacing.xs),
         Text(
           'This app uses ${_name(choice.current)}. '
           '${remembered == null ? 'It asks at every start.' : 'It uses '
@@ -2121,7 +2126,7 @@ class _ServiceChoiceTile extends StatelessWidget {
           key: const Key('tsm-settings-service-choice-state'),
           style: TextStyle(color: theme.hintColor),
         ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         TomSecretsSetting(
           id: 'service-choice',
           child: Wrap(
@@ -2210,7 +2215,7 @@ class _ServiceInstallTileState extends State<_ServiceInstallTile> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Run the service on its own', style: theme.textTheme.titleSmall),
-        const SizedBox(height: TomSecretsSpacing.xs),
+        SizedBox(height: TomSecretsSpacing.xs),
         Text(
           installed
               ? 'Installed for you in ${state.directory}'
@@ -2228,7 +2233,7 @@ class _ServiceInstallTileState extends State<_ServiceInstallTile> {
         ),
         if (state.endsWithApp)
           Padding(
-            padding: const EdgeInsets.only(top: 4),
+            padding: EdgeInsets.only(top: TomSecretsSpacing.xs),
             child: Text(
               'On Windows the service started from the app ends with the '
               'app\'s package: when the app is ended or updated, programs '
@@ -2237,7 +2242,7 @@ class _ServiceInstallTileState extends State<_ServiceInstallTile> {
               style: TextStyle(color: theme.colorScheme.error),
             ),
           ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         TomSecretsSetting(
           id: 'service-install',
           child: Wrap(
@@ -2282,7 +2287,7 @@ class _ServiceInstallTileState extends State<_ServiceInstallTile> {
         ),
         if (_message != null)
           Padding(
-            padding: const EdgeInsets.only(top: 4),
+            padding: EdgeInsets.only(top: TomSecretsSpacing.xs),
             child: Text(
               _message!,
               key: const Key('tsm-settings-service-install-message'),
@@ -2443,7 +2448,7 @@ class _UnlockSectionState extends State<TomSecretsUnlockSettings> {
         ),
         if (_message != null)
           Padding(
-            padding: const EdgeInsets.only(top: 4),
+            padding: EdgeInsets.only(top: TomSecretsSpacing.xs),
             child: Text(_message!, key: const Key('tsm-settings-pin-message')),
           ),
       ],

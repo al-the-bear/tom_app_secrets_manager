@@ -34,7 +34,7 @@ const double tomSecretsWideWidth = 900;
 
 /// How long before the provisioning profile's expiry the shell asks for a
 /// reinstall (part-mobile, Edge cases).
-const Duration tomSecretsProfileWarning = Duration(days: 2);
+final Duration tomSecretsProfileWarning = Duration(days: 2);
 
 /// The shell.
 class TomSecretsMobileShell extends StatefulWidget {
@@ -274,8 +274,8 @@ class _ShellState extends State<TomSecretsMobileShell> {
           title: const Text('Tom Secrets'),
           actions: [
             if (context.watch<TomSecretsSession>().saving.isNotEmpty)
-              const Padding(
-                padding: EdgeInsets.only(right: 4),
+              Padding(
+                padding: EdgeInsets.only(right: TomSecretsSpacing.xs),
                 child: TomSecretsSavingIndicator(),
               ),
             Builder(
@@ -628,7 +628,7 @@ class _SearchPane extends StatelessWidget {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(8),
+          padding: EdgeInsets.all(TomSecretsSpacing.s),
           child: TextField(
             key: const Key('tsm-mobile-search'),
             autofocus: onSelected == null,
@@ -702,12 +702,12 @@ class _GeneratorPaneState extends State<_GeneratorPane> {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(TomSecretsSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           const Text('A password for something outside the vaults.'),
-          const SizedBox(height: 16),
+          SizedBox(height: TomSecretsSpacing.l),
           FilledButton.icon(
             key: const Key('tsm-mobile-generate'),
             icon: const Icon(Icons.password_rounded),
@@ -718,7 +718,7 @@ class _GeneratorPaneState extends State<_GeneratorPane> {
             },
           ),
           if (_made != null) ...[
-            const SizedBox(height: 16),
+            SizedBox(height: TomSecretsSpacing.l),
             SelectableText(_made!, key: const Key('tsm-mobile-generated')),
             TextButton.icon(
               icon: const Icon(Icons.copy_rounded),

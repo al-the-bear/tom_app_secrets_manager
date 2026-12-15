@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- The theme overrides file (tsm_i18n3): `tomSecretsThemeOverridesFile`
+  (`theme.json` beside the service pins) and `tomSecretsReadThemeOverrides`.
+
 - Tom Core's text resources (tsm_i18n2): depends on tom_flutter_ui and
   tom_core_kernel; `lib/resources/tom_secrets_desktop_en.json` and
   `tom_secrets_desktop_auth.json` (a first `common` section);

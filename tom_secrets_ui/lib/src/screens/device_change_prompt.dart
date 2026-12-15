@@ -16,7 +16,7 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../state/service_connection.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
-import '../widgets/style.dart' show TomSecretsSpacing;
+import '../widgets/style.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// Shows the device change [approvalId] as a dialog on top; it closes
@@ -103,18 +103,16 @@ class _DeviceChangePromptState
           children: [
             Text(prompt.what, key: const Key('tsm-devicechange-what')),
             if (prompt.action == 'slot' && prompt.deviceKeyId != null) ...[
-              const SizedBox(height: TomSecretsSpacing.m),
+              SizedBox(height: TomSecretsSpacing.m),
               Text('Device key id', style: theme.textTheme.labelMedium),
               SelectableText(
                 prompt.deviceKeyId!,
                 key: const Key('tsm-devicechange-key-id'),
-                style: theme.textTheme.titleMedium!.copyWith(
-                  fontFamily: 'monospace',
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1.2,
-                ),
+                style: theme.textTheme.titleMedium!
+                    .merge(tomSecretsMonospace())
+                    .copyWith(fontWeight: FontWeight.w600, letterSpacing: 1.2),
               ),
-              const SizedBox(height: TomSecretsSpacing.xs),
+              SizedBox(height: TomSecretsSpacing.xs),
               Text(
                 'Compare it with the id under Status › Device key on '
                 '${prompt.device} (or `tsm status` there). Approve only if '
@@ -123,7 +121,7 @@ class _DeviceChangePromptState
                 key: const Key('tsm-devicechange-compare'),
               ),
             ],
-            const SizedBox(height: TomSecretsSpacing.s),
+            SizedBox(height: TomSecretsSpacing.s),
             Text(
               'Prepared on ${prompt.preparedBy}. Approve it only if you, or '
               'someone you trust, asked for it there: a device someone else '
@@ -131,7 +129,7 @@ class _DeviceChangePromptState
               style: TextStyle(color: theme.hintColor),
             ),
             if (_error != null) ...[
-              const SizedBox(height: TomSecretsSpacing.s),
+              SizedBox(height: TomSecretsSpacing.s),
               TomSecretsErrorText(
                 _error!,
                 textKey: const Key('tsm-devicechange-error'),

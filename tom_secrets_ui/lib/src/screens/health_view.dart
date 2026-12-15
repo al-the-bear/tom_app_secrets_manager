@@ -54,7 +54,12 @@ class _TomSecretsHealthViewState extends State<TomSecretsHealthView> {
     ];
     return ListView(
       key: const Key('tsm-health'),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: EdgeInsets.fromLTRB(
+        TomSecretsSpacing.l,
+        TomSecretsSpacing.m,
+        TomSecretsSpacing.l,
+        TomSecretsSpacing.xl,
+      ),
       children: [
         Row(
           children: [
@@ -62,9 +67,9 @@ class _TomSecretsHealthViewState extends State<TomSecretsHealthView> {
               Icons.health_and_safety_outlined,
               color: theme.colorScheme.primary,
             ),
-            const SizedBox(width: TomSecretsSpacing.s),
+            SizedBox(width: TomSecretsSpacing.s),
             Text('Health', style: theme.textTheme.titleMedium),
-            const SizedBox(width: TomSecretsSpacing.s),
+            SizedBox(width: TomSecretsSpacing.s),
             Expanded(
               child: Text(
                 '${report.checkedPasswords} '
@@ -75,9 +80,9 @@ class _TomSecretsHealthViewState extends State<TomSecretsHealthView> {
             ),
           ],
         ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         _BreachCard(health: health),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -120,7 +125,7 @@ class _TomSecretsHealthViewState extends State<TomSecretsHealthView> {
             ),
           ],
         ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         if (session.vaults.isEmpty)
           const _Message('No vault is open.')
         else if (findings.isEmpty)
@@ -151,7 +156,7 @@ class _Message extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 24),
+    padding: EdgeInsets.symmetric(vertical: TomSecretsSpacing.xl),
     child: Text(text, textAlign: TextAlign.center),
   );
 }
@@ -184,7 +189,7 @@ class _BreachCard extends StatelessWidget {
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(TomSecretsSpacing.m),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -207,7 +212,7 @@ class _BreachCard extends StatelessWidget {
                     onPressed: () => unawaited(health.runNow(full: true)),
                     child: const Text('Check now'),
                   ),
-                const SizedBox(width: TomSecretsSpacing.s),
+                SizedBox(width: TomSecretsSpacing.s),
                 Switch(
                   key: const Key('tsm-health-breach-switch'),
                   value: health.breachEnabled,
@@ -217,7 +222,7 @@ class _BreachCard extends StatelessWidget {
             ),
             for (final line in lines)
               Padding(
-                padding: const EdgeInsets.only(top: 4),
+                padding: EdgeInsets.only(top: TomSecretsSpacing.xs),
                 child: Text(line, style: theme.textTheme.bodySmall),
               ),
           ],
@@ -261,7 +266,7 @@ class _IssueSection extends StatelessWidget {
     final health = context.read<TomSecretsHealth>();
     return Padding(
       key: Key('tsm-health-${issue.name}'),
-      padding: const EdgeInsets.only(top: 12),
+      padding: EdgeInsets.only(top: TomSecretsSpacing.m),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

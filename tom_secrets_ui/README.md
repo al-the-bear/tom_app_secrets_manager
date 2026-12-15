@@ -589,6 +589,32 @@ The screens are moving onto Tom Core's text resources and UI authorization
 - **Tests** run with the package's English texts installed
   (`test/flutter_test_config.dart`, `test/support/texts.dart`).
 
+## The theme
+
+Every colour, text style, radius and spacing of the screens comes from the
+theme resource `lib/resources/tom_secrets_ui_theme.json` (an asset of this
+package), read through `tom_flutter_ui`'s `TomThemeResources`.
+
+- **Its layout:** a section per brightness (`light`, `dark`, each with
+  `colorScheme.seed`) and `shared`: the text roles (`textTheme`), the
+  `monospace` style, the spacing scale (`spacing`, read by
+  `TomSecretsSpacing`), the radii, the list tile, input, card, icon and chip
+  sizes, the vault palette, the entry types' colours, the status colours and
+  the read-only and disabled looks (`tomTheme`).
+- **At start** the apps read it with `tomSecretsLoadTheme` (the desktop
+  lays the user's overrides file over it, `tom_secrets_desktop`'s
+  `tomSecretsReadThemeOverrides`) and install it with
+  `tomSecretsInstallTheme`, before the first widget. `tomSecretsTheme`
+  builds the `ThemeData`, `TomSecretsAppResourcesRoot` holds the
+  `TomThemeScope`; the helpers (`TomSecretsSpacing`, `tomSecretsVaultColour`,
+  `tomSecretsTypeColour`, `tomSecretsStatusColour`, `tomSecretsMonospace`)
+  read it. A value the file lacks falls back to the one in
+  `lib/src/widgets/style.dart`.
+- **A screen** never writes a colour, a font or a spacing value of its own:
+  it takes the scheme's roles, the text theme or one of these helpers.
+- **Tests** run with the shipped resource installed; `test/theme_resource_test.dart`
+  holds that it builds the same theme as the fallbacks.
+
 ## Limits
 
 - No platform code: a host without a port (a `null` tray, no printer, no

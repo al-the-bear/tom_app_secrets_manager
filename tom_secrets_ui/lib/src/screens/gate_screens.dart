@@ -50,12 +50,12 @@ class TomSecretsGateCard extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     body: Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(TomSecretsSpacing.xl),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
           child: Card(
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.all(TomSecretsSpacing.xl),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -67,13 +67,13 @@ class TomSecretsGateCard extends StatelessWidget {
                       size: 56,
                     ),
                   ),
-                  const SizedBox(height: TomSecretsSpacing.m),
+                  SizedBox(height: TomSecretsSpacing.m),
                   Text(
                     title,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
-                  const SizedBox(height: TomSecretsSpacing.l),
+                  SizedBox(height: TomSecretsSpacing.l),
                   ...children,
                 ],
               ),
@@ -184,14 +184,14 @@ class TomSecretsConnectionScreen extends StatelessWidget {
           textAlign: TextAlign.center,
         ),
         if (unpinned) ...[
-          const SizedBox(height: TomSecretsSpacing.m),
+          SizedBox(height: TomSecretsSpacing.m),
           SelectableText(
             c.untrustedWords!,
             key: const Key('tsm-service-words'),
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          const SizedBox(height: TomSecretsSpacing.m),
+          SizedBox(height: TomSecretsSpacing.m),
           const Text(
             'Compare these words with the ones another of your devices '
             'shows for this machine (Pairing, the device list), or with '
@@ -201,7 +201,7 @@ class TomSecretsConnectionScreen extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
         ],
-        const SizedBox(height: TomSecretsSpacing.l),
+        SizedBox(height: TomSecretsSpacing.l),
         if (busy)
           const Center(child: CircularProgressIndicator())
         else ...[
@@ -226,7 +226,7 @@ class TomSecretsConnectionScreen extends StatelessWidget {
               onPressed: () => unawaited(c.startService()),
               child: const Text('Start the service'),
             ),
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           OutlinedButton(
             key: const Key('tsm-retry'),
             onPressed: () => unawaited(c.connect()),
@@ -330,7 +330,7 @@ class _ClaimScreenState extends State<TomSecretsClaimScreen> {
         'the real one. Take it over only on a machine you trust.',
         key: Key('tsm-claim-warning'),
       ),
-      const SizedBox(height: TomSecretsSpacing.l),
+      SizedBox(height: TomSecretsSpacing.l),
       TomKeyFields(
         controller: _key,
         keyPrefix: 'tsm-claim',
@@ -341,10 +341,10 @@ class _ClaimScreenState extends State<TomSecretsClaimScreen> {
         onSubmitted: _claim,
       ),
       if (_error != null) ...[
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         TomSecretsErrorText(_error!, textKey: const Key('tsm-claim-error')),
       ],
-      const SizedBox(height: TomSecretsSpacing.l),
+      SizedBox(height: TomSecretsSpacing.l),
       FilledButton(
         key: const Key('tsm-claim'),
         onPressed: _busy || _key.material.passphrase == null ? null : _claim,
@@ -536,7 +536,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
                   'and write that repository; it is checked, kept in this '
                   'device\'s keychain, and the unlock goes on.',
                 ),
-                const SizedBox(height: TomSecretsSpacing.m),
+                SizedBox(height: TomSecretsSpacing.m),
                 TomSecretsPasswordInput(
                   fieldKey: const Key('tsm-unlock-token-field'),
                   controller: field,
@@ -545,7 +545,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
                   onSubmitted: (_) => unawaited(save()),
                 ),
                 if (problem != null) ...[
-                  const SizedBox(height: TomSecretsSpacing.s),
+                  SizedBox(height: TomSecretsSpacing.s),
                   Text(
                     problem!,
                     key: const Key('tsm-unlock-token-error'),
@@ -634,16 +634,16 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
             icon: Icon(tomSecretsOsUnlockIcon(os.label)),
             label: Text('Unlock with ${os.label}'),
           ),
-          const SizedBox(height: TomSecretsSpacing.m),
+          SizedBox(height: TomSecretsSpacing.m),
           const Text(
             'or with the master password:',
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
         ],
         if (os.note case final note? when os.offered)
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: EdgeInsets.only(bottom: TomSecretsSpacing.m),
             child: Text(
               note,
               key: const Key('tsm-unlock-os-note'),
@@ -652,7 +652,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
           ),
         if (os.message != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: EdgeInsets.only(bottom: TomSecretsSpacing.m),
             child: Text(
               os.message!,
               key: const Key('tsm-unlock-os-message'),
@@ -661,8 +661,8 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
             ),
           ),
         if (c.unlockNeeded)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 12),
+          Padding(
+            padding: EdgeInsets.only(bottom: TomSecretsSpacing.m),
             child: Text(
               'A program on this machine waits for the unlock.',
               key: Key('tsm-unlock-needed'),
@@ -739,11 +739,11 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
             onSubmitted: (_) => unawaited(_unlock()),
           ),
         if (_error != null) ...[
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           TomSecretsErrorText(_error!, textKey: const Key('tsm-unlock-error')),
         ],
         if (_keysLost && tomSecretsMaySetUpAgain(context)) ...[
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           Text(
             'Lost this machine\'s keys? Set it up again by pairing with '
             'another of your devices or from the emergency sheet.',
@@ -758,14 +758,14 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
           ),
         ],
         if (_tokenRepository != null) ...[
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           OutlinedButton(
             key: const Key('tsm-unlock-new-token'),
             onPressed: _busy ? null : () => unawaited(_newToken()),
             child: const Text('Enter a new GitHub token…'),
           ),
         ],
-        const SizedBox(height: TomSecretsSpacing.l),
+        SizedBox(height: TomSecretsSpacing.l),
         FilledButton(
           key: const Key('tsm-unlock'),
           onPressed: _busy || _key.material.passphrase == null ? null : _unlock,
@@ -800,13 +800,13 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
             icon: Icon(tomSecretsOsUnlockIcon(os.label)),
             label: Text('Unlock with ${os.label}'),
           ),
-          const SizedBox(height: TomSecretsSpacing.m),
+          SizedBox(height: TomSecretsSpacing.m),
           const Text('or with the PIN:', textAlign: TextAlign.center),
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
         ],
         if (os.note case final note? when os.offered)
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: EdgeInsets.only(bottom: TomSecretsSpacing.m),
             child: Text(
               note,
               key: const Key('tsm-unlock-os-note'),
@@ -815,7 +815,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
           ),
         if (os.message != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: EdgeInsets.only(bottom: TomSecretsSpacing.m),
             child: Text(
               os.message!,
               key: const Key('tsm-unlock-os-message'),
@@ -824,8 +824,8 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
             ),
           ),
         if (c.unlockNeeded)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 12),
+          Padding(
+            padding: EdgeInsets.only(bottom: TomSecretsSpacing.m),
             child: Text(
               'A program on this machine waits for the unlock.',
               key: Key('tsm-unlock-needed'),
@@ -842,7 +842,7 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
         ),
         if (quick.attemptsLeft < 5)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: EdgeInsets.only(top: TomSecretsSpacing.s),
             child: Text(
               '${quick.attemptsLeft} attempts left before the master password '
               'is needed.',
@@ -850,10 +850,10 @@ class _UnlockScreenState extends State<TomSecretsUnlockScreen> {
             ),
           ),
         if (_error != null) ...[
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           TomSecretsErrorText(_error!, textKey: const Key('tsm-unlock-error')),
         ],
-        const SizedBox(height: TomSecretsSpacing.l),
+        SizedBox(height: TomSecretsSpacing.l),
         FilledButton(
           key: const Key('tsm-unlock-with-pin'),
           onPressed: _busy || _pin.text.isEmpty
@@ -972,7 +972,7 @@ class _UnlockStoreDialogState extends State<_UnlockStoreDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text('${widget.store} has a password of its own.'),
-          const SizedBox(height: TomSecretsSpacing.m),
+          SizedBox(height: TomSecretsSpacing.m),
           TomKeyFields(
             controller: _key,
             keyPrefix: 'tsm-store',

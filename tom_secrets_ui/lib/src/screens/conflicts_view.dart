@@ -46,13 +46,18 @@ class TomSecretsConflictsView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          padding: EdgeInsets.fromLTRB(
+            TomSecretsSpacing.l,
+            TomSecretsSpacing.m,
+            TomSecretsSpacing.l,
+            TomSecretsSpacing.s,
+          ),
           child: Row(
             children: [
               Icon(Icons.call_split_rounded, color: theme.colorScheme.error),
-              const SizedBox(width: TomSecretsSpacing.s),
+              SizedBox(width: TomSecretsSpacing.s),
               Text('Conflicts', style: theme.textTheme.titleMedium),
-              const SizedBox(width: TomSecretsSpacing.s),
+              SizedBox(width: TomSecretsSpacing.s),
               Text(
                 byEntry.isEmpty
                     ? 'none'
@@ -72,7 +77,12 @@ class TomSecretsConflictsView extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: EdgeInsets.fromLTRB(
+            TomSecretsSpacing.l,
+            0,
+            TomSecretsSpacing.l,
+            TomSecretsSpacing.s,
+          ),
           child: Text(
             'Both sides of a merge changed these fields differently. The '
             'newer value was kept; the other one is in the entry\'s history. '
@@ -224,7 +234,7 @@ class _AttributeBodyState extends State<_AttributeBody> {
         : null;
     if (!request.readOnly) {
       return Padding(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(TomSecretsSpacing.m),
         // A protected value: paste only while masked (tsm_ux14).
         child: TomSecretsMaskGuard(
           masked: masked,

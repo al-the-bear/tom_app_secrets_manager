@@ -64,12 +64,12 @@ class TomSecretsSettingsSearchHeader extends StatelessWidget {
       return Card(
         key: const Key('tsm-settings-search-none'),
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: EdgeInsets.all(TomSecretsSpacing.m),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('No setting matches "${search.query.trim()}".'),
-              const SizedBox(height: TomSecretsSpacing.s),
+              SizedBox(height: TomSecretsSpacing.s),
               if (open != null)
                 OutlinedButton.icon(
                   key: const Key('tsm-settings-search-guide'),
@@ -91,7 +91,7 @@ class TomSecretsSettingsSearchHeader extends StatelessWidget {
     return Card(
       key: const Key('tsm-settings-search-results'),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(TomSecretsSpacing.m),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -102,7 +102,7 @@ class TomSecretsSettingsSearchHeader extends StatelessWidget {
                         'first.',
               style: theme.textTheme.bodySmall,
             ),
-            const SizedBox(height: TomSecretsSpacing.s),
+            SizedBox(height: TomSecretsSpacing.s),
             Wrap(
               spacing: TomSecretsSpacing.s,
               runSpacing: TomSecretsSpacing.s,
@@ -152,7 +152,12 @@ class _SearchFieldState extends State<TomSecretsSettingsSearchField> {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+    padding: EdgeInsets.fromLTRB(
+      TomSecretsSpacing.m,
+      TomSecretsSpacing.s,
+      TomSecretsSpacing.m,
+      TomSecretsSpacing.xs,
+    ),
     child: CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): _clear},
       child: ListenableBuilder(

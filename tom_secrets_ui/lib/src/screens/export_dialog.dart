@@ -224,7 +224,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                   ),
               ],
             ),
-            const SizedBox(height: TomSecretsSpacing.s),
+            SizedBox(height: TomSecretsSpacing.s),
             if (_format == TomSecretsExportFormat.kdbx) ...[
               const Text(
                 'A copy as a KDBX file of its own, for KeePass and the tools '
@@ -246,7 +246,7 @@ class _ExportDialogState extends State<_ExportDialog> {
             ] else
               Container(
                 key: const Key('tsm-export-warning'),
-                padding: const EdgeInsets.all(8),
+                padding: EdgeInsets.all(TomSecretsSpacing.s),
                 color: theme.colorScheme.errorContainer,
                 child: Text(
                   'This file holds every password in plaintext: anyone who '
@@ -258,7 +258,7 @@ class _ExportDialogState extends State<_ExportDialog> {
               ),
             if (_error != null)
               Padding(
-                padding: const EdgeInsets.only(top: 8),
+                padding: EdgeInsets.only(top: TomSecretsSpacing.s),
                 child: TomSecretsErrorText(
                   _error!,
                   textKey: const Key('tsm-export-error'),
@@ -266,7 +266,7 @@ class _ExportDialogState extends State<_ExportDialog> {
               ),
             if (result != null)
               Padding(
-                padding: const EdgeInsets.only(top: 8),
+                padding: EdgeInsets.only(top: TomSecretsSpacing.s),
                 child: Text(
                   [
                     '${result.items} entries written.',

@@ -368,7 +368,7 @@ class _ImportState extends State<TomSecretsImportView> {
     ];
     return ListView(
       key: const Key('tsm-import'),
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(TomSecretsSpacing.m),
       children: [
         Align(
           alignment: Alignment.topLeft,
@@ -393,7 +393,7 @@ class _ImportState extends State<TomSecretsImportView> {
                       'To export a vault or a group, use its menu in the '
                       'vault browser › Export….',
                     ),
-                    const SizedBox(height: TomSecretsSpacing.s),
+                    SizedBox(height: TomSecretsSpacing.s),
                     Row(
                       children: [
                         FilledButton.tonalIcon(
@@ -402,13 +402,13 @@ class _ImportState extends State<TomSecretsImportView> {
                           label: const Text('Choose the export…'),
                           onPressed: () => unawaited(_pick()),
                         ),
-                        const SizedBox(width: TomSecretsSpacing.m),
+                        SizedBox(width: TomSecretsSpacing.m),
                         if (_fileName != null)
                           Flexible(
                             child: Text(
                               _fileName!,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontFamily: 'monospace'),
+                              style: tomSecretsMonospace(),
                             ),
                           ),
                       ],
@@ -456,7 +456,7 @@ class _ImportState extends State<TomSecretsImportView> {
                               onSubmitted: (_) => unawaited(_read()),
                             ),
                           ),
-                          const SizedBox(width: TomSecretsSpacing.s),
+                          SizedBox(width: TomSecretsSpacing.s),
                           FilledButton.tonal(
                             key: const Key('tsm-import-open'),
                             onPressed: () => unawaited(_read()),
@@ -483,7 +483,9 @@ class _ImportState extends State<TomSecretsImportView> {
                       ),
                       for (final v in source.vaults)
                         Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          padding: EdgeInsets.symmetric(
+                            vertical: TomSecretsSpacing.xs,
+                          ),
                           child: Row(
                             children: [
                               SizedBox(
@@ -497,7 +499,7 @@ class _ImportState extends State<TomSecretsImportView> {
                                 ),
                               ),
                               const Icon(Icons.arrow_forward, size: 16),
-                              const SizedBox(width: TomSecretsSpacing.s),
+                              SizedBox(width: TomSecretsSpacing.s),
                               DropdownButton<String>(
                                 key: Key('tsm-import-store-${v.id}'),
                                 value: _stores[v.id],
@@ -522,7 +524,7 @@ class _ImportState extends State<TomSecretsImportView> {
                                   });
                                 },
                               ),
-                              const SizedBox(width: TomSecretsSpacing.s),
+                              SizedBox(width: TomSecretsSpacing.s),
                               Expanded(
                                 child: TextField(
                                   key: Key('tsm-import-group-${v.id}'),
@@ -560,7 +562,7 @@ class _ImportState extends State<TomSecretsImportView> {
                                 : () => unawaited(_run(dryRun: true)),
                             child: const Text('Preview'),
                           ),
-                          const SizedBox(width: TomSecretsSpacing.s),
+                          SizedBox(width: TomSecretsSpacing.s),
                           FilledButton(
                             key: const Key('tsm-import-run'),
                             onPressed:
@@ -572,7 +574,7 @@ class _ImportState extends State<TomSecretsImportView> {
                                 : () => unawaited(_run(dryRun: false)),
                             child: const Text('Import'),
                           ),
-                          const SizedBox(width: TomSecretsSpacing.m),
+                          SizedBox(width: TomSecretsSpacing.m),
                           if (_running)
                             const SizedBox.square(
                               dimension: 18,
@@ -584,7 +586,7 @@ class _ImportState extends State<TomSecretsImportView> {
                       const TomSecretsSaveProgressLine(),
                       if (source.notImported.isNotEmpty)
                         Padding(
-                          padding: const EdgeInsets.only(top: 6),
+                          padding: EdgeInsets.only(top: TomSecretsSpacing.sm),
                           child: Text(
                             'Not imported: ${source.notImported.map((n) => n.title == null ? n.what : '${n.title} (${n.what})').join('; ')}',
                             style: theme.textTheme.bodySmall,
@@ -624,7 +626,7 @@ class _ImportState extends State<TomSecretsImportView> {
                 ),
               ),
             ),
-            const SizedBox(width: TomSecretsSpacing.s),
+            SizedBox(width: TomSecretsSpacing.s),
             OutlinedButton(
               key: const Key('tsm-import-kdbx-keyfile'),
               onPressed: () => unawaited(_pickKeyFile()),
@@ -632,7 +634,7 @@ class _ImportState extends State<TomSecretsImportView> {
             ),
           ],
         ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         Wrap(
           spacing: TomSecretsSpacing.s,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -649,7 +651,7 @@ class _ImportState extends State<TomSecretsImportView> {
               selected: _kdbxMerge,
               onSelected: (_) => setState(() => _kdbxMerge = true),
             ),
-            const SizedBox(width: TomSecretsSpacing.s),
+            SizedBox(width: TomSecretsSpacing.s),
             DropdownButton<String>(
               key: const Key('tsm-import-kdbx-store'),
               value: store,
@@ -681,7 +683,7 @@ class _ImportState extends State<TomSecretsImportView> {
                     'entry with its history and attachments.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         Row(
           children: [
             FilledButton(
@@ -691,7 +693,7 @@ class _ImportState extends State<TomSecretsImportView> {
                   : () => unawaited(_importKdbx()),
               child: const Text('Import'),
             ),
-            const SizedBox(width: TomSecretsSpacing.m),
+            SizedBox(width: TomSecretsSpacing.m),
             if (_running)
               const SizedBox.square(
                 dimension: 18,
@@ -736,17 +738,17 @@ class _ImportState extends State<TomSecretsImportView> {
           ],
         ),
         if (report.lost.isNotEmpty) ...[
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           Text('What the format loses', style: theme.textTheme.labelLarge),
           for (final l in report.lost) Text('· $l'),
         ],
         if (report.largestAttachments.isNotEmpty) ...[
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           Text('Largest attachments', style: theme.textTheme.labelLarge),
           for (final a in report.largestAttachments.take(5))
             Text('· ${a.title}: ${a.name} (${(a.bytes / 1024).ceil()} KiB)'),
         ],
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
           title: Text('Every item (${report.lines.length})'),
@@ -768,7 +770,7 @@ class _ImportState extends State<TomSecretsImportView> {
         if (!report.dryRun) ...[
           const Divider(),
           Text(report.summary, key: const Key('tsm-import-summary')),
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           if (_exportGone)
             const Text('The export is deleted.', key: Key('tsm-import-gone'))
           else

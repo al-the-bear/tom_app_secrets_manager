@@ -18,6 +18,8 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../widgets/style.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
@@ -148,7 +150,11 @@ class _QuickAccessState extends State<TomSecretsQuickAccessDialog> {
     return Dialog(
       key: const Key('tsm-quick-access'),
       alignment: Alignment.topCenter,
-      insetPadding: const EdgeInsets.only(top: 80, left: 24, right: 24),
+      insetPadding: EdgeInsets.only(
+        top: 80,
+        left: TomSecretsSpacing.xl,
+        right: TomSecretsSpacing.xl,
+      ),
       child: SizedBox(
         width: 560,
         height: 440,
@@ -158,7 +164,7 @@ class _QuickAccessState extends State<TomSecretsQuickAccessDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.all(12),
+                padding: EdgeInsets.all(TomSecretsSpacing.m),
                 child: TextField(
                   key: const Key('tsm-quick-access-search'),
                   controller: _query,
@@ -173,7 +179,9 @@ class _QuickAccessState extends State<TomSecretsQuickAccessDialog> {
               ),
               if (widget.request.message case final message?)
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: TomSecretsSpacing.m,
+                  ),
                   child: Text(
                     message,
                     key: const Key('tsm-quick-access-message'),
@@ -181,7 +189,7 @@ class _QuickAccessState extends State<TomSecretsQuickAccessDialog> {
                   ),
                 ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: EdgeInsets.symmetric(horizontal: TomSecretsSpacing.m),
                 child: Text(
                   [
                     'Enter copies the password, Shift+Enter the user name',

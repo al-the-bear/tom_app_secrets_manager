@@ -179,7 +179,12 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          padding: EdgeInsets.fromLTRB(
+            TomSecretsSpacing.l,
+            TomSecretsSpacing.ms,
+            TomSecretsSpacing.l,
+            TomSecretsSpacing.s,
+          ),
           // On a narrow window (the window's minimum is 960 px) the header
           // breaks into a second line; the filter keeps its 220 px.
           child: Wrap(
@@ -194,7 +199,7 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
                     Icons.view_column_rounded,
                     color: theme.colorScheme.primary,
                   ),
-                  const SizedBox(width: TomSecretsSpacing.s),
+                  SizedBox(width: TomSecretsSpacing.s),
                   Text('Environments', style: theme.textTheme.titleMedium),
                 ],
               ),
@@ -251,7 +256,12 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
         ),
         if (openable.isNotEmpty || noKeys.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: EdgeInsets.fromLTRB(
+              TomSecretsSpacing.l,
+              0,
+              TomSecretsSpacing.l,
+              TomSecretsSpacing.s,
+            ),
             child: Wrap(
               spacing: TomSecretsSpacing.s,
               runSpacing: TomSecretsSpacing.s,
@@ -355,7 +365,10 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
     final theme = Theme.of(context);
     return Container(
       color: theme.colorScheme.surfaceContainerLow,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: EdgeInsets.symmetric(
+        horizontal: TomSecretsSpacing.m,
+        vertical: TomSecretsSpacing.sm,
+      ),
       child: Row(
         children: [
           SizedBox(width: _keyColumn, child: const Text('Key')),
@@ -383,7 +396,7 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
                         ? Icons.edit_document
                         : Icons.inventory_2_outlined,
                   ),
-                  const SizedBox(width: TomSecretsSpacing.xs),
+                  SizedBox(width: TomSecretsSpacing.xs),
                   Flexible(
                     child: Text(
                       [
@@ -425,7 +438,10 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: theme.dividerColor)),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: EdgeInsets.symmetric(
+        horizontal: TomSecretsSpacing.m,
+        vertical: TomSecretsSpacing.xs,
+      ),
       child: Row(
         children: [
           SizedBox(
@@ -434,7 +450,7 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
             child: Text(
               key,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              style: tomSecretsMonospace(fontSize: 12),
             ),
           ),
           for (final c in columns)
@@ -456,7 +472,7 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
     final readOnly = session.readOnlyReason(column.title);
     if (entries.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.only(right: 8),
+        padding: EdgeInsets.only(right: TomSecretsSpacing.s),
         child: readOnly != null
             ? Text('—', style: TextStyle(color: theme.colorScheme.outline))
             : TextButton.icon(
@@ -493,7 +509,7 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
                 autocorrect: false,
                 enableSuggestions: false,
                 decoration: const InputDecoration(isDense: true),
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                style: tomSecretsMonospace(fontSize: 12),
                 onSubmitted: (_) => unawaited(_commit(column, entry)),
               ),
             ),
@@ -528,7 +544,7 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
                   _edit.text = text;
                 }),
           child: Padding(
-            padding: const EdgeInsets.only(right: 8),
+            padding: EdgeInsets.only(right: TomSecretsSpacing.s),
             child: Row(
               children: [
                 Expanded(
@@ -539,7 +555,7 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontFamily: 'monospace',
+                        fontFamily: tomSecretsMonospace().fontFamily,
                         fontSize: 12,
                         color: text.isEmpty ? theme.colorScheme.outline : null,
                       ),

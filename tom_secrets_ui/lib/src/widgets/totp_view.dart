@@ -10,7 +10,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
-import 'style.dart' show TomSecretsSpacing;
+import 'style.dart';
 import 'selectable.dart' show TomSecretsNoSelect;
 
 /// The current code of [totp] and the seconds left in its period, updated
@@ -70,10 +70,10 @@ class _TomSecretsTotpViewState extends State<TomSecretsTotpView> {
           child: Text(
             shown,
             key: const Key('tsm-totp-code'),
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 20),
+            style: tomSecretsMonospace(fontSize: 20),
           ),
         ),
-        const SizedBox(width: TomSecretsSpacing.m),
+        SizedBox(width: TomSecretsSpacing.m),
         SizedBox.square(
           dimension: 22,
           child: CircularProgressIndicator(
@@ -82,7 +82,7 @@ class _TomSecretsTotpViewState extends State<TomSecretsTotpView> {
             strokeWidth: 3,
           ),
         ),
-        const SizedBox(width: TomSecretsSpacing.s),
+        SizedBox(width: TomSecretsSpacing.s),
         Text('${left}s'),
         IconButton(
           key: const Key('tsm-totp-copy'),

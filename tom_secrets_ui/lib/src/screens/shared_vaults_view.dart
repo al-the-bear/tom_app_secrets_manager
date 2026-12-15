@@ -140,8 +140,13 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
         title: Text('Add a member to $store'),
         children: [
           if (candidates.isEmpty)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(24, 8, 24, 16),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                TomSecretsSpacing.xl,
+                TomSecretsSpacing.s,
+                TomSecretsSpacing.xl,
+                TomSecretsSpacing.l,
+              ),
               child: Text(
                 'Every member with a hybrid key is in the vault already. Add '
                 'the person\'s public key under Members first.',
@@ -276,7 +281,7 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
     String day(DateTime d) => d.toLocal().toIso8601String().substring(0, 10);
     return Padding(
       key: Key('tsm-shared-rotation-$store'),
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.only(bottom: TomSecretsSpacing.s),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -330,7 +335,7 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
           'GitHub.',
           style: theme.textTheme.bodySmall,
         ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -350,13 +355,13 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
           ],
         ),
         if (_busy)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: TomSecretsSpacing.s),
             child: LinearProgressIndicator(),
           ),
         if (_error != null)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: EdgeInsets.only(top: TomSecretsSpacing.s),
             child: TomSecretsErrorText(
               _error!,
               textKey: const Key('tsm-shared-error'),
@@ -364,7 +369,7 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
           ),
         if (session.sharedKeysTakenUp.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: EdgeInsets.only(top: TomSecretsSpacing.s),
             child: Text(
               'New keys taken up from the recipients file: '
               '${session.sharedKeysTakenUp.join(', ')}.',
@@ -373,7 +378,7 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
           ),
         if (session.sharedVaults.isEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: EdgeInsets.only(top: TomSecretsSpacing.s),
             child: Text(
               'No shared vaults yet.',
               style: theme.textTheme.bodySmall,
@@ -471,7 +476,10 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
       ?current?.text,
     }.toList();
     return Padding(
-      padding: const EdgeInsets.only(top: 4, bottom: 8),
+      padding: EdgeInsets.only(
+        top: TomSecretsSpacing.xs,
+        bottom: TomSecretsSpacing.s,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -579,7 +587,7 @@ class _NewSharedState extends State<_NewSharedVaultDialog> {
               ),
               onChanged: (_) => setState(() {}),
             ),
-            const SizedBox(height: TomSecretsSpacing.s),
+            SizedBox(height: TomSecretsSpacing.s),
             DropdownButtonFormField<TomSecretsNewVaultPlace>(
               key: const Key('tsm-shared-new-place'),
               initialValue: _place,
@@ -634,7 +642,7 @@ class _NewSharedState extends State<_NewSharedVaultDialog> {
               onChanged: (v) => setState(() => _outer = v ?? false),
               title: const Text('Outer encryption (a repository key)'),
             ),
-            const SizedBox(height: TomSecretsSpacing.s),
+            SizedBox(height: TomSecretsSpacing.s),
             Text(
               'Members (you are always one):',
               style: Theme.of(context).textTheme.labelLarge,
@@ -801,7 +809,7 @@ class _RotationOfferState extends State<_RotationOffer> {
               'so Health lists them until you change them, at their '
               'service too.',
             ),
-            const SizedBox(height: TomSecretsSpacing.s),
+            SizedBox(height: TomSecretsSpacing.s),
             Expanded(
               child: ListView(
                 children: [

@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
+        TomSecretsSpacing,
         TomSecretsCodeScanner,
         TomSecretsDemoVaultException,
         TomSecretsErrorText,
@@ -470,7 +471,7 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
       appBar: AppBar(title: const Text('Set up Tom Secrets Manager')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(TomSecretsSpacing.l),
           children: [
             const Text(
               'The vaults stay on GitHub; this device fetches them into its '
@@ -478,7 +479,7 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
               'your desktop app by pairing; the master password never '
               'travels: you type it here once.',
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: TomSecretsSpacing.l),
             SegmentedButton<bool>(
               key: const Key('tsm-mobile-setup-mode'),
               segments: const [
@@ -488,7 +489,7 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
               selected: {_byHand},
               onSelectionChanged: (s) => setState(() => _byHand = s.single),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: TomSecretsSpacing.l),
             TextField(
               key: const Key('tsm-mobile-setup-device'),
               controller: _device,
@@ -498,14 +499,14 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
               ),
             ),
             if (!_byHand) ...[
-              const SizedBox(height: 8),
+              SizedBox(height: TomSecretsSpacing.s),
               const Text(
                 'On the desktop: Pairing › "Pair a device". Scan the QR code '
                 'it shows, or type its code: on the same network the code '
                 'alone finds it; over the VPN type the address too.',
               ),
               if (widget.scanner case final scanner?) ...[
-                const SizedBox(height: 8),
+                SizedBox(height: TomSecretsSpacing.s),
                 OutlinedButton.icon(
                   key: const Key('tsm-mobile-setup-scan'),
                   icon: const Icon(Icons.qr_code_scanner_rounded),
@@ -571,14 +572,14 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: 16),
+              SizedBox(height: TomSecretsSpacing.l),
               FilledButton(
                 key: const Key('tsm-mobile-setup-pair'),
                 onPressed: _busy ? null : _pair,
                 child: const Text('Pair'),
               ),
             ] else ...[
-              const SizedBox(height: 8),
+              SizedBox(height: TomSecretsSpacing.s),
               const Text(
                 'A primary vault without a key file or outer encryption: its '
                 'location and a fine-grained GitHub token for its repository '
@@ -603,7 +604,7 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                 onChanged: (_) => _placeChanged(),
                 decoration: const InputDecoration(labelText: 'GitHub token'),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: TomSecretsSpacing.l),
               if (!_offerCreate)
                 FilledButton(
                   key: const Key('tsm-mobile-setup-save'),
@@ -635,7 +636,7 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                     labelText: 'The master password again',
                   ),
                 ),
-                const SizedBox(height: 16),
+                SizedBox(height: TomSecretsSpacing.l),
                 FilledButton(
                   key: const Key('tsm-mobile-setup-create'),
                   onPressed: _busy ? null : _create,
@@ -644,25 +645,25 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
               ],
             ],
             if (_busy)
-              const Padding(
-                padding: EdgeInsets.all(16),
+              Padding(
+                padding: EdgeInsets.all(TomSecretsSpacing.l),
                 child: Center(child: CircularProgressIndicator()),
               ),
             if (_received != null) Text(_received!),
             if (error != null)
               Padding(
-                padding: const EdgeInsets.only(top: 12),
+                padding: EdgeInsets.only(top: TomSecretsSpacing.m),
                 // An error can be copied (tsm_ux15).
                 child: TomSecretsErrorText(
                   error,
                   textKey: const Key('tsm-mobile-setup-error'),
                 ),
               ),
-            const SizedBox(height: 24),
+            SizedBox(height: TomSecretsSpacing.xl),
             Card(
               margin: EdgeInsets.zero,
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: EdgeInsets.all(TomSecretsSpacing.m),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -671,7 +672,7 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                       'own on GitHub: demo entries to browse, edit and add '
                       'to. Anything stored there is public.',
                     ),
-                    const SizedBox(height: 8),
+                    SizedBox(height: TomSecretsSpacing.s),
                     FilledButton.tonalIcon(
                       key: const Key('tsm-mobile-setup-demo'),
                       onPressed: _busy ? null : _tryDemo,

@@ -257,7 +257,7 @@ class _RotateState extends State<TomSecretsRotateDialog> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(_location, style: theme.textTheme.bodySmall),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         SwitchListTile(
           key: const Key('tsm-rotate-password-on'),
           contentPadding: EdgeInsets.zero,
@@ -290,7 +290,7 @@ class _RotateState extends State<TomSecretsRotateDialog> {
               ),
             ),
           ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         Text('Key file', style: theme.textTheme.titleSmall),
         RadioGroup<TomSecretsKeyFileChange>(
           groupValue: _keyFile,
@@ -327,7 +327,7 @@ class _RotateState extends State<TomSecretsRotateDialog> {
           ),
         ),
         if (outer) ...[
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           SwitchListTile(
             key: const Key('tsm-rotate-repokey'),
             contentPadding: EdgeInsets.zero,
@@ -388,7 +388,7 @@ class _RotateState extends State<TomSecretsRotateDialog> {
             'encryption.',
             style: theme.textTheme.bodySmall,
           ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         Text(
           'The new keys are written into the primary first, then the vault is '
           'saved under them; a vault on GitHub then has its repository\'s '
@@ -400,7 +400,7 @@ class _RotateState extends State<TomSecretsRotateDialog> {
           style: theme.textTheme.bodySmall,
         ),
         if (_error != null) ...[
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           TomSecretsErrorText(_error!, textKey: const Key('tsm-rotate-error')),
         ],
       ],
@@ -419,7 +419,7 @@ class _RotateState extends State<TomSecretsRotateDialog> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text('The vault moves from $location to $to.'),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         if (add) ...[
           Text('Repository key', style: theme.textTheme.titleSmall),
           RadioGroup<String?>(
@@ -473,7 +473,7 @@ class _RotateState extends State<TomSecretsRotateDialog> {
             'who can read the repository sees its structure and can try its '
             'master password.',
           ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         Text(
           'The new file is written before the old one is removed (on GitHub '
           'in one commit); then the repository\'s history is cut, so no '
@@ -484,7 +484,7 @@ class _RotateState extends State<TomSecretsRotateDialog> {
           style: theme.textTheme.bodySmall,
         ),
         if (_error != null) ...[
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           TomSecretsErrorText(_error!, textKey: const Key('tsm-rotate-error')),
         ],
       ],
@@ -529,7 +529,7 @@ class _RotateState extends State<TomSecretsRotateDialog> {
               ),
             ),
           ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         Text(
           'Your emergency sheet names the old place and keys: replace it.',
           style: theme.textTheme.bodySmall,
@@ -559,7 +559,7 @@ class _RotateState extends State<TomSecretsRotateDialog> {
             style: TextStyle(color: theme.colorScheme.error),
           ),
         if (keyFile != null || repositoryKey != null) ...[
-          const SizedBox(height: TomSecretsSpacing.m),
+          SizedBox(height: TomSecretsSpacing.m),
           Text(
             'Keep a copy of the new key material with your recovery codes; '
             'without it the vault cannot be opened once this machine is gone.',
@@ -602,14 +602,14 @@ class _RotateState extends State<TomSecretsRotateDialog> {
         ],
         if (done.primaryRekeyed && (keyFile != null || repositoryKey != null))
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: EdgeInsets.only(top: TomSecretsSpacing.s),
             child: Text(
               'Your other devices need the primary\'s new key file or '
               'repository key: pair them again or copy it by hand.',
               style: theme.textTheme.bodySmall,
             ),
           ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         // BP-37: the sheet as the keys are now; the old one is outdated.
         Text(
           'Your emergency sheet names the old keys: replace it.',

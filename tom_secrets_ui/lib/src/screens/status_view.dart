@@ -85,7 +85,7 @@ class TomSecretsStatusView extends StatelessWidget {
     ];
     return ListView(
       key: const Key('tsm-status'),
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(TomSecretsSpacing.l),
       children: [
         // Each block's lines are copied by its "Copy details" (tsm_ux15).
         TomSecretsCopyBlock(
@@ -157,7 +157,7 @@ class TomSecretsStatusView extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         TomSecretsCopyBlock(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -233,7 +233,7 @@ class TomSecretsStatusView extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         TomSecretsCopyBlock(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -271,7 +271,7 @@ class TomSecretsStatusView extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         TomSecretsCopyBlock(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

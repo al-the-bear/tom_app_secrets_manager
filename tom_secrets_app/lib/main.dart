@@ -37,6 +37,11 @@ Future<void> main(List<String> args) async {
   // The texts and the UI authorization, before the first widget (i18n.md
   // § 8, ui_authorization.md § 7): assembled by `buildkit :tom-resources`.
   await tomSecretsInstallAppResources('tom_secrets_app');
+  // The theme resource, with the user's overrides file laid over it
+  // (tsm_i18n3): before the first widget builds its theme.
+  tomSecretsInstallTheme(
+    await tomSecretsLoadTheme(overrides: await tomSecretsReadThemeOverrides()),
+  );
   // `--remove-login-item`: another build asks this one to remove its own
   // login item (a build removes only its own registration), then it ends.
   if (args.contains(tomSecretsRemoveLoginItemArgument)) {

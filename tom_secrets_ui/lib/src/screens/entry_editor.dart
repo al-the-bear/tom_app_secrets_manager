@@ -763,7 +763,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
           SelectableText(
             info.fingerprint!,
             key: const Key('tsm-ssh-fingerprint'),
-            style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+            style: theme.textTheme.bodySmall?.merge(tomSecretsMonospace()),
           ),
         if (publicKey != null)
           Row(
@@ -774,7 +774,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                   key: const Key('tsm-ssh-public'),
                   maxLines: 3,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    fontFamily: 'monospace',
+                    fontFamily: tomSecretsMonospace().fontFamily,
                   ),
                 ),
               ),
@@ -887,7 +887,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
           helperMaxLines: 10,
         ),
       ),
-      const SizedBox(height: TomSecretsSpacing.s),
+      SizedBox(height: TomSecretsSpacing.s),
       Text(
         'Windows (title patterns with * and ?, or //regex//)',
         style: Theme.of(context).textTheme.labelLarge,
@@ -907,7 +907,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                 ),
               ),
             ),
-            const SizedBox(width: TomSecretsSpacing.s),
+            SizedBox(width: TomSecretsSpacing.s),
             Expanded(
               child: TextField(
                 key: Key('tsm-auto-type-window-sequence-$i'),
@@ -1206,7 +1206,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
               hasPem ? Icons.check_circle_outline : Icons.error_outline,
               size: 18,
             ),
-            const SizedBox(width: TomSecretsSpacing.s),
+            SizedBox(width: TomSecretsSpacing.s),
             Expanded(
               child: Text(
                 hasPem
@@ -1247,7 +1247,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
               onPressed: readOnly || _deriveBusy ? null : _testDerive,
               child: const Text('Test'),
             ),
-            const SizedBox(width: TomSecretsSpacing.m),
+            SizedBox(width: TomSecretsSpacing.m),
             if (_deriveStatus case final status?)
               Expanded(
                 child: Text(status, key: const Key('tsm-derive-status')),
@@ -1264,7 +1264,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
         icon: icon,
         children: [
           for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const SizedBox(height: TomSecretsSpacing.s),
+            if (i > 0) SizedBox(height: TomSecretsSpacing.s),
             children[i],
           ],
         ],
@@ -1299,7 +1299,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
       },
       child: ListView(
         key: const Key('tsm-entry-editor'),
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(TomSecretsSpacing.l),
         children: [
           if (readOnly != null)
             MaterialBanner(
@@ -1330,7 +1330,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
               actions: [SizedBox.shrink()],
             ),
           Padding(
-            padding: const EdgeInsets.only(bottom: TomSecretsSpacing.m),
+            padding: EdgeInsets.only(bottom: TomSecretsSpacing.m),
             // On a narrow pane the type goes under the title instead of
             // squeezing it (tsm_ux6).
             child: LayoutBuilder(
@@ -1369,7 +1369,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                 final title = Row(
                   children: [
                     TomSecretsTypeAvatar(_type, size: 40),
-                    const SizedBox(width: TomSecretsSpacing.m),
+                    SizedBox(width: TomSecretsSpacing.m),
                     Expanded(
                       child: TextField(
                         key: const Key('tsm-field-title'),
@@ -1381,7 +1381,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                     ),
                     if (context.read<TomSecretsHost>().sendsShares &&
                         !view.isProduct) ...[
-                      const SizedBox(width: TomSecretsSpacing.xs),
+                      SizedBox(width: TomSecretsSpacing.xs),
                       IconButton(
                         key: const Key('tsm-entry-share'),
                         tooltip: 'Share…',
@@ -1403,7 +1403,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                 return Row(
                   children: [
                     Expanded(child: title),
-                    const SizedBox(width: TomSecretsSpacing.m),
+                    SizedBox(width: TomSecretsSpacing.m),
                     type,
                   ],
                 );
@@ -1561,7 +1561,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                       decoration: const InputDecoration(labelText: 'Name'),
                     ),
                   ),
-                  const SizedBox(width: TomSecretsSpacing.s),
+                  SizedBox(width: TomSecretsSpacing.s),
                   Expanded(
                     child: f.protected
                         ? TomSecretsProtectedField(
@@ -1655,7 +1655,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                         }),
                 ),
                 const Text('Expires'),
-                const SizedBox(width: TomSecretsSpacing.m),
+                SizedBox(width: TomSecretsSpacing.m),
                 if (_expires && _expiry != null)
                   TextButton(
                     key: const Key('tsm-expiry'),
@@ -1828,7 +1828,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
             ],
           ),
           Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: EdgeInsets.only(bottom: TomSecretsSpacing.ms),
             child: Row(
               children: [
                 FilledButton.icon(
@@ -1844,7 +1844,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                       ? null
                       : _save,
                 ),
-                const SizedBox(width: TomSecretsSpacing.s),
+                SizedBox(width: TomSecretsSpacing.s),
                 if (_dirty)
                   TextButton(
                     onPressed: () => setState(_load),
@@ -1918,12 +1918,7 @@ class _ReferenceRow extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       SizedBox(width: 60, child: Text(label)),
-      Expanded(
-        child: SelectableText(
-          reference,
-          style: const TextStyle(fontFamily: 'monospace'),
-        ),
-      ),
+      Expanded(child: SelectableText(reference, style: tomSecretsMonospace())),
       IconButton(
         key: copyKey,
         tooltip: 'Copy the $label reference',

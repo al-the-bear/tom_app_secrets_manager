@@ -233,8 +233,8 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                 Expanded(
                   child: SelectableText(
                     value,
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
+                    style: TextStyle(
+                      fontFamily: tomSecretsMonospace().fontFamily,
                       fontSize: 12,
                     ),
                   ),
@@ -244,11 +244,16 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
           );
     return AlertDialog(
       key: const Key('tsm-approval-prompt'),
-      titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+      titlePadding: EdgeInsets.fromLTRB(
+        TomSecretsSpacing.lx,
+        TomSecretsSpacing.l,
+        TomSecretsSpacing.lx,
+        TomSecretsSpacing.xs,
+      ),
       title: Row(
         children: [
           Icon(Icons.how_to_reg_rounded, color: theme.colorScheme.primary),
-          const SizedBox(width: TomSecretsSpacing.s),
+          SizedBox(width: TomSecretsSpacing.s),
           Expanded(
             child: Text(
               key: const Key('tsm-approval-title'),
@@ -605,7 +610,7 @@ class _PromptState extends State<TomSecretsApprovalPromptDialog> {
                       style: label,
                     ),
                   if (_decision != 'once' && !confirmOnly && pick == null) ...[
-                    const SizedBox(height: TomSecretsSpacing.s),
+                    SizedBox(height: TomSecretsSpacing.s),
                     Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [

@@ -304,7 +304,7 @@ class _KeysState extends State<TomSecretsKeysView> {
     if (keys == null) return const Center(child: CircularProgressIndicator());
     return ListView(
       key: const Key('tsm-keys'),
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(TomSecretsSpacing.m),
       children: [
         Align(
           alignment: Alignment.topLeft,
@@ -318,7 +318,7 @@ class _KeysState extends State<TomSecretsKeysView> {
                 if (_pairsMessage != null)
                   Card(
                     child: Padding(
-                      padding: const EdgeInsets.all(12),
+                      padding: EdgeInsets.all(TomSecretsSpacing.m),
                       child: Text(
                         _pairsMessage!,
                         key: const Key('tsm-pairs-message'),
@@ -343,8 +343,10 @@ class _KeysState extends State<TomSecretsKeysView> {
                       style: theme.textTheme.bodySmall,
                     ),
                     if (keys.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: TomSecretsSpacing.m,
+                        ),
                         child: Text('No key has a date yet.'),
                       ),
                     for (final k in keys) _keyRow(context, k),
@@ -489,11 +491,11 @@ class _KeysState extends State<TomSecretsKeysView> {
       key: const Key('tsm-rotate-pending'),
       color: theme.colorScheme.tertiaryContainer,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(TomSecretsSpacing.m),
         child: Row(
           children: [
             const Icon(Icons.sync_problem_outlined),
-            const SizedBox(width: TomSecretsSpacing.m),
+            SizedBox(width: TomSecretsSpacing.m),
             Expanded(
               child: Text(
                 _pending.isEmpty
@@ -840,7 +842,7 @@ class _KeysState extends State<TomSecretsKeysView> {
                   'The history could not be cut now in '
                   '${done.notCompacted.keys.join(', ')}: compact it later.',
                 ),
-              const SizedBox(height: TomSecretsSpacing.s),
+              SizedBox(height: TomSecretsSpacing.s),
               const Text(
                 'Your emergency sheet names the old keys: replace it.',
               ),
@@ -978,7 +980,7 @@ class _KeysState extends State<TomSecretsKeysView> {
           'A vault\'s keys have their own due date above.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         Row(
           children: [
             FilledButton(
@@ -986,7 +988,7 @@ class _KeysState extends State<TomSecretsKeysView> {
               onPressed: () => unawaited(_saveAges()),
               child: const Text('Save'),
             ),
-            const SizedBox(width: TomSecretsSpacing.m),
+            SizedBox(width: TomSecretsSpacing.m),
             if (_agesMessage != null)
               Text(_agesMessage!, key: const Key('tsm-ages-message')),
           ],

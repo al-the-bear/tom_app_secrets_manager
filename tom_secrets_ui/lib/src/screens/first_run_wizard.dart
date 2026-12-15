@@ -112,24 +112,24 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(TomSecretsSpacing.xl),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 620),
             child: Card(
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: EdgeInsets.all(TomSecretsSpacing.xl),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
                       children: [
-                        const TomSecretsAvatar(
+                        TomSecretsAvatar(
                           icon: Icons.key_rounded,
                           colour: tomSecretsSeed,
                           size: 44,
                         ),
-                        const SizedBox(width: TomSecretsSpacing.m),
+                        SizedBox(width: TomSecretsSpacing.m),
                         Expanded(
                           child: Text(
                             'Set up Tom Secrets Manager',
@@ -138,7 +138,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: TomSecretsSpacing.l),
+                    SizedBox(height: TomSecretsSpacing.l),
                     Row(
                       children: [
                         for (final (i, (label, icon)) in steps.indexed) ...[
@@ -158,13 +158,15 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
                             colour: i == m.step.index
                                 ? theme.colorScheme.primary
                                 : i < m.step.index
-                                ? Colors.green
+                                ? tomSecretsStatusColour(
+                                    TomSecretsStatus.success,
+                                  )
                                 : theme.colorScheme.outline,
                           ),
                         ],
                       ],
                     ),
-                    const SizedBox(height: TomSecretsSpacing.l),
+                    SizedBox(height: TomSecretsSpacing.l),
                     switch (m.step) {
                       TomSecretsFirstRunStep.primary => _primaryStep(),
                       TomSecretsFirstRunStep.protection => _protectionStep(),
@@ -172,10 +174,10 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
                       TomSecretsFirstRunStep.done => _doneStep(),
                     },
                     if (m.error != null) ...[
-                      const SizedBox(height: TomSecretsSpacing.m),
+                      SizedBox(height: TomSecretsSpacing.m),
                       Container(
                         key: const Key('tsm-fr-error'),
-                        padding: const EdgeInsets.all(10),
+                        padding: EdgeInsets.all(TomSecretsSpacing.ms),
                         decoration: BoxDecoration(
                           color: theme.colorScheme.errorContainer,
                           borderRadius: BorderRadius.circular(8),
@@ -186,7 +188,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
                               Icons.error_outline,
                               color: theme.colorScheme.onErrorContainer,
                             ),
-                            const SizedBox(width: TomSecretsSpacing.s),
+                            SizedBox(width: TomSecretsSpacing.s),
                             Expanded(
                               child: Text(
                                 m.error!,
@@ -199,7 +201,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: TomSecretsSpacing.l),
+                    SizedBox(height: TomSecretsSpacing.l),
                     _buttons(),
                   ],
                 ),
@@ -256,7 +258,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
         if (blocker != null)
           Flexible(
             child: Padding(
-              padding: const EdgeInsets.only(right: 12),
+              padding: EdgeInsets.only(right: TomSecretsSpacing.m),
               child: Text(
                 blocker,
                 key: const Key('tsm-fr-blocker'),
@@ -266,9 +268,9 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
             ),
           ),
         if (m.busy)
-          const SizedBox(
-            width: 24,
-            height: 24,
+          SizedBox(
+            width: TomSecretsSpacing.xl,
+            height: TomSecretsSpacing.xl,
             child: CircularProgressIndicator(strokeWidth: 2),
           )
         else
@@ -291,7 +293,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       _demoCard(),
-      const SizedBox(height: TomSecretsSpacing.l),
+      SizedBox(height: TomSecretsSpacing.l),
       SegmentedButton<bool>(
         segments: const [
           ButtonSegment(
@@ -312,7 +314,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           m.byPairing = s.single;
         },
       ),
-      const SizedBox(height: TomSecretsSpacing.l),
+      SizedBox(height: TomSecretsSpacing.l),
       if (m.byPairing) _pairingPanel() else _vaultPanel(),
     ],
   );
@@ -324,11 +326,11 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(TomSecretsSpacing.m),
         child: Row(
           children: [
             Icon(Icons.science_outlined, color: theme.colorScheme.primary),
-            const SizedBox(width: TomSecretsSpacing.m),
+            SizedBox(width: TomSecretsSpacing.m),
             const Expanded(
               child: Text(
                 'Just looking? One click gives you a demo vault of your own on '
@@ -336,7 +338,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
                 'stored there is public.',
               ),
             ),
-            const SizedBox(width: TomSecretsSpacing.m),
+            SizedBox(width: TomSecretsSpacing.m),
             FilledButton.tonalIcon(
               key: const Key('tsm-fr-demo'),
               onPressed: m.busy || m.receiving
@@ -364,7 +366,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           'password here.',
           style: theme.textTheme.bodyMedium,
         ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         TextField(
           key: const Key('tsm-fr-pair-address'),
           controller: _pairAddress,
@@ -381,7 +383,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
             m.changed();
           },
         ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         TextField(
           key: const Key('tsm-fr-pair-code'),
           controller: _pairCode,
@@ -396,7 +398,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
             m.changed();
           },
         ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         TextField(
           key: const Key('tsm-fr-pair-relay'),
           controller: _pairRelay,
@@ -418,7 +420,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           },
         ),
         if (_pairRelay.text.trim().startsWith('github:')) ...[
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           TomSecretsPasswordInput(
             fieldKey: const Key('tsm-fr-pair-relay-token'),
             controller: _pairRelayToken,
@@ -437,7 +439,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
             },
           ),
         ],
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         TextField(
           key: const Key('tsm-fr-pair-link'),
           controller: _pairLink,
@@ -455,7 +457,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
             m.changed();
           },
         ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         TextField(
           key: const Key('tsm-fr-pair-host'),
           controller: _host,
@@ -469,13 +471,13 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
             m.changed();
           },
         ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         if (receipt == null)
           Align(
             alignment: Alignment.centerLeft,
             child: m.receiving
-                ? const Padding(
-                    padding: EdgeInsets.all(8),
+                ? Padding(
+                    padding: EdgeInsets.all(TomSecretsSpacing.s),
                     child: Text('Waiting for the other machine…'),
                   )
                 : FilledButton.tonalIcon(
@@ -488,7 +490,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
         else ...[
           Container(
             key: const Key('tsm-fr-pair-received'),
-            padding: const EdgeInsets.all(10),
+            padding: EdgeInsets.all(TomSecretsSpacing.ms),
             decoration: BoxDecoration(
               color: theme.colorScheme.secondaryContainer,
               borderRadius: BorderRadius.circular(8),
@@ -509,7 +511,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
                   const Text('the shared configuration'),
                 for (final t in receipt.bundle.tokens)
                   Text('a GitHub token for ${t.repository}'),
-                const SizedBox(height: TomSecretsSpacing.xs),
+                SizedBox(height: TomSecretsSpacing.xs),
                 Text(
                   'Nothing is stored before "Set up this machine".',
                   style: theme.textTheme.bodySmall,
@@ -517,7 +519,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
               ],
             ),
           ),
-          const SizedBox(height: TomSecretsSpacing.m),
+          SizedBox(height: TomSecretsSpacing.m),
           TomSecretsPasswordInput(
             fieldKey: const Key('tsm-fr-pair-password'),
             controller: _pairPassword,
@@ -545,7 +547,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           'vault: unlocking it opens them all.',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         SegmentedButton<bool>(
           segments: const [
             ButtonSegment(
@@ -562,7 +564,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           selected: {m.create},
           onSelectionChanged: (s) => m.create = s.single,
         ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         SegmentedButton<bool>(
           segments: const [
             ButtonSegment(
@@ -579,7 +581,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           selected: {m.onGitHub},
           onSelectionChanged: (s) => m.onGitHub = s.single,
         ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         if (!m.onGitHub)
           Row(
             children: [
@@ -598,7 +600,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
                 ),
               ),
               if (files != null) ...[
-                const SizedBox(width: TomSecretsSpacing.s),
+                SizedBox(width: TomSecretsSpacing.s),
                 IconButton(
                   key: const Key('tsm-fr-choose'),
                   tooltip: 'Choose…',
@@ -619,9 +621,9 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           )
         else
           ..._gitHubFields(),
-        const SizedBox(height: TomSecretsSpacing.l),
+        SizedBox(height: TomSecretsSpacing.l),
         Text('Master password', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         if (m.create) ...[
           TomSecretsPasswordInput(
             fieldKey: const Key('tsm-fr-password'),
@@ -635,7 +637,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
               m.changed();
             },
           ),
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           TomSecretsPasswordInput(
             fieldKey: const Key('tsm-fr-repeat'),
             controller: _repeat,
@@ -648,7 +650,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
               m.changed();
             },
           ),
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           Text(
             'Nobody can recover it for you: keep it where you keep your '
             'other recovery codes.',
@@ -684,8 +686,8 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
               onChanged: (v) => repositoryEdited(() => m.owner = v),
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 6),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: TomSecretsSpacing.sm),
             child: Text('/'),
           ),
           Expanded(
@@ -698,7 +700,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           ),
         ],
       ),
-      const SizedBox(height: TomSecretsSpacing.s),
+      SizedBox(height: TomSecretsSpacing.s),
       TextField(
         key: const Key('tsm-fr-repo-path'),
         controller: _repositoryPath,
@@ -711,7 +713,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           m.changed();
         },
       ),
-      const SizedBox(height: TomSecretsSpacing.s),
+      SizedBox(height: TomSecretsSpacing.s),
       Text(
         'The repository is private and has a first commit (create it with a '
         'README). The token is a fine-grained personal access token for this '
@@ -719,7 +721,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
         'in this machine\'s keychain.',
         style: Theme.of(context).textTheme.bodySmall,
       ),
-      const SizedBox(height: TomSecretsSpacing.s),
+      SizedBox(height: TomSecretsSpacing.s),
       Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -758,12 +760,16 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
         ],
       ),
       if (check != null) ...[
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         Row(
           key: const Key('tsm-fr-checked'),
           children: [
-            const Icon(Icons.check_circle, color: Colors.green, size: 18),
-            const SizedBox(width: TomSecretsSpacing.s),
+            Icon(
+              Icons.check_circle,
+              color: tomSecretsStatusColour(TomSecretsStatus.success),
+              size: 18,
+            ),
+            SizedBox(width: TomSecretsSpacing.s),
             Expanded(
               child: Text(
                 'The token sees ${m.owner.trim()}/${m.repository.trim()} '
@@ -826,7 +832,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
               '${m.fileName} is outer encrypted. Give its repository key: '
               'it is kept in this machine\'s keychain.',
             ),
-            const SizedBox(height: TomSecretsSpacing.s),
+            SizedBox(height: TomSecretsSpacing.s),
             Row(
               children: [
                 Expanded(
@@ -844,7 +850,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
                   ),
                 ),
                 if (files != null) ...[
-                  const SizedBox(width: TomSecretsSpacing.s),
+                  SizedBox(width: TomSecretsSpacing.s),
                   OutlinedButton(
                     key: const Key('tsm-fr-repokey-load'),
                     onPressed: () async {
@@ -878,7 +884,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           'without it the vault cannot be opened on another machine.',
           style: theme.textTheme.bodyMedium,
         ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         TomSecretsSection(
           title: 'Key file',
           icon: Icons.key_outlined,
@@ -894,7 +900,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
               'in its keychain.',
             ),
             if (m.useKeyFile) ...[
-              const SizedBox(height: TomSecretsSpacing.s),
+              SizedBox(height: TomSecretsSpacing.s),
               _copyRow(
                 key: const Key('tsm-fr-keyfile-save'),
                 saved: m.keyFileSaved,
@@ -926,7 +932,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
               'read without it.',
             ),
             if (m.useOuter) ...[
-              const SizedBox(height: TomSecretsSpacing.s),
+              SizedBox(height: TomSecretsSpacing.s),
               DropdownButtonFormField<TomSecretsOuterCipher>(
                 key: const Key('tsm-fr-cipher'),
                 initialValue: m.cipher,
@@ -946,7 +952,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
                   m.changed();
                 },
               ),
-              const SizedBox(height: TomSecretsSpacing.s),
+              SizedBox(height: TomSecretsSpacing.s),
               _copyRow(
                 key: const Key('tsm-fr-repokey-save'),
                 saved: m.repositoryKeySaved,
@@ -992,9 +998,11 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
       Icon(
         saved ? Icons.check_circle : Icons.warning_amber_rounded,
         size: 18,
-        color: saved ? Colors.green : Colors.orange,
+        color: tomSecretsStatusColour(
+          saved ? TomSecretsStatus.success : TomSecretsStatus.warning,
+        ),
       ),
-      const SizedBox(width: TomSecretsSpacing.s),
+      SizedBox(width: TomSecretsSpacing.s),
       Expanded(
         child: Text(
           saved
@@ -1060,7 +1068,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           m.changed();
         },
       ),
-      const SizedBox(height: TomSecretsSpacing.s),
+      SizedBox(height: TomSecretsSpacing.s),
       TextField(
         key: const Key('tsm-fr-env'),
         controller: _environment,
@@ -1083,9 +1091,9 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
           m.changed();
         },
       ),
-      const SizedBox(height: TomSecretsSpacing.xs),
+      SizedBox(height: TomSecretsSpacing.xs),
       Text('Lock', style: Theme.of(context).textTheme.titleSmall),
-      const SizedBox(height: TomSecretsSpacing.s),
+      SizedBox(height: TomSecretsSpacing.s),
       Wrap(
         spacing: 12,
         runSpacing: 8,
@@ -1124,7 +1132,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
             ),
         ],
       ),
-      const SizedBox(height: TomSecretsSpacing.s),
+      SizedBox(height: TomSecretsSpacing.s),
       ..._quickUnlockChoices(),
       ExpansionTile(
         key: const Key('tsm-fr-advanced'),
@@ -1198,8 +1206,11 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
         if (result != null) ...[
           Row(
             children: [
-              const Icon(Icons.check_circle, color: Colors.green),
-              const SizedBox(width: TomSecretsSpacing.s),
+              Icon(
+                Icons.check_circle,
+                color: tomSecretsStatusColour(TomSecretsStatus.success),
+              ),
+              SizedBox(width: TomSecretsSpacing.s),
               Expanded(
                 child: Text(
                   result.created
@@ -1213,7 +1224,7 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
               ),
             ],
           ),
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           Text(m.primaryLocatorText ?? '', key: const Key('tsm-fr-summary')),
           if (result.keysDue != null)
             Text(
@@ -1226,10 +1237,10 @@ class _WizardState extends State<TomSecretsFirstRunWizard> {
               '${date(result.githubTokenExpires!)}; the app reminds you '
               'before.',
             ),
-          const SizedBox(height: TomSecretsSpacing.l),
+          SizedBox(height: TomSecretsSpacing.l),
         ],
         Text('Next', style: theme.textTheme.titleSmall),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         offer(
           TomSecretsFirstRunActions.import,
           'Import from 1Password or Enpass',

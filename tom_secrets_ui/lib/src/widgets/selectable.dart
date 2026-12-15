@@ -187,7 +187,7 @@ class TomSecretsErrorText extends StatelessWidget {
           style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
       ),
-      const SizedBox(width: TomSecretsSpacing.xs),
+      SizedBox(width: TomSecretsSpacing.xs),
       TomSecretsCopyButton(tooltip: 'Copy the message', text: message),
     ],
   );

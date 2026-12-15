@@ -14,7 +14,9 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
         TomSecretsAppResourcesRoot,
         TomSecretsBonsoirPairingDiscovery,
-        tomSecretsInstallAppResources;
+        tomSecretsInstallAppResources,
+        tomSecretsInstallTheme,
+        tomSecretsLoadTheme;
 
 Future<void> main() => _run();
 
@@ -47,6 +49,8 @@ Future<void> _run({
   // The texts and the UI authorization, before the first widget (i18n.md
   // § 8, ui_authorization.md § 7).
   await tomSecretsInstallAppResources(tomSecretsMobileResourcesApp);
+  // The theme resource (tsm_i18n3); a phone has no overrides file.
+  tomSecretsInstallTheme(await tomSecretsLoadTheme());
   final kdfMemoryLimit = await tomSecretsMobileKdfMemoryLimit();
   // The ports, made once: the root builds the app again after a language
   // change, and the app keeps its state and these.

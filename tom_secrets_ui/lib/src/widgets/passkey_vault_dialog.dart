@@ -61,7 +61,7 @@ class _PasskeyVaultDialogState extends State<_PasskeyVaultDialog> {
               ' goes into a new login. No '
               'vault holds a login of this site yet: choose the vault.',
             ),
-            const SizedBox(height: TomSecretsSpacing.s),
+            SizedBox(height: TomSecretsSpacing.s),
             RadioGroup<String>(
               groupValue: _vault,
               onChanged: (v) => setState(() => _vault = v),

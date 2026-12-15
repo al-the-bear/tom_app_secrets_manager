@@ -17,7 +17,7 @@ dependencies:
     sdk: flutter
   # Tom Core's text resources, scopes and UI authorization (i18n.md,
   # ui_authorization.md): the widgets read their texts and grades by id.
-  tom_flutter_ui: ^1.18.0
+  tom_flutter_ui: ^1.19.0
   tom_core_kernel: ^1.15.2
   # The screens, the session, the OS unlock and the ports this app fills.
   tom_secrets_ui:

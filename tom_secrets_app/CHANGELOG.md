@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.61
+
+- The look comes from a theme resource (no visible change): colours, text
+  styles, radii and spacing are read from `tom_secrets_ui`'s theme file at
+  start, and a theme overrides file (`~/.config/tsm/theme.json`,
+  `%APPDATA%\tsm\theme.json`) changes any of them; the user guide's
+  "Changing the look (advanced)" describes it.
+
 ## 0.1.60
 
 - The app takes its texts and UI authorization from Tom Core's text

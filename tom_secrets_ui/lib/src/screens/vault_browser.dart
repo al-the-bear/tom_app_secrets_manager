@@ -156,7 +156,7 @@ class _NarrowBrowserState extends State<_NarrowBrowser> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.all(TomSecretsSpacing.s),
+          padding: EdgeInsets.all(TomSecretsSpacing.s),
           child: SegmentedButton<bool>(
             key: const Key('tsm-narrow-side'),
             showSelectedIcon: false,
@@ -743,7 +743,10 @@ class _GroupRow extends StatelessWidget {
       key: Key('tsm-group-$store-${group.name.get()}'),
       dense: true,
       selected: selected,
-      contentPadding: EdgeInsets.only(left: 18.0 + 14 * depth, right: 4),
+      contentPadding: EdgeInsets.only(
+        left: 18.0 + 14 * depth,
+        right: TomSecretsSpacing.xs,
+      ),
       leading: Icon(
         isRecycleBin
             ? Icons.delete_outline_rounded
@@ -769,7 +772,7 @@ class _GroupRow extends StatelessWidget {
       onTap: () => session.selectGroup(store, group.uuid),
       trailing: isProduct
           ? Padding(
-              padding: const EdgeInsets.only(right: 14),
+              padding: EdgeInsets.only(right: TomSecretsSpacing.ml),
               child: Tooltip(
                 message: _productTooltip,
                 child: Icon(
@@ -921,7 +924,7 @@ class _ListFilters extends StatelessWidget {
     final session = context.watch<TomSecretsSession>();
     return ListView(
       key: const Key('tsm-list-filters'),
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(TomSecretsSpacing.m),
       children: [
         Text('Vault', style: Theme.of(context).textTheme.titleSmall),
         DropdownButton<String?>(
@@ -935,7 +938,7 @@ class _ListFilters extends StatelessWidget {
           ],
           onChanged: (v) => session.filterStore = v,
         ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         Text('Type', style: Theme.of(context).textTheme.titleSmall),
         DropdownButton<TomSecretsEntryType?>(
           key: const Key('tsm-filter-type'),
@@ -953,7 +956,7 @@ class _ListFilters extends StatelessWidget {
           ],
           onChanged: (t) => session.filterType = t,
         ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         Text('Tag', style: Theme.of(context).textTheme.titleSmall),
         DropdownButton<String?>(
           key: const Key('tsm-filter-tag'),
@@ -966,7 +969,7 @@ class _ListFilters extends StatelessWidget {
           ],
           onChanged: (t) => session.filterTag = t,
         ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         CheckboxListTile(
           key: const Key('tsm-show-product'),
           dense: true,
@@ -1099,7 +1102,7 @@ class _EntryList extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.all(8),
+          padding: EdgeInsets.all(TomSecretsSpacing.s),
           child: marked.isEmpty
               ? Row(
                   children: [
@@ -1257,7 +1260,7 @@ class _EntryRow extends StatelessWidget {
                   : (_) => session.toggleMarked(view.ref),
             ),
           ),
-          const SizedBox(width: TomSecretsSpacing.s),
+          SizedBox(width: TomSecretsSpacing.s),
           TomSecretsTypeAvatar(view.type),
         ],
       ),
@@ -1272,7 +1275,7 @@ class _EntryRow extends StatelessWidget {
           ),
           for (final tag in view.tags.take(3))
             Padding(
-              padding: const EdgeInsets.only(left: 4),
+              padding: EdgeInsets.only(left: TomSecretsSpacing.xs),
               child: TomSecretsChip(tag, colour: tomSecretsTagColour(tag)),
             ),
         ],

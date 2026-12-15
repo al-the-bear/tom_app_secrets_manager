@@ -97,13 +97,13 @@ class _RewrittenDialogState extends State<_RewrittenDialog> {
               'not by a compaction. Your last change was not written, and the '
               'vault is not read again until you choose.',
             ),
-            const SizedBox(height: TomSecretsSpacing.m),
+            SizedBox(height: TomSecretsSpacing.m),
             Text('Take the file on GitHub', style: theme.textTheme.titleSmall),
             const Text(
               'Follow the rewritten branch as it is. Your change that was '
               'refused is dropped; make it again if it is still needed.',
             ),
-            const SizedBox(height: TomSecretsSpacing.s),
+            SizedBox(height: TomSecretsSpacing.s),
             Text('Merge this copy over it', style: theme.textTheme.titleSmall),
             const Text(
               'Merge the copy this machine holds, your change included, '
@@ -113,7 +113,7 @@ class _RewrittenDialogState extends State<_RewrittenDialog> {
             ),
             if (_error != null)
               Padding(
-                padding: const EdgeInsets.only(top: 8),
+                padding: EdgeInsets.only(top: TomSecretsSpacing.s),
                 child: TomSecretsErrorText(_error!),
               ),
           ],
@@ -230,7 +230,7 @@ class _RolledBackDialogState extends State<_RolledBackDialog> {
               'restore the vault yourself, check who can write its '
               'repository and renew its tokens.',
             ),
-            const SizedBox(height: TomSecretsSpacing.m),
+            SizedBox(height: TomSecretsSpacing.m),
             Text(
               'Keep this machine\'s copy',
               style: theme.textTheme.titleSmall,
@@ -239,7 +239,7 @@ class _RolledBackDialogState extends State<_RolledBackDialog> {
               'Write the copy this machine holds back over the older file, '
               'as a new version.',
             ),
-            const SizedBox(height: TomSecretsSpacing.s),
+            SizedBox(height: TomSecretsSpacing.s),
             Text('Take the older file', style: theme.textTheme.titleSmall),
             const Text(
               'Follow the older file as it is (you restored it on purpose): '
@@ -247,7 +247,7 @@ class _RolledBackDialogState extends State<_RolledBackDialog> {
             ),
             if (_error != null)
               Padding(
-                padding: const EdgeInsets.only(top: 8),
+                padding: EdgeInsets.only(top: TomSecretsSpacing.s),
                 child: TomSecretsErrorText(
                   _error!,
                   textKey: const Key('tsm-rolled-back-error'),

@@ -87,7 +87,7 @@ class _OtherInstanceState extends State<TomSecretsOtherInstanceScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.all(TomSecretsSpacing.xl),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -96,19 +96,19 @@ class _OtherInstanceState extends State<TomSecretsOtherInstanceScreen> {
                   'Another copy is running',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
-                const SizedBox(height: TomSecretsSpacing.m),
+                SizedBox(height: TomSecretsSpacing.m),
                 SelectableText(
                   'Another copy of Tom Secrets Manager is running: '
                   '$running. Quit it?',
                   key: const Key('tsm-other-instance'),
                 ),
-                const SizedBox(height: TomSecretsSpacing.s),
+                SizedBox(height: TomSecretsSpacing.s),
                 const Text(
                   'Only one copy runs at a time. This one is not started '
                   'while the other runs.',
                 ),
                 if (_problem case final p?) ...[
-                  const SizedBox(height: TomSecretsSpacing.m),
+                  SizedBox(height: TomSecretsSpacing.m),
                   Text(
                     p,
                     key: const Key('tsm-other-instance-problem'),
@@ -117,7 +117,7 @@ class _OtherInstanceState extends State<TomSecretsOtherInstanceScreen> {
                     ),
                   ),
                 ],
-                const SizedBox(height: TomSecretsSpacing.l),
+                SizedBox(height: TomSecretsSpacing.l),
                 Wrap(
                   spacing: 12,
                   runSpacing: 8,
@@ -135,8 +135,8 @@ class _OtherInstanceState extends State<TomSecretsOtherInstanceScreen> {
                   ],
                 ),
                 if (_busy)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 16),
+                  Padding(
+                    padding: EdgeInsets.only(top: TomSecretsSpacing.l),
                     child: LinearProgressIndicator(),
                   ),
               ],

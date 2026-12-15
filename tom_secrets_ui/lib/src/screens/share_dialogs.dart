@@ -248,7 +248,7 @@ class _ShareDialogState extends State<_ShareDialog> {
           'The entries are written as one encrypted package: their fields, '
           'attachments and tags, never the vault\'s history.',
         ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         SegmentedButton<_Protection>(
           key: const Key('tsm-share-protection'),
           segments: const [
@@ -271,7 +271,7 @@ class _ShareDialogState extends State<_ShareDialog> {
           selected: {_protection},
           onSelectionChanged: (s) => setState(() => _protection = s.single),
         ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         switch (_protection) {
           _Protection.members =>
             hybrid.isEmpty
@@ -309,7 +309,7 @@ class _ShareDialogState extends State<_ShareDialog> {
                   labelText: 'Passphrase (at least 8 characters)',
                 ),
               ),
-              const SizedBox(height: TomSecretsSpacing.s),
+              SizedBox(height: TomSecretsSpacing.s),
               Text(
                 'Give the passphrase to the recipient another way than the '
                 'share: by phone or in person. A passphrase is not weakened '
@@ -352,7 +352,7 @@ class _ShareDialogState extends State<_ShareDialog> {
           ),
         },
         if (_error != null) ...[
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           TomSecretsErrorText(_error!, textKey: const Key('tsm-share-error')),
         ],
         if (_busy) const LinearProgressIndicator(),
@@ -375,20 +375,20 @@ class _ShareDialogState extends State<_ShareDialog> {
               ? 'The share, under your passphrase:'
               : 'The share, for ${_recipients.length == 1 ? 'one key' : '${_recipients.length} keys'}:',
         ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         Container(
           constraints: const BoxConstraints(maxHeight: 160),
-          padding: const EdgeInsets.all(8),
+          padding: EdgeInsets.all(TomSecretsSpacing.s),
           color: theme.colorScheme.surfaceContainerHighest,
           child: SingleChildScrollView(
             child: SelectableText(
               text,
               key: const Key('tsm-share-text'),
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+              style: tomSecretsMonospace(fontSize: 11),
             ),
           ),
         ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -424,14 +424,14 @@ class _ShareDialogState extends State<_ShareDialog> {
         ),
         if (_sentTo != null)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: EdgeInsets.only(top: TomSecretsSpacing.s),
             child: Text(
               'In the ${_relayOf(_sentTo!) == null ? 'inbox' : 'mailboxes'} of $_sentTo: the recipients\' apps find it at '
               'their next sync.',
               key: const Key('tsm-share-sent'),
             ),
           ),
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         if (fits) ...[
           if (!identical(qrFile, file))
             Text(
@@ -661,19 +661,19 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
                   'Paste the share someone sent you, open its file, or scan '
                   'its QR code.',
                 ),
-                const SizedBox(height: TomSecretsSpacing.s),
+                SizedBox(height: TomSecretsSpacing.s),
                 TextField(
                   key: const Key('tsm-import-share-text'),
                   controller: _text,
                   minLines: 4,
                   maxLines: 8,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+                  style: tomSecretsMonospace(fontSize: 11),
                   decoration: const InputDecoration(
                     hintText: '-----BEGIN AGE ENCRYPTED FILE-----',
                     border: OutlineInputBorder(),
                   ),
                 ),
-                const SizedBox(height: TomSecretsSpacing.s),
+                SizedBox(height: TomSecretsSpacing.s),
                 Wrap(
                   spacing: 8,
                   children: [
@@ -707,7 +707,7 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
                   autofocus: true,
                   onSubmitted: (_) => unawaited(_read()),
                 ),
-                const SizedBox(height: TomSecretsSpacing.s),
+                SizedBox(height: TomSecretsSpacing.s),
                 FilledButton.tonal(
                   key: const Key('tsm-import-share-unlock'),
                   onPressed: _busy ? null : () => unawaited(_read()),
@@ -726,7 +726,7 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
                         )
                       : null,
                 ),
-                const SizedBox(height: TomSecretsSpacing.s),
+                SizedBox(height: TomSecretsSpacing.s),
                 for (final e in share.entries)
                   ListTile(
                     dense: true,
@@ -742,7 +742,7 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
                   ),
               ],
               if (_error != null) ...[
-                const SizedBox(height: TomSecretsSpacing.s),
+                SizedBox(height: TomSecretsSpacing.s),
                 TomSecretsErrorText(
                   _error!,
                   textKey: const Key('tsm-import-share-error'),

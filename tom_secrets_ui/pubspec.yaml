@@ -16,7 +16,7 @@ dependencies:
     sdk: flutter
   # Tom Core's text resources, scopes and UI authorization (i18n.md,
   # ui_authorization.md): the widgets read their texts and grades by id.
-  tom_flutter_ui: ^1.18.0
+  tom_flutter_ui: ^1.19.0
   tom_core_kernel: ^1.15.2
   # The controllers handed down the widget tree (part-app, State).
   provider: ^6.1.5
@@ -65,3 +65,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # The theme resource (tsm_i18n3), read at start by tomSecretsLoadTheme as
+  # packages/tom_secrets_ui/lib/resources/tom_secrets_ui_theme.json.
+  assets:
+    - lib/resources/tom_secrets_ui_theme.json

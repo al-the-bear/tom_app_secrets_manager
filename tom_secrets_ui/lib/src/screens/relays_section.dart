@@ -148,7 +148,7 @@ class _RelaysState extends State<TomSecretsRelaysSection> {
           'the app says so and never switches to another by itself.',
           style: theme.textTheme.bodySmall,
         ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         if (relays.isEmpty)
           Text('No relays yet.', style: theme.textTheme.bodySmall),
         for (final (i, r) in relays.indexed)
@@ -222,7 +222,7 @@ class _RelaysState extends State<TomSecretsRelaysSection> {
               ],
             ),
           ),
-        const SizedBox(height: TomSecretsSpacing.s),
+        SizedBox(height: TomSecretsSpacing.s),
         Row(
           children: [
             Expanded(
@@ -240,7 +240,7 @@ class _RelaysState extends State<TomSecretsRelaysSection> {
                 onSubmitted: (_) => unawaited(_addRelay()),
               ),
             ),
-            const SizedBox(width: TomSecretsSpacing.s),
+            SizedBox(width: TomSecretsSpacing.s),
             FilledButton.tonal(
               key: const Key('tsm-relay-add'),
               onPressed: () => unawaited(_addRelay()),
@@ -250,7 +250,7 @@ class _RelaysState extends State<TomSecretsRelaysSection> {
         ),
         if (_error != null)
           Padding(
-            padding: const EdgeInsets.only(top: 4),
+            padding: EdgeInsets.only(top: TomSecretsSpacing.xs),
             child: TomSecretsErrorText(
               _error!,
               textKey: const Key('tsm-relay-error'),

@@ -412,7 +412,7 @@ class _CertificateSectionState extends State<TomSecretsCertificateSection> {
           SelectableText(
             info.sha256Fingerprint,
             key: const Key('tsm-cert-fingerprint'),
-            style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+            style: theme.textTheme.bodySmall?.merge(tomSecretsMonospace()),
           ),
         ],
         Wrap(
@@ -642,7 +642,7 @@ class _PgpKeySectionState extends State<TomSecretsPgpKeySection> {
           SelectableText(
             grouped(info.fingerprint),
             key: const Key('tsm-pgp-fingerprint'),
-            style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+            style: theme.textTheme.bodySmall?.merge(tomSecretsMonospace()),
           ),
         ],
         Wrap(

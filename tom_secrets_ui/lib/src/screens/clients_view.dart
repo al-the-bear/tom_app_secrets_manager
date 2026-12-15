@@ -83,8 +83,8 @@ class _ClientsViewState extends State<TomSecretsClientsView> {
                     child: Badge.count(
                       count: c.pendingApprovals,
                       isLabelVisible: c.pendingApprovals > 0,
-                      child: const Padding(
-                        padding: EdgeInsets.only(right: 8),
+                      child: Padding(
+                        padding: EdgeInsets.only(right: TomSecretsSpacing.s),
                         child: Text('Approvals'),
                       ),
                     ),
@@ -95,8 +95,8 @@ class _ClientsViewState extends State<TomSecretsClientsView> {
                       child: Badge.count(
                         count: alerts.open.length,
                         isLabelVisible: alerts.open.isNotEmpty,
-                        child: const Padding(
-                          padding: EdgeInsets.only(right: 8),
+                        child: Padding(
+                          padding: EdgeInsets.only(right: TomSecretsSpacing.s),
                           child: Text('Alerts'),
                         ),
                       ),
@@ -107,8 +107,8 @@ class _ClientsViewState extends State<TomSecretsClientsView> {
                       child: Badge.count(
                         count: watch.unseen,
                         isLabelVisible: watch.unseen > 0,
-                        child: const Padding(
-                          padding: EdgeInsets.only(right: 8),
+                        child: Padding(
+                          padding: EdgeInsets.only(right: TomSecretsSpacing.s),
                           child: Text('Waiting on a server'),
                         ),
                       ),
@@ -155,7 +155,7 @@ class _ApprovalsTab extends StatelessWidget {
     }
     return ListView(
       key: const Key('tsm-approvals-list'),
-      padding: const EdgeInsets.all(8),
+      padding: EdgeInsets.all(TomSecretsSpacing.s),
       children: [
         for (final p in prompts)
           Card(
@@ -208,7 +208,7 @@ class _WatchTabState extends State<_WatchTab> {
     final requests = watch.requests;
     return ListView(
       key: const Key('tsm-watch-list'),
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(TomSecretsSpacing.m),
       children: [
         TomSecretsSection(
           title: 'Requests waiting on your servers',
@@ -239,8 +239,8 @@ class _WatchTabState extends State<_WatchTab> {
           ],
         ),
         if (watch.watching && requests.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(16),
+          Padding(
+            padding: EdgeInsets.all(TomSecretsSpacing.l),
             child: Center(child: Text('No request waits on a server.')),
           ),
         for (final MapEntry(key: host, value: list) in requests.entries)
@@ -253,7 +253,7 @@ class _WatchTabState extends State<_WatchTab> {
           }.entries)
             Card(
               child: Padding(
-                padding: const EdgeInsets.all(8),
+                padding: EdgeInsets.all(TomSecretsSpacing.s),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -264,7 +264,7 @@ class _WatchTabState extends State<_WatchTab> {
                           colour: tomSecretsVaultColour(host),
                           icon: Icons.computer_rounded,
                         ),
-                        const SizedBox(width: TomSecretsSpacing.s),
+                        SizedBox(width: TomSecretsSpacing.s),
                         Expanded(
                           child: Text(
                             program,
@@ -275,12 +275,18 @@ class _WatchTabState extends State<_WatchTab> {
                     ),
                     if (items.first.hash != null)
                       Padding(
-                        padding: const EdgeInsets.only(top: 4, left: 4),
+                        padding: EdgeInsets.only(
+                          top: TomSecretsSpacing.xs,
+                          left: TomSecretsSpacing.xs,
+                        ),
                         child: Text('SHA-256 ${items.first.hash}…'),
                       ),
                     if (items.first.parent != null)
                       Padding(
-                        padding: const EdgeInsets.only(top: 4, left: 4),
+                        padding: EdgeInsets.only(
+                          top: TomSecretsSpacing.xs,
+                          left: TomSecretsSpacing.xs,
+                        ),
                         child: Text('Started by ${items.first.parent}'),
                       ),
                     for (final r in items)
@@ -393,9 +399,9 @@ class _WatchAnswerDialogState extends State<_WatchAnswerDialog> {
             ),
             if (r.parent != null) Text('Started by ${r.parent}'),
             if (r.unit != null) Text('In the systemd unit ${r.unit}'),
-            const SizedBox(height: TomSecretsSpacing.s),
+            SizedBox(height: TomSecretsSpacing.s),
             Text('Asks for ${r.refs.join(', ')}'),
-            const SizedBox(height: TomSecretsSpacing.m),
+            SizedBox(height: TomSecretsSpacing.m),
             Wrap(
               spacing: TomSecretsSpacing.s,
               runSpacing: TomSecretsSpacing.s,
@@ -426,7 +432,7 @@ class _WatchAnswerDialogState extends State<_WatchAnswerDialog> {
                 ),
               ),
             if (_lasting) ...[
-              const SizedBox(height: TomSecretsSpacing.s),
+              SizedBox(height: TomSecretsSpacing.s),
               Wrap(
                 spacing: TomSecretsSpacing.s,
                 children: [
@@ -707,7 +713,7 @@ class _PreApproveState extends State<_PreApproveTab> {
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.all(12),
+    padding: EdgeInsets.all(TomSecretsSpacing.m),
     child: Align(
       alignment: Alignment.topLeft,
       child: SizedBox(
@@ -785,7 +791,7 @@ class _PreApproveState extends State<_PreApproveTab> {
               selected: {_decision},
               onSelectionChanged: (s) => setState(() => _decision = s.single),
             ),
-            const SizedBox(height: TomSecretsSpacing.s),
+            SizedBox(height: TomSecretsSpacing.s),
             Row(
               children: [
                 FilledButton(
@@ -793,7 +799,7 @@ class _PreApproveState extends State<_PreApproveTab> {
                   onPressed: () => unawaited(_add()),
                   child: const Text('Add the grant'),
                 ),
-                const SizedBox(width: TomSecretsSpacing.m),
+                SizedBox(width: TomSecretsSpacing.m),
                 if (_message != null)
                   Expanded(
                     child: Text(_message!, key: const Key('tsm-grant-message')),
@@ -904,7 +910,7 @@ class _ApprovalCodeState extends State<_ApprovalCodeTab> {
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.all(12),
+    padding: EdgeInsets.all(TomSecretsSpacing.m),
     child: Align(
       alignment: Alignment.topLeft,
       child: SizedBox(
@@ -935,7 +941,7 @@ class _ApprovalCodeState extends State<_ApprovalCodeTab> {
                 isDense: true,
               ),
             ),
-            const SizedBox(height: TomSecretsSpacing.s),
+            SizedBox(height: TomSecretsSpacing.s),
             Wrap(
               spacing: TomSecretsSpacing.s,
               runSpacing: TomSecretsSpacing.s,
@@ -965,7 +971,7 @@ class _ApprovalCodeState extends State<_ApprovalCodeTab> {
                 pin: _pin,
                 onPin: (v) => setState(() => _pin = v),
               ),
-            const SizedBox(height: TomSecretsSpacing.s),
+            SizedBox(height: TomSecretsSpacing.s),
             FilledButton(
               key: const Key('tsm-code-issue'),
               onPressed: () => unawaited(_issue()),
@@ -973,15 +979,15 @@ class _ApprovalCodeState extends State<_ApprovalCodeTab> {
             ),
             if (_token != null)
               Padding(
-                padding: const EdgeInsets.only(top: 10),
+                padding: EdgeInsets.only(top: TomSecretsSpacing.ms),
                 child: Row(
                   children: [
                     Flexible(
                       child: SelectableText(
                         _token!,
                         key: const Key('tsm-code-token'),
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
+                        style: TextStyle(
+                          fontFamily: tomSecretsMonospace().fontFamily,
                           fontSize: 16,
                           letterSpacing: 1,
                         ),
@@ -1151,7 +1157,12 @@ class _AuditState extends State<_AuditTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          padding: EdgeInsets.fromLTRB(
+            TomSecretsSpacing.m,
+            TomSecretsSpacing.s,
+            TomSecretsSpacing.m,
+            TomSecretsSpacing.xs,
+          ),
           child: Wrap(
             spacing: 12,
             runSpacing: TomSecretsSpacing.s,
@@ -1286,7 +1297,12 @@ class _AuditState extends State<_AuditTab> {
         // The chain this device holds of the host, and its alert.
         if (held != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            padding: EdgeInsets.fromLTRB(
+              TomSecretsSpacing.l,
+              0,
+              TomSecretsSpacing.l,
+              TomSecretsSpacing.sm,
+            ),
             child: Text(
               held.alert ??
                   'Shipped records ${held.baseSeq + 1} to ${held.seq}, '
@@ -1303,7 +1319,12 @@ class _AuditState extends State<_AuditTab> {
           ),
         if (_verified case final verified?)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            padding: EdgeInsets.fromLTRB(
+              TomSecretsSpacing.l,
+              0,
+              TomSecretsSpacing.l,
+              TomSecretsSpacing.sm,
+            ),
             child: Text(verified, key: const Key('tsm-audit-verified')),
           ),
         const Divider(height: 1),

@@ -52,7 +52,7 @@ class _ServiceBackActionsState extends State<TomSecretsServiceBackActions> {
       key: const Key('tsm-gate-back'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: TomSecretsSpacing.m),
+        SizedBox(height: TomSecretsSpacing.m),
         const Divider(),
         if (offerOwn) ...[
           OutlinedButton(

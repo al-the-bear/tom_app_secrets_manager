@@ -50,7 +50,7 @@ class _AlertsViewState extends State<TomSecretsAlertsView> {
     final error = _error ?? alerts.error;
     return ListView(
       key: const Key('tsm-alerts-list'),
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(TomSecretsSpacing.m),
       children: [
         TomSecretsSection(
           title: 'Unusual use on your hosts',
@@ -84,7 +84,7 @@ class _AlertsViewState extends State<TomSecretsAlertsView> {
         ),
         if (shown.isEmpty)
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.all(TomSecretsSpacing.l),
             child: Center(
               child: Text(
                 _showAnswered ? 'No alert.' : 'No alert waits for an answer.',
@@ -105,7 +105,7 @@ class _AlertsViewState extends State<TomSecretsAlertsView> {
       child: Card(
         key: Key('tsm-alert-${a.id}'),
         child: Padding(
-          padding: const EdgeInsets.all(8),
+          padding: EdgeInsets.all(TomSecretsSpacing.s),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -117,14 +117,14 @@ class _AlertsViewState extends State<TomSecretsAlertsView> {
                     TomSecretsUsageAlertKind.volume => Icons.stacked_bar_chart,
                     TomSecretsUsageAlertKind.refusals => Icons.block_rounded,
                   }, color: decision == null ? scheme.error : scheme.outline),
-                  const SizedBox(width: TomSecretsSpacing.s),
+                  SizedBox(width: TomSecretsSpacing.s),
                   TomSecretsCopyButton(key: Key('tsm-alert-copy-${a.id}')),
                   TomSecretsChip(
                     a.host,
                     colour: tomSecretsVaultColour(a.host),
                     icon: Icons.computer_rounded,
                   ),
-                  const SizedBox(width: TomSecretsSpacing.s),
+                  SizedBox(width: TomSecretsSpacing.s),
                   Text(_time(a.time)),
                   const Spacer(),
                   if (decision != null)
@@ -137,7 +137,7 @@ class _AlertsViewState extends State<TomSecretsAlertsView> {
                 ],
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
+                padding: EdgeInsets.symmetric(vertical: TomSecretsSpacing.sm),
                 child: SelectableText(
                   a.message(grantLabel: alerts.grantLabel),
                   key: Key('tsm-alert-message-${a.id}'),

@@ -53,7 +53,10 @@ class TomSecretsSaveProgressBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       key: const Key('tsm-save-progress'),
-      padding: const EdgeInsets.only(top: 8, bottom: 4),
+      padding: EdgeInsets.only(
+        top: TomSecretsSpacing.s,
+        bottom: TomSecretsSpacing.xs,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -62,7 +65,7 @@ class TomSecretsSaveProgressBar extends StatelessWidget {
             // Sent: the service's part has no measure of its own.
             value: progress.isSent ? null : progress.sent / progress.total,
           ),
-          const SizedBox(height: TomSecretsSpacing.xs),
+          SizedBox(height: TomSecretsSpacing.xs),
           Text(
             tomSecretsSaveProgressText(progress),
             key: const Key('tsm-save-progress-text'),

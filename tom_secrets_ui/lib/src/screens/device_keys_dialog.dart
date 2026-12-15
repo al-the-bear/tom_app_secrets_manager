@@ -141,7 +141,7 @@ class _DeviceKeysState extends State<_DeviceKeysDialog> {
                 key: const Key('tsm-device-keys-done'),
               ),
             if (_error != null) ...[
-              const SizedBox(height: TomSecretsSpacing.s),
+              SizedBox(height: TomSecretsSpacing.s),
               TomSecretsErrorText(
                 _error!,
                 textKey: const Key('tsm-device-keys-error'),

@@ -2,6 +2,15 @@
 
 ## 0.1.0
 
+- The theme as a resource (tsm_i18n3): `lib/resources/tom_secrets_ui_theme.json`
+  (an asset), read with `tomSecretsLoadTheme`, installed with
+  `tomSecretsInstallTheme`; `tomSecretsTheme`, `TomSecretsSpacing` (now
+  `xxs` to `xxl`), the vault and type colours, `tomSecretsStatusColour`,
+  `tomSecretsMonospace` and `tomSecretsTomTheme` read it, each falling back
+  to today's value; `TomSecretsAppResourcesRoot` holds the `TomThemeScope`;
+  the screens' own colours, monospace fonts and spacing literals go through
+  them. Needs tom_flutter_ui 1.19.0 (`TomThemeResources`).
+
 - Tom Core's text resources and UI authorization (tsm_i18n2): depends on
   tom_flutter_ui and tom_core_kernel; `lib/resources/tom_secrets_ui_en.json`
   and `tom_secrets_ui_auth.json` (a first `common` section);

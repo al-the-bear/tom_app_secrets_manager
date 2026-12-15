@@ -16,7 +16,8 @@
 /// [TomSecretsAppResourcesRoot] is the root above the first Tom widget: it
 /// rebuilds the app when the texts change (`appResourcesRevision`, a language
 /// switch) and holds a `TomAuthorizationScope`, so a new policy shows at
-/// once. The packages' mount scopes are root scopes held here
+/// once, and a `TomThemeScope` with the theme resource's read-only and
+/// disabled looks (`tomSecretsTomTheme`, tsm_i18n3). The packages' mount scopes are root scopes held here
 /// ([tomSecretsUiScope], and the apps' own), so a screen is constructed in
 /// its package's scope by `runInScope`, also from code of another package,
 /// instead of nesting one mount inside another.
@@ -27,7 +28,10 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/widgets.dart';
 import 'package:tom_core_kernel/tom_core_kernel.dart';
-import 'package:tom_flutter_ui/tom_flutter_ui.dart' show TomAuthorizationScope;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart'
+    show TomAuthorizationScope, TomThemeScope;
+
+import 'widgets/style.dart' show tomSecretsTomTheme;
 
 /// The scope `tom_secrets_ui` is mounted under in both apps (`ui` in their
 /// `buildkit.yaml`): its screens are constructed in it.
@@ -73,7 +77,7 @@ Future<void> tomSecretsInstallAppResources(
 
 /// The app's root above its first Tom widget: builds [app] in [scope]
 /// again whenever the installed texts change, under a
-/// `TomAuthorizationScope`.
+/// `TomAuthorizationScope` and the theme's `TomThemeScope`.
 class TomSecretsAppResourcesRoot extends StatefulWidget {
   /// The root that builds [app] in [scope].
   const TomSecretsAppResourcesRoot({
@@ -117,6 +121,12 @@ class _AppResourcesRootState extends State<TomSecretsAppResourcesRoot> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      TomAuthorizationScope(child: widget.scope.runInScope(widget.app));
+  Widget build(BuildContext context) => TomThemeScope(
+    // The platform's brightness: the apps follow the system's light or dark.
+    theme: tomSecretsTomTheme(
+      MediaQuery.maybePlatformBrightnessOf(context) ??
+          View.of(context).platformDispatcher.platformBrightness,
+    ),
+    child: TomAuthorizationScope(child: widget.scope.runInScope(widget.app)),
+  );
 }

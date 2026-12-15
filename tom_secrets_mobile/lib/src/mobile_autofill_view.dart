@@ -10,7 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
-    show tomSecretsChoosePasskeyVault;
+    show TomSecretsSpacing, tomSecretsChoosePasskeyVault;
 
 import 'mobile_autofill.dart';
 import 'mobile_engine.dart';
@@ -164,18 +164,18 @@ class TomSecretsAutofillMessage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(TomSecretsSpacing.xl),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Icon(Icons.lock_outline_rounded, size: 40),
-            const SizedBox(height: 12),
+            SizedBox(height: TomSecretsSpacing.m),
             Text(
               message,
               key: const Key('tsm-autofill-message'),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: TomSecretsSpacing.l),
             FilledButton(
               key: const Key('tsm-autofill-close'),
               onPressed: () => unawaited(onClose()),

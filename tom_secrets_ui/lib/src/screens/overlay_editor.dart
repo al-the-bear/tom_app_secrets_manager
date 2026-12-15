@@ -37,7 +37,7 @@ Future<void> tomSecretsShowOverlayEditor(
     builder: (_) => ChangeNotifierProvider.value(
       value: session,
       child: Dialog(
-        insetPadding: const EdgeInsets.all(24),
+        insetPadding: EdgeInsets.all(TomSecretsSpacing.xl),
         child: SizedBox(
           width: 1040,
           height: 720,
@@ -187,7 +187,7 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
       children: [
         Container(
           color: theme.colorScheme.surfaceContainerLow,
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             TomSecretsSpacing.l,
             TomSecretsSpacing.xs,
             TomSecretsSpacing.s,
@@ -203,7 +203,7 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
                 child: Row(
                   children: [
                     const Icon(Icons.layers_rounded, size: 20),
-                    const SizedBox(width: TomSecretsSpacing.s),
+                    SizedBox(width: TomSecretsSpacing.s),
                     Text('Overlays of ', style: theme.textTheme.titleMedium),
                     Flexible(
                       child: Text(
@@ -214,7 +214,7 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: TomSecretsSpacing.s),
+                    SizedBox(width: TomSecretsSpacing.s),
                     TomSecretsChip(
                       base.store,
                       colour: tomSecretsVaultColour(base.store),
@@ -233,14 +233,19 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+          padding: EdgeInsets.fromLTRB(
+            TomSecretsSpacing.l,
+            TomSecretsSpacing.sm,
+            TomSecretsSpacing.l,
+            TomSecretsSpacing.sm,
+          ),
           child: Row(
             children: [
               Text('Clients name it ', style: theme.textTheme.bodySmall),
               SelectableText(
                 model.referenceOf(base),
                 key: const Key('tsm-overlay-reference'),
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                style: tomSecretsMonospace(fontSize: 12),
               ),
               IconButton(
                 tooltip: 'Copy the reference',
@@ -257,7 +262,7 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
                   readOnly,
                   style: TextStyle(color: theme.colorScheme.error),
                 ),
-                const SizedBox(width: TomSecretsSpacing.l),
+                SizedBox(width: TomSecretsSpacing.l),
               ],
               const Text('Field '),
               DropdownButton<String>(
@@ -280,7 +285,10 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
         Expanded(
           child: ListView(
             key: const Key('tsm-overlay-matrix'),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            padding: EdgeInsets.symmetric(
+              horizontal: TomSecretsSpacing.m,
+              vertical: TomSecretsSpacing.sm,
+            ),
             children: [
               _MatrixRowView(
                 cell: 'shared',
@@ -305,7 +313,12 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
               ),
               for (final dimension in dimensionOrder) ...[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
+                  padding: EdgeInsets.fromLTRB(
+                    TomSecretsSpacing.xs,
+                    TomSecretsSpacing.m,
+                    TomSecretsSpacing.xs,
+                    TomSecretsSpacing.xs,
+                  ),
                   child: Text(
                     '$dimension · priority '
                     '${dimensionOrder.indexOf(dimension) + 1}',
@@ -317,7 +330,7 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
                 for (final row in rows.where((r) => r.dimension == dimension))
                   _row(context, model, base, row, readOnly),
               ],
-              const SizedBox(height: TomSecretsSpacing.m),
+              SizedBox(height: TomSecretsSpacing.m),
               _WhichBox(
                 controller: _which,
                 error: _whichError,
@@ -329,7 +342,7 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
               ),
               if (model.warnings.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(top: 8),
+                  padding: EdgeInsets.only(top: TomSecretsSpacing.s),
                   child: Text(
                     model.warnings.join('\n'),
                     style: theme.textTheme.bodySmall,
@@ -454,7 +467,7 @@ class _MatrixRowView extends StatelessWidget {
                 ),
                 autocorrect: false,
                 enableSuggestions: false,
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                style: tomSecretsMonospace(fontSize: 13),
                 decoration: const InputDecoration(isDense: true),
                 onSubmitted: (_) => onCommit?.call(),
               ),
@@ -489,7 +502,10 @@ class _MatrixRowView extends StatelessWidget {
             key: Key('tsm-matrix-cell-$cell'),
             onTap: onTap,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              padding: EdgeInsets.symmetric(
+                horizontal: TomSecretsSpacing.s,
+                vertical: TomSecretsSpacing.sm,
+              ),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(
@@ -517,7 +533,9 @@ class _MatrixRowView extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: text.isEmpty ? null : 'monospace',
+                          fontFamily: text.isEmpty
+                              ? null
+                              : tomSecretsMonospace().fontFamily,
                           fontSize: 13,
                           color: inherited
                               ? theme.colorScheme.onSurfaceVariant
@@ -554,7 +572,7 @@ class _MatrixRowView extends StatelessWidget {
       );
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: EdgeInsets.symmetric(vertical: TomSecretsSpacing.xxs),
       child: Row(
         children: [
           SizedBox(
@@ -566,7 +584,7 @@ class _MatrixRowView extends StatelessWidget {
             ),
           ),
           Expanded(child: valueCell),
-          const SizedBox(width: TomSecretsSpacing.s),
+          SizedBox(width: TomSecretsSpacing.s),
           SizedBox(
             width: 230,
             child: Align(alignment: Alignment.centerLeft, child: source),
@@ -680,7 +698,7 @@ class _WhichBox extends StatelessWidget {
                 onSubmitted: (_) => onResolve(),
               ),
             ),
-            const SizedBox(width: TomSecretsSpacing.s),
+            SizedBox(width: TomSecretsSpacing.s),
             FilledButton.tonal(
               key: const Key('tsm-which-resolve'),
               onPressed: onResolve,
@@ -689,12 +707,9 @@ class _WhichBox extends StatelessWidget {
           ],
         ),
         if (answer != null) ...[
-          const SizedBox(height: TomSecretsSpacing.m),
-          Text(
-            answer.reference,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-          ),
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.m),
+          Text(answer.reference, style: tomSecretsMonospace(fontSize: 12)),
+          SizedBox(height: TomSecretsSpacing.s),
           Text('1. The request', style: theme.textTheme.labelLarge),
           Wrap(
             spacing: TomSecretsSpacing.s,
@@ -704,7 +719,7 @@ class _WhichBox extends StatelessWidget {
                 TomSecretsChip('$key = $value'),
             ],
           ),
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           Text(
             '2. The candidates (${answer.steps.length})',
             style: theme.textTheme.labelLarge,
@@ -712,7 +727,7 @@ class _WhichBox extends StatelessWidget {
           for (final step in answer.steps)
             Padding(
               key: Key('tsm-which-step-${step.entry.store}-${step.entry.uuid}'),
-              padding: const EdgeInsets.symmetric(vertical: 2),
+              padding: EdgeInsets.symmetric(vertical: TomSecretsSpacing.xxs),
               child: Row(
                 children: [
                   Icon(
@@ -722,7 +737,7 @@ class _WhichBox extends StatelessWidget {
                         ? theme.colorScheme.primary
                         : theme.colorScheme.outline,
                   ),
-                  const SizedBox(width: TomSecretsSpacing.s),
+                  SizedBox(width: TomSecretsSpacing.s),
                   Expanded(
                     child: Text(
                       '${step.entry.store}/${step.entry.pathText}'
@@ -734,7 +749,7 @@ class _WhichBox extends StatelessWidget {
                 ],
               ),
             ),
-          const SizedBox(height: TomSecretsSpacing.s),
+          SizedBox(height: TomSecretsSpacing.s),
           Text('3. The answer', style: theme.textTheme.labelLarge),
           Text(
             key: const Key('tsm-which-answer'),

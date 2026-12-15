@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- The theme resource (tsm_i18n3): installed at start
+  (`tomSecretsLoadTheme`), and in every test (`test/flutter_test_config.dart`).
+
 - Tom Core's text resources and UI authorization (tsm_i18n2): depends on
   tom_flutter_ui and tom_core_kernel; `lib/resources/tom_secrets_mobile_en.json`
   and `tom_secrets_mobile_auth.json`; `buildkit :tom-resources` assembles

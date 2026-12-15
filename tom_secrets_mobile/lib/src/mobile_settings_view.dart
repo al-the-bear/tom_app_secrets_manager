@@ -137,7 +137,7 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
     id: key,
     // Padded so stacked dropdowns stand the spacing scale apart (tsm_ux6).
     child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: TomSecretsSpacing.xs),
+      padding: EdgeInsets.symmetric(vertical: TomSecretsSpacing.xs),
       child: ListTile(
         title: Text(title),
         trailing: DropdownButton<int>(
@@ -198,11 +198,11 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
         ),
         if (os.message case final m?)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsets.symmetric(horizontal: TomSecretsSpacing.l),
             child: Text(m),
           ),
         const Divider(),
-        const Padding(
+        Padding(
           padding: EdgeInsets.symmetric(
             horizontal: TomSecretsSpacing.l,
             vertical: TomSecretsSpacing.xs,
@@ -434,8 +434,8 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
         const Divider(),
         // The quick-unlock PIN, held in the engine's memory (part-app,
         // Unlocking).
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: TomSecretsSpacing.l),
           child: TomSecretsUnlockSettings(showBiometric: false),
         ),
       ],
@@ -488,7 +488,7 @@ class _AddFileVaultDialogState extends State<_AddFileVaultDialog> {
           decoration: const InputDecoration(labelText: 'Vault name'),
         ),
         // Clear of the next field's floating label.
-        const SizedBox(height: 12),
+        SizedBox(height: TomSecretsSpacing.m),
         TomSecretsPasswordInput(
           fieldKey: const Key('tsm-mobile-file-vault-password'),
           controller: _password,
@@ -522,7 +522,7 @@ Future<void> tomSecretsOpenMobileShares(BuildContext context) =>
           key: const Key('tsm-mobile-shares-page'),
           appBar: AppBar(title: const Text('Shares')),
           body: ListView(
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.all(TomSecretsSpacing.m),
             children: const [TomSecretsSharesSection()],
           ),
         ),

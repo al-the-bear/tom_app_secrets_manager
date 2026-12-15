@@ -11,7 +11,8 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:tom_secrets_ui/tom_secrets_ui.dart' show TomSecretsCodeScanner;
+import 'package:tom_secrets_ui/tom_secrets_ui.dart'
+    show TomSecretsSpacing, TomSecretsCodeScanner;
 
 /// [TomSecretsCodeScanner] over `mobile_scanner`: a full-screen camera page
 /// that closes on the first QR code it reads.
@@ -71,7 +72,7 @@ class _ScanPageState extends State<_ScanPage> {
       onDetect: _detected,
       errorBuilder: (context, error) => Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(TomSecretsSpacing.xl),
           child: Text(
             error.errorCode == MobileScannerErrorCode.permissionDenied
                 ? 'The camera is not allowed. Allow it in the system '
