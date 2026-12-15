@@ -424,10 +424,13 @@ class TomSecretsPairingModel extends ChangeNotifier {
     List<String> names(Object? list) => [
       for (final v in (list as List? ?? const []).cast<Map>()) '${v['name']}',
     ];
+    final server = (answer['server'] as Map?) ?? const {};
     return TomSecretsServerVaults(
       served: names(answer['vaults']),
       available: names(answer['available']),
       version: answer['version'] as int?,
+      readOnly: server['readOnly'] == true,
+      relays: [for (final r in (server['relays'] as List? ?? const [])) '$r'],
     );
   }
 
@@ -494,6 +497,22 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// The device record of [host], or null.
   TomSecretsDeviceRecord? deviceRecord(String host) =>
       _devices.where((d) => d.device == host).firstOrNull;
+
+  /// The server [host] writes to no repository when [readOnly], sending its
+  /// waiting requests and audit through [relays] (protocol.md 6.14,
+  /// `host.keys.set`).
+  Future<void> setServerReadOnly(
+    String host, {
+    required bool readOnly,
+    required List<String> relays,
+  }) async {
+    await connection.request('host.keys.set', {
+      'host': host,
+      'readOnly': readOnly,
+      'relays': relays,
+    });
+    await loadDevices();
+  }
 
   /// The server [host] serves the vaults [names] from now on: its key file
   /// written by this device (`host.keys.set`).
@@ -992,6 +1011,8 @@ final class TomSecretsServerVaults {
     required this.served,
     required this.available,
     this.version,
+    this.readOnly = false,
+    this.relays = const [],
   });
 
   /// The vaults the server serves.
@@ -1002,6 +1023,13 @@ final class TomSecretsServerVaults {
 
   /// The key file's version, or null when there is none yet.
   final int? version;
+
+  /// Whether its key file says it writes to no repository (protocol.md
+  /// 6.14).
+  final bool readOnly;
+
+  /// The relay servers it sends its waiting requests and audit through.
+  final List<String> relays;
 }
 
 /// The state a host this device approves for sent over its approval link

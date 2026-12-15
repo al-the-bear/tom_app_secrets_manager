@@ -2091,6 +2091,20 @@ and Contents write. The token for a repository that holds no vault is
 kept in the primary vault, so each of your devices writes the control
 files there. "Folder in it" puts them in a folder of the repository.
 
+**A read-only server.** A server paired or made from now on is
+read-only: it writes to no repository, so the token it holds only needs to
+read, and a save on it is refused (edit its vaults here). Its line says
+"read-only" with the relays it sends through. **"Read-only…"** on its line
+switches it and ticks those relays: the relay servers of Sharing › Relays
+this device keeps an instance token for. A read-only server sends its
+waiting requests and audit over the approval link while this device is
+connected, else into this device's mailbox on those relays, which this
+device reads at each sync and while "Watch my servers" is on: the requests
+show under Clients › Waiting on a server as from any server, and the audit
+goes into the audit log. With neither, a request waits with its approval
+code (Clients › Approval code). Your answers reach it through its key file
+as always.
+
 **Moving a server's control files.** A server paired before control
 locations keeps its files beside the primary; its line says "control files
 beside the primary (L0): move them". **"Control location…"** on its line
@@ -2098,7 +2112,8 @@ opens the same dialog and moves them: this device writes its key file at
 the new place and leaves the old one pointing there, the server follows
 at its next fetch without a stop, and the old files are deleted once it
 reported the new place (its line reads "moving" until then). The dialog
-that follows offers **"Cut the primary's history"**, which compacts the
+that follows offers **"Make it read-only…"** for a server that still
+writes, and **"Cut the primary's history"**, which compacts the
 primary's repository so its history no longer holds them either. On a
 server, `tsm doctor` names what is left to move.
 

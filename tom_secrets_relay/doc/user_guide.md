@@ -158,6 +158,15 @@ Reading a mailbox needs the recipient's proof in either mode: the relay
 answers a challenge with a token encrypted to the recipient's member key,
 which only the member can decrypt.
 
+A device has a mailbox too: a read-only server (Tom Secrets Manager's
+protocol.md 6.14) puts its waiting requests and audit into the mailbox of
+each of its approver devices, named by the device's slot key, which is the
+same hybrid type as a member key. The relay treats it as any recipient:
+the server puts with the instance token its key file carries, the device
+proves its slot key, then lists, fetches and deletes. A server sends at
+most one package per waiting request and one audit batch per five
+minutes, well within its limits.
+
 This diagram shows the mailbox's exchange: the sender's service puts the
 package with its instance token; the recipient proves its member key, then
 lists, fetches and deletes.

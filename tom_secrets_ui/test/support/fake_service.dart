@@ -827,7 +827,16 @@ final class FakeService implements TomSecretsAdminChannel {
           throw TomSecretsAdminException('not_found', 'no server $host');
         }
         if (op == 'host.keys.set') {
-          serverVaults[host] = [for (final n in args['vaults']! as List) '$n'];
+          hostKeysSets.add(args);
+          if (args['vaults'] case final List vaults) {
+            serverVaults[host] = [for (final n in vaults) '$n'];
+          }
+          if (args['readOnly'] case final bool readOnly) {
+            serverReadOnly[host] = readOnly;
+          }
+          if (args['relays'] case final List relays) {
+            serverRelays[host] = [for (final r in relays) '$r'];
+          }
           serverKeysVersions[host] = (serverKeysVersions[host] ?? 0) + 1;
           return {'op': 'ok', 'version': serverKeysVersions[host]};
         }
@@ -841,6 +850,12 @@ final class FakeService implements TomSecretsAdminChannel {
             'vaults': [
               for (final n in served) {'name': n, 'locator': 'file:/demo/$n'},
             ],
+          },
+          'server': {
+            'control': 'file:/demo',
+            'layout': 'per_server',
+            'readOnly': serverReadOnly[host] ?? false,
+            'relays': serverRelays[host] ?? const <String>[],
           },
           'available': [
             for (final n in serverVaultsAvailable)
@@ -2026,6 +2041,13 @@ final class FakeService implements TomSecretsAdminChannel {
 
   /// The vaults each server in server mode is given (`host.keys.set`).
   final Map<String, List<String>> serverVaults = {};
+
+  /// The `host.keys.set` requests, as sent.
+  final List<Map<String, Object?>> hostKeysSets = [];
+
+  /// Each server's read-only flag and relays (protocol.md 6.14).
+  final Map<String, bool> serverReadOnly = {};
+  final Map<String, List<String>> serverRelays = {};
 
   /// The `host.control.move` requests, as sent.
   final List<Map<String, Object?>> controlMoves = [];

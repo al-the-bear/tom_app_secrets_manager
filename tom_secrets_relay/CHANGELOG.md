@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.2
+
+- A device's mailbox (tom_secrets_manager tsm_next0c): a read-only server's
+  waiting requests and audit reach an approver device through its mailbox,
+  named by its slot key as a hybrid recipient; the relay takes it as any
+  recipient, nothing changed in it. Tested end to end with the real client
+  (`test/server_mail_test.dart`); the user guide says it.
+
 ## 0.4.1
 
 - On tom_core_server 1.13.0 and tom_core_kernel 1.15.1, whose shared types

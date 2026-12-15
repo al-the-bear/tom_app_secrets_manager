@@ -1199,6 +1199,64 @@ void main() {
     );
   });
 
+  testWidgets('Read-only… makes a server read-only through the relays this '
+      'device keeps a token for; its line says so (protocol.md 6.14)', (
+    tester,
+  ) async {
+    service.pairedDevices.add(
+      TomSecretsDeviceRecord(
+        device: 'srv',
+        paired: DateTime.utc(2026, 11, 2),
+        outerKey: 'demo-slot-key',
+        serverMode: true,
+        control: 'github:demo-owner/srv-control',
+        layout: TomSecretsServerLayout.perServer,
+      ),
+    );
+    service.serverVaults['srv'] = ['team'];
+    service.serverKeysVersions['srv'] = 3;
+    service.relayTokens['tsm:https://relay.example'] = 'demo-relay-token';
+    await host.preferences.write(
+      TomSecretsRelaySettings.listKey,
+      jsonEncode([
+        'tsm:https://relay.example',
+        'tsm:https://other.example',
+        'wormhole:wss://relay.magic-wormhole.io:4000/v1',
+      ]),
+    );
+    await pairingScreen(tester);
+    expect(find.textContaining('read-only'), findsNothing);
+    await tester.tap(find.byKey(const Key('tsm-paired-read-only-srv')));
+    await wait(tester, 3);
+    expect(find.byKey(const Key('tsm-read-only')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-read-only-on')));
+    await tester.pumpAndSettle();
+    // Only the relay server this device keeps a token for.
+    expect(
+      find.byKey(const Key('tsm-read-only-relay-tsm:https://relay.example')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('tsm-read-only-relay-tsm:https://other.example')),
+      findsNothing,
+    );
+    await tester.tap(
+      find.byKey(const Key('tsm-read-only-relay-tsm:https://relay.example')),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-read-only-save')));
+    await wait(tester, 3);
+    expect(service.hostKeysSets.last, {
+      'host': 'srv',
+      'readOnly': true,
+      'relays': ['tsm:https://relay.example'],
+    });
+    expect(
+      find.textContaining('read-only, through tsm:https://relay.example'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets("a server's key file and vaults as it sent them over the link "
       "(protocol.md 9.7): offline with the cached copy's time and age, in red; "
       'a new state follows the host_state event; a closed link says as of when '

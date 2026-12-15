@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.72
+
+- Read-only servers (tsm_next0c, protocol.md 6.14): a server paired or made
+  from now on writes to no repository; the Pairing screen's "Read-only…"
+  switches it and names its relays. Its waiting requests and audit reach
+  this device over the approval link or this device's relay mailbox, which
+  the service it carries (0.66.0) reads. With tom_secrets_core 0.2.82.
+
 ## 0.1.71
 
 - A server's control location (tsm_next0b, protocol.md 6.14): the Pairing

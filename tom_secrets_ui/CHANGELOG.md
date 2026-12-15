@@ -2,6 +2,12 @@
 
 ## 0.1.0
 
+- Read-only servers (tsm_next0c, protocol.md 6.14): Pairing › a server ›
+  "Read-only…" switches it and ticks the relays it sends its waiting
+  requests and audit through (the tsm: relays this device keeps an
+  instance token for, `host.keys.set {readOnly, relays}`); a server's line
+  says "read-only, through …"; a server moved off the primary's repository
+  is offered "Make it read-only…".
 - A server's control location (tsm_next0b, protocol.md 6.14): the
   control-location dialog (`showTomSecretsControlLocationDialog`: L1–L4
   with their trade-offs, L1 recommended, L2 for several instances; a vault

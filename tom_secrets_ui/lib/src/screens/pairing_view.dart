@@ -682,6 +682,11 @@ class _PairingState extends TomState<TomSecretsPairingView> {
                               _ => 'serves',
                             },
                       'served': _model.serversVaults[d.device]?.served,
+                      // Read-only (protocol.md 6.14), with its relays.
+                      'readOnly':
+                          d.serverMode &&
+                          (_model.serversVaults[d.device]?.readOnly ?? false),
+                      'relays': _model.serversVaults[d.device]?.relays,
                       // Moved into server mode while it held the primary:
                       // its keys are to be rotated once it switched.
                       'heldPrimary': d.isRevoked ? null : date(d.heldPrimary),
@@ -770,6 +775,16 @@ class _PairingState extends TomState<TomSecretsPairingView> {
                             () => _securityProfile(d),
                           ),
                         ),
+                        if (d.serverMode &&
+                            _model.serversVaults.containsKey(d.device))
+                          TomTextButton(
+                            tomId: 'pairing.devices.readOnlyButton',
+                            key: Key('tsm-paired-read-only-${d.device}'),
+                            onPressed: _actions.trigger(
+                              'pairing.devices.readOnlyButton',
+                              () => _readOnly(d),
+                            ),
+                          ),
                         if (d.serverMode &&
                             _model.serversVaults.containsKey(d.device))
                           TomTextButton(
@@ -1086,7 +1101,7 @@ class _PairingState extends TomState<TomSecretsPairingView> {
       return;
     }
     if (!mounted) return;
-    final compact = await TomDialogs.showDialog<bool>(
+    final next = await TomDialogs.showDialog<String>(
       context: context,
       builder: (context) {
         final actions = TomSecretsActions();
@@ -1107,9 +1122,20 @@ class _PairingState extends TomState<TomSecretsPairingView> {
               key: const Key('tsm-control-moved-close'),
               onPressed: actions.trigger(
                 'common.closeButton',
-                () => Navigator.of(context).pop(false),
+                () => Navigator.of(context).pop('close'),
               ),
             ),
+            // A server moved off the primary's repository is offered the
+            // read-only switch (protocol.md 6.14).
+            if (!(_model.serversVaults[d.device]?.readOnly ?? true))
+              TomTextButton(
+                tomId: 'pairing.controlMoved.readOnlyButton',
+                key: const Key('tsm-control-moved-read-only'),
+                onPressed: actions.trigger(
+                  'pairing.controlMoved.readOnlyButton',
+                  () => Navigator.of(context).pop('readOnly'),
+                ),
+              ),
             if (d.control == null &&
                 context.read<TomSecretsSession>().primaryRepository != null)
               TomFilledButton(
@@ -1117,18 +1143,139 @@ class _PairingState extends TomState<TomSecretsPairingView> {
                 key: const Key('tsm-control-moved-compact'),
                 onPressed: actions.trigger(
                   'pairing.controlMoved.compactButton',
-                  () => Navigator.of(context).pop(true),
+                  () => Navigator.of(context).pop('compact'),
                 ),
               ),
           ],
         );
       },
     );
-    if (compact != true || !mounted) return;
+    if (next == 'readOnly' && mounted) {
+      final now = _model.deviceRecord(d.device);
+      if (now != null) await _readOnly(now);
+      return;
+    }
+    if (next != 'compact' || !mounted) return;
     final repository = context.read<TomSecretsSession>().primaryRepository;
     if (repository == null) return;
     try {
       await _model.compactPrimary(repository);
+    } on TomSecretsAdminException catch (e) {
+      _say(error: tomSecretsDescribeAdminError(e));
+    }
+  }
+
+  /// "Read-only…" on a server (protocol.md 6.14): whether it writes to no
+  /// repository, and the relay servers it sends its waiting requests and
+  /// audit through (those of this device's relays it keeps an instance
+  /// token for).
+  Future<void> _readOnly(TomSecretsDeviceRecord d) async {
+    final current = _model.serversVaults[d.device];
+    if (current == null) return;
+    final known = [
+      for (final r in _relays.relays)
+        if (r.text.startsWith('tsm:')) r,
+    ];
+    Map<TomSecretsRelayId, bool> kept;
+    try {
+      kept = await tomSecretsRelayTokensKept(_model.connection, known);
+    } on TomSecretsAdminException {
+      kept = const {};
+    }
+    if (!mounted) return;
+    final offered = [
+      for (final r in known)
+        if (kept[r] ?? false) r.text,
+    ];
+    var readOnly = current.readOnly;
+    final chosen = {...current.relays};
+    final answer = await TomDialogs.showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final scope = ScopeCapture();
+        return StatefulBuilder(
+          builder: scope.wrap2((BuildContext context, StateSetter setDialog) {
+            final actions = TomSecretsActions();
+            return TomAlertDialog(
+              tomId: 'pairing.readOnly.readOnlyDialog',
+              params: {'device': d.device},
+              key: const Key('tsm-read-only'),
+              content: SizedBox(
+                width: 520,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TomText(
+                      tomId: 'pairing.readOnly.explanationText',
+                      params: {'device': d.device},
+                    ),
+                    TomCheckboxListTile(
+                      tomId: 'pairing.readOnly.readOnlyCheckbox',
+                      key: const Key('tsm-read-only-on'),
+                      dense: true,
+                      value: readOnly,
+                      onChanged: (on) =>
+                          setDialog(() => readOnly = on ?? false),
+                    ),
+                    if (readOnly) ...[
+                      TomText(tomId: 'pairing.readOnly.relaysText'),
+                      if (offered.isEmpty)
+                        TomText(
+                          tomId: 'pairing.readOnly.noRelayText',
+                          key: const Key('tsm-read-only-no-relay'),
+                        ),
+                      for (final r in offered)
+                        TomCheckboxListTile(
+                          tomId: 'pairing.readOnly.relayCheckbox',
+                          params: {'relay': r},
+                          key: Key('tsm-read-only-relay-$r'),
+                          dense: true,
+                          value: chosen.contains(r),
+                          onChanged: (on) => setDialog(() {
+                            if (on ?? false) {
+                              chosen.add(r);
+                            } else {
+                              chosen.remove(r);
+                            }
+                          }),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TomTextButton(
+                  tomId: 'common.cancelButton',
+                  onPressed: actions.trigger(
+                    'common.cancelButton',
+                    () => Navigator.of(context).pop(false),
+                  ),
+                ),
+                TomFilledButton(
+                  tomId: 'common.saveButton',
+                  key: const Key('tsm-read-only-save'),
+                  onPressed: actions.trigger(
+                    'common.saveButton',
+                    () => Navigator.of(context).pop(true),
+                  ),
+                ),
+              ],
+            );
+          }),
+        );
+      },
+    );
+    if (answer != true) return;
+    try {
+      await _model.setServerReadOnly(
+        d.device,
+        readOnly: readOnly,
+        relays: [
+          for (final r in offered)
+            if (readOnly && chosen.contains(r)) r,
+        ],
+      );
     } on TomSecretsAdminException catch (e) {
       _say(error: tomSecretsDescribeAdminError(e));
     }
