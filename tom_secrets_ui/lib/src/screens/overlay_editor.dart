@@ -10,16 +10,18 @@
 /// get?" resolves a set of qualifiers step by step; ambiguities are red.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
+import 'package:tom_core_kernel/tom_core_kernel.dart'
+    show ScopeCapture, TomTexts;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../state/overlays.dart';
 import '../state/session_state.dart';
+import '../widgets/actions.dart';
 import '../widgets/protected_field.dart';
 import '../widgets/style.dart';
 import 'vault_browser.dart' show tomSecretsGuarded;
@@ -32,7 +34,7 @@ Future<void> tomSecretsShowOverlayEditor(
   required TomProtectedClipboard clipboard,
 }) {
   final session = context.read<TomSecretsSession>();
-  return showDialog<void>(
+  return TomDialogs.showDialog<void>(
     context: context,
     builder: (_) => ChangeNotifierProvider.value(
       value: session,
@@ -49,9 +51,9 @@ Future<void> tomSecretsShowOverlayEditor(
 }
 
 /// The overlay editor of [entry].
-class TomSecretsOverlayEditor extends StatefulWidget {
+class TomSecretsOverlayEditor extends TomStatefulWidget {
   /// The editor of [entry]; values are copied through [clipboard].
-  const TomSecretsOverlayEditor({
+  TomSecretsOverlayEditor({
     super.key,
     required this.entry,
     required this.clipboard,
@@ -67,7 +69,8 @@ class TomSecretsOverlayEditor extends StatefulWidget {
   State<TomSecretsOverlayEditor> createState() => _OverlayEditorState();
 }
 
-class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
+class _OverlayEditorState extends TomState<TomSecretsOverlayEditor> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final TomSecretsRevealController _reveal = TomSecretsRevealController();
   final TextEditingController _which = TextEditingController();
   String _field = KdbxKeyCommon.PASSWORD.key;
@@ -116,11 +119,10 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
       final winner = row.resolved.winner;
       if (winner == null) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(
-              'No open file serves ${row.dimension}:${row.value}; open it '
-              'under Environments.',
-            ),
+          TomSnackBar(
+            tomId: 'overlays.matrix.noFileMessage',
+            scope: widget.constructionScope,
+            params: {'dimension': row.dimension, 'value': row.value},
           ),
         );
         return;
@@ -162,13 +164,15 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
     final model = session.resolution;
     final base = model.indexed(widget.entry.store, widget.entry.uuid);
     final theme = Theme.of(context);
+    String text(String id, String key) =>
+        TomCtr.text(TomCtr.resolvePath(id, TomScope.current), key);
     if (base == null) {
-      return const Center(child: Text('The entry is no longer open.'));
+      return Center(child: TomText(tomId: 'overlays.goneText'));
     }
     final readOnly = session.readOnlyReason(base.store);
     final rows = model.matrix(base);
@@ -204,15 +208,27 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
                   children: [
                     const Icon(Icons.layers_rounded, size: 20),
                     SizedBox(width: TomSecretsSpacing.s),
-                    Text('Overlays of ', style: theme.textTheme.titleMedium),
+                    TomText(
+                      tomId: 'overlays.header.titleText',
+                      style: theme.textTheme.titleMedium,
+                    ),
                     Flexible(
-                      child: Text(
-                        base.entry.label ?? '(untitled)',
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
+                      child: switch (base.entry.label) {
+                        final label? => Text(
+                          label,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
+                        null => TomText(
+                          tomId: 'overlays.header.untitledText',
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      },
                     ),
                     SizedBox(width: TomSecretsSpacing.s),
                     TomSecretsChip(
@@ -223,11 +239,14 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
                   ],
                 ),
               ),
-              IconButton(
+              TomIconButton(
+                tomId: 'overlays.header.closeIconButton',
                 key: const Key('tsm-overlay-close'),
-                tooltip: 'Close',
                 icon: const Icon(Icons.close),
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: _actions.trigger(
+                  'overlays.header.closeIconButton',
+                  () => Navigator.of(context).pop(),
+                ),
               ),
             ],
           ),
@@ -241,19 +260,25 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
           ),
           child: Row(
             children: [
-              Text('Clients name it ', style: theme.textTheme.bodySmall),
+              TomText(
+                tomId: 'overlays.reference.namedText',
+                style: theme.textTheme.bodySmall,
+              ),
               SelectableText(
                 model.referenceOf(base),
                 key: const Key('tsm-overlay-reference'),
                 style: tomSecretsMonospace(fontSize: 12),
               ),
-              IconButton(
-                tooltip: 'Copy the reference',
+              TomIconButton(
+                tomId: 'overlays.reference.copyIconButton',
                 iconSize: 16,
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.copy),
-                onPressed: () => Clipboard.setData(
-                  ClipboardData(text: model.referenceOf(base)),
+                onPressed: _actions.trigger(
+                  'overlays.reference.copyIconButton',
+                  () => Clipboard.setData(
+                    ClipboardData(text: model.referenceOf(base)),
+                  ),
                 ),
               ),
               const Spacer(),
@@ -264,8 +289,9 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
                 ),
                 SizedBox(width: TomSecretsSpacing.l),
               ],
-              const Text('Field '),
-              DropdownButton<String>(
+              TomText(tomId: 'overlays.reference.fieldText'),
+              TomDropdownButton<String>(
+                tomId: 'overlays.reference.fieldSelect',
                 key: const Key('tsm-overlay-field'),
                 value: _field,
                 isDense: true,
@@ -292,13 +318,13 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
             children: [
               _MatrixRowView(
                 cell: 'shared',
-                label: 'shared entry',
+                label: text('overlays.matrix.sharedText', 'label'),
                 labelStyle: const TextStyle(fontWeight: FontWeight.w600),
                 value: _text(base.entry),
                 protected:
                     base.entry.getString(KdbxKey(_field)) is ProtectedValue,
-                source: const TomSecretsChip(
-                  'the shared entry',
+                source: TomSecretsChip(
+                  text('overlays.source.sharedChip', 'label'),
                   icon: Icons.inventory_2_outlined,
                 ),
                 reveal: _reveal,
@@ -319,9 +345,12 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
                     TomSecretsSpacing.xs,
                     TomSecretsSpacing.xs,
                   ),
-                  child: Text(
-                    '$dimension · priority '
-                    '${dimensionOrder.indexOf(dimension) + 1}',
+                  child: TomText(
+                    tomId: 'overlays.matrix.dimensionText',
+                    params: {
+                      'dimension': dimension,
+                      'priority': dimensionOrder.indexOf(dimension) + 1,
+                    },
                     style: theme.textTheme.labelLarge?.copyWith(
                       color: theme.colorScheme.primary,
                     ),
@@ -363,6 +392,9 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
     String? readOnly,
   ) {
     final session = context.read<TomSecretsSession>();
+    // One set of actions per row: an action runs the callback its trigger
+    // was last built with.
+    final actions = TomSecretsActions(widget.constructionScope);
     final cell = '${row.dimension}:${row.value}';
     final winner = row.resolved.winner;
     final own = row.ownOverlay;
@@ -388,20 +420,24 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
       onCancel: () => setState(() => _editing = null),
       menu: own == null || readOnly != null
           ? null
-          : PopupMenuButton<String>(
+          : TomPopupMenuButton<String>(
+              tomId: 'overlays.matrix.overlaySelect',
               key: Key('tsm-matrix-menu-$cell'),
-              tooltip: 'Overlay',
               iconSize: 18,
-              onSelected: (_) => tomSecretsGuarded(
-                context,
-                () => session.deleteEntries([
-                  TomSecretsEntryRef(own.store, own.entry.uuid),
-                ]),
-              ),
-              itemBuilder: (_) => const [
-                PopupMenuItem(
+              itemBuilder: (_) => [
+                TomPopupMenuItem(
+                  tomId: 'overlays.matrix.removeMenuItem',
                   value: 'remove',
-                  child: Text('Remove the overlay'),
+                  onTap: actions.trigger(
+                    'overlays.matrix.removeMenuItem',
+                    () => tomSecretsGuarded(
+                      context,
+                      () => session.deleteEntries([
+                        TomSecretsEntryRef(own.store, own.entry.uuid),
+                      ]),
+                    ),
+                  ),
+                  child: TomText(tomId: 'overlays.matrix.removeMenuItem'),
                 ),
               ],
             ),
@@ -410,8 +446,8 @@ class _OverlayEditorState extends State<TomSecretsOverlayEditor> {
 }
 
 /// One line of the matrix: the value name, the value cell and the source.
-class _MatrixRowView extends StatelessWidget {
-  const _MatrixRowView({
+class _MatrixRowView extends TomStatelessWidget {
+  _MatrixRowView({
     super.key,
     required this.cell,
     required this.label,
@@ -447,8 +483,12 @@ class _MatrixRowView extends StatelessWidget {
   final Widget? menu;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final theme = Theme.of(context);
+    final scope = ScopeCapture();
+    final actions = TomSecretsActions();
+    String textOf(String id, [Map<String, Object?>? params]) =>
+        TomCtr.text(TomCtr.resolvePath(id, TomScope.current), 'label', params);
     final Widget valueCell;
     if (editing) {
       valueCell = Row(
@@ -457,50 +497,72 @@ class _MatrixRowView extends StatelessWidget {
             // A protected value: paste only while masked (tsm_ux14).
             child: TomSecretsMaskGuard(
               masked: protected && reveal.revealed != cell,
-              child: TextField(
-                key: Key('tsm-matrix-edit-$cell'),
-                controller: edit,
-                autofocus: true,
-                obscureText: protected && reveal.revealed != cell,
-                contextMenuBuilder: tomSecretsMaskedContextMenu(
-                  masked: protected && reveal.revealed != cell,
+              child: tomSecretsGraded(
+                context,
+                'overlays.cell.valueField',
+                () => TextField(
+                  key: Key('tsm-matrix-edit-$cell'),
+                  controller: edit,
+                  autofocus: true,
+                  obscureText: protected && reveal.revealed != cell,
+                  contextMenuBuilder: tomSecretsMaskedContextMenu(
+                    masked: protected && reveal.revealed != cell,
+                  ),
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  style: tomSecretsMonospace(fontSize: 13),
+                  decoration: const InputDecoration(isDense: true),
+                  onSubmitted: (_) => switch (onCommit) {
+                    final commit? => actions.trigger(
+                      'overlays.cell.saveIconButton',
+                      commit,
+                    )(),
+                    null => null,
+                  },
                 ),
-                autocorrect: false,
-                enableSuggestions: false,
-                style: tomSecretsMonospace(fontSize: 13),
-                decoration: const InputDecoration(isDense: true),
-                onSubmitted: (_) => onCommit?.call(),
               ),
             ),
           ),
-          IconButton(
+          TomIconButton(
+            tomId: 'overlays.cell.saveIconButton',
             key: Key('tsm-matrix-save-$cell'),
-            tooltip: 'Save',
             iconSize: 18,
             icon: const Icon(Icons.check),
-            onPressed: onCommit,
+            onPressed: switch (onCommit) {
+              final commit? => actions.trigger(
+                'overlays.cell.saveIconButton',
+                commit,
+              ),
+              null => null,
+            },
           ),
-          IconButton(
-            tooltip: 'Cancel',
+          TomIconButton(
+            tomId: 'overlays.cell.cancelIconButton',
             iconSize: 18,
             icon: const Icon(Icons.close),
-            onPressed: onCancel,
+            onPressed: actions.trigger(
+              'overlays.cell.cancelIconButton',
+              onCancel,
+            ),
           ),
         ],
       );
     } else {
       valueCell = ListenableBuilder(
         listenable: reveal,
-        builder: (context, _) {
+        builder: scope.wrap2((context, _) {
           final shown = !protected || reveal.revealed == cell;
           final text = value.isEmpty
-              ? (inherited ? '' : '(empty)')
+              ? (inherited ? '' : textOf('overlays.cell.emptyText'))
               : shown
               ? value
               : '•' * 10;
           return InkWell(
             key: Key('tsm-matrix-cell-$cell'),
-            onTap: onTap,
+            onTap: switch (onTap) {
+              final tap? => actions.trigger('overlays.cell.editAction', tap),
+              null => null,
+            },
             child: Container(
               padding: EdgeInsets.symmetric(
                 horizontal: TomSecretsSpacing.s,
@@ -526,9 +588,11 @@ class _MatrixRowView extends StatelessWidget {
                     child: TomSecretsNoSelect(
                       child: Text(
                         text.isEmpty
-                            ? 'click to give it its own value'
+                            ? textOf('overlays.cell.ownValueText')
                             : inherited
-                            ? '$text  (inherited)'
+                            ? textOf('overlays.cell.inheritedText', {
+                                'value': text,
+                              })
                             : text,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -546,29 +610,46 @@ class _MatrixRowView extends StatelessWidget {
                     ),
                   ),
                   if (protected && value.isNotEmpty) ...[
-                    IconButton(
-                      key: Key('tsm-matrix-reveal-$cell'),
-                      tooltip: shown ? 'Hide' : 'Reveal for 30 seconds',
-                      iconSize: 16,
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(
-                        shown ? Icons.visibility_off : Icons.visibility,
+                    if (shown)
+                      TomIconButton(
+                        tomId: 'overlays.cell.hideIconButton',
+                        key: Key('tsm-matrix-reveal-$cell'),
+                        iconSize: 16,
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.visibility_off),
+                        onPressed: actions.trigger(
+                          'overlays.cell.hideIconButton',
+                          () => reveal.toggle(cell),
+                        ),
+                      )
+                    else
+                      TomIconButton(
+                        tomId: 'overlays.cell.revealIconButton',
+                        key: Key('tsm-matrix-reveal-$cell'),
+                        iconSize: 16,
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.visibility),
+                        onPressed: actions.trigger(
+                          'overlays.cell.revealIconButton',
+                          () => reveal.toggle(cell),
+                        ),
                       ),
-                      onPressed: () => reveal.toggle(cell),
-                    ),
-                    IconButton(
-                      tooltip: 'Copy (cleared after 30 seconds)',
+                    TomIconButton(
+                      tomId: 'overlays.cell.copyIconButton',
                       iconSize: 16,
                       visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.copy),
-                      onPressed: () => unawaited(clipboard.copy(value)),
+                      onPressed: actions.trigger(
+                        'overlays.cell.copyIconButton',
+                        () => clipboard.copy(value),
+                      ),
                     ),
                   ],
                 ],
               ),
             ),
           );
-        },
+        }),
       );
     }
     return Padding(
@@ -597,19 +678,21 @@ class _MatrixRowView extends StatelessWidget {
 }
 
 /// Where a row's value comes from, as a chip; ambiguous in red.
-class _SourceChip extends StatelessWidget {
-  const _SourceChip(this.resolved, this.base);
+class _SourceChip extends TomStatelessWidget {
+  _SourceChip(this.resolved, this.base);
 
   final TomSecretsResolved resolved;
   final TomSecretsIndexedEntry base;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final winner = resolved.winner;
+    String text(String id, [Map<String, Object?>? params]) =>
+        TomCtr.text(TomCtr.resolvePath(id, TomScope.current), 'label', params);
     return switch (resolved.source) {
-      TomSecretsValueSource.shared => const TomSecretsChip(
-        'the shared entry',
+      TomSecretsValueSource.shared => TomSecretsChip(
+        text('overlays.source.sharedChip'),
         icon: Icons.inventory_2_outlined,
       ),
       TomSecretsValueSource.overlay => TomSecretsChip(
@@ -618,27 +701,37 @@ class _SourceChip extends StatelessWidget {
         icon: Icons.layers_rounded,
       ),
       TomSecretsValueSource.otherFile => TomSecretsChip(
-        '${winner!.store}\'s file',
+        text('overlays.source.otherFileChip', {'store': winner!.store}),
         colour: tomSecretsVaultColour(winner.store),
         icon: Icons.description_outlined,
       ),
-      TomSecretsValueSource.none => const TomSecretsChip(
-        'no value',
+      TomSecretsValueSource.none => TomSecretsChip(
+        text('overlays.source.noneChip'),
         icon: Icons.block,
       ),
-      TomSecretsValueSource.ambiguous => Tooltip(
-        message: [
-          for (final t in resolved.tied)
-            '${t.store}/${t.pathText} ${t.bindings}',
-        ].join('\n'),
+      TomSecretsValueSource.ambiguous => TomTooltip(
+        tomId: 'overlays.source.tiedTooltip',
+        params: {
+          'tied': [
+            for (final t in resolved.tied)
+              {
+                'store': t.store,
+                'path': t.pathText,
+                'bindings': '${t.bindings}',
+              },
+          ],
+        },
         child: TomSecretsChip(
-          'ambiguous: ${resolved.tied.length} rank equal',
+          TomTexts().count(
+            'overlays.source.ambiguousMessage',
+            resolved.tied.length,
+          ),
           colour: scheme.error,
           icon: Icons.error_outline,
         ),
       ),
       TomSecretsValueSource.malformed => TomSecretsChip(
-        resolved.error ?? 'refused',
+        resolved.error ?? text('overlays.source.refusedChip'),
         colour: scheme.error,
         icon: Icons.error_outline,
       ),
@@ -653,8 +746,8 @@ String tomSecretsOverlayLabel(TomSecretsIndexedEntry e) => [
 ].join(', ');
 
 /// "Which value does … get?": qualifiers in, the resolution step by step out.
-class _WhichBox extends StatelessWidget {
-  const _WhichBox({
+class _WhichBox extends TomStatelessWidget {
+  _WhichBox({
     required this.controller,
     required this.error,
     required this.answer,
@@ -673,36 +766,36 @@ class _WhichBox extends StatelessWidget {
   final VoidCallback onResolve;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final theme = Theme.of(context);
     final answer = this.answer;
     final bad = TextStyle(color: theme.colorScheme.error);
+    final actions = TomSecretsActions();
+    final resolve = actions.trigger('overlays.which.resolveButton', onResolve);
+    String text(String id, String key, [Map<String, Object?>? params]) =>
+        TomCtr.text(TomCtr.resolvePath(id, TomScope.current), key, params);
     return TomSecretsSection(
-      title: 'Which value does … get?',
+      title: text('overlays.which.whichSection', 'title'),
       icon: Icons.help_outline_rounded,
       children: [
         Row(
           children: [
             Expanded(
-              child: TextField(
+              child: TomTextField(
+                tomId: 'overlays.which.qualifiersSearchField',
                 key: const Key('tsm-which-input'),
                 controller: controller,
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: '[env:prod,host:server1]',
-                  helperText:
-                      'dimensions not named take their default '
-                      '(${dimensions.join(', ')})',
-                  errorText: error,
-                ),
-                onSubmitted: (_) => onResolve(),
+                params: {'dimensions': dimensions},
+                decoration: InputDecoration(isDense: true, errorText: error),
+                onSubmitted: (_) => resolve(),
               ),
             ),
             SizedBox(width: TomSecretsSpacing.s),
-            FilledButton.tonal(
+            TomFilledButton(
+              tomId: 'overlays.which.resolveButton',
               key: const Key('tsm-which-resolve'),
-              onPressed: onResolve,
-              child: const Text('Resolve'),
+              tonal: true,
+              onPressed: resolve,
             ),
           ],
         ),
@@ -710,18 +803,27 @@ class _WhichBox extends StatelessWidget {
           SizedBox(height: TomSecretsSpacing.m),
           Text(answer.reference, style: tomSecretsMonospace(fontSize: 12)),
           SizedBox(height: TomSecretsSpacing.s),
-          Text('1. The request', style: theme.textTheme.labelLarge),
+          TomText(
+            tomId: 'overlays.which.requestText',
+            style: theme.textTheme.labelLarge,
+          ),
           Wrap(
             spacing: TomSecretsSpacing.s,
             runSpacing: TomSecretsSpacing.s,
             children: [
               for (final MapEntry(:key, :value) in answer.request.entries)
-                TomSecretsChip('$key = $value'),
+                TomSecretsChip(
+                  text('overlays.which.requestChip', 'label', {
+                    'dimension': key,
+                    'value': value,
+                  }),
+                ),
             ],
           ),
           SizedBox(height: TomSecretsSpacing.s),
-          Text(
-            '2. The candidates (${answer.steps.length})',
+          TomText(
+            tomId: 'overlays.which.candidatesText',
+            params: {'count': answer.steps.length},
             style: theme.textTheme.labelLarge,
           ),
           for (final step in answer.steps)
@@ -739,10 +841,18 @@ class _WhichBox extends StatelessWidget {
                   ),
                   SizedBox(width: TomSecretsSpacing.s),
                   Expanded(
-                    child: Text(
-                      '${step.entry.store}/${step.entry.pathText}'
-                      '${step.entry.bindings.isEmpty ? '' : '  ${_bindings(step.entry)}'}'
-                      '  —  ${step.kept ? 'kept, rank ${step.vector!.join(' ')}' : 'dropped: ${answer.dropReasonOf(step)}'}',
+                    child: TomText(
+                      tomId: 'overlays.which.candidateText',
+                      params: {
+                        'store': step.entry.store,
+                        'path': step.entry.pathText,
+                        'bindings': step.entry.bindings.isEmpty
+                            ? null
+                            : _bindings(step.entry),
+                        'kept': step.kept,
+                        'rank': step.kept ? step.vector!.join(' ') : null,
+                        'reason': step.kept ? null : answer.dropReasonOf(step),
+                      },
                       style: const TextStyle(fontSize: 12),
                     ),
                   ),
@@ -750,29 +860,56 @@ class _WhichBox extends StatelessWidget {
               ),
             ),
           SizedBox(height: TomSecretsSpacing.s),
-          Text('3. The answer', style: theme.textTheme.labelLarge),
-          Text(
-            key: const Key('tsm-which-answer'),
-            switch (answer.source) {
-              TomSecretsValueSource.ambiguous =>
-                'Ambiguous: ${answer.tied.length} entries rank equal; the '
-                    'service refuses the request.',
-              TomSecretsValueSource.none => 'No entry: the request fails.',
-              TomSecretsValueSource.malformed => 'Refused: ${answer.error}',
-              TomSecretsValueSource.shared => '$field from the shared entry.',
-              TomSecretsValueSource.overlay =>
-                '$field from the overlay ${tomSecretsOverlayLabel(answer.winner!)}.',
-              TomSecretsValueSource.otherFile =>
-                '$field from ${answer.winner!.store}\'s file '
-                    '(${answer.winner!.pathText}).',
-            },
-            style: switch (answer.source) {
-              TomSecretsValueSource.ambiguous ||
-              TomSecretsValueSource.malformed ||
-              TomSecretsValueSource.none => bad,
-              _ => const TextStyle(fontWeight: FontWeight.w600),
-            },
+          TomText(
+            tomId: 'overlays.which.answerText',
+            style: theme.textTheme.labelLarge,
           ),
+          switch (answer.source) {
+            TomSecretsValueSource.ambiguous => Text(
+              key: const Key('tsm-which-answer'),
+              TomTexts().count(
+                'overlays.which.ambiguousMessage',
+                answer.tied.length,
+              ),
+              style: bad,
+            ),
+            TomSecretsValueSource.none => TomText(
+              tomId: 'overlays.which.noneText',
+              key: const Key('tsm-which-answer'),
+              style: bad,
+            ),
+            TomSecretsValueSource.malformed => TomText(
+              tomId: 'overlays.which.refusedText',
+              key: const Key('tsm-which-answer'),
+              params: {'error': answer.error},
+              style: bad,
+            ),
+            TomSecretsValueSource.shared => TomText(
+              tomId: 'overlays.which.sharedText',
+              key: const Key('tsm-which-answer'),
+              params: {'field': field},
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            TomSecretsValueSource.overlay => TomText(
+              tomId: 'overlays.which.overlayText',
+              key: const Key('tsm-which-answer'),
+              params: {
+                'field': field,
+                'overlay': tomSecretsOverlayLabel(answer.winner!),
+              },
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            TomSecretsValueSource.otherFile => TomText(
+              tomId: 'overlays.which.otherFileText',
+              key: const Key('tsm-which-answer'),
+              params: {
+                'field': field,
+                'store': answer.winner!.store,
+                'path': answer.winner!.pathText,
+              },
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          },
         ],
       ],
     );

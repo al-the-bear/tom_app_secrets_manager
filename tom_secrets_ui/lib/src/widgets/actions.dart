@@ -28,12 +28,19 @@ class TomSecretsActions {
 
   /// The callback for `onPressed` / `onTap` of the element [id], running
   /// [run] (a `Future` is not awaited) when the action's grade is `full`.
+  ///
+  /// Rows of one list share an element id and so one action: each callback
+  /// sets its own [run] as the action's body right before it triggers it.
   VoidCallback trigger(String id, FutureOr<void> Function() run) {
-    final action = _callbackAction(id)..body = run;
-    return TomActionTrigger<TomActionContext, TomActionUndo>(
+    final action = _callbackAction(id);
+    final trigger = TomActionTrigger<TomActionContext, TomActionUndo>(
       action: action,
       contextBuilder: TomActionContext.new,
-    ).trigger;
+    );
+    return () {
+      action.body = run;
+      trigger.trigger();
+    };
   }
 
   /// The registered action of the element [id].
@@ -96,3 +103,18 @@ TomScope tomSecretsScopeOf(BuildContext context) {
 /// [body] run in [tomSecretsScopeOf] [context].
 T tomSecretsInScopeOf<T>(BuildContext context, T Function() body) =>
     tomSecretsScopeOf(context).runInScope(body);
+
+/// [build]'s widget under the grade of the element [id] (resolved under the
+/// current scope, so in `buildContent`): nothing for `none`, the theme's
+/// read-only or disabled treatment for `read` and `disabled`, as it is for
+/// `full`. For a plain Flutter widget no Tom component can replace
+/// (ui_authorization.md § 4), e.g. a text field that shows no label.
+Widget tomSecretsGraded(
+  BuildContext context,
+  String id,
+  Widget Function() build,
+) => TomThemeScope.applyAuthState(
+  context,
+  TomAuthorization.resolveAuth(TomCtr.resolvePath(id, TomScope.current)!),
+  build,
+);

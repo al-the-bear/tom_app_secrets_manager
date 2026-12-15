@@ -26,6 +26,7 @@ import 'package:tom_secrets_mobile/tom_secrets_mobile.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/demo_vaults.dart';
+import 'support/finders.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -397,7 +398,9 @@ void main() {
       expect(find.text('User name: demo-shopper'), findsOneWidget);
       // On a phone the proposals come from the Autofill service.
       final intro = tester
-          .widget<Text>(find.byKey(const Key('tsm-proposals-intro')))
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-proposals-intro'))),
+          )
           .data!;
       expect(intro, contains('the Autofill service'));
       expect(intro, isNot(contains('browser extension')));
@@ -466,7 +469,11 @@ void main() {
       await wait(tester, 4);
       expect(none.handed, isNull);
       expect(
-        tester.widget<Text>(find.byKey(const Key('tsm-autofill-message'))).data,
+        tester
+            .widget<Text>(
+              inner<Text>(find.byKey(const Key('tsm-autofill-message'))),
+            )
+            .data,
         contains('No login for com.example.other'),
       );
       await tester.tap(find.byKey(const Key('tsm-autofill-close')));
@@ -482,7 +489,11 @@ void main() {
       await tester.pumpWidget(app(unlock: notSetUp));
       await wait(tester, 2);
       expect(
-        tester.widget<Text>(find.byKey(const Key('tsm-autofill-message'))).data,
+        tester
+            .widget<Text>(
+              inner<Text>(find.byKey(const Key('tsm-autofill-message'))),
+            )
+            .data,
         contains('Set Tom Secrets Manager up first'),
       );
       await tester.tap(find.byKey(const Key('tsm-autofill-close')));

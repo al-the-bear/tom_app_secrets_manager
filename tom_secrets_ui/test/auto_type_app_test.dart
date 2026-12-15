@@ -21,6 +21,8 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
 import 'support/scope.dart';
+import 'support/texts.dart';
+import 'support/auth.dart';
 
 final class _Clipboard implements TomClipboardPort {
   final List<String> placed = [];
@@ -328,12 +330,16 @@ void main() {
       }
     }
 
-    Future<void> unlocked(WidgetTester tester) async {
+    Future<void> unlocked(
+      WidgetTester tester, {
+      String scopePath = 'tom_secrets_ui',
+    }) async {
       tester.view.physicalSize = const Size(1700, 1200);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        inPackage(
+        inScopePath(
+          scopePath,
           () => TomSecretsApp(
             host: TomSecretsHost(
               service: FakeHost(service),
@@ -363,6 +369,44 @@ void main() {
       hotkeys.registered[id]!.$2();
       await wait(tester, 4);
     }
+
+    testWidgets('quick access mounted under another scope reads its texts '
+        'there (tsm_i18n5)', (tester) async {
+      installTexts(at: ['a.b']);
+      await unlocked(tester, scopePath: 'a.b');
+      await pressHotkey(tester, 'quick-access');
+      expect(find.byKey(const Key('tsm-quick-access')), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('tsm-quick-access-search')),
+        'main',
+      );
+      await tester.pump();
+      expect(find.byTooltip('Copy the password (Enter)'), findsOneWidget);
+      expect(find.text('Main'), findsWidgets);
+    });
+
+    testWidgets('a policy hides "Copy the password", makes the search '
+        'read-only and refuses Enter (tsm_i18n5)', (tester) async {
+      await installPolicy({
+        'tom_secrets_ui.quickAccess.results.copyPasswordIconButton': 'none',
+        'tom_secrets_ui.quickAccess.search.loginsSearchField': 'read',
+        'tom_secrets_ui.quickAccess.keys.copyPasswordAction': 'none',
+      });
+      await unlocked(tester);
+      await pressHotkey(tester, 'quick-access');
+      expect(find.byKey(const Key('tsm-quick-access')), findsOneWidget);
+      expect(find.byTooltip('Copy the password (Enter)'), findsNothing);
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-quick-access-search'))),
+        findsWidgets,
+      );
+      // A login is listed and selected: Enter would copy its password.
+      expect(find.text('Main'), findsWidgets);
+      final placed = clipboard.placed.length;
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await wait(tester);
+      expect(clipboard.placed.length, placed, reason: 'Enter was refused');
+    });
 
     testWidgets('the default hotkeys are registered; quick access: Enter '
         'copies the password, Shift+Enter the user name, the window hides '

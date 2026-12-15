@@ -595,7 +595,13 @@ The screens are moving onto Tom Core's text resources and UI authorization
 - **Moved so far:** the gate screens, the First run, the service choice, the
   PIN fields, the GitHub sign-in, the rewritten-branch questions, the other
   builds, the main shell and its banners, the password field, the
-  emergency-sheet offer and the root (`TomSecretsApp`). The other screens move
+  emergency-sheet offer and the root (`TomSecretsApp`); the vault browser,
+  the entry editor with its certificate and PGP sections, the attachment
+  viewer, the protected field, the password generator, the overlay editor,
+  Environments, Conflicts and the quick-access popup. The entry types' names
+  and the standard field names are shared texts (`common.entryTypes`,
+  `common.fields`; `tomSecretsTypeNameId`); the KDBX field keys written into
+  vaults stay as they are. The other screens move
   in the following steps; until then a moved widget they construct is wrapped
   in `tomSecretsInScopeOf(context, ...)`, which finds the nearest Tom scope.
 - **A screen's root** extends `TomStatelessWidget` or `TomStatefulWidget` and
@@ -605,7 +611,10 @@ The screens are moving onto Tom Core's text resources and UI authorization
 - **Buttons, menu items and shortcuts** run through `TomSecretsActions`
   (`lib/src/widgets/actions.dart`): `actions.trigger('<the element's id>',
   run)` registers a Tom action at the element's path, so its grade is checked
-  when it is shown and again when it runs.
+  when it is shown and again when it runs; rows of one list share an id,
+  and each row runs its own callback. A plain Flutter widget no Tom
+  component replaces (a text field without a label) is graded with
+  `tomSecretsGraded(context, '<id>', ...)`.
 
 ## The theme
 

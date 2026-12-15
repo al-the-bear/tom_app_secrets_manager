@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.63
+
+- The vault browser, the entry editor, the password generator, overlays,
+  Environments, Conflicts and quick access read their texts from resources
+  and check every button and field against the UI authorization (no
+  visible change; the all-full policy allows everything). Counts of one
+  read in the singular ("1 overlay", "1 entry, 1 field", "1 byte").
+
 ## 0.1.62
 
 - The gate screens, the First run, the service choice and the main window

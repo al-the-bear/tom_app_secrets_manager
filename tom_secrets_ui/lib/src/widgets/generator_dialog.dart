@@ -7,23 +7,27 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
+
+import 'actions.dart';
 import 'style.dart';
 import 'selectable.dart' show TomSecretsNoSelect;
 
-/// Shows the generator; answers the password chosen, or null.
+/// Shows the generator; answers the password chosen, or null. The dialog
+/// takes the scope of the nearest Tom widget above [context].
 Future<String?> tomSecretsShowGenerator(
   BuildContext context, {
   TomSecretsPasswordGenerator? generator,
-}) => showDialog<String>(
+}) => TomDialogs.showDialog<String>(
   context: context,
   builder: (_) => TomSecretsGeneratorDialog(generator: generator),
 );
 
 /// The generator dialog.
-class TomSecretsGeneratorDialog extends StatefulWidget {
+class TomSecretsGeneratorDialog extends TomStatefulWidget {
   /// The dialog over [generator] (default a secure one).
-  const TomSecretsGeneratorDialog({super.key, this.generator});
+  TomSecretsGeneratorDialog({super.key, this.generator});
 
   /// The generator.
   final TomSecretsPasswordGenerator? generator;
@@ -33,7 +37,9 @@ class TomSecretsGeneratorDialog extends StatefulWidget {
       _TomSecretsGeneratorDialogState();
 }
 
-class _TomSecretsGeneratorDialogState extends State<TomSecretsGeneratorDialog> {
+class _TomSecretsGeneratorDialogState
+    extends TomState<TomSecretsGeneratorDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   late final TomSecretsPasswordGenerator _generator =
       widget.generator ?? TomSecretsPasswordGenerator();
   TomSecretsPasswordPolicy _policy = TomSecretsPasswordPolicy();
@@ -52,21 +58,22 @@ class _TomSecretsGeneratorDialogState extends State<TomSecretsGeneratorDialog> {
     }
   }
 
-  String get _strength {
+  Widget _strength() {
     final bits = _policy.entropyBits;
-    final label = bits >= 128
-        ? 'very strong'
+    final params = {'bits': bits.round()};
+    const key = Key('tsm-strength');
+    return bits >= 128
+        ? TomText(tomId: 'generator.veryStrongText', key: key, params: params)
         : bits >= 80
-        ? 'strong'
+        ? TomText(tomId: 'generator.strongText', key: key, params: params)
         : bits >= 60
-        ? 'fair'
-        : 'weak';
-    return '${bits.round()} bits, $label';
+        ? TomText(tomId: 'generator.fairText', key: key, params: params)
+        : TomText(tomId: 'generator.weakText', key: key, params: params);
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Generate a password'),
+  Widget buildContent(BuildContext context) => TomAlertDialog(
+    tomId: 'generator.generateDialog',
     content: SizedBox(
       width: 440,
       child: Column(
@@ -88,21 +95,28 @@ class _TomSecretsGeneratorDialogState extends State<TomSecretsGeneratorDialog> {
                   ),
                 ),
               ),
-              IconButton(
+              TomIconButton(
+                tomId: 'generator.regenerateIconButton',
                 key: const Key('tsm-regenerate'),
-                tooltip: 'Generate again',
                 icon: const Icon(Icons.refresh),
-                onPressed: () => _apply(() => _policy),
+                onPressed: _actions.trigger(
+                  'generator.regenerateIconButton',
+                  () => _apply(() => _policy),
+                ),
               ),
             ],
           ),
-          Text(_strength, key: const Key('tsm-strength')),
+          _strength(),
           SizedBox(height: TomSecretsSpacing.m),
           Row(
             children: [
-              Text('Length ${_policy.length}'),
+              TomText(
+                tomId: 'generator.lengthText',
+                params: {'length': _policy.length},
+              ),
               Expanded(
-                child: Slider(
+                child: TomSlider(
+                  tomId: 'generator.lengthSlider',
                   key: const Key('tsm-length'),
                   value: _policy.length.toDouble(),
                   min: 8,
@@ -115,15 +129,15 @@ class _TomSecretsGeneratorDialogState extends State<TomSecretsGeneratorDialog> {
             ],
           ),
           for (final cls in TomSecretsCharacterClass.values)
-            CheckboxListTile(
+            TomCheckboxListTile(
+              tomId: switch (cls) {
+                TomSecretsCharacterClass.lower => 'generator.lowerCheckbox',
+                TomSecretsCharacterClass.upper => 'generator.upperCheckbox',
+                TomSecretsCharacterClass.digits => 'generator.digitsCheckbox',
+                TomSecretsCharacterClass.symbols => 'generator.symbolsCheckbox',
+              },
               key: Key('tsm-class-${cls.name}'),
               dense: true,
-              title: Text(switch (cls) {
-                TomSecretsCharacterClass.lower => 'Lower case (a–z)',
-                TomSecretsCharacterClass.upper => 'Upper case (A–Z)',
-                TomSecretsCharacterClass.digits => 'Digits (0–9)',
-                TomSecretsCharacterClass.symbols => 'Symbols',
-              }),
               value: _policy.classes.contains(cls),
               onChanged: (on) => _apply(
                 () => _policy.copyWith(
@@ -133,10 +147,10 @@ class _TomSecretsGeneratorDialogState extends State<TomSecretsGeneratorDialog> {
                 ),
               ),
             ),
-          CheckboxListTile(
+          TomCheckboxListTile(
+            tomId: 'generator.ambiguousCheckbox',
             key: const Key('tsm-ambiguous'),
             dense: true,
-            title: const Text('Leave out look-alikes (I l 1 O 0 | ` \' ")'),
             value: _policy.excludeAmbiguous,
             onChanged: (on) =>
                 _apply(() => _policy.copyWith(excludeAmbiguous: on == true)),
@@ -145,14 +159,20 @@ class _TomSecretsGeneratorDialogState extends State<TomSecretsGeneratorDialog> {
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+      TomTextButton(
+        tomId: 'common.cancelButton',
+        onPressed: _actions.trigger(
+          'common.cancelButton',
+          () => Navigator.of(context).pop(),
+        ),
       ),
-      FilledButton(
+      TomFilledButton(
+        tomId: 'generator.useButton',
         key: const Key('tsm-use-generated'),
-        onPressed: () => Navigator.of(context).pop(_password),
-        child: const Text('Use'),
+        onPressed: _actions.trigger(
+          'generator.useButton',
+          () => Navigator.of(context).pop(_password),
+        ),
       ),
     ],
   );

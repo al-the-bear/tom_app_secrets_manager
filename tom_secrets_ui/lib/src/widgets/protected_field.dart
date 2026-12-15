@@ -15,8 +15,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
+import 'package:tom_core_kernel/tom_core_kernel.dart' show ScopeCapture;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_ui_support/tom_ui_support.dart';
 
+import 'actions.dart';
 import 'selectable.dart' show TomSecretsNoSelect;
 
 /// How long a revealed value stays readable.
@@ -65,25 +68,33 @@ class TomSecretsRevealController extends ChangeNotifier {
 
 /// A protected field: masked unless revealed, with reveal, copy and an
 /// optional extra action (the generator).
-class TomSecretsProtectedField extends StatelessWidget {
-  /// A field [name] editing [controller].
-  const TomSecretsProtectedField({
+class TomSecretsProtectedField extends TomStatelessWidget {
+  /// A field [name] editing [controller]. Its label is [label] (a text the
+  /// caller read) or, without one, the `label` of the field element
+  /// [tomId]; the field's grade is [tomId]'s, by default the element
+  /// `protectedField.valueField`.
+  TomSecretsProtectedField({
     super.key,
     required this.name,
-    required this.label,
+    this.tomId,
+    this.label,
     required this.controller,
     required this.reveal,
     required this.clipboard,
     this.readOnly = false,
     this.extra,
     this.onCopied,
-  });
+  }) : assert(tomId != null || label != null, 'a tomId or a label');
 
   /// The field's name (its reveal and widget keys).
   final String name;
 
-  /// The label.
-  final String label;
+  /// The field's `Field` element (`<section>.<name>Field`), or null for
+  /// `protectedField.valueField` with the caller's [label].
+  final String? tomId;
+
+  /// The label, or null for the label of [tomId].
+  final String? label;
 
   /// The text.
   final TextEditingController controller;
@@ -104,48 +115,69 @@ class TomSecretsProtectedField extends StatelessWidget {
   final void Function()? onCopied;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: reveal,
-    builder: (context, _) {
-      final shown = reveal.revealed == name;
-      final field = TextField(
-        key: Key('tsm-field-$name'),
-        controller: controller,
-        readOnly: readOnly,
-        obscureText: !shown,
-        contextMenuBuilder: tomSecretsMaskedContextMenu(masked: !shown),
-        autocorrect: false,
-        enableSuggestions: false,
-        decoration: InputDecoration(
-          labelText: label,
-          suffixIcon: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                key: Key('tsm-reveal-$name'),
-                tooltip: shown ? 'Hide' : 'Reveal for 30 seconds',
-                icon: Icon(shown ? Icons.visibility_off : Icons.visibility),
-                onPressed: () => reveal.toggle(name),
-              ),
-              IconButton(
-                key: Key('tsm-copy-$name'),
-                tooltip: 'Copy (cleared after 30 seconds)',
-                icon: const Icon(Icons.copy),
-                onPressed: controller.text.isEmpty
-                    ? null
-                    : () async {
-                        await clipboard.copy(controller.text);
-                        onCopied?.call();
-                      },
-              ),
-              ?extra,
-            ],
+  Widget buildContent(BuildContext context) {
+    final scope = ScopeCapture();
+    final actions = TomSecretsActions();
+    return ListenableBuilder(
+      listenable: reveal,
+      builder: scope.wrap2((BuildContext context, Widget? _) {
+        final shown = reveal.revealed == name;
+        Future<void> copy() async {
+          await clipboard.copy(controller.text);
+          onCopied?.call();
+        }
+
+        final field = TomTextField(
+          tomId: tomId ?? 'protectedField.valueField',
+          key: Key('tsm-field-$name'),
+          controller: controller,
+          readOnly: readOnly,
+          obscureText: !shown,
+          contextMenuBuilder: tomSecretsMaskedContextMenu(masked: !shown),
+          autocorrect: false,
+          enableSuggestions: false,
+          decoration: InputDecoration(
+            labelText: label,
+            suffixIcon: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (shown)
+                  TomIconButton(
+                    tomId: 'protectedField.hideIconButton',
+                    key: Key('tsm-reveal-$name'),
+                    icon: const Icon(Icons.visibility_off),
+                    onPressed: actions.trigger(
+                      'protectedField.hideIconButton',
+                      () => reveal.toggle(name),
+                    ),
+                  )
+                else
+                  TomIconButton(
+                    tomId: 'protectedField.revealIconButton',
+                    key: Key('tsm-reveal-$name'),
+                    icon: const Icon(Icons.visibility),
+                    onPressed: actions.trigger(
+                      'protectedField.revealIconButton',
+                      () => reveal.toggle(name),
+                    ),
+                  ),
+                TomIconButton(
+                  tomId: 'protectedField.copyIconButton',
+                  key: Key('tsm-copy-$name'),
+                  icon: const Icon(Icons.copy),
+                  onPressed: controller.text.isEmpty
+                      ? null
+                      : actions.trigger('protectedField.copyIconButton', copy),
+                ),
+                ?extra,
+              ],
+            ),
           ),
-        ),
-      );
-      return TomSecretsMaskGuard(masked: !shown, child: field);
-    },
-  );
+        );
+        return TomSecretsMaskGuard(masked: !shown, child: field);
+      }),
+    );
+  }
 }
 
 /// The shortcuts a masked field turns off: copy and cut, on every platform.

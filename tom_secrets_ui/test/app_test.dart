@@ -915,8 +915,9 @@ void main() {
         () => MaterialApp(
           home: Builder(
             builder: (context) => TextButton(
-              onPressed: () async =>
-                  chosen = await tomSecretsShowGenerator(context),
+              onPressed: () async => chosen = await inPackage(
+                () => tomSecretsShowGenerator(context),
+              ),
               child: const Text('open'),
             ),
           ),

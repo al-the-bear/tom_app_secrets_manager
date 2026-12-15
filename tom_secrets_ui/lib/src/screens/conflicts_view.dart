@@ -8,10 +8,11 @@
 /// off the record (the last one clears it) and saves.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart'
+    show ScopeCapture, TomTexts;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_sync_ui/tom_sync_ui.dart'
     show
         TomMergeBodyRequest,
@@ -22,6 +23,7 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../state/conflicts.dart';
 import '../state/session_state.dart';
+import '../widgets/actions.dart';
 import '../widgets/protected_field.dart'
     show TomSecretsMaskGuard, tomSecretsMaskedContextMenu;
 import '../widgets/style.dart';
@@ -29,12 +31,13 @@ import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/selectable.dart' show TomSecretsNoSelect;
 
 /// The Conflicts screen: one line per conflicted entry, and the merge view.
-class TomSecretsConflictsView extends StatelessWidget {
+class TomSecretsConflictsView extends TomStatelessWidget {
   /// The screen.
-  const TomSecretsConflictsView({super.key});
+  TomSecretsConflictsView({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
+    final actions = TomSecretsActions();
     final session = context.watch<TomSecretsSession>();
     final rows = session.conflictRows;
     final theme = Theme.of(context);
@@ -56,22 +59,30 @@ class TomSecretsConflictsView extends StatelessWidget {
             children: [
               Icon(Icons.call_split_rounded, color: theme.colorScheme.error),
               SizedBox(width: TomSecretsSpacing.s),
-              Text('Conflicts', style: theme.textTheme.titleMedium),
+              TomText(
+                tomId: 'conflicts.header.titleText',
+                style: theme.textTheme.titleMedium,
+              ),
               SizedBox(width: TomSecretsSpacing.s),
               Text(
-                byEntry.isEmpty
-                    ? 'none'
-                    : '${byEntry.length} entries, ${rows.length} fields',
+                TomTexts().count(
+                  'conflicts.header.countMessage',
+                  byEntry.length,
+                  params: {'fields': rows.length},
+                ),
                 style: theme.textTheme.bodySmall,
               ),
               const Spacer(),
-              FilledButton.icon(
+              TomFilledButton(
+                tomId: 'conflicts.header.resolveButton',
                 key: const Key('tsm-resolve-conflicts'),
                 icon: const Icon(Icons.merge_type_rounded),
-                label: const Text('Resolve…'),
                 onPressed: rows.isEmpty
                     ? null
-                    : () => unawaited(tomSecretsShowConflicts(context)),
+                    : actions.trigger(
+                        'conflicts.header.resolveButton',
+                        () => tomSecretsShowConflicts(context),
+                      ),
               ),
             ],
           ),
@@ -83,33 +94,31 @@ class TomSecretsConflictsView extends StatelessWidget {
             TomSecretsSpacing.l,
             TomSecretsSpacing.s,
           ),
-          child: Text(
-            'Both sides of a merge changed these fields differently. The '
-            'newer value was kept; the other one is in the entry\'s history. '
-            'Keep one side or write the value, and confirm.',
+          child: TomText(
+            tomId: 'conflicts.header.explanationText',
             style: theme.textTheme.bodySmall,
           ),
         ),
         const Divider(height: 1),
         Expanded(
           child: byEntry.isEmpty
-              ? const Center(child: Text('No conflicts.'))
+              ? Center(child: TomText(tomId: 'conflicts.list.emptyText'))
               : ListView(
                   key: const Key('tsm-conflict-list'),
                   children: [
                     for (final MapEntry(key: ref, value: fields)
                         in byEntry.entries)
-                      ListTile(
+                      TomListTile(
+                        tomId: 'conflicts.list.entryTile',
                         key: Key('tsm-conflict-$ref'),
                         dense: true,
                         leading: Icon(
                           Icons.warning_amber,
                           color: theme.colorScheme.error,
                         ),
-                        title: Text(
-                          fields.first.title.isEmpty
-                              ? '(untitled)'
-                              : fields.first.title,
+                        title: TomText(
+                          tomId: 'conflicts.list.entryTile',
+                          params: {'title': fields.first.title},
                           style: const TextStyle(fontWeight: FontWeight.w500),
                         ),
                         subtitle: Text(fields.first.where),
@@ -128,8 +137,9 @@ class TomSecretsConflictsView extends StatelessWidget {
                             ),
                           ],
                         ),
-                        onTap: () => unawaited(
-                          tomSecretsShowConflicts(context, entry: ref),
+                        onTap: actions.trigger(
+                          'conflicts.list.entryTile',
+                          () => tomSecretsShowConflicts(context, entry: ref),
                         ),
                       ),
                   ],
@@ -142,11 +152,15 @@ class TomSecretsConflictsView extends StatelessWidget {
 
 /// The renderers of the conflict rows: the attribute's value, masked when
 /// protected (revealed on request), edited in place in the result pane.
-TomMergeRendererRegistry tomSecretsConflictRenderers() =>
-    TomMergeRendererRegistry()..register(
-      tomSecretsConflictKind,
-      (context, request) => _AttributeBody(request: request),
-    );
+///
+/// The bodies read their texts under the scope this is called in.
+TomMergeRendererRegistry tomSecretsConflictRenderers() {
+  final scope = ScopeCapture();
+  return TomMergeRendererRegistry()..register(
+    tomSecretsConflictKind,
+    scope.wrap2((context, request) => _AttributeBody(request: request)),
+  );
+}
 
 /// Opens the merge view over the open conflicts (those of [entry] only when
 /// given).
@@ -155,46 +169,57 @@ Future<void> tomSecretsShowConflicts(
   TomSecretsEntryRef? entry,
 }) {
   final session = context.read<TomSecretsSession>();
-  final renderers = tomSecretsConflictRenderers();
-  return showDialog<void>(
+  final renderers = tomSecretsInScopeOf(context, tomSecretsConflictRenderers);
+  return TomDialogs.showDialog<void>(
     context: context,
-    builder: (_) => ChangeNotifierProvider.value(
-      value: session,
-      child: Dialog(
-        child: Builder(
-          builder: (context) {
-            final rows = context
-                .watch<TomSecretsSession>()
-                .conflictRows
-                .where((r) => entry == null || r.ref == entry)
-                .toList();
-            return TomMergeView(
-              title: 'Resolve conflicts',
-              rows: rows,
-              renderers: renderers,
-              onConfirm: (row, resolution) async {
-                final messenger = ScaffoldMessenger.maybeOf(context);
-                try {
-                  await session.settleConflict(
-                    row as TomSecretsConflictRow,
-                    resolution.value as TomSecretsConflictValue?,
-                  );
-                } on TomSecretsAdminException catch (e) {
-                  messenger?.showSnackBar(
-                    SnackBar(content: Text(tomSecretsDescribeAdminError(e))),
-                  );
-                }
-              },
-            );
-          },
+    builder: (_) {
+      final scope = ScopeCapture();
+      return ChangeNotifierProvider.value(
+        value: session,
+        child: Dialog(
+          child: Builder(
+            builder: scope.wrap1((context) {
+              final rows = context
+                  .watch<TomSecretsSession>()
+                  .conflictRows
+                  .where((r) => entry == null || r.ref == entry)
+                  .toList();
+              return TomMergeView(
+                title: TomCtr.text(
+                  TomCtr.resolvePath(
+                    'conflicts.resolve.mergeView',
+                    TomScope.current,
+                  ),
+                  'title',
+                ),
+                rows: rows,
+                renderers: renderers,
+                onConfirm: (row, resolution) async {
+                  final messenger = ScaffoldMessenger.maybeOf(context);
+                  try {
+                    await session.settleConflict(
+                      row as TomSecretsConflictRow,
+                      resolution.value as TomSecretsConflictValue?,
+                    );
+                  } on TomSecretsAdminException catch (e) {
+                    messenger?.showSnackBar(
+                      TomSnackBar(
+                        content: Text(tomSecretsDescribeAdminError(e)),
+                      ),
+                    );
+                  }
+                },
+              );
+            }),
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
 }
 
-class _AttributeBody extends StatefulWidget {
-  const _AttributeBody({required this.request});
+class _AttributeBody extends TomStatefulWidget {
+  _AttributeBody({required this.request});
 
   final TomMergeBodyRequest request;
 
@@ -202,7 +227,8 @@ class _AttributeBody extends StatefulWidget {
   State<_AttributeBody> createState() => _AttributeBodyState();
 }
 
-class _AttributeBodyState extends State<_AttributeBody> {
+class _AttributeBodyState extends TomState<_AttributeBody> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   late final TextEditingController _text = TextEditingController(
     text: _value.text,
   );
@@ -218,27 +244,42 @@ class _AttributeBodyState extends State<_AttributeBody> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final request = widget.request;
     final value = _value;
     final row = request.row as TomSecretsConflictRow;
     final label = tomSecretsAttributeLabel(row.attribute);
     final masked = value.isProtected && !_revealed;
-    final reveal = value.isProtected
-        ? IconButton(
+    void toggle() => setState(() => _revealed = !_revealed);
+    final reveal = !value.isProtected
+        ? null
+        : _revealed
+        ? TomIconButton(
+            tomId: 'conflicts.resolve.hideIconButton',
             key: Key('tsm-conflict-reveal-${request.label}'),
-            tooltip: _revealed ? 'Hide' : 'Reveal',
-            icon: Icon(_revealed ? Icons.visibility_off : Icons.visibility),
-            onPressed: () => setState(() => _revealed = !_revealed),
+            icon: const Icon(Icons.visibility_off),
+            onPressed: _actions.trigger(
+              'conflicts.resolve.hideIconButton',
+              toggle,
+            ),
           )
-        : null;
+        : TomIconButton(
+            tomId: 'conflicts.resolve.revealIconButton',
+            key: Key('tsm-conflict-reveal-${request.label}'),
+            icon: const Icon(Icons.visibility),
+            onPressed: _actions.trigger(
+              'conflicts.resolve.revealIconButton',
+              toggle,
+            ),
+          );
     if (!request.readOnly) {
       return Padding(
         padding: EdgeInsets.all(TomSecretsSpacing.m),
         // A protected value: paste only while masked (tsm_ux14).
         child: TomSecretsMaskGuard(
           masked: masked,
-          child: TextField(
+          child: TomTextField(
+            tomId: 'conflicts.resolve.valueField',
             key: const Key('tsm-conflict-result'),
             controller: _text,
             obscureText: masked,
@@ -265,7 +306,15 @@ class _AttributeBodyState extends State<_AttributeBody> {
                 label,
                 masked
                     ? '•' * 10
-                    : (value.text.isEmpty ? '(none)' : value.text),
+                    : (value.text.isEmpty
+                          ? TomCtr.text(
+                              TomCtr.resolvePath(
+                                'conflicts.resolve.emptyValueText',
+                                TomScope.current,
+                              ),
+                              'label',
+                            )
+                          : value.text),
               ),
             ],
           ),

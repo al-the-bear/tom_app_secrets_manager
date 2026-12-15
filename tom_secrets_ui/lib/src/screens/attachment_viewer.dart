@@ -10,6 +10,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show ScopeCapture;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
+
+import '../widgets/actions.dart';
 
 import '../widgets/style.dart';
 
@@ -79,7 +83,8 @@ String? _textOf(Uint8List bytes) {
 }
 
 /// Shows the attachment [name] ([bytes]) in a dialog, when its kind can be
-/// shown; answers whether it was.
+/// shown; answers whether it was. The viewer takes the scope of the
+/// nearest Tom widget above [context].
 Future<bool> showTomSecretsAttachment(
   BuildContext context,
   String name,
@@ -90,7 +95,7 @@ Future<bool> showTomSecretsAttachment(
   final image = kind == TomSecretsAttachmentKind.image
       ? MemoryImage(bytes)
       : null;
-  await showDialog<void>(
+  await TomDialogs.showDialog<void>(
     context: context,
     builder: (context) => _AttachmentDialog(
       name: name,
@@ -103,21 +108,24 @@ Future<bool> showTomSecretsAttachment(
   return true;
 }
 
-class _AttachmentDialog extends StatelessWidget {
-  const _AttachmentDialog({required this.name, this.image, this.text});
+class _AttachmentDialog extends TomStatelessWidget {
+  _AttachmentDialog({required this.name, this.image, this.text});
 
   final String name;
   final MemoryImage? image;
   final String? text;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
+    final scope = ScopeCapture();
+    final actions = TomSecretsActions();
     final size = MediaQuery.sizeOf(context);
     final theme = Theme.of(context);
     final shown = text == null || text!.length <= tomSecretsAttachmentTextLimit
         ? text
         : text!.substring(0, tomSecretsAttachmentTextLimit);
-    return Dialog(
+    return TomDialog(
+      tomId: 'attachment.viewerDialog',
       key: const Key('tsm-attachment-viewer'),
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -144,11 +152,14 @@ class _AttachmentDialog extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  IconButton(
+                  TomIconButton(
+                    tomId: 'attachment.closeIconButton',
                     key: const Key('tsm-attachment-close'),
-                    tooltip: 'Close',
                     icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.of(context).pop(),
+                    onPressed: actions.trigger(
+                      'attachment.closeIconButton',
+                      () => Navigator.of(context).pop(),
+                    ),
                   ),
                 ],
               ),
@@ -163,9 +174,14 @@ class _AttachmentDialog extends StatelessWidget {
                           key: const Key('tsm-attachment-image'),
                           image: image!,
                           fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => Padding(
-                            padding: EdgeInsets.all(TomSecretsSpacing.xl),
-                            child: Text('This picture cannot be shown.'),
+                          errorBuilder: scope.wrap3(
+                            (BuildContext _, Object _, StackTrace? _) =>
+                                Padding(
+                                  padding: EdgeInsets.all(TomSecretsSpacing.xl),
+                                  child: TomText(
+                                    tomId: 'attachment.notShownText',
+                                  ),
+                                ),
                           ),
                         ),
                       ),
@@ -193,9 +209,8 @@ class _AttachmentDialog extends StatelessWidget {
             if (shown != null && shown.length < text!.length)
               Padding(
                 padding: EdgeInsets.all(TomSecretsSpacing.m),
-                child: Text(
-                  'Only the first 2 MiB are shown; save the file to see it '
-                  'all.',
+                child: TomText(
+                  tomId: 'attachment.cutText',
                   style: theme.textTheme.bodySmall,
                 ),
               ),

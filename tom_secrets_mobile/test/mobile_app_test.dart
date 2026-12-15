@@ -32,6 +32,7 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 import 'support/demo_vaults.dart';
 import 'support/fake_documents.dart';
 import 'support/net_switch.dart';
+import 'support/finders.dart';
 
 final class _Clipboard implements TomClipboardPort {
   String? held;
@@ -259,7 +260,7 @@ void main() {
     expect(find.byKey(const Key('tsm-mobile-entry-Api')), findsOneWidget);
     final api = find.byKey(const Key('tsm-mobile-entry-Api'));
     expect(
-      tester.widget<ListTile>(api).selected,
+      tester.widget<ListTile>(inner<ListTile>(api)).selected,
       isFalse,
       reason: 'one pane: nothing is open beside the list',
     );
@@ -340,7 +341,9 @@ void main() {
 
   String? setupError(WidgetTester tester) {
     final error = find.byKey(const Key('tsm-mobile-setup-error'));
-    return error.evaluate().isEmpty ? null : tester.widget<Text>(error).data;
+    return error.evaluate().isEmpty
+        ? null
+        : tester.widget<Text>(inner<Text>(error)).data;
   }
 
   testWidgets('by hand at a free place: a new vault is offered, its master '
@@ -580,7 +583,10 @@ void main() {
       const Offset(0, -100),
     );
     await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    expect(
+      tester.widget<SwitchListTile>(inner<SwitchListTile>(toggle)).value,
+      isFalse,
+    );
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(session.showProductGroups, isTrue);
@@ -612,7 +618,9 @@ void main() {
     expect(find.text(tomSecretsProductReadOnly), findsOneWidget);
     expect(
       tester
-          .widget<TextField>(find.byKey(const Key('tsm-field-title')))
+          .widget<TextField>(
+            inner<TextField>(find.byKey(const Key('tsm-field-title'))),
+          )
           .readOnly,
       isTrue,
     );
@@ -645,7 +653,10 @@ void main() {
     final toggle = find.byKey(const Key('tsm-mobile-breach-check'));
     await tester.ensureVisible(toggle);
     await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    expect(
+      tester.widget<SwitchListTile>(inner<SwitchListTile>(toggle)).value,
+      isTrue,
+    );
     final health = find.byKey(const Key('tsm-mobile-health'));
     // The settings list builds lazily: scroll back up to the row.
     await tester.dragUntilVisible(
@@ -675,7 +686,7 @@ void main() {
     bool shown(String id) => tester.widget<Visibility>(setting(id)).visible;
     final field = find.byKey(const Key('tsm-settings-search-field'));
     expect(
-      tester.widget<TextField>(field).decoration!.hintText,
+      tester.widget<TextField>(inner<TextField>(field)).decoration!.hintText,
       'Search settings',
     );
 
@@ -700,7 +711,10 @@ void main() {
 
     await tester.tap(find.byKey(const Key('tsm-settings-search-clear')));
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    expect(
+      tester.widget<TextField>(inner<TextField>(field)).controller!.text,
+      isEmpty,
+    );
     expect(shown('breach-check'), isTrue);
     expect(shown('biometric'), isTrue);
 
@@ -832,12 +846,12 @@ void main() {
     expect(find.byKey(const Key('tsm-mobile-tabs')), findsNothing);
     expect(find.text('Pick an entry'), findsOneWidget);
     final api = find.byKey(const Key('tsm-mobile-entry-Api'));
-    expect(tester.widget<ListTile>(api).selected, isFalse);
+    expect(tester.widget<ListTile>(inner<ListTile>(api)).selected, isFalse);
     await tester.tap(api);
     await tester.pumpAndSettle();
     expect(find.byType(TomSecretsEntryEditor), findsOneWidget);
     // The list marks the entry that is open beside it, and no other.
-    expect(tester.widget<ListTile>(api).selected, isTrue);
+    expect(tester.widget<ListTile>(inner<ListTile>(api)).selected, isTrue);
     expect(
       tester
           .widgetList<ListTile>(
@@ -918,7 +932,9 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-use-generated')));
     await tester.pumpAndSettle();
     final made = tester
-        .widget<SelectableText>(find.byKey(const Key('tsm-mobile-generated')))
+        .widget<SelectableText>(
+          inner<SelectableText>(find.byKey(const Key('tsm-mobile-generated'))),
+        )
         .data!;
     await tester.tap(find.text('Copy'));
     await wait(tester, 1);
@@ -998,8 +1014,10 @@ void main() {
     await wait(tester, 2);
     expect(scanner.titles, ['Scan the desktop\'s code']);
     expect(find.byKey(const Key('tsm-mobile-setup-scanned')), findsOneWidget);
-    String field(String key) =>
-        tester.widget<TextField>(find.byKey(Key(key))).controller!.text;
+    String field(String key) => tester
+        .widget<TextField>(inner<TextField>(find.byKey(Key(key))))
+        .controller!
+        .text;
     expect(field('tsm-mobile-setup-address'), '10.8.0.2:47900');
     expect(field('tsm-mobile-setup-code'), code.text);
     await tester.tap(find.byKey(const Key('tsm-mobile-setup-pair')));
@@ -1025,8 +1043,10 @@ void main() {
     ).text;
     await tester.tap(find.byKey(const Key('tsm-mobile-setup-scan')));
     await wait(tester, 2);
-    String field(String key) =>
-        tester.widget<TextField>(find.byKey(Key(key))).controller!.text;
+    String field(String key) => tester
+        .widget<TextField>(inner<TextField>(find.byKey(Key(key))))
+        .controller!
+        .text;
     expect(field('tsm-mobile-setup-address'), isEmpty);
     expect(field('tsm-mobile-setup-code'), code.text);
     expect(field('tsm-mobile-setup-relay'), 'github:$demoRepo');
@@ -1079,7 +1099,9 @@ void main() {
     await wait(tester, 2);
     expect(
       tester
-          .widget<TextField>(find.byKey(const Key('tsm-mobile-setup-address')))
+          .widget<TextField>(
+            inner<TextField>(find.byKey(const Key('tsm-mobile-setup-address'))),
+          )
           .controller!
           .text,
       isEmpty,
@@ -1144,7 +1166,9 @@ void main() {
     await tester.pump();
     expect(
       tester
-          .widget<TextField>(find.byKey(const Key('tsm-field-otp')))
+          .widget<TextField>(
+            inner<TextField>(find.byKey(const Key('tsm-field-otp'))),
+          )
           .controller!
           .text,
       'otpauth://totp/Demo?secret=JBSWY3DPEHPK3PXP',
@@ -1210,7 +1234,9 @@ void main() {
     expect(
       tester
           .widget<TextField>(
-            find.byKey(const Key('tsm-mobile-file-vault-name')),
+            inner<TextField>(
+              find.byKey(const Key('tsm-mobile-file-vault-name')),
+            ),
           )
           .controller!
           .text,
@@ -1272,7 +1298,10 @@ void main() {
     final share = find.byKey(const Key('tsm-attachment-save-cert.pem'));
     await writing(tester, share);
     expect(share, findsOneWidget);
-    expect(tester.widget<IconButton>(share).tooltip, 'Share…');
+    expect(
+      tester.widget<IconButton>(inner<IconButton>(share)).tooltip,
+      'Share…',
+    );
     await tester.tap(share);
     await wait(tester, 1);
     expect(documents.shared.single.$1, 'cert.pem');

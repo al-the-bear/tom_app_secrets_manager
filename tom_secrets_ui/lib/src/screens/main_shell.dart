@@ -810,7 +810,7 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                             clipboard: widget.clipboard,
                           ),
                         TomSecretsDestination.conflicts =>
-                          const TomSecretsConflictsView(),
+                          TomSecretsConflictsView(),
                         TomSecretsDestination.clients =>
                           const TomSecretsClientsView(),
                         TomSecretsDestination.proposals =>

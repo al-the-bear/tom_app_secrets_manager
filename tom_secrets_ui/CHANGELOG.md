@@ -2,6 +2,18 @@
 
 ## 0.1.0
 
+- Texts from resources, the vaults and entries (tsm_i18n5): the vault
+  browser, the entry editor, the certificate and PGP sections, the
+  attachment viewer, the protected field, the password generator, the
+  overlay editor, Environments, Conflicts and quick access read every text
+  from the resources, every interactive element is declared, their buttons,
+  menu items and shortcuts run as Tom actions. Shared `common.entryTypes`
+  and `common.fields`; `tomSecretsTypeNameId`; `tomSecretsGraded` grades a
+  plain widget; `TomSecretsActions.trigger` runs each row's own callback
+  where rows share an id (it ran the last row's). API:
+  `tomSecretsPickGroup(context, tomId:)`, `TomSecretsProtectedField` takes
+  `tomId` or `label`, `tomSecretsSshAgentReason` became
+  `tomSecretsSshAgentStateId`; the moved widgets are no longer `const`.
 - Texts from resources, first screens (tsm_i18n4): the gate screens, the
   First run, the service choice, the PIN fields, the GitHub sign-in, the
   rewritten-branch questions, the other builds, the main shell and its

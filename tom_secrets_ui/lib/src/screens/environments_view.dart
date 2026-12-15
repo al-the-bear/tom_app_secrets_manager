@@ -15,10 +15,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
+import 'package:tom_core_kernel/tom_core_kernel.dart' show ScopeCapture;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../ports/desktop_ports.dart' show TomSecretsHost;
 import '../state/session_state.dart';
+import '../widgets/actions.dart';
 import '../widgets/split_pane.dart';
 import '../widgets/protected_field.dart';
 import '../widgets/style.dart';
@@ -48,9 +51,9 @@ final class _FileColumn {
 }
 
 /// The Environments screen.
-class TomSecretsEnvironmentsView extends StatefulWidget {
+class TomSecretsEnvironmentsView extends TomStatefulWidget {
   /// The screen; values are copied through [clipboard].
-  const TomSecretsEnvironmentsView({super.key, required this.clipboard});
+  TomSecretsEnvironmentsView({super.key, required this.clipboard});
 
   /// The protected clipboard.
   final TomProtectedClipboard clipboard;
@@ -59,7 +62,8 @@ class TomSecretsEnvironmentsView extends StatefulWidget {
   State<TomSecretsEnvironmentsView> createState() => _EnvironmentsState();
 }
 
-class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
+class _EnvironmentsState extends TomState<TomSecretsEnvironmentsView> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final TomSecretsRevealController _reveal = TomSecretsRevealController();
   final TextEditingController _edit = TextEditingController();
   final TextEditingController _filter = TextEditingController();
@@ -140,10 +144,11 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
     final model = session.resolution;
     final theme = Theme.of(context);
+    final scope = ScopeCapture();
     final columns = [
       for (final s in model.stores) _FileColumn(s),
       for (final v in session.editOnly)
@@ -200,18 +205,21 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
                     color: theme.colorScheme.primary,
                   ),
                   SizedBox(width: TomSecretsSpacing.s),
-                  Text('Environments', style: theme.textTheme.titleMedium),
+                  TomText(
+                    tomId: 'environments.header.titleText',
+                    style: theme.textTheme.titleMedium,
+                  ),
                 ],
               ),
               SizedBox(
                 width: 220,
-                child: TextField(
+                child: TomTextField(
+                  tomId: 'environments.header.filterSearchField',
                   key: const Key('tsm-env-filter'),
                   controller: _filter,
                   decoration: const InputDecoration(
                     isDense: true,
                     prefixIcon: Icon(Icons.filter_list),
-                    hintText: 'Filter keys',
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
@@ -219,8 +227,9 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('Field '),
-                  DropdownButton<String>(
+                  TomText(tomId: 'environments.header.fieldText'),
+                  TomDropdownButton<String>(
+                    tomId: 'environments.header.fieldSelect',
                     key: const Key('tsm-env-field'),
                     value: _field,
                     isDense: true,
@@ -240,12 +249,13 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
                   ),
                 ],
               ),
-              TextButton.icon(
+              TomTextButton(
+                tomId: 'environments.header.newVaultButton',
                 key: const Key('tsm-env-new-vault'),
                 icon: const Icon(Icons.add_box_outlined),
-                label: const Text('New vault…'),
-                onPressed: () => unawaited(
-                  tomSecretsShowNewVaultDialog(
+                onPressed: _actions.trigger(
+                  'environments.header.newVaultButton',
+                  () => tomSecretsShowNewVaultDialog(
                     context,
                     kind: TomSecretsVaultKind.system,
                   ),
@@ -267,54 +277,57 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
               runSpacing: TomSecretsSpacing.s,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(
-                  'Not served on this machine:',
+                TomText(
+                  tomId: 'environments.unserved.notServedText',
                   style: theme.textTheme.bodySmall,
                 ),
                 for (final u in openable)
-                  Tooltip(
-                    message:
-                        '${u.location} — open it for editing; saves are '
-                        'written there',
-                    child: ActionChip(
+                  TomTooltip(
+                    tomId: 'environments.unserved.openTooltip',
+                    params: {'location': u.location},
+                    child: TomActionChip(
+                      tomId: 'environments.unserved.openChip',
                       key: Key('tsm-env-open-${u.store}'),
+                      params: {'store': u.store, 'environment': envOf[u.store]},
                       visualDensity: VisualDensity.compact,
                       avatar: Icon(
                         Icons.edit_document,
                         size: 16,
                         color: tomSecretsVaultColour(u.store),
                       ),
-                      label: Text(
-                        envOf[u.store] == null
-                            ? 'Open ${u.store}'
-                            : 'Open ${u.store} (env:${envOf[u.store]})',
-                      ),
-                      onPressed: () => unawaited(_open(u.store)),
+                      // One set of actions per chip: an action runs the
+                      // callback its trigger was last built with.
+                      onPressed: TomSecretsActions(widget.constructionScope)
+                          .trigger(
+                            'environments.unserved.openChip',
+                            () => _open(u.store),
+                          ),
                     ),
                   ),
                 for (final name in noKeys)
-                  Tooltip(
-                    message:
-                        'The primary vault lists no keys for $name: create '
-                        'it as a new vault, or add an existing vault\'s keys '
-                        'to the primary, to edit it here',
-                    child: ActionChip(
+                  TomTooltip(
+                    tomId: 'environments.unserved.noKeysTooltip',
+                    params: {'name': name},
+                    child: TomActionChip(
+                      tomId: 'environments.unserved.createVaultChip',
                       key: Key('tsm-env-create-vault-$name'),
+                      params: {'name': name, 'environment': envOf[name]},
                       visualDensity: VisualDensity.compact,
                       avatar: Icon(
                         Icons.key_off_outlined,
                         size: 16,
                         color: theme.colorScheme.outline,
                       ),
-                      label: Text('$name (env:${envOf[name]}): no keys'),
-                      onPressed: () => unawaited(
-                        tomSecretsShowNewVaultDialog(
-                          context,
-                          name: name,
-                          kind: TomSecretsVaultKind.system,
-                          environment: envOf[name],
-                        ),
-                      ),
+                      onPressed: TomSecretsActions(widget.constructionScope)
+                          .trigger(
+                            'environments.unserved.createVaultChip',
+                            () => tomSecretsShowNewVaultDialog(
+                              context,
+                              name: name,
+                              kind: TomSecretsVaultKind.system,
+                              environment: envOf[name],
+                            ),
+                          ),
                     ),
                   ),
               ],
@@ -323,12 +336,7 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
         const Divider(height: 1),
         Expanded(
           child: keys.isEmpty
-              ? const Center(
-                  child: Text(
-                    'No entry has a key (tsm.key) yet: keys name the same '
-                    'secret in every environment\'s file.',
-                  ),
-                )
+              ? Center(child: TomText(tomId: 'environments.table.noKeysText'))
               : SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: SizedBox(
@@ -348,8 +356,10 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
                           child: ListView.builder(
                             key: const Key('tsm-env-table'),
                             itemCount: keys.length,
-                            itemBuilder: (context, i) =>
-                                _keyRow(context, session, columns, keys[i]),
+                            itemBuilder: scope.wrap2(
+                              (context, i) =>
+                                  _keyRow(context, session, columns, keys[i]),
+                            ),
                           ),
                         ),
                       ],
@@ -371,13 +381,22 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
       ),
       child: Row(
         children: [
-          SizedBox(width: _keyColumn, child: const Text('Key')),
+          SizedBox(
+            width: _keyColumn,
+            child: TomText(tomId: 'environments.table.keyText'),
+          ),
           // The header row has no height of its own to give it.
           SizedBox(
             height: 32,
             child: TomSecretsDividerHandle(
               key: const Key('tsm-divider-key'),
-              label: 'Divider after the key column',
+              label: TomCtr.text(
+                TomCtr.resolvePath(
+                  'environments.table.keyDividerText',
+                  TomScope.current,
+                ),
+                'label',
+              ),
               width: _keyColumn,
               onDrag: (dx) => _setKeyColumn(_keyColumn + dx),
               onReset: () => _setKeyColumn(null),
@@ -398,26 +417,36 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
                   ),
                   SizedBox(width: TomSecretsSpacing.xs),
                   Flexible(
-                    child: Text(
-                      [
-                        for (final MapEntry(:key, :value) in c.binding.entries)
-                          '$key:$value',
-                        if (c.editOnly) 'not served: editing only',
-                      ].join(' · '),
+                    child: TomText(
+                      tomId: 'environments.table.bindingText',
+                      params: {
+                        'bindings': [
+                          for (final MapEntry(:key, :value)
+                              in c.binding.entries)
+                            '$key:$value',
+                        ],
+                        'editOnly': c.editOnly,
+                      },
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
                   if (c.editOnly)
-                    IconButton(
+                    TomIconButton(
+                      tomId: 'environments.table.closeIconButton',
                       key: Key('tsm-env-close-${c.title}'),
-                      tooltip: 'Close (its saves are written)',
                       iconSize: 18,
                       visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.close),
-                      onPressed: () => context
-                          .read<TomSecretsSession>()
-                          .closeEditOnly(c.title),
+                      // One set of actions per column: an action runs the
+                      // callback its trigger was last built with.
+                      onPressed: TomSecretsActions(widget.constructionScope)
+                          .trigger(
+                            'environments.table.closeIconButton',
+                            () => context
+                                .read<TomSecretsSession>()
+                                .closeEditOnly(c.title),
+                          ),
                     ),
                 ],
               ),
@@ -467,6 +496,10 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
     String key,
   ) {
     final theme = Theme.of(context);
+    // One set of actions per cell: an action runs the callback its trigger
+    // was last built with.
+    final actions = TomSecretsActions(widget.constructionScope);
+    final scope = ScopeCapture(scope: widget.constructionScope);
     final cell = '${column.title}|$key';
     final entries = column.entriesFor(key);
     final readOnly = session.readOnlyReason(column.title);
@@ -475,15 +508,18 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
         padding: EdgeInsets.only(right: TomSecretsSpacing.s),
         child: readOnly != null
             ? Text('—', style: TextStyle(color: theme.colorScheme.outline))
-            : TextButton.icon(
+            : TomTextButton(
+                tomId: 'environments.cell.addButton',
                 key: Key('tsm-env-create-$cell'),
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                   alignment: Alignment.centerLeft,
                 ),
                 icon: const Icon(Icons.add, size: 16),
-                label: const Text('add'),
-                onPressed: () => unawaited(_create(column, key)),
+                onPressed: actions.trigger(
+                  'environments.cell.addButton',
+                  () => _create(column, key),
+                ),
               ),
       );
     }
@@ -498,34 +534,49 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
             // A protected value: paste only while masked (tsm_ux14).
             child: TomSecretsMaskGuard(
               masked: protected && _reveal.revealed != cell,
-              child: TextField(
-                key: Key('tsm-env-edit-$cell'),
-                controller: _edit,
-                autofocus: true,
-                obscureText: protected && _reveal.revealed != cell,
-                contextMenuBuilder: tomSecretsMaskedContextMenu(
-                  masked: protected && _reveal.revealed != cell,
+              child: tomSecretsGraded(
+                context,
+                'environments.cell.valueField',
+                () => TextField(
+                  key: Key('tsm-env-edit-$cell'),
+                  controller: _edit,
+                  autofocus: true,
+                  obscureText: protected && _reveal.revealed != cell,
+                  contextMenuBuilder: tomSecretsMaskedContextMenu(
+                    masked: protected && _reveal.revealed != cell,
+                  ),
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: const InputDecoration(isDense: true),
+                  style: tomSecretsMonospace(fontSize: 12),
+                  onSubmitted: (_) => actions.trigger(
+                    'environments.cell.saveIconButton',
+                    () => _commit(column, entry),
+                  )(),
                 ),
-                autocorrect: false,
-                enableSuggestions: false,
-                decoration: const InputDecoration(isDense: true),
-                style: tomSecretsMonospace(fontSize: 12),
-                onSubmitted: (_) => unawaited(_commit(column, entry)),
               ),
             ),
           ),
-          IconButton(
+          TomIconButton(
+            tomId: 'environments.cell.saveIconButton',
             key: Key('tsm-env-commit-$cell'),
             iconSize: 16,
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.check),
-            onPressed: () => unawaited(_commit(column, entry)),
+            onPressed: actions.trigger(
+              'environments.cell.saveIconButton',
+              () => _commit(column, entry),
+            ),
           ),
-          IconButton(
+          TomIconButton(
+            tomId: 'environments.cell.cancelIconButton',
             iconSize: 16,
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.close),
-            onPressed: () => setState(() => _editing = null),
+            onPressed: actions.trigger(
+              'environments.cell.cancelIconButton',
+              () => setState(() => _editing = null),
+            ),
           ),
         ],
       );
@@ -533,16 +584,19 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
     final overlays = column.overlaysFor(key);
     return ListenableBuilder(
       listenable: _reveal,
-      builder: (context, _) {
+      builder: scope.wrap2((context, _) {
         final shown = !protected || _reveal.revealed == cell;
         return InkWell(
           key: Key('tsm-env-cell-$cell'),
           onTap: readOnly != null
               ? null
-              : () => setState(() {
-                  _editing = cell;
-                  _edit.text = text;
-                }),
+              : actions.trigger(
+                  'environments.cell.editAction',
+                  () => setState(() {
+                    _editing = cell;
+                    _edit.text = text;
+                  }),
+                ),
           child: Padding(
             padding: EdgeInsets.only(right: TomSecretsSpacing.s),
             child: Row(
@@ -551,7 +605,15 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
                   // A value never joins a selection (tsm_ux15).
                   child: TomSecretsNoSelect(
                     child: Text(
-                      text.isEmpty ? '(empty)' : (shown ? text : '•' * 10),
+                      text.isEmpty
+                          ? TomCtr.text(
+                              TomCtr.resolvePath(
+                                'environments.cell.emptyText',
+                                TomScope.current,
+                              ),
+                              'label',
+                            )
+                          : (shown ? text : '•' * 10),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -563,8 +625,9 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
                   ),
                 ),
                 if (entries.length > 1)
-                  Tooltip(
-                    message: '${entries.length} entries carry this key',
+                  TomTooltip(
+                    tomId: 'environments.cell.duplicatesTooltip',
+                    params: {'count': entries.length},
                     child: Icon(
                       Icons.error_outline,
                       size: 16,
@@ -572,8 +635,9 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
                     ),
                   ),
                 if (overlays > 0)
-                  Tooltip(
-                    message: '$overlays overlays',
+                  TomTooltip(
+                    tomId: 'environments.cell.overlaysTooltip',
+                    params: {'count': overlays},
                     child: Icon(
                       Icons.layers_rounded,
                       size: 16,
@@ -581,27 +645,46 @@ class _EnvironmentsState extends State<TomSecretsEnvironmentsView> {
                     ),
                   ),
                 if (protected && text.isNotEmpty) ...[
-                  IconButton(
-                    key: Key('tsm-env-reveal-$cell'),
+                  if (shown)
+                    TomIconButton(
+                      tomId: 'environments.cell.hideIconButton',
+                      key: Key('tsm-env-reveal-$cell'),
+                      iconSize: 16,
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.visibility_off),
+                      onPressed: actions.trigger(
+                        'environments.cell.hideIconButton',
+                        () => _reveal.toggle(cell),
+                      ),
+                    )
+                  else
+                    TomIconButton(
+                      tomId: 'environments.cell.revealIconButton',
+                      key: Key('tsm-env-reveal-$cell'),
+                      iconSize: 16,
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.visibility),
+                      onPressed: actions.trigger(
+                        'environments.cell.revealIconButton',
+                        () => _reveal.toggle(cell),
+                      ),
+                    ),
+                  TomIconButton(
+                    tomId: 'environments.cell.copyIconButton',
                     iconSize: 16,
                     visualDensity: VisualDensity.compact,
-                    tooltip: shown ? 'Hide' : 'Reveal for 30 seconds',
-                    icon: Icon(shown ? Icons.visibility_off : Icons.visibility),
-                    onPressed: () => _reveal.toggle(cell),
-                  ),
-                  IconButton(
-                    iconSize: 16,
-                    visualDensity: VisualDensity.compact,
-                    tooltip: 'Copy (cleared after 30 seconds)',
                     icon: const Icon(Icons.copy),
-                    onPressed: () => unawaited(widget.clipboard.copy(text)),
+                    onPressed: actions.trigger(
+                      'environments.cell.copyIconButton',
+                      () => widget.clipboard.copy(text),
+                    ),
                   ),
                 ],
               ],
             ),
           ),
         );
-      },
+      }),
     );
   }
 }

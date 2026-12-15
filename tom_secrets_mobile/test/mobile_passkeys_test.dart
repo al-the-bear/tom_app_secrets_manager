@@ -31,6 +31,7 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show TomSecretsMemoryPreferences;
 
 import 'support/demo_vaults.dart';
+import 'support/finders.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -513,7 +514,11 @@ void main() {
       await wait(tester, 4);
       expect(asked.answer, isNull);
       expect(
-        tester.widget<Text>(find.byKey(const Key('tsm-autofill-message'))).data,
+        tester
+            .widget<Text>(
+              inner<Text>(find.byKey(const Key('tsm-autofill-message'))),
+            )
+            .data,
         contains('com.example.other'),
       );
       await tester.tap(find.byKey(const Key('tsm-autofill-close')));

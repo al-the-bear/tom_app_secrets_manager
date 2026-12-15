@@ -16,6 +16,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
+import 'package:tom_core_kernel/tom_core_kernel.dart'
+    show ScopeCapture, TomTexts;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_client/tom_secrets_client.dart'
@@ -26,6 +29,7 @@ import '../ports/desktop_ports.dart';
 import '../state/auto_type.dart';
 import '../state/qr_reader.dart';
 import '../state/session_state.dart';
+import '../widgets/actions.dart';
 import '../widgets/generator_dialog.dart';
 import '../widgets/protected_field.dart';
 import '../widgets/save_progress.dart';
@@ -37,6 +41,7 @@ import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'overlay_editor.dart' show tomSecretsShowOverlayEditor;
 import 'share_dialogs.dart' show tomSecretsShowShareDialog;
 import 'typed_keys_section.dart';
+import 'vault_browser.dart' show tomSecretsTypeNameId;
 import '../widgets/selectable.dart' show tomSecretsCopyAction;
 
 /// The fields the editor shows in their own places; every other non-reserved
@@ -74,9 +79,9 @@ const List<KdbxKey> _deriveFields = [
 final RegExp _keyPattern = RegExp(r'^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$');
 
 /// The editor of [ref].
-class TomSecretsEntryEditor extends StatefulWidget {
+class TomSecretsEntryEditor extends TomStatefulWidget {
   /// The editor of [ref]; [clipboard] clears what it copies.
-  const TomSecretsEntryEditor({
+  TomSecretsEntryEditor({
     super.key,
     required this.ref,
     required this.clipboard,
@@ -111,7 +116,38 @@ final class _CustomField {
   }
 }
 
-class _EntryEditorState extends State<TomSecretsEntryEditor> {
+/// Why the key field is refused ([_EntryEditorState._checkKey]).
+enum _KeyProblem { grammar, taken }
+
+/// What the TOTP field's QR reading or parsing found wrong: a problem the
+/// editor words, or the [detail] another package reported (data).
+enum _OtpProblemKind { noPicture, noQrCode, qrEmpty, qrHolds, reported }
+
+final class _OtpProblem {
+  const _OtpProblem(this.kind, [this.detail]);
+
+  final _OtpProblemKind kind;
+
+  /// The reported message (`qrHolds`, `reported`).
+  final String? detail;
+}
+
+/// The derivation section's last outcome: the App's key kept, a test that
+/// worked (an AWS or GitHub credential valid until [until]), a test that
+/// failed with [detail], or a message another package reported ([detail]).
+enum _DeriveStatusKind { appKeyKept, works, failed, reported }
+
+final class _DeriveStatus {
+  const _DeriveStatus(this.kind, {this.detail, this.aws = false, this.until});
+
+  final _DeriveStatusKind kind;
+  final String? detail;
+  final bool aws;
+  final String? until;
+}
+
+class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final _title = TextEditingController();
   final _user = TextEditingController();
   final _password = TextEditingController();
@@ -132,8 +168,8 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
   DateTime? _expiry;
   bool _dirty = false;
   bool _saving = false;
-  String? _keyError;
-  String? _otpError;
+  _KeyProblem? _keyError;
+  _OtpProblem? _otpError;
   bool _keyBusy = false;
   String? _sshError;
   // Derived credentials (protocol.md 5.2): the source's kind, its fields.
@@ -142,7 +178,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
     for (final k in _deriveFields) k: TextEditingController(),
   };
   bool _serveSource = false;
-  String? _deriveStatus;
+  _DeriveStatus? _deriveStatus;
   bool _deriveBusy = false;
   // A system secret's maximum age in days (`tsm.maxAgeDays`, tsm_vuln28);
   // empty: the vault's.
@@ -259,18 +295,16 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
 
   /// The key's problem, or null: its grammar, and no other entry of the
   /// store outside the overlays carrying it (BP-20).
-  String? _checkKey(String key) {
+  _KeyProblem? _checkKey(String key) {
     if (key.isEmpty) return null;
-    if (!_keyPattern.hasMatch(key)) {
-      return 'a key is lower-case dotted names: telegram.bot_token';
-    }
+    if (!_keyPattern.hasMatch(key)) return _KeyProblem.grammar;
     final taken = _session.index.any(
       (e) =>
           e.ref.store == widget.ref.store &&
           e.ref != widget.ref &&
           e.key == key,
     );
-    return taken ? 'another entry of this vault has this key' : null;
+    return taken ? _KeyProblem.taken : null;
   }
 
   /// The field's TOTP: an otpauth:// URI, a one-account
@@ -283,34 +317,47 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
   Future<void> _scanOtp(TomSecretsCodeScanner scanner) async {
     final text = await scanner.scan(
       context,
-      title: 'Scan the one-time code\'s QR code',
+      title: TomCtr.text(
+        TomCtr.resolvePath(
+          'entryEditor.totp.scanTitleText',
+          widget.constructionScope,
+        ),
+        'label',
+      ),
     );
     _takeQrText(text);
   }
 
   /// The TOTP secret read from a QR code in [image] (desktop: an image
   /// file, the clipboard's picture, a capture of the screen); [image] null
-  /// means the user cancelled, [missing] what to say when there is none.
+  /// means the user cancelled, [missing] what to say when there is none
+  /// (null: nothing).
   Future<void> _readQr(
     Future<TomSecretsQrImage?> Function() image, {
-    required String missing,
+    _OtpProblem? missing,
   }) async {
     String? text;
     try {
       final picked = await image();
       if (picked == null) {
-        if (missing.isNotEmpty && mounted) {
+        if (missing != null && mounted) {
           setState(() => _otpError = missing);
         }
         return;
       }
       text = await tomSecretsReadQr(picked);
     } on TomSecretsQrException catch (e) {
-      if (mounted) setState(() => _otpError = e.message);
+      if (mounted) {
+        setState(
+          () => _otpError = _OtpProblem(_OtpProblemKind.reported, e.message),
+        );
+      }
       return;
     }
     if (text == null) {
-      if (mounted) setState(() => _otpError = 'no QR code was found there');
+      if (mounted) {
+        setState(() => _otpError = const _OtpProblem(_OtpProblemKind.noQrCode));
+      }
       return;
     }
     _takeQrText(text);
@@ -321,13 +368,13 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
   /// otpauth:// URI.
   void _takeQrText(String? text) {
     if (text == null || !mounted) return;
-    String? problem;
+    _OtpProblem? problem;
     TomSecretsTotp? totp;
     try {
       totp = _parseOtp(text);
-      if (totp == null) problem = 'the QR code is empty';
+      if (totp == null) problem = const _OtpProblem(_OtpProblemKind.qrEmpty);
     } on FormatException catch (e) {
-      problem = 'the QR code holds ${e.message}';
+      problem = _OtpProblem(_OtpProblemKind.qrHolds, e.message);
     }
     final t = text.trim();
     setState(() {
@@ -345,56 +392,70 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
     return TomSecretsQrImage.encoded(file.bytes);
   }
 
-  /// "Read a QR code…": an image file, the clipboard's picture, the screen.
-  Widget _readQrMenu(TomSecretsQrSources sources, TomSecretsFiles? files) =>
-      MenuAnchor(
-        menuChildren: [
-          if (files != null)
-            MenuItemButton(
-              key: const Key('tsm-otp-qr-file'),
-              leadingIcon: const Icon(Icons.image_outlined),
-              onPressed: () =>
-                  unawaited(_readQr(() => _qrFromFile(files), missing: '')),
-              child: const Text('From an image file…'),
+  /// "Read a QR code…": an image file, the clipboard's picture, the screen
+  /// (built in [buildContent], whose scope its menu button keeps).
+  Widget _readQrMenu(TomSecretsQrSources sources, TomSecretsFiles? files) {
+    final scope = ScopeCapture();
+    return MenuAnchor(
+      menuChildren: [
+        if (files != null)
+          TomMenuItemButton(
+            tomId: 'entryEditor.totp.qrFileMenuItem',
+            key: const Key('tsm-otp-qr-file'),
+            leadingIcon: const Icon(Icons.image_outlined),
+            onPressed: _actions.trigger(
+              'entryEditor.totp.qrFileMenuItem',
+              () => _readQr(() => _qrFromFile(files)),
             ),
-          MenuItemButton(
-            key: const Key('tsm-otp-qr-clipboard'),
-            leadingIcon: const Icon(Icons.content_paste_rounded),
-            onPressed: () => unawaited(
-              _readQr(
-                sources.clipboardImage,
-                missing: 'the clipboard holds no picture',
+          ),
+        TomMenuItemButton(
+          tomId: 'entryEditor.totp.qrClipboardMenuItem',
+          key: const Key('tsm-otp-qr-clipboard'),
+          leadingIcon: const Icon(Icons.content_paste_rounded),
+          onPressed: _actions.trigger(
+            'entryEditor.totp.qrClipboardMenuItem',
+            () => _readQr(
+              sources.clipboardImage,
+              missing: const _OtpProblem(_OtpProblemKind.noPicture),
+            ),
+          ),
+        ),
+        if (sources.canCaptureScreen)
+          TomMenuItemButton(
+            tomId: 'entryEditor.totp.qrScreenMenuItem',
+            key: const Key('tsm-otp-qr-screen'),
+            leadingIcon: const Icon(Icons.screenshot_monitor_rounded),
+            onPressed: _actions.trigger(
+              'entryEditor.totp.qrScreenMenuItem',
+              () => _readQr(sources.captureScreen),
+            ),
+          ),
+      ],
+      builder: scope.wrap3(
+        (BuildContext context, MenuController controller, Widget? _) =>
+            TomTextButton(
+              tomId: 'entryEditor.totp.readQrButton',
+              key: const Key('tsm-otp-read-qr'),
+              icon: const Icon(Icons.qr_code_2_rounded),
+              onPressed: _actions.trigger(
+                'entryEditor.totp.readQrButton',
+                () =>
+                    controller.isOpen ? controller.close() : controller.open(),
               ),
             ),
-            child: const Text('From the clipboard'),
-          ),
-          if (sources.canCaptureScreen)
-            MenuItemButton(
-              key: const Key('tsm-otp-qr-screen'),
-              leadingIcon: const Icon(Icons.screenshot_monitor_rounded),
-              onPressed: () =>
-                  unawaited(_readQr(sources.captureScreen, missing: '')),
-              child: const Text('From the screen…'),
-            ),
-        ],
-        builder: (context, controller, _) => TextButton.icon(
-          key: const Key('tsm-otp-read-qr'),
-          icon: const Icon(Icons.qr_code_2_rounded),
-          label: const Text('Read a QR code…'),
-          onPressed: () =>
-              controller.isOpen ? controller.close() : controller.open(),
-        ),
-      );
+      ),
+    );
+  }
 
   Future<void> _save() async {
     if (_session.entryReadOnlyReason(widget.ref) != null) return;
     final keyError = _checkKey(_key.text.trim());
     TomSecretsTotp? totp;
-    String? otpError;
+    _OtpProblem? otpError;
     try {
       totp = _parseOtp(_otp.text);
     } on FormatException catch (e) {
-      otpError = e.message;
+      otpError = _OtpProblem(_OtpProblemKind.reported, e.message);
     }
     setState(() {
       _keyError = keyError;
@@ -609,25 +670,27 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
   Future<void> _setKey({TomSecretsSshKeyAlgorithm? algorithm}) async {
     final entry = _session.entryOf(widget.ref);
     if (entry != null && tomSecretsSshKeyOf(entry) != null) {
-      final replace = await showDialog<bool>(
+      final replace = await TomDialogs.showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => TomAlertDialog(
+          tomId: 'entryEditor.sshKey.replaceDialog',
           key: const Key('tsm-ssh-replace'),
-          title: const Text('Replace the key?'),
-          content: const Text(
-            'The entry has a key. The new one replaces it; the old one stays '
-            'in the entry\'s history. Servers that trust the old key need the '
-            'new public key.',
-          ),
+          content: TomText(tomId: 'entryEditor.sshKey.replaceText'),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+            TomTextButton(
+              tomId: 'common.cancelButton',
+              onPressed: _actions.trigger(
+                'common.cancelButton',
+                () => Navigator.pop(context, false),
+              ),
             ),
-            FilledButton(
+            TomFilledButton(
+              tomId: 'entryEditor.sshKey.replaceButton',
               key: const Key('tsm-ssh-replace-ok'),
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Replace'),
+              onPressed: _actions.trigger(
+                'entryEditor.sshKey.replaceButton',
+                () => Navigator.pop(context, true),
+              ),
             ),
           ],
         ),
@@ -671,11 +734,8 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
     final served = agent.state == TomSecretsSshAgentServing.served;
     final vaultConfirms = _session.sshConfirmOf(widget.ref.store);
     return [
-      Text(
-        served
-            ? 'Served by the ssh-agent.'
-            : 'Not served by the ssh-agent: '
-                  '${tomSecretsSshAgentReason(agent.state)}.',
+      TomText(
+        tomId: tomSecretsSshAgentStateId(agent.state),
         key: const Key('tsm-ssh-agent-state'),
         style: served
             ? theme.textTheme.bodySmall
@@ -683,7 +743,8 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                 color: theme.colorScheme.error,
               ),
       ),
-      CheckboxListTile(
+      TomCheckboxListTile(
+        tomId: 'entryEditor.sshKey.confirmCheckbox',
         key: const Key('tsm-ssh-confirm'),
         dense: true,
         contentPadding: EdgeInsets.zero,
@@ -702,9 +763,8 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                   if (mounted) setState(() => _keyBusy = false);
                 }
               },
-        title: const Text('Confirm every signature the agent makes with it'),
         subtitle: vaultConfirms
-            ? const Text('Its vault confirms every signature.')
+            ? TomText(tomId: 'entryEditor.sshKey.vaultConfirmsText')
             : null,
       ),
     ];
@@ -743,106 +803,123 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
     final info = key?.info;
     final publicKey = info?.publicKey;
     final canPick = context.read<TomSecretsHost>().files != null;
-    return _section('SSH key', Icons.terminal_rounded, [
-      if (key == null)
-        const Text(
-          'No key yet: generate one, or choose a private key file.',
-          key: Key('tsm-ssh-none'),
-        )
-      else ...[
-        Text(
-          [
-            info!.keyType ?? 'unknown type',
-            if (info.bits != null) '${info.bits} bits',
-            'attachment ${key.name}',
-            if (info.encrypted) 'encrypted: its passphrase below',
-          ].join(' · '),
-          key: const Key('tsm-ssh-summary'),
-        ),
-        if (info.fingerprint != null)
-          SelectableText(
-            info.fingerprint!,
-            key: const Key('tsm-ssh-fingerprint'),
-            style: theme.textTheme.bodySmall?.merge(tomSecretsMonospace()),
+    return _section(
+      TomCtr.resolvePath('entryEditor.sshKey.keySection', TomScope.current),
+      Icons.terminal_rounded,
+      [
+        if (key == null)
+          TomText(
+            tomId: 'entryEditor.sshKey.noKeyText',
+            key: const Key('tsm-ssh-none'),
+          )
+        else ...[
+          TomText(
+            tomId: 'entryEditor.sshKey.summaryText',
+            key: const Key('tsm-ssh-summary'),
+            params: {
+              'keyType': info!.keyType,
+              'bits': info.bits,
+              'attachment': key.name,
+              'encrypted': info.encrypted,
+            },
           ),
-        if (publicKey != null)
-          Row(
-            children: [
-              Expanded(
-                child: SelectableText(
-                  publicKey,
-                  key: const Key('tsm-ssh-public'),
-                  maxLines: 3,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontFamily: tomSecretsMonospace().fontFamily,
+          if (info.fingerprint != null)
+            SelectableText(
+              info.fingerprint!,
+              key: const Key('tsm-ssh-fingerprint'),
+              style: theme.textTheme.bodySmall?.merge(tomSecretsMonospace()),
+            ),
+          if (publicKey != null)
+            Row(
+              children: [
+                Expanded(
+                  child: SelectableText(
+                    publicKey,
+                    key: const Key('tsm-ssh-public'),
+                    maxLines: 3,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontFamily: tomSecretsMonospace().fontFamily,
+                    ),
                   ),
                 ),
+                TomIconButton(
+                  tomId: 'entryEditor.sshKey.copyPublicKeyIconButton',
+                  key: const Key('tsm-ssh-copy-public'),
+                  icon: const Icon(Icons.copy_rounded),
+                  onPressed: _actions.trigger(
+                    'entryEditor.sshKey.copyPublicKeyIconButton',
+                    () async {
+                      // The public key is no secret: the plain clipboard.
+                      await Clipboard.setData(ClipboardData(text: publicKey));
+                      if (!context.mounted) return;
+                      tomShowNotice(
+                        ScaffoldMessenger.maybeOf(context),
+                        kind: 'copied',
+                        message: 'The public key is copied.',
+                      );
+                    },
+                  ),
+                ),
+              ],
+            )
+          else
+            TomText(
+              tomId: 'entryEditor.sshKey.publicKeyHiddenText',
+              style: theme.textTheme.bodySmall,
+            ),
+        ],
+        if (key != null) ..._agentLines(context, entry, readOnly),
+        if (!readOnly)
+          Wrap(
+            spacing: 8,
+            runSpacing: TomSecretsSpacing.s,
+            children: [
+              TomFilledButton(
+                tomId: 'entryEditor.sshKey.generateButton',
+                key: const Key('tsm-ssh-generate'),
+                tonal: true,
+                icon: const Icon(Icons.auto_awesome_rounded),
+                onPressed: _keyBusy
+                    ? null
+                    : _actions.trigger(
+                        'entryEditor.sshKey.generateButton',
+                        () => _setKey(
+                          algorithm: TomSecretsSshKeyAlgorithm.ed25519,
+                        ),
+                      ),
               ),
-              IconButton(
-                key: const Key('tsm-ssh-copy-public'),
-                tooltip: 'Copy the public key',
-                icon: const Icon(Icons.copy_rounded),
-                onPressed: () async {
-                  // The public key is no secret: the plain clipboard.
-                  await Clipboard.setData(ClipboardData(text: publicKey));
-                  if (!context.mounted) return;
-                  tomShowNotice(
-                    ScaffoldMessenger.maybeOf(context),
-                    kind: 'copied',
-                    message: 'The public key is copied.',
-                  );
-                },
+              TomOutlinedButton(
+                tomId: 'entryEditor.sshKey.generateRsaButton',
+                key: const Key('tsm-ssh-generate-rsa'),
+                onPressed: _keyBusy
+                    ? null
+                    : _actions.trigger(
+                        'entryEditor.sshKey.generateRsaButton',
+                        () => _setKey(algorithm: TomSecretsSshKeyAlgorithm.rsa),
+                      ),
               ),
+              if (canPick)
+                TomOutlinedButton(
+                  tomId: 'entryEditor.sshKey.keyFileButton',
+                  key: const Key('tsm-ssh-file'),
+                  onPressed: _keyBusy
+                      ? null
+                      : _actions.trigger(
+                          'entryEditor.sshKey.keyFileButton',
+                          _setKey,
+                        ),
+                ),
             ],
-          )
-        else
+          ),
+        if (_keyBusy) const LinearProgressIndicator(key: Key('tsm-ssh-busy')),
+        if (_sshError != null)
           Text(
-            'The key file is encrypted in a form that hides its public key; '
-            '`ssh-keygen -y -f <file>` prints it with the passphrase.',
-            style: theme.textTheme.bodySmall,
+            _sshError!,
+            key: const Key('tsm-ssh-error'),
+            style: TextStyle(color: theme.colorScheme.error),
           ),
       ],
-      if (key != null) ..._agentLines(context, entry, readOnly),
-      if (!readOnly)
-        Wrap(
-          spacing: 8,
-          runSpacing: TomSecretsSpacing.s,
-          children: [
-            FilledButton.tonalIcon(
-              key: const Key('tsm-ssh-generate'),
-              icon: const Icon(Icons.auto_awesome_rounded),
-              label: const Text('Generate an Ed25519 key'),
-              onPressed: _keyBusy
-                  ? null
-                  : () => unawaited(
-                      _setKey(algorithm: TomSecretsSshKeyAlgorithm.ed25519),
-                    ),
-            ),
-            OutlinedButton(
-              key: const Key('tsm-ssh-generate-rsa'),
-              onPressed: _keyBusy
-                  ? null
-                  : () => unawaited(
-                      _setKey(algorithm: TomSecretsSshKeyAlgorithm.rsa),
-                    ),
-              child: const Text('RSA 4096 (for a tool that needs RSA)'),
-            ),
-            if (canPick)
-              OutlinedButton(
-                key: const Key('tsm-ssh-file'),
-                onPressed: _keyBusy ? null : () => unawaited(_setKey()),
-                child: const Text('Choose a key file…'),
-              ),
-          ],
-        ),
-      if (_keyBusy) const LinearProgressIndicator(key: Key('tsm-ssh-busy')),
-      if (_sshError != null)
-        Text(
-          _sshError!,
-          key: const Key('tsm-ssh-error'),
-          style: TextStyle(color: theme.colorScheme.error),
-        ),
-    ]);
+    );
   }
 
   /// Auto-type (part-password-manager): on or off, the entry's sequence
@@ -856,132 +933,140 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
       if (!_dirty) setState(() => _dirty = true);
     }
 
-    return _section('Auto-type', Icons.keyboard_rounded, [
-      CheckboxListTile(
-        key: const Key('tsm-auto-type-on'),
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        controlAffinity: ListTileControlAffinity.leading,
-        value: _autoTypeOn,
-        onChanged: readOnly
-            ? null
-            : (on) => setState(() {
-                _autoTypeOn = on == true;
-                _dirty = true;
-              }),
-        title: const Text('Auto-type this entry'),
+    return _section(
+      TomCtr.resolvePath(
+        'entryEditor.autoType.autoTypeSection',
+        TomScope.current,
       ),
-      TextField(
-        key: const Key('tsm-auto-type-sequence'),
-        controller: _autoTypeSequence,
-        readOnly: readOnly,
-        onChanged: (_) => touched(),
-        decoration: const InputDecoration(
-          labelText: 'Sequence',
-          hintText: tomSecretsDefaultAutoTypeSequence,
-          helperText:
-              'Empty: the group\'s, else {USERNAME}{TAB}{PASSWORD}{ENTER}. '
-              'Placeholders {USERNAME} {PASSWORD} {TITLE} {URL} {TOTP} '
-              '{S:field}; keys {TAB} {ENTER} {DELAY 500}; + Shift, ^ Ctrl, '
-              '% Alt.',
-          helperMaxLines: 10,
+      Icons.keyboard_rounded,
+      [
+        TomCheckboxListTile(
+          tomId: 'entryEditor.autoType.autoTypeCheckbox',
+          key: const Key('tsm-auto-type-on'),
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _autoTypeOn,
+          onChanged: readOnly
+              ? null
+              : (on) => setState(() {
+                  _autoTypeOn = on == true;
+                  _dirty = true;
+                }),
         ),
-      ),
-      SizedBox(height: TomSecretsSpacing.s),
-      Text(
-        'Windows (title patterns with * and ?, or //regex//)',
-        style: Theme.of(context).textTheme.labelLarge,
-      ),
-      for (final (i, (window, sequence)) in _windows.indexed)
-        Row(
+        TomTextField(
+          tomId: 'entryEditor.autoType.sequenceField',
+          key: const Key('tsm-auto-type-sequence'),
+          controller: _autoTypeSequence,
+          readOnly: readOnly,
+          onChanged: (_) => touched(),
+          decoration: const InputDecoration(
+            // The default sequence itself (data: KeePass's syntax).
+            hintText: tomSecretsDefaultAutoTypeSequence,
+            helperMaxLines: 10,
+          ),
+        ),
+        SizedBox(height: TomSecretsSpacing.s),
+        TomText(
+          tomId: 'entryEditor.autoType.windowsText',
+          style: Theme.of(context).textTheme.labelLarge,
+        ),
+        for (final (i, (window, sequence)) in _windows.indexed)
+          Row(
+            children: [
+              Expanded(
+                child: TomTextField(
+                  tomId: 'entryEditor.autoType.windowTitleField',
+                  key: Key('tsm-auto-type-window-$i'),
+                  controller: window,
+                  readOnly: readOnly,
+                  onChanged: (_) => touched(),
+                  decoration: const InputDecoration(isDense: true),
+                ),
+              ),
+              SizedBox(width: TomSecretsSpacing.s),
+              Expanded(
+                child: TomTextField(
+                  tomId: 'entryEditor.autoType.windowSequenceField',
+                  key: Key('tsm-auto-type-window-sequence-$i'),
+                  controller: sequence,
+                  readOnly: readOnly,
+                  onChanged: (_) => touched(),
+                  decoration: const InputDecoration(isDense: true),
+                ),
+              ),
+              TomIconButton(
+                tomId: 'entryEditor.autoType.removeWindowIconButton',
+                icon: const Icon(Icons.remove_circle_outline),
+                onPressed: readOnly
+                    ? null
+                    : _actions.trigger(
+                        'entryEditor.autoType.removeWindowIconButton',
+                        () => setState(() {
+                          final (w, q) = _windows.removeAt(i);
+                          w.dispose();
+                          q.dispose();
+                          _dirty = true;
+                        }),
+                      ),
+              ),
+            ],
+          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: TomSecretsSpacing.s,
           children: [
-            Expanded(
-              child: TextField(
-                key: Key('tsm-auto-type-window-$i'),
-                controller: window,
-                readOnly: readOnly,
-                onChanged: (_) => touched(),
-                decoration: const InputDecoration(
-                  isDense: true,
-                  labelText: 'Window title',
-                ),
-              ),
-            ),
-            SizedBox(width: TomSecretsSpacing.s),
-            Expanded(
-              child: TextField(
-                key: Key('tsm-auto-type-window-sequence-$i'),
-                controller: sequence,
-                readOnly: readOnly,
-                onChanged: (_) => touched(),
-                decoration: const InputDecoration(
-                  isDense: true,
-                  labelText: 'Sequence (empty: the entry\'s)',
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Remove',
-              icon: const Icon(Icons.remove_circle_outline),
+            TomTextButton(
+              tomId: 'entryEditor.autoType.addWindowButton',
+              key: const Key('tsm-auto-type-window-add'),
+              icon: const Icon(Icons.add),
               onPressed: readOnly
                   ? null
-                  : () => setState(() {
-                      final (w, q) = _windows.removeAt(i);
-                      w.dispose();
-                      q.dispose();
-                      _dirty = true;
-                    }),
+                  : _actions.trigger(
+                      'entryEditor.autoType.addWindowButton',
+                      () => setState(() {
+                        _windows.add((
+                          TextEditingController(),
+                          TextEditingController(),
+                        ));
+                        _dirty = true;
+                      }),
+                    ),
+            ),
+            TomOutlinedButton(
+              tomId: 'entryEditor.autoType.typeNowButton',
+              key: const Key('tsm-auto-type-now'),
+              icon: const Icon(Icons.keyboard),
+              onPressed: support.available && !_dirty
+                  ? _actions.trigger(
+                      'entryEditor.autoType.typeNowButton',
+                      () => quick.typeFromEditor(widget.ref),
+                    )
+                  : null,
             ),
           ],
         ),
-      Wrap(
-        spacing: 8,
-        runSpacing: TomSecretsSpacing.s,
-        children: [
-          TextButton.icon(
-            key: const Key('tsm-auto-type-window-add'),
-            icon: const Icon(Icons.add),
-            label: const Text('Add a window'),
-            onPressed: readOnly
-                ? null
-                : () => setState(() {
-                    _windows.add((
-                      TextEditingController(),
-                      TextEditingController(),
-                    ));
-                    _dirty = true;
-                  }),
+        if (!support.available && support.reason != null)
+          Text(
+            support.reason!,
+            key: const Key('tsm-auto-type-unavailable'),
+            style: Theme.of(context).textTheme.bodySmall,
+          )
+        else if (_dirty)
+          TomText(
+            tomId: 'entryEditor.autoType.saveFirstText',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-          OutlinedButton.icon(
-            key: const Key('tsm-auto-type-now'),
-            icon: const Icon(Icons.keyboard),
-            label: const Text('Type into the window behind'),
-            onPressed: support.available && !_dirty
-                ? () => unawaited(quick.typeFromEditor(widget.ref))
-                : null,
+        if (outcome != null &&
+            outcome.result != TomSecretsAutoTypeResult.typed &&
+            outcome.message != null)
+          Text(
+            outcome.message!,
+            key: const Key('tsm-auto-type-outcome'),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
-        ],
-      ),
-      if (!support.available && support.reason != null)
-        Text(
-          support.reason!,
-          key: const Key('tsm-auto-type-unavailable'),
-          style: Theme.of(context).textTheme.bodySmall,
-        )
-      else if (_dirty)
-        Text(
-          'Save first: auto-type types the saved entry.',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      if (outcome != null &&
-          outcome.result != TomSecretsAutoTypeResult.typed &&
-          outcome.message != null)
-        Text(
-          outcome.message!,
-          key: const Key('tsm-auto-type-outcome'),
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
-        ),
-    ]);
+      ],
+    );
   }
 
   /// Writes the derivation fields: a source's mark and fields on an API
@@ -1027,12 +1112,29 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
     setState(() => _deriveBusy = true);
     try {
       await _session.setGitHubAppKey(widget.ref, picked.bytes);
-      if (mounted) setState(() => _deriveStatus = 'The App\'s key is kept.');
+      if (mounted) {
+        setState(
+          () =>
+              _deriveStatus = const _DeriveStatus(_DeriveStatusKind.appKeyKept),
+        );
+      }
     } on FormatException catch (e) {
-      if (mounted) setState(() => _deriveStatus = e.message);
+      if (mounted) {
+        setState(
+          () => _deriveStatus = _DeriveStatus(
+            _DeriveStatusKind.reported,
+            detail: e.message,
+          ),
+        );
+      }
     } on TomSecretsAdminException catch (e) {
       if (mounted) {
-        setState(() => _deriveStatus = tomSecretsDescribeAdminError(e));
+        setState(
+          () => _deriveStatus = _DeriveStatus(
+            _DeriveStatusKind.reported,
+            detail: tomSecretsDescribeAdminError(e),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _deriveBusy = false);
@@ -1052,14 +1154,21 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
       final r = await _session.testDerivation(widget.ref);
       if (mounted) {
         setState(
-          () => _deriveStatus =
-              'Works: a ${r.kind == 'aws' ? 'temporary AWS key' : 'GitHub token'}'
-              ' valid until ${_dateTimeOf(r.expires)}.',
+          () => _deriveStatus = _DeriveStatus(
+            _DeriveStatusKind.works,
+            aws: r.kind == 'aws',
+            until: _dateTimeOf(r.expires),
+          ),
         );
       }
     } on TomSecretsAdminException catch (e) {
       if (mounted) {
-        setState(() => _deriveStatus = 'Failed: ${e.message}');
+        setState(
+          () => _deriveStatus = _DeriveStatus(
+            _DeriveStatusKind.failed,
+            detail: e.message,
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _deriveBusy = false);
@@ -1071,66 +1180,56 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
   Widget _maxAgeSection(KdbxEntry entry, bool readOnly) {
     final changed = tomSecretsSecretChanged(entry);
     final age = _session.secretAgeOf(widget.ref);
-    return _section('Maximum age', Icons.hourglass_bottom_rounded, [
-      Text(
-        [
-          if (changed != null) 'Its secret was changed on ${_dateOf(changed)}.',
-          if (age != null)
-            'It is due for rotation on ${_dateOf(age.due)} '
-                '(${age.maxAgeDays} days).',
-        ].join(' '),
-      ),
-      TextField(
-        key: const Key('tsm-entry-max-age'),
-        controller: _maxAge,
-        readOnly: readOnly,
-        keyboardType: TextInputType.number,
-        decoration: const InputDecoration(
-          labelText: 'Maximum age in days',
-          helperText:
-              'Empty: the vault\'s (365 days unless it says otherwise). A '
-              'device setting may shorten it.',
+    return _section(
+      TomCtr.resolvePath('entryEditor.maxAge.maxAgeSection', TomScope.current),
+      Icons.hourglass_bottom_rounded,
+      [
+        TomText(
+          tomId: 'entryEditor.maxAge.ageText',
+          params: {
+            'changed': changed == null ? null : _dateOf(changed),
+            'due': age == null ? null : _dateOf(age.due),
+            'maxAgeDays': age?.maxAgeDays,
+          },
         ),
-      ),
-    ]);
+        TomTextField(
+          tomId: 'entryEditor.maxAge.maxAgeField',
+          key: const Key('tsm-entry-max-age'),
+          controller: _maxAge,
+          readOnly: readOnly,
+          keyboardType: TextInputType.number,
+        ),
+      ],
+    );
   }
-
-  Widget _deriveField(
-    KdbxKey key,
-    String label,
-    bool readOnly, {
-    String? hint,
-  }) => TextField(
-    key: Key('tsm-derive-${key.key}'),
-    controller: _derive[key],
-    readOnly: readOnly,
-    decoration: InputDecoration(labelText: label, helperText: hint),
-  );
 
   /// The section "Derive short-lived credentials" (protocol.md 5.2): an API
   /// token as an AWS or GitHub App source, with the test button; on a login
   /// the source its password is derived from.
   Widget _deriveSection(KdbxEntry entry, bool readOnly) {
+    final section = TomCtr.resolvePath(
+      'entryEditor.derive.deriveSection',
+      TomScope.current,
+    );
     if (_type == TomSecretsEntryType.login) {
-      return _section('Derive short-lived credentials', Icons.timer_outlined, [
-        const Text(
-          'Programs get the password from a GitHub App source in this '
-          'vault instead (git uses it with the user name x-access-token). '
-          'The source is a reference, e.g. team/Cloud/GitHub App.',
+      return _section(section, Icons.timer_outlined, [
+        TomText(tomId: 'entryEditor.derive.loginSourceText'),
+        TomTextField(
+          tomId: 'entryEditor.derive.sourceField',
+          key: Key('tsm-derive-${TomSecretsDeriveFields.source.key}'),
+          controller: _derive[TomSecretsDeriveFields.source],
+          readOnly: readOnly,
         ),
-        _deriveField(TomSecretsDeriveFields.source, 'Source', readOnly),
       ]);
     }
     final kind = _deriveKind;
     final hasPem =
         entry.getBinary(const KdbxKey(TomSecretsDeriveFields.githubPem)) !=
         null;
-    return _section('Derive short-lived credentials', Icons.timer_outlined, [
-      const Text(
-        'Programs never get this entry\'s key: the service answers them with '
-        'a credential it derives from it, which expires by itself.',
-      ),
-      DropdownButton<TomSecretsDerivationKind?>(
+    return _section(section, Icons.timer_outlined, [
+      TomText(tomId: 'entryEditor.derive.apiTokenText'),
+      TomDropdownButton<TomSecretsDerivationKind?>(
+        tomId: 'entryEditor.derive.kindSelect',
         key: const Key('tsm-derive-kind'),
         isExpanded: true,
         value: kind,
@@ -1140,65 +1239,80 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                 _deriveKind = k;
                 _dirty = true;
               }),
-        items: const [
-          DropdownMenuItem(value: null, child: Text('Off: served as stored')),
-          DropdownMenuItem(
-            value: TomSecretsDerivationKind.aws,
-            child: Text('AWS: temporary keys from STS'),
+        items: [
+          TomDropdownMenuItem(
+            value: null,
+            child: TomText(tomId: 'entryEditor.derive.offOption'),
           ),
-          DropdownMenuItem(
+          TomDropdownMenuItem(
+            value: TomSecretsDerivationKind.aws,
+            child: TomText(tomId: 'entryEditor.derive.awsOption'),
+          ),
+          TomDropdownMenuItem(
             value: TomSecretsDerivationKind.github,
-            child: Text('GitHub App: installation tokens'),
+            child: TomText(tomId: 'entryEditor.derive.gitHubOption'),
           ),
         ],
       ),
       if (kind == TomSecretsDerivationKind.aws) ...[
-        const Text(
-          'User name is the access key id, Token the secret access key.',
+        TomText(tomId: 'entryEditor.derive.awsKeysText'),
+        TomTextField(
+          tomId: 'entryEditor.derive.roleArnField',
+          key: Key('tsm-derive-${TomSecretsDeriveFields.awsRoleArn.key}'),
+          controller: _derive[TomSecretsDeriveFields.awsRoleArn],
+          readOnly: readOnly,
         ),
-        _deriveField(
-          TomSecretsDeriveFields.awsRoleArn,
-          'Role ARN',
-          readOnly,
-          hint: 'Without a role: a session token of the same user',
+        TomTextField(
+          tomId: 'entryEditor.derive.externalIdField',
+          key: Key('tsm-derive-${TomSecretsDeriveFields.awsExternalId.key}'),
+          controller: _derive[TomSecretsDeriveFields.awsExternalId],
+          readOnly: readOnly,
         ),
-        _deriveField(
-          TomSecretsDeriveFields.awsExternalId,
-          'External id',
-          readOnly,
+        TomTextField(
+          tomId: 'entryEditor.derive.lifetimeField',
+          key: Key(
+            'tsm-derive-${TomSecretsDeriveFields.awsDurationSeconds.key}',
+          ),
+          controller: _derive[TomSecretsDeriveFields.awsDurationSeconds],
+          readOnly: readOnly,
         ),
-        _deriveField(
-          TomSecretsDeriveFields.awsDurationSeconds,
-          'Lifetime in seconds',
-          readOnly,
-          hint: '900 to 43200; 3600 when empty',
-        ),
-        _deriveField(
-          TomSecretsDeriveFields.awsRegion,
-          'STS region',
-          readOnly,
-          hint: 'The global endpoint when empty',
+        TomTextField(
+          tomId: 'entryEditor.derive.regionField',
+          key: Key('tsm-derive-${TomSecretsDeriveFields.awsRegion.key}'),
+          controller: _derive[TomSecretsDeriveFields.awsRegion],
+          readOnly: readOnly,
         ),
       ],
       if (kind == TomSecretsDerivationKind.github) ...[
-        _deriveField(TomSecretsDeriveFields.githubAppId, 'App id', readOnly),
-        _deriveField(
-          TomSecretsDeriveFields.githubInstallationId,
-          'Installation id',
-          readOnly,
+        TomTextField(
+          tomId: 'entryEditor.derive.appIdField',
+          key: Key('tsm-derive-${TomSecretsDeriveFields.githubAppId.key}'),
+          controller: _derive[TomSecretsDeriveFields.githubAppId],
+          readOnly: readOnly,
         ),
-        _deriveField(
-          TomSecretsDeriveFields.githubRepositories,
-          'Repositories',
-          readOnly,
-          hint:
-              'Names, comma-separated; every one of the installation when empty',
+        TomTextField(
+          tomId: 'entryEditor.derive.installationIdField',
+          key: Key(
+            'tsm-derive-${TomSecretsDeriveFields.githubInstallationId.key}',
+          ),
+          controller: _derive[TomSecretsDeriveFields.githubInstallationId],
+          readOnly: readOnly,
         ),
-        _deriveField(
-          TomSecretsDeriveFields.githubPermissions,
-          'Permissions',
-          readOnly,
-          hint: 'name:level, comma-separated, e.g. contents:read',
+        TomTextField(
+          tomId: 'entryEditor.derive.repositoriesField',
+          key: Key(
+            'tsm-derive-${TomSecretsDeriveFields.githubRepositories.key}',
+          ),
+          controller: _derive[TomSecretsDeriveFields.githubRepositories],
+          readOnly: readOnly,
+        ),
+        TomTextField(
+          tomId: 'entryEditor.derive.permissionsField',
+          key: Key(
+            'tsm-derive-${TomSecretsDeriveFields.githubPermissions.key}',
+          ),
+          controller: _derive[TomSecretsDeriveFields.githubPermissions],
+          readOnly: readOnly,
         ),
         Row(
           children: [
@@ -1208,22 +1322,26 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
             ),
             SizedBox(width: TomSecretsSpacing.s),
             Expanded(
-              child: Text(
-                hasPem
-                    ? 'The App\'s private key is kept (github-app.pem).'
-                    : 'The App\'s private key is missing.',
-              ),
+              child: hasPem
+                  ? TomText(tomId: 'entryEditor.derive.appKeyKeptText')
+                  : TomText(tomId: 'entryEditor.derive.appKeyMissingText'),
             ),
-            TextButton(
+            TomTextButton(
+              tomId: 'entryEditor.derive.appKeyButton',
               key: const Key('tsm-derive-pem'),
-              onPressed: readOnly || _deriveBusy ? null : _pickAppKey,
-              child: const Text('Choose the private key…'),
+              onPressed: readOnly || _deriveBusy
+                  ? null
+                  : _actions.trigger(
+                      'entryEditor.derive.appKeyButton',
+                      _pickAppKey,
+                    ),
             ),
           ],
         ),
       ],
       if (kind != null) ...[
-        CheckboxListTile(
+        TomCheckboxListTile(
+          tomId: 'entryEditor.derive.serveSourceCheckbox',
           key: const Key('tsm-derive-serve-source'),
           dense: true,
           contentPadding: EdgeInsets.zero,
@@ -1235,22 +1353,43 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                   _serveSource = on == true;
                   _dirty = true;
                 }),
-          title: const Text(
-            'Development only: serve the key itself when a program names a '
-            'field (a development vault on a development device)',
-          ),
         ),
         Row(
           children: [
-            FilledButton.tonal(
+            TomFilledButton(
+              tomId: 'entryEditor.derive.testButton',
               key: const Key('tsm-derive-test'),
-              onPressed: readOnly || _deriveBusy ? null : _testDerive,
-              child: const Text('Test'),
+              tonal: true,
+              onPressed: readOnly || _deriveBusy
+                  ? null
+                  : _actions.trigger(
+                      'entryEditor.derive.testButton',
+                      _testDerive,
+                    ),
             ),
             SizedBox(width: TomSecretsSpacing.m),
             if (_deriveStatus case final status?)
               Expanded(
-                child: Text(status, key: const Key('tsm-derive-status')),
+                child: switch (status.kind) {
+                  _DeriveStatusKind.appKeyKept => TomText(
+                    tomId: 'entryEditor.derive.appKeyTakenText',
+                    key: const Key('tsm-derive-status'),
+                  ),
+                  _DeriveStatusKind.works => TomText(
+                    tomId: 'entryEditor.derive.worksText',
+                    key: const Key('tsm-derive-status'),
+                    params: {'aws': status.aws, 'until': status.until},
+                  ),
+                  _DeriveStatusKind.failed => TomText(
+                    tomId: 'entryEditor.derive.failedText',
+                    key: const Key('tsm-derive-status'),
+                    params: {'message': status.detail},
+                  ),
+                  _DeriveStatusKind.reported => Text(
+                    status.detail ?? '',
+                    key: const Key('tsm-derive-status'),
+                  ),
+                },
               ),
           ],
         ),
@@ -1258,26 +1397,35 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
     ]);
   }
 
-  Widget _section(String title, IconData icon, List<Widget> children) =>
-      TomSecretsSection(
-        title: title,
-        icon: icon,
-        children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) SizedBox(height: TomSecretsSpacing.s),
-            children[i],
-          ],
-        ],
-      );
+  /// A section of the editor: its title is the `title` of the `Section`
+  /// element at [sectionPath] (resolved where it is built), or the text
+  /// [key] of another element there (a shared field name).
+  Widget _section(
+    String? sectionPath,
+    IconData icon,
+    List<Widget> children, {
+    String key = 'title',
+  }) => TomSecretsSection(
+    title: TomCtr.text(sectionPath, key),
+    icon: icon,
+    children: [
+      for (var i = 0; i < children.length; i++) ...[
+        if (i > 0) SizedBox(height: TomSecretsSpacing.s),
+        children[i],
+      ],
+    ],
+  );
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
+    final scope = ScopeCapture();
+    final texts = TomTexts();
     final session = context.watch<TomSecretsSession>();
     final host = context.read<TomSecretsHost>();
     final entry = session.entryOf(widget.ref);
     final view = session.view(widget.ref);
     if (entry == null || view == null) {
-      return const Center(child: Text('This entry is no longer there.'));
+      return Center(child: TomText(tomId: 'entryEditor.header.goneText'));
     }
     // The product's own entry, or an entry of a read-only vault.
     final readOnly = session.entryReadOnlyReason(widget.ref);
@@ -1292,10 +1440,15 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
       ),
     );
     final key = view.key;
+    final keyField = TomCtr.resolvePath(
+      'entryEditor.references.keyField',
+      TomScope.current,
+    );
+    final save = _actions.trigger('entryEditor.shortcuts.saveAction', _save);
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _save,
-        const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
+        const SingleActivator(LogicalKeyboardKey.keyS, meta: true): save,
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): save,
       },
       child: ListView(
         key: const Key('tsm-entry-editor'),
@@ -1310,32 +1463,35 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
           if (changed)
             MaterialBanner(
               key: const Key('tsm-changed-elsewhere'),
-              content: const Text(
-                'This entry changed elsewhere and the vault was read again. '
-                'Unsaved edits here are saved over it field by field.',
+              content: TomText(
+                tomId: 'entryEditor.header.changedElsewhereText',
               ),
               actions: [
-                TextButton(
-                  onPressed: () => setState(_load),
-                  child: const Text('Discard my edits'),
+                TomTextButton(
+                  tomId: 'entryEditor.header.discardEditsButton',
+                  onPressed: _actions.trigger(
+                    'entryEditor.header.discardEditsButton',
+                    () => setState(_load),
+                  ),
                 ),
               ],
             ),
           if (view.hasConflict)
-            const MaterialBanner(
-              content: Text(
-                'This entry carries a conflict from a merge: both sides '
-                'changed a field.',
-              ),
-              actions: [SizedBox.shrink()],
+            MaterialBanner(
+              content: TomText(tomId: 'entryEditor.header.conflictText'),
+              actions: const [SizedBox.shrink()],
             ),
           Padding(
             padding: EdgeInsets.only(bottom: TomSecretsSpacing.m),
             // On a narrow pane the type goes under the title instead of
             // squeezing it (tsm_ux6).
             child: LayoutBuilder(
-              builder: (context, constraints) {
-                final type = DropdownButton<TomSecretsEntryType>(
+              builder: scope.wrap2((
+                BuildContext context,
+                BoxConstraints constraints,
+              ) {
+                final type = TomDropdownButton<TomSecretsEntryType>(
+                  tomId: 'entryEditor.header.typeSelect',
                   key: const Key('tsm-entry-type'),
                   value: _type,
                   items: [
@@ -1347,16 +1503,9 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                       TomSecretsEntryType.certificate,
                       TomSecretsEntryType.pgpKey,
                     ])
-                      DropdownMenuItem(
+                      TomDropdownMenuItem(
                         value: t,
-                        child: Text(switch (t) {
-                          TomSecretsEntryType.apiToken => 'API token',
-                          TomSecretsEntryType.note => 'Secure note',
-                          TomSecretsEntryType.sshKey => 'SSH key',
-                          TomSecretsEntryType.certificate => 'Certificate',
-                          TomSecretsEntryType.pgpKey => 'PGP key',
-                          _ => 'Login',
-                        }),
+                        child: TomText(tomId: tomSecretsTypeNameId(t)),
                       ),
                   ],
                   onChanged: readOnly != null
@@ -1371,23 +1520,34 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                     TomSecretsTypeAvatar(_type, size: 40),
                     SizedBox(width: TomSecretsSpacing.m),
                     Expanded(
-                      child: TextField(
+                      child: TomTextField(
+                        tomId: 'entryEditor.header.titleField',
                         key: const Key('tsm-field-title'),
                         controller: _title,
                         readOnly: readOnly != null,
                         style: Theme.of(context).textTheme.titleMedium,
-                        decoration: const InputDecoration(labelText: 'Title'),
+                        decoration: InputDecoration(
+                          labelText: TomCtr.text(
+                            TomCtr.resolvePath(
+                              'common.fields.titleText',
+                              TomScope.current,
+                            ),
+                            'label',
+                          ),
+                        ),
                       ),
                     ),
                     if (context.read<TomSecretsHost>().sendsShares &&
                         !view.isProduct) ...[
                       SizedBox(width: TomSecretsSpacing.xs),
-                      IconButton(
+                      TomIconButton(
+                        tomId: 'entryEditor.header.shareIconButton',
                         key: const Key('tsm-entry-share'),
-                        tooltip: 'Share…',
                         icon: const Icon(Icons.ios_share_rounded),
-                        onPressed: () => unawaited(
-                          tomSecretsShowShareDialog(context, [widget.ref]),
+                        onPressed: _actions.trigger(
+                          'entryEditor.header.shareIconButton',
+                          () =>
+                              tomSecretsShowShareDialog(context, [widget.ref]),
                         ),
                       ),
                     ],
@@ -1407,7 +1567,7 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                     type,
                   ],
                 );
-              },
+              }),
             ),
           ),
           if (_type == TomSecretsEntryType.sshKey)
@@ -1426,34 +1586,79 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
             ),
           _section(
             switch (_type) {
-              TomSecretsEntryType.apiToken => 'Token',
-              TomSecretsEntryType.note => 'Secret',
+              TomSecretsEntryType.apiToken => TomCtr.resolvePath(
+                'entryEditor.fields.tokenSection',
+                TomScope.current,
+              ),
+              TomSecretsEntryType.note => TomCtr.resolvePath(
+                'entryEditor.fields.secretSection',
+                TomScope.current,
+              ),
               TomSecretsEntryType.sshKey ||
               TomSecretsEntryType.certificate ||
-              TomSecretsEntryType.pgpKey => 'Passphrase',
-              _ => 'Sign-in',
+              TomSecretsEntryType.pgpKey => TomCtr.resolvePath(
+                'entryEditor.fields.passphraseSection',
+                TomScope.current,
+              ),
+              _ => TomCtr.resolvePath(
+                'entryEditor.fields.signInSection',
+                TomScope.current,
+              ),
             },
             Icons.password_rounded,
             [
               if (!_typedKey)
-                TextField(
+                TomTextField(
+                  tomId: 'entryEditor.fields.userNameField',
                   key: const Key('tsm-field-user'),
                   controller: _user,
                   readOnly: readOnly != null,
-                  decoration: const InputDecoration(
-                    labelText: 'User name',
-                    prefixIcon: Icon(Icons.person_outline_rounded, size: 18),
+                  decoration: InputDecoration(
+                    labelText: TomCtr.text(
+                      TomCtr.resolvePath(
+                        'common.fields.userNameText',
+                        TomScope.current,
+                      ),
+                      'label',
+                    ),
+                    prefixIcon: const Icon(
+                      Icons.person_outline_rounded,
+                      size: 18,
+                    ),
                   ),
                 ),
               TomSecretsProtectedField(
                 name: 'password',
                 label: switch (_type) {
-                  TomSecretsEntryType.apiToken => 'Token',
+                  TomSecretsEntryType.apiToken => TomCtr.text(
+                    TomCtr.resolvePath(
+                      'entryEditor.fields.tokenField',
+                      TomScope.current,
+                    ),
+                    'label',
+                  ),
                   TomSecretsEntryType.sshKey ||
-                  TomSecretsEntryType.certificate =>
-                    'Passphrase (only when the key is encrypted)',
-                  TomSecretsEntryType.pgpKey => 'Passphrase of the secret key',
-                  _ => 'Password',
+                  TomSecretsEntryType.certificate => TomCtr.text(
+                    TomCtr.resolvePath(
+                      'entryEditor.fields.keyPassphraseField',
+                      TomScope.current,
+                    ),
+                    'label',
+                  ),
+                  TomSecretsEntryType.pgpKey => TomCtr.text(
+                    TomCtr.resolvePath(
+                      'entryEditor.fields.pgpPassphraseField',
+                      TomScope.current,
+                    ),
+                    'label',
+                  ),
+                  _ => TomCtr.text(
+                    TomCtr.resolvePath(
+                      'common.fields.passwordText',
+                      TomScope.current,
+                    ),
+                    'label',
+                  ),
                 },
                 controller: _password,
                 reveal: _reveal,
@@ -1466,333 +1671,482 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                 ),
                 extra: readOnly != null
                     ? null
-                    : IconButton(
+                    : TomIconButton(
+                        tomId: 'entryEditor.fields.generateIconButton',
                         key: const Key('tsm-generate'),
-                        tooltip: 'Generate a password',
                         icon: const Icon(Icons.casino_outlined),
-                        onPressed: () async {
-                          final generated = await tomSecretsShowGenerator(
-                            context,
-                            generator: widget.generator,
-                          );
-                          if (generated != null) _password.text = generated;
-                        },
+                        onPressed: _actions.trigger(
+                          'entryEditor.fields.generateIconButton',
+                          () async {
+                            final generated = await tomSecretsShowGenerator(
+                              context,
+                              generator: widget.generator,
+                            );
+                            if (generated != null) _password.text = generated;
+                          },
+                        ),
                       ),
               ),
             ],
           ),
           if (!_typedKey)
-            _section('URLs', Icons.link_rounded, [
-              for (var i = 0; i < _urls.length; i++)
-                TextField(
-                  key: Key('tsm-field-url-$i'),
-                  controller: _urls[i],
-                  readOnly: readOnly != null,
-                  decoration: InputDecoration(
-                    labelText: i == 0 ? 'URL' : 'URL ${i + 1}',
+            _section(
+              TomCtr.resolvePath(
+                'entryEditor.urls.urlsSection',
+                TomScope.current,
+              ),
+              Icons.link_rounded,
+              [
+                for (var i = 0; i < _urls.length; i++)
+                  if (i == 0)
+                    TomTextField(
+                      tomId: 'entryEditor.urls.urlField',
+                      key: Key('tsm-field-url-$i'),
+                      controller: _urls[i],
+                      readOnly: readOnly != null,
+                      decoration: InputDecoration(
+                        labelText: TomCtr.text(
+                          TomCtr.resolvePath(
+                            'common.fields.urlText',
+                            TomScope.current,
+                          ),
+                          'label',
+                        ),
+                      ),
+                    )
+                  else
+                    TomTextField(
+                      tomId: 'entryEditor.urls.moreUrlField',
+                      key: Key('tsm-field-url-$i'),
+                      params: {'number': i + 1},
+                      controller: _urls[i],
+                      readOnly: readOnly != null,
+                    ),
+                if (readOnly == null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TomTextButton(
+                      tomId: 'entryEditor.urls.addUrlButton',
+                      key: const Key('tsm-add-url'),
+                      icon: const Icon(Icons.add),
+                      onPressed: _actions.trigger(
+                        'entryEditor.urls.addUrlButton',
+                        () => setState(() {
+                          _urls.add(
+                            TextEditingController()..addListener(_touched),
+                          );
+                        }),
+                      ),
+                    ),
                   ),
+              ],
+            ),
+          _section(
+            TomCtr.resolvePath(
+              'entryEditor.totp.totpSection',
+              TomScope.current,
+            ),
+            Icons.timer_rounded,
+            [
+              if (totp != null)
+                TomSecretsTotpView(totp: totp, clipboard: widget.clipboard),
+              TomText(tomId: 'entryEditor.totp.formatsText'),
+              TomSecretsProtectedField(
+                name: 'otp',
+                label: TomCtr.text(
+                  TomCtr.resolvePath(
+                    'entryEditor.totp.secretField',
+                    TomScope.current,
+                  ),
+                  'label',
+                ),
+                controller: _otp,
+                reveal: _reveal,
+                clipboard: widget.clipboard,
+                readOnly: readOnly != null,
+              ),
+              if (host.scanner != null && readOnly == null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TomTextButton(
+                    tomId: 'entryEditor.totp.scanButton',
+                    key: const Key('tsm-otp-scan'),
+                    icon: const Icon(Icons.qr_code_scanner_rounded),
+                    onPressed: _actions.trigger(
+                      'entryEditor.totp.scanButton',
+                      () => _scanOtp(host.scanner!),
+                    ),
+                  ),
+                ),
+              if (host.qrSources != null && readOnly == null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _readQrMenu(host.qrSources!, host.files),
+                ),
+              if (_otpError case final problem?) _otpProblem(context, problem),
+            ],
+          ),
+          _section(
+            TomCtr.resolvePath('common.fields.notesText', TomScope.current),
+            Icons.notes_rounded,
+            key: 'label',
+            [
+              // A hint and no label: no Tom text field draws one, so the
+              // shared field name is read as the hint.
+              tomSecretsGraded(
+                context,
+                'entryEditor.fields.notesField',
+                () => TextField(
+                  key: const Key('tsm-field-notes'),
+                  controller: _notes,
+                  readOnly: readOnly != null,
+                  minLines: 2,
+                  maxLines: 8,
+                  decoration: InputDecoration(
+                    hintText: TomCtr.text(
+                      TomCtr.resolvePath(
+                        'common.fields.notesText',
+                        TomScope.current,
+                      ),
+                      'label',
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          _section(
+            TomCtr.resolvePath(
+              'entryEditor.custom.customSection',
+              TomScope.current,
+            ),
+            Icons.tune_rounded,
+            [
+              for (final f in _custom)
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 160,
+                      child: TomTextField(
+                        tomId: 'entryEditor.custom.nameField',
+                        controller: f.name,
+                        readOnly: readOnly != null,
+                      ),
+                    ),
+                    SizedBox(width: TomSecretsSpacing.s),
+                    Expanded(
+                      child: f.protected
+                          ? TomSecretsProtectedField(
+                              name: 'custom-${_custom.indexOf(f)}',
+                              label: TomCtr.text(
+                                TomCtr.resolvePath(
+                                  'entryEditor.custom.protectedValueField',
+                                  TomScope.current,
+                                ),
+                                'label',
+                              ),
+                              controller: f.value,
+                              reveal: _reveal,
+                              clipboard: widget.clipboard,
+                              readOnly: readOnly != null,
+                            )
+                          : TomTextField(
+                              tomId: 'entryEditor.custom.valueField',
+                              controller: f.value,
+                              readOnly: readOnly != null,
+                            ),
+                    ),
+                    if (f.protected)
+                      TomIconButton(
+                        tomId: 'entryEditor.custom.unprotectIconButton',
+                        icon: const Icon(Icons.lock),
+                        onPressed: readOnly != null
+                            ? null
+                            : _actions.trigger(
+                                'entryEditor.custom.unprotectIconButton',
+                                () => setState(() {
+                                  f.protected = false;
+                                  _dirty = true;
+                                }),
+                              ),
+                      )
+                    else
+                      TomIconButton(
+                        tomId: 'entryEditor.custom.protectIconButton',
+                        icon: const Icon(Icons.lock_open),
+                        onPressed: readOnly != null
+                            ? null
+                            : _actions.trigger(
+                                'entryEditor.custom.protectIconButton',
+                                () => setState(() {
+                                  f.protected = true;
+                                  _dirty = true;
+                                }),
+                              ),
+                      ),
+                    TomIconButton(
+                      tomId: 'entryEditor.custom.removeIconButton',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: readOnly != null
+                          ? null
+                          : _actions.trigger(
+                              'entryEditor.custom.removeIconButton',
+                              () => setState(() {
+                                _custom.remove(f);
+                                f.dispose();
+                                _dirty = true;
+                              }),
+                            ),
+                    ),
+                  ],
                 ),
               if (readOnly == null)
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    key: const Key('tsm-add-url'),
+                  child: TomTextButton(
+                    tomId: 'entryEditor.custom.addFieldButton',
+                    key: const Key('tsm-add-field'),
                     icon: const Icon(Icons.add),
-                    label: const Text('Add a URL'),
-                    onPressed: () => setState(() {
-                      _urls.add(TextEditingController()..addListener(_touched));
-                    }),
-                  ),
-                ),
-            ]),
-          _section('One-time code (TOTP)', Icons.timer_rounded, [
-            if (totp != null)
-              TomSecretsTotpView(totp: totp, clipboard: widget.clipboard),
-            const Text('An otpauth:// URI, a base32 or a hex secret.'),
-            TomSecretsProtectedField(
-              name: 'otp',
-              label: 'Secret',
-              controller: _otp,
-              reveal: _reveal,
-              clipboard: widget.clipboard,
-              readOnly: readOnly != null,
-            ),
-            if (host.scanner != null && readOnly == null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  key: const Key('tsm-otp-scan'),
-                  icon: const Icon(Icons.qr_code_scanner_rounded),
-                  label: const Text('Scan a QR code'),
-                  onPressed: () => unawaited(_scanOtp(host.scanner!)),
-                ),
-              ),
-            if (host.qrSources != null && readOnly == null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: _readQrMenu(host.qrSources!, host.files),
-              ),
-            if (_otpError != null)
-              Text(
-                _otpError!,
-                key: const Key('tsm-otp-error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-          ]),
-          _section('Notes', Icons.notes_rounded, [
-            TextField(
-              key: const Key('tsm-field-notes'),
-              controller: _notes,
-              readOnly: readOnly != null,
-              minLines: 2,
-              maxLines: 8,
-              decoration: const InputDecoration(hintText: 'Notes'),
-            ),
-          ]),
-          _section('Custom fields', Icons.tune_rounded, [
-            for (final f in _custom)
-              Row(
-                children: [
-                  SizedBox(
-                    width: 160,
-                    child: TextField(
-                      controller: f.name,
-                      readOnly: readOnly != null,
-                      decoration: const InputDecoration(labelText: 'Name'),
+                    onPressed: _actions.trigger(
+                      'entryEditor.custom.addFieldButton',
+                      () => setState(() {
+                        final f = _CustomField('', '', false);
+                        f.name.addListener(_touched);
+                        f.value.addListener(_touched);
+                        _custom.add(f);
+                        _dirty = true;
+                      }),
                     ),
                   ),
-                  SizedBox(width: TomSecretsSpacing.s),
-                  Expanded(
-                    child: f.protected
-                        ? TomSecretsProtectedField(
-                            name: 'custom-${_custom.indexOf(f)}',
-                            label: 'Value (protected)',
-                            controller: f.value,
-                            reveal: _reveal,
-                            clipboard: widget.clipboard,
-                            readOnly: readOnly != null,
-                          )
-                        : TextField(
-                            controller: f.value,
-                            readOnly: readOnly != null,
-                            decoration: const InputDecoration(
-                              labelText: 'Value',
-                            ),
-                          ),
-                  ),
-                  IconButton(
-                    tooltip: f.protected ? 'Unprotect' : 'Protect',
-                    icon: Icon(f.protected ? Icons.lock : Icons.lock_open),
-                    onPressed: readOnly != null
-                        ? null
-                        : () => setState(() {
-                            f.protected = !f.protected;
-                            _dirty = true;
-                          }),
-                  ),
-                  IconButton(
-                    tooltip: 'Remove',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: readOnly != null
-                        ? null
-                        : () => setState(() {
-                            _custom.remove(f);
-                            f.dispose();
-                            _dirty = true;
-                          }),
-                  ),
-                ],
-              ),
-            if (readOnly == null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  key: const Key('tsm-add-field'),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add a field'),
-                  onPressed: () => setState(() {
-                    final f = _CustomField('', '', false);
-                    f.name.addListener(_touched);
-                    f.value.addListener(_touched);
-                    _custom.add(f);
-                    _dirty = true;
-                  }),
                 ),
+            ],
+          ),
+          _section(
+            TomCtr.resolvePath(
+              'entryEditor.tagsAndExpiry.tagsSection',
+              TomScope.current,
+            ),
+            Icons.sell_rounded,
+            [
+              if (tomSecretsTagsOf(entry).isNotEmpty)
+                Wrap(
+                  spacing: TomSecretsSpacing.s,
+                  runSpacing: TomSecretsSpacing.s,
+                  children: [
+                    for (final tag in tomSecretsTagsOf(entry))
+                      TomSecretsChip(tag, colour: tomSecretsTagColour(tag)),
+                  ],
+                ),
+              TomTextField(
+                tomId: 'entryEditor.tagsAndExpiry.tagsField',
+                key: const Key('tsm-field-tags'),
+                controller: _tags,
+                readOnly: readOnly != null,
               ),
-          ]),
-          _section('Tags and expiry', Icons.sell_rounded, [
-            if (tomSecretsTagsOf(entry).isNotEmpty)
-              Wrap(
-                spacing: TomSecretsSpacing.s,
-                runSpacing: TomSecretsSpacing.s,
+              Row(
                 children: [
-                  for (final tag in tomSecretsTagsOf(entry))
-                    TomSecretsChip(tag, colour: tomSecretsTagColour(tag)),
+                  TomCheckbox(
+                    tomId: 'entryEditor.tagsAndExpiry.expiresCheckbox',
+                    key: const Key('tsm-expires'),
+                    value: _expires,
+                    onChanged: readOnly != null
+                        ? null
+                        : (on) => setState(() {
+                            _expires = on == true;
+                            _expiry ??= DateTime.now().add(
+                              const Duration(days: 90),
+                            );
+                            _dirty = true;
+                          }),
+                  ),
+                  TomText(tomId: 'entryEditor.tagsAndExpiry.expiresText'),
+                  SizedBox(width: TomSecretsSpacing.m),
+                  if (_expires && _expiry != null)
+                    TomTextButton(
+                      tomId: 'entryEditor.tagsAndExpiry.expiryButton',
+                      key: const Key('tsm-expiry'),
+                      onPressed: readOnly != null
+                          ? null
+                          : _actions.trigger(
+                              'entryEditor.tagsAndExpiry.expiryButton',
+                              () async {
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: _expiry!.toLocal(),
+                                  firstDate: DateTime(2000),
+                                  lastDate: DateTime(2200),
+                                );
+                                if (picked != null) {
+                                  setState(() {
+                                    _expiry = picked.toUtc();
+                                    _dirty = true;
+                                  });
+                                }
+                              },
+                            ),
+                      // The date itself (data).
+                      child: Text(_dateOf(_expiry!)),
+                    ),
                 ],
               ),
-            TextField(
-              key: const Key('tsm-field-tags'),
-              controller: _tags,
-              readOnly: readOnly != null,
-              decoration: const InputDecoration(
-                labelText: 'Tags',
-                helperText: 'separated by commas',
-              ),
-            ),
-            Row(
-              children: [
-                Checkbox(
-                  key: const Key('tsm-expires'),
-                  value: _expires,
+              if (_type == TomSecretsEntryType.login)
+                TomCheckboxListTile(
+                  tomId: 'entryEditor.tagsAndExpiry.breachCheckCheckbox',
+                  key: const Key('tsm-breach-check'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: !_breachExcluded,
                   onChanged: readOnly != null
                       ? null
                       : (on) => setState(() {
-                          _expires = on == true;
-                          _expiry ??= DateTime.now().add(
-                            const Duration(days: 90),
-                          );
+                          _breachExcluded = on != true;
                           _dirty = true;
                         }),
                 ),
-                const Text('Expires'),
-                SizedBox(width: TomSecretsSpacing.m),
-                if (_expires && _expiry != null)
-                  TextButton(
-                    key: const Key('tsm-expiry'),
-                    onPressed: readOnly != null
-                        ? null
-                        : () async {
-                            final picked = await showDatePicker(
-                              context: context,
-                              initialDate: _expiry!.toLocal(),
-                              firstDate: DateTime(2000),
-                              lastDate: DateTime(2200),
-                            );
-                            if (picked != null) {
-                              setState(() {
-                                _expiry = picked.toUtc();
-                                _dirty = true;
-                              });
-                            }
-                          },
-                    child: Text(_dateOf(_expiry!)),
-                  ),
-              ],
-            ),
-            if (_type == TomSecretsEntryType.login)
-              CheckboxListTile(
-                key: const Key('tsm-breach-check'),
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                value: !_breachExcluded,
-                onChanged: readOnly != null
-                    ? null
-                    : (on) => setState(() {
-                        _breachExcluded = on != true;
-                        _dirty = true;
-                      }),
-                title: const Text('Check the password against known breaches'),
-              ),
-          ]),
-          _section('Attachments', Icons.attach_file_rounded, [
-            for (final MapEntry(key: name, value: binary)
-                in entry.binaryEntries)
-              ListTile(
-                dense: true,
-                leading: Icon(switch (tomSecretsAttachmentKindOf(
-                  name.key,
-                  binary.value,
-                )) {
-                  TomSecretsAttachmentKind.image => Icons.image_outlined,
-                  TomSecretsAttachmentKind.text => Icons.description_outlined,
-                  TomSecretsAttachmentKind.other => Icons.attach_file,
-                }),
-                title: Text(name.key),
-                subtitle: Text('${binary.value.length} bytes'),
-                // Shown from memory: viewing writes no file.
-                onTap: () => unawaited(
-                  showTomSecretsAttachment(context, name.key, binary.value),
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (tomSecretsAttachmentKindOf(name.key, binary.value) !=
-                        TomSecretsAttachmentKind.other)
-                      IconButton(
-                        key: Key('tsm-attachment-view-${name.key}'),
-                        tooltip: 'Show',
-                        icon: const Icon(Icons.visibility_outlined),
-                        onPressed: () => unawaited(
-                          showTomSecretsAttachment(
-                            context,
-                            name.key,
-                            binary.value,
-                          ),
-                        ),
-                      ),
-                    if (host.files != null)
-                      IconButton(
-                        key: Key('tsm-attachment-save-${name.key}'),
-                        tooltip: host.attachmentsShare ? 'Share…' : 'Save as…',
-                        icon: Icon(
-                          host.attachmentsShare
-                              ? Icons.ios_share_rounded
-                              : Icons.download,
-                        ),
-                        onPressed: () =>
-                            unawaited(host.files!.save(name.key, binary.value)),
-                      ),
-                    if (readOnly == null)
-                      IconButton(
-                        tooltip: 'Remove',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () => unawaited(
-                          _session.updateEntry(
-                            widget.ref,
-                            (e) => e.removeBinary(name),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            if (readOnly == null && host.files != null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  key: const Key('tsm-attachment-add'),
-                  icon: const Icon(Icons.attach_file),
-                  label: const Text('Attach a file'),
-                  onPressed: () => unawaited(_addAttachment()),
-                ),
-              ),
-          ]),
+            ],
+          ),
           _section(
-            'How clients name it',
+            TomCtr.resolvePath(
+              'entryEditor.attachments.attachmentsSection',
+              TomScope.current,
+            ),
+            Icons.attach_file_rounded,
+            [
+              for (final MapEntry(key: name, value: binary)
+                  in entry.binaryEntries)
+                TomListTile(
+                  tomId: 'entryEditor.attachments.attachmentTile',
+                  dense: true,
+                  leading: Icon(switch (tomSecretsAttachmentKindOf(
+                    name.key,
+                    binary.value,
+                  )) {
+                    TomSecretsAttachmentKind.image => Icons.image_outlined,
+                    TomSecretsAttachmentKind.text => Icons.description_outlined,
+                    TomSecretsAttachmentKind.other => Icons.attach_file,
+                  }),
+                  // The attachment's name (data).
+                  title: Text(name.key),
+                  subtitle: Text(
+                    texts.count(
+                      'entryEditor.attachments.sizeMessage',
+                      binary.value.length,
+                    ),
+                  ),
+                  // Shown from memory: viewing writes no file.
+                  onTap: _actions.trigger(
+                    'entryEditor.attachments.attachmentTile',
+                    () => showTomSecretsAttachment(
+                      context,
+                      name.key,
+                      binary.value,
+                    ),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (tomSecretsAttachmentKindOf(name.key, binary.value) !=
+                          TomSecretsAttachmentKind.other)
+                        TomIconButton(
+                          tomId: 'entryEditor.attachments.showIconButton',
+                          key: Key('tsm-attachment-view-${name.key}'),
+                          icon: const Icon(Icons.visibility_outlined),
+                          onPressed: _actions.trigger(
+                            'entryEditor.attachments.showIconButton',
+                            () => showTomSecretsAttachment(
+                              context,
+                              name.key,
+                              binary.value,
+                            ),
+                          ),
+                        ),
+                      if (host.files != null)
+                        if (host.attachmentsShare)
+                          TomIconButton(
+                            tomId: 'entryEditor.attachments.shareIconButton',
+                            key: Key('tsm-attachment-save-${name.key}'),
+                            icon: const Icon(Icons.ios_share_rounded),
+                            onPressed: _actions.trigger(
+                              'entryEditor.attachments.shareIconButton',
+                              () => host.files!.save(name.key, binary.value),
+                            ),
+                          )
+                        else
+                          TomIconButton(
+                            tomId: 'entryEditor.attachments.saveAsIconButton',
+                            key: Key('tsm-attachment-save-${name.key}'),
+                            icon: const Icon(Icons.download),
+                            onPressed: _actions.trigger(
+                              'entryEditor.attachments.saveAsIconButton',
+                              () => host.files!.save(name.key, binary.value),
+                            ),
+                          ),
+                      if (readOnly == null)
+                        TomIconButton(
+                          tomId: 'entryEditor.attachments.removeIconButton',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: _actions.trigger(
+                            'entryEditor.attachments.removeIconButton',
+                            () => _session.updateEntry(
+                              widget.ref,
+                              (e) => e.removeBinary(name),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              if (readOnly == null && host.files != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TomTextButton(
+                    tomId: 'entryEditor.attachments.attachButton',
+                    key: const Key('tsm-attachment-add'),
+                    icon: const Icon(Icons.attach_file),
+                    onPressed: _actions.trigger(
+                      'entryEditor.attachments.attachButton',
+                      _addAttachment,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          _section(
+            TomCtr.resolvePath(
+              'entryEditor.references.referencesSection',
+              TomScope.current,
+            ),
             Icons.integration_instructions_rounded,
             [
               _ReferenceRow(
-                label: 'Path',
                 reference: pathReference,
                 copyKey: const Key('tsm-copy-path-ref'),
               ),
-              TextField(
+              TomTextField(
+                tomId: 'entryEditor.references.keyField',
                 key: const Key('tsm-field-key'),
                 controller: _key,
                 readOnly: readOnly != null,
                 decoration: InputDecoration(
-                  labelText: 'Key (tsm.key)',
-                  helperText: 'unique in this vault, e.g. telegram.bot_token',
-                  errorText: _keyError,
+                  errorText: switch (_keyError) {
+                    null => null,
+                    _KeyProblem.grammar => TomCtr.text(
+                      keyField,
+                      'error.grammar',
+                    ),
+                    _KeyProblem.taken => TomCtr.text(keyField, 'error.taken'),
+                  },
                   suffixIcon: key == null
                       ? null
-                      : IconButton(
+                      : TomIconButton(
+                          tomId: 'entryEditor.references.copyKeyIconButton',
                           key: const Key('tsm-copy-key-ref'),
-                          tooltip: 'Copy the key reference',
                           icon: const Icon(Icons.copy),
-                          onPressed: () =>
-                              Clipboard.setData(ClipboardData(text: key)),
+                          onPressed: _actions.trigger(
+                            'entryEditor.references.copyKeyIconButton',
+                            () => Clipboard.setData(ClipboardData(text: key)),
+                          ),
                         ),
                 ),
               ),
@@ -1800,23 +2154,21 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
                 children: [
                   Expanded(
                     child: Text(
-                      view.overlays == 0
-                          ? 'No overlays: every host, platform and '
-                                'environment gets this value.'
-                          : '${view.overlays} overlay'
-                                '${view.overlays == 1 ? '' : 's'}: other '
-                                'hosts, platforms or environments get their '
-                                'own value.',
+                      texts.count(
+                        'entryEditor.references.overlaysMessage',
+                        view.overlays,
+                      ),
                     ),
                   ),
-                  TextButton.icon(
+                  TomTextButton(
+                    tomId: 'entryEditor.references.overlaysButton',
                     key: const Key('tsm-open-overlays'),
                     icon: const Icon(Icons.layers_rounded, size: 18),
-                    label: const Text('Overlays…'),
                     onPressed: view.isProduct
                         ? null
-                        : () => unawaited(
-                            tomSecretsShowOverlayEditor(
+                        : _actions.trigger(
+                            'entryEditor.references.overlaysButton',
+                            () => tomSecretsShowOverlayEditor(
                               context,
                               widget.ref,
                               clipboard: widget.clipboard,
@@ -1831,47 +2183,69 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
             padding: EdgeInsets.only(bottom: TomSecretsSpacing.ms),
             child: Row(
               children: [
-                FilledButton.icon(
+                TomFilledButton(
+                  tomId: 'entryEditor.actions.saveButton',
                   key: const Key('tsm-save-entry'),
+                  label: TomCtr.text(
+                    TomCtr.resolvePath('common.saveButton', TomScope.current),
+                    'label',
+                  ),
                   icon: _saving
                       ? const SizedBox.square(
                           dimension: 16,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.save),
-                  label: const Text('Save'),
                   onPressed: readOnly != null || !_dirty || _saving
                       ? null
-                      : _save,
+                      : _actions.trigger(
+                          'entryEditor.actions.saveButton',
+                          _save,
+                        ),
                 ),
                 SizedBox(width: TomSecretsSpacing.s),
                 if (_dirty)
-                  TextButton(
-                    onPressed: () => setState(_load),
-                    child: const Text('Discard'),
+                  TomTextButton(
+                    tomId: 'entryEditor.actions.discardButton',
+                    onPressed: _actions.trigger(
+                      'entryEditor.actions.discardButton',
+                      () => setState(_load),
+                    ),
                   ),
               ],
             ),
           ),
           // A large vault's save (attachments), as it is sent.
           const TomSecretsSaveProgressLine(),
-          _section('History', Icons.history_rounded, [
-            if (entry.history.isEmpty) const Text('No earlier versions.'),
-            for (final version in entry.history.reversed)
-              ListTile(
-                dense: true,
-                title: Text(version.label ?? ''),
-                subtitle: Text(
-                  _dateTimeOf(version.times.lastModificationTime.get()),
+          _section(
+            TomCtr.resolvePath(
+              'entryEditor.history.historySection',
+              TomScope.current,
+            ),
+            Icons.history_rounded,
+            [
+              if (entry.history.isEmpty)
+                TomText(tomId: 'entryEditor.history.noVersionsText'),
+              for (final version in entry.history.reversed)
+                // A version's title and time (data).
+                ListTile(
+                  dense: true,
+                  title: Text(version.label ?? ''),
+                  subtitle: Text(
+                    _dateTimeOf(version.times.lastModificationTime.get()),
+                  ),
+                  trailing: readOnly != null
+                      ? null
+                      : TomTextButton(
+                          tomId: 'entryEditor.history.restoreButton',
+                          onPressed: _actions.trigger(
+                            'entryEditor.history.restoreButton',
+                            () => _restore(version),
+                          ),
+                        ),
                 ),
-                trailing: readOnly != null
-                    ? null
-                    : TextButton(
-                        onPressed: () => unawaited(_restore(version)),
-                        child: const Text('Restore'),
-                      ),
-              ),
-          ]),
+            ],
+          ),
           if (_type == TomSecretsEntryType.apiToken ||
               _type == TomSecretsEntryType.login)
             _deriveSection(entry, readOnly != null),
@@ -1889,6 +2263,40 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
     );
   }
 
+  /// The TOTP field's [problem], in words (a reported message as it came).
+  Widget _otpProblem(BuildContext context, _OtpProblem problem) {
+    const key = Key('tsm-otp-error');
+    final style = TextStyle(color: Theme.of(context).colorScheme.error);
+    return switch (problem.kind) {
+      _OtpProblemKind.noPicture => TomText(
+        tomId: 'entryEditor.totp.noPictureText',
+        key: key,
+        style: style,
+      ),
+      _OtpProblemKind.noQrCode => TomText(
+        tomId: 'entryEditor.totp.noQrCodeText',
+        key: key,
+        style: style,
+      ),
+      _OtpProblemKind.qrEmpty => TomText(
+        tomId: 'entryEditor.totp.qrEmptyText',
+        key: key,
+        style: style,
+      ),
+      _OtpProblemKind.qrHolds => TomText(
+        tomId: 'entryEditor.totp.qrHoldsText',
+        key: key,
+        style: style,
+        params: {'message': problem.detail},
+      ),
+      _OtpProblemKind.reported => Text(
+        problem.detail ?? '',
+        key: key,
+        style: style,
+      ),
+    };
+  }
+
   static String _dateOf(DateTime d) {
     final l = d.toLocal();
     return '${l.year}-${_two(l.month)}-${_two(l.day)}';
@@ -1903,46 +2311,57 @@ class _EntryEditorState extends State<TomSecretsEntryEditor> {
   static String _two(int n) => n.toString().padLeft(2, '0');
 }
 
-class _ReferenceRow extends StatelessWidget {
-  const _ReferenceRow({
-    required this.label,
-    required this.reference,
-    required this.copyKey,
-  });
+/// The path reference of the entry, with its copy button.
+class _ReferenceRow extends TomStatelessWidget {
+  _ReferenceRow({required this.reference, required this.copyKey});
 
-  final String label;
   final String reference;
   final Key copyKey;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      SizedBox(width: 60, child: Text(label)),
-      Expanded(child: SelectableText(reference, style: tomSecretsMonospace())),
-      IconButton(
-        key: copyKey,
-        tooltip: 'Copy the $label reference',
-        icon: const Icon(Icons.copy),
-        onPressed: () => Clipboard.setData(ClipboardData(text: reference)),
-      ),
-    ],
-  );
+  Widget buildContent(BuildContext context) {
+    final actions = TomSecretsActions();
+    return Row(
+      children: [
+        SizedBox(
+          width: 60,
+          child: TomText(tomId: 'entryEditor.references.pathText'),
+        ),
+        Expanded(
+          child: SelectableText(reference, style: tomSecretsMonospace()),
+        ),
+        TomIconButton(
+          tomId: 'entryEditor.references.copyPathIconButton',
+          key: copyKey,
+          icon: const Icon(Icons.copy),
+          onPressed: actions.trigger(
+            'entryEditor.references.copyPathIconButton',
+            () => Clipboard.setData(ClipboardData(text: reference)),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-/// Why the ssh-agent does not serve a key, in words.
-String tomSecretsSshAgentReason(TomSecretsSshAgentServing state) =>
+/// The `Text` element saying whether the ssh-agent serves a key, and why
+/// not (`entryEditor.sshKey.agentState.<state>Text`).
+String tomSecretsSshAgentStateId(TomSecretsSshAgentServing state) =>
     switch (state) {
-      TomSecretsSshAgentServing.served => 'it is served',
-      TomSecretsSshAgentServing.notSshKey => 'the entry is not an SSH key',
-      TomSecretsSshAgentServing.noKey => 'the entry holds no key it reads',
+      TomSecretsSshAgentServing.served =>
+        'entryEditor.sshKey.agentState.servedText',
+      TomSecretsSshAgentServing.notSshKey =>
+        'entryEditor.sshKey.agentState.notSshKeyText',
+      TomSecretsSshAgentServing.noKey =>
+        'entryEditor.sshKey.agentState.noKeyText',
       TomSecretsSshAgentServing.notAllowed =>
-        'KeePassXC\'s agent settings do not allow it',
+        'entryEditor.sshKey.agentState.notAllowedText',
       TomSecretsSshAgentServing.notAdded =>
-        'KeePassXC\'s agent settings do not add it when the vault opens',
+        'entryEditor.sshKey.agentState.notAddedText',
       TomSecretsSshAgentServing.keyFileOutside =>
-        'the key is a file outside the vault',
+        'entryEditor.sshKey.agentState.keyFileOutsideText',
       TomSecretsSshAgentServing.unsupported =>
-        'its key type is not supported (DSA, security keys)',
+        'entryEditor.sshKey.agentState.unsupportedText',
       TomSecretsSshAgentServing.passphraseMissing =>
-        'the key is encrypted and the passphrase below is empty',
+        'entryEditor.sshKey.agentState.passphraseMissingText',
     };

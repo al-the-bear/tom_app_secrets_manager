@@ -18,6 +18,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
+import 'package:tom_core_kernel/tom_core_kernel.dart'
+    show ScopeCapture, TomTexts;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
@@ -28,6 +31,7 @@ import '../state/service_connection.dart';
 import '../state/overlays.dart' show TomSecretsGrantUse;
 import '../widgets/split_pane.dart';
 import '../state/session_state.dart';
+import '../widgets/actions.dart';
 import '../widgets/development_checks.dart';
 import '../widgets/style.dart';
 import 'entry_editor.dart';
@@ -49,22 +53,23 @@ const double tomSecretsVaultsNarrowWidth = 900;
 /// the list view's filters, the entries, the editor), or below
 /// [tomSecretsVaultsNarrowWidth] two (the entries, or the tree or filters
 /// in their place, beside the editor).
-class TomSecretsVaultBrowser extends StatelessWidget {
+class TomSecretsVaultBrowser extends TomStatelessWidget {
   /// The browser; [clipboard] is the protected clipboard.
-  const TomSecretsVaultBrowser({super.key, required this.clipboard});
+  TomSecretsVaultBrowser({super.key, required this.clipboard});
 
   /// The protected clipboard the editor copies through.
   final TomProtectedClipboard clipboard;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
+    final scope = ScopeCapture();
     final session = context.watch<TomSecretsSession>();
     if (session.loading && session.vaults.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
     final selected = session.selectedEntry;
     final details = selected == null
-        ? const Center(child: Text('Choose an entry.'))
+        ? Center(child: TomText(tomId: 'vaults.details.chooseEntryText'))
         : TomSecretsEntryEditor(
             key: ValueKey(selected),
             ref: selected,
@@ -74,13 +79,16 @@ class TomSecretsVaultBrowser extends StatelessWidget {
         ? session.listResults
         : session.groupResults;
     return LayoutBuilder(
-      builder: (context, box) => box.maxWidth < tomSecretsVaultsNarrowWidth
-          ? _NarrowBrowser(
-              key: ValueKey(session.listView),
-              results: results,
-              details: details,
-            )
-          : _wide(context, session, results, details),
+      builder: scope.wrap2(
+        (BuildContext context, BoxConstraints box) =>
+            box.maxWidth < tomSecretsVaultsNarrowWidth
+            ? _NarrowBrowser(
+                key: ValueKey(session.listView),
+                results: results,
+                details: details,
+              )
+            : _wide(context, session, results, details),
+      ),
     );
   }
 
@@ -104,7 +112,7 @@ class TomSecretsVaultBrowser extends StatelessWidget {
           name: session.listView ? 'filters' : 'tree',
           defaultWidth: 260,
           minWidth: 180,
-          child: session.listView ? const _ListFilters() : const _GroupTree(),
+          child: session.listView ? _ListFilters() : _GroupTree(),
         ),
         TomSecretsPane(
           name: 'list',
@@ -122,12 +130,8 @@ class TomSecretsVaultBrowser extends StatelessWidget {
 /// (the list view's filters) in their place, chosen above them; on the
 /// right the editor. Choosing a group or vault in the tree shows its
 /// entries.
-class _NarrowBrowser extends StatefulWidget {
-  const _NarrowBrowser({
-    super.key,
-    required this.results,
-    required this.details,
-  });
+class _NarrowBrowser extends TomStatefulWidget {
+  _NarrowBrowser({super.key, required this.results, required this.details});
 
   final List<TomSecretsEntryView> results;
   final Widget details;
@@ -136,13 +140,13 @@ class _NarrowBrowser extends StatefulWidget {
   State<_NarrowBrowser> createState() => _NarrowBrowserState();
 }
 
-class _NarrowBrowserState extends State<_NarrowBrowser> {
+class _NarrowBrowserState extends TomState<_NarrowBrowser> {
   /// Whether the tree (or the filters) stands in place of the entries.
   bool _side = false;
   (String?, Object?)? _chosen;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
     // A group or vault chosen in the tree: its entries are what the user
     // looks for next.
@@ -157,7 +161,8 @@ class _NarrowBrowserState extends State<_NarrowBrowser> {
       children: [
         Padding(
           padding: EdgeInsets.all(TomSecretsSpacing.s),
-          child: SegmentedButton<bool>(
+          child: TomSegmentedButton<bool>(
+            tomId: 'vaults.narrow.sideSelect',
             key: const Key('tsm-narrow-side'),
             showSelectedIcon: false,
             segments: [
@@ -168,12 +173,16 @@ class _NarrowBrowserState extends State<_NarrowBrowser> {
                       ? Icons.filter_list_rounded
                       : Icons.account_tree_outlined,
                 ),
-                label: Text(list ? 'Filters' : 'Groups'),
+                label: TomText(
+                  tomId: list
+                      ? 'vaults.narrow.filtersOption'
+                      : 'vaults.narrow.groupsOption',
+                ),
               ),
-              const ButtonSegment(
+              ButtonSegment(
                 value: false,
-                icon: Icon(Icons.view_list_outlined),
-                label: Text('Entries'),
+                icon: const Icon(Icons.view_list_outlined),
+                label: TomText(tomId: 'vaults.narrow.entriesOption'),
               ),
             ],
             selected: {_side},
@@ -182,7 +191,7 @@ class _NarrowBrowserState extends State<_NarrowBrowser> {
         ),
         Expanded(
           child: _side
-              ? (list ? const _ListFilters() : const _GroupTree())
+              ? (list ? _ListFilters() : _GroupTree())
               : _EntryList(entries: widget.results, showPath: list),
         ),
       ],
@@ -203,65 +212,94 @@ class _NarrowBrowserState extends State<_NarrowBrowser> {
   }
 }
 
-/// Asks [title] with [text]; answers whether [action] was chosen.
+/// Asks with the dialog [dialogId] (its title) and the text [textId];
+/// answers whether the button [buttonId] was chosen. [params] fill the
+/// title, the text and the button.
 Future<bool> _confirm(
   BuildContext context, {
-  required String title,
-  required String text,
-  required String action,
+  required String dialogId,
+  required String textId,
+  required String buttonId,
+  Map<String, Object?>? params,
 }) async =>
-    await showDialog<bool>(
+    await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(title),
-        content: SizedBox(width: 420, child: Text(text)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(false),
-            child: const Text('Cancel'),
+      builder: (dialog) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: dialogId,
+          params: params,
+          content: SizedBox(
+            width: 420,
+            child: TomText(tomId: textId, params: params),
           ),
-          FilledButton(
-            key: const Key('tsm-confirm'),
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(dialog).colorScheme.error,
-              foregroundColor: Theme.of(dialog).colorScheme.onError,
+          actions: [
+            TomTextButton(
+              tomId: 'common.cancelButton',
+              onPressed: actions.trigger(
+                'common.cancelButton',
+                () => Navigator.of(dialog).pop(false),
+              ),
             ),
-            onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(action),
-          ),
-        ],
-      ),
+            TomFilledButton(
+              tomId: buttonId,
+              params: params,
+              key: const Key('tsm-confirm'),
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(dialog).colorScheme.error,
+                foregroundColor: Theme.of(dialog).colorScheme.onError,
+              ),
+              onPressed: actions.trigger(
+                buttonId,
+                () => Navigator.of(dialog).pop(true),
+              ),
+            ),
+          ],
+        );
+      },
     ) ??
     false;
 
+/// Asks for one line in the dialog [dialogId] with the field [fieldId];
+/// [labelId] names a shared `Text` element whose label the field shows
+/// instead of its own.
 Future<String?> _ask(
   BuildContext context, {
-  required String title,
-  required String label,
+  required String dialogId,
+  required String fieldId,
+  String? labelId,
   String initial = '',
-}) => showDialog<String>(
+}) => TomDialogs.showDialog<String>(
   context: context,
-  builder: (_) => _AskDialog(title: title, label: label, initial: initial),
+  builder: (_) => _AskDialog(
+    dialogId: dialogId,
+    fieldId: fieldId,
+    labelId: labelId,
+    initial: initial,
+  ),
 );
 
 /// A dialog asking for one line of text. It owns its controller, so the
 /// field keeps it while the dialog animates out.
-class _AskDialog extends StatefulWidget {
-  const _AskDialog({
-    required this.title,
-    required this.label,
+class _AskDialog extends TomStatefulWidget {
+  _AskDialog({
+    required this.dialogId,
+    required this.fieldId,
+    required this.labelId,
     required this.initial,
   });
 
-  final String title;
-  final String label;
+  final String dialogId;
+  final String fieldId;
+  final String? labelId;
   final String initial;
 
   @override
   State<_AskDialog> createState() => _AskDialogState();
 }
 
-class _AskDialogState extends State<_AskDialog> {
+class _AskDialogState extends TomState<_AskDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   late final TextEditingController _text = TextEditingController(
     text: widget.initial,
   );
@@ -273,27 +311,45 @@ class _AskDialogState extends State<_AskDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
-    content: TextField(
-      key: const Key('tsm-ask'),
-      controller: _text,
-      autofocus: true,
-      decoration: InputDecoration(labelText: widget.label),
-      onSubmitted: (v) => Navigator.of(context).pop(v.trim()),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+  Widget buildContent(BuildContext context) {
+    final ok = _actions.trigger(
+      'common.okButton',
+      () => Navigator.of(context).pop(_text.text.trim()),
+    );
+    final labelId = widget.labelId;
+    return TomAlertDialog(
+      tomId: widget.dialogId,
+      content: TomTextField(
+        tomId: widget.fieldId,
+        key: const Key('tsm-ask'),
+        controller: _text,
+        autofocus: true,
+        decoration: InputDecoration(
+          labelText: labelId == null
+              ? null
+              : TomCtr.text(
+                  TomCtr.resolvePath(labelId, TomScope.current),
+                  'label',
+                ),
+        ),
+        onSubmitted: (_) => ok(),
       ),
-      FilledButton(
-        key: const Key('tsm-ask-ok'),
-        onPressed: () => Navigator.of(context).pop(_text.text.trim()),
-        child: const Text('OK'),
-      ),
-    ],
-  );
+      actions: [
+        TomTextButton(
+          tomId: 'common.cancelButton',
+          onPressed: _actions.trigger(
+            'common.cancelButton',
+            () => Navigator.of(context).pop(),
+          ),
+        ),
+        TomFilledButton(
+          tomId: 'common.okButton',
+          key: const Key('tsm-ask-ok'),
+          onPressed: ok,
+        ),
+      ],
+    );
+  }
 }
 
 /// A group of a vault to pick, as a path.
@@ -353,24 +409,32 @@ void _tellIfOverlay(BuildContext context, String name) {
     message: tomSecretsOverlayGroupNotice(name),
     action: session.showOverlayGroups
         ? null
-        : SnackBarAction(
-            key: const Key('tsm-overlay-group-show'),
-            label: 'Show overlay groups',
-            onPressed: () => session.showOverlayGroups = true,
+        : tomSecretsInScopeOf(
+            context,
+            () => TomSnackBarAction(
+              tomId: 'vaults.overlayNotice.showGroupsButton',
+              key: const Key('tsm-overlay-group-show'),
+              onPressed: TomSecretsActions().trigger(
+                'vaults.overlayNotice.showGroupsButton',
+                () => session.showOverlayGroups = true,
+              ),
+            ),
           ),
   );
 }
 
+/// Lets the user pick a group in the dialog [dialogId] (its title), of the
+/// vault [only] or of every vault.
 Future<_GroupChoice?> _pickGroup(
   BuildContext context,
-  String title, {
+  String dialogId, {
   String? only,
 }) {
   final choices = _groupsOf(context.read<TomSecretsSession>(), only: only);
-  return showDialog<_GroupChoice>(
+  return TomDialogs.showDialog<_GroupChoice>(
     context: context,
-    builder: (dialog) => SimpleDialog(
-      title: Text(title),
+    builder: (dialog) => TomSimpleDialog(
+      tomId: dialogId,
       children: [
         for (final c in choices)
           SimpleDialogOption(
@@ -383,22 +447,23 @@ Future<_GroupChoice?> _pickGroup(
 }
 
 /// **[C]** Lets the user pick a group of a vault that can be written now
-/// (a share imported into it, part-sharing): its store, the group (null:
+/// (a share imported into it, part-sharing) in the dialog [tomId] (a
+/// `Dialog` element of the caller, its title): its store, the group (null:
 /// the vault's root) and its path; null when cancelled.
 Future<({String store, KdbxUuid? group, String path})?> tomSecretsPickGroup(
-  BuildContext context,
-  String title,
-) {
+  BuildContext context, {
+  required String tomId,
+}) {
   final session = context.read<TomSecretsSession>();
   final choices = [
     for (final c in _groupsOf(session))
       if (session.readOnlyReason(c.store) == null) c,
   ];
-  return showDialog<_GroupChoice>(
+  return TomDialogs.showDialog<_GroupChoice>(
     context: context,
-    builder: (dialog) => SimpleDialog(
+    builder: (dialog) => TomSimpleDialog(
+      tomId: tomId,
       key: const Key('tsm-pick-group'),
-      title: Text(title),
       children: [
         for (final c in choices)
           SimpleDialogOption(
@@ -430,11 +495,12 @@ Future<void> tomSecretsGuarded(
   }
 }
 
-class _GroupTree extends StatelessWidget {
-  const _GroupTree();
+class _GroupTree extends TomStatelessWidget {
+  _GroupTree();
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
+    final actions = TomSecretsActions();
     final session = context.watch<TomSecretsSession>();
     final connection = context.watch<TomSecretsServiceConnection>();
     final host = context.read<TomSecretsHost>();
@@ -459,16 +525,17 @@ class _GroupTree extends StatelessWidget {
             dense: true,
             leading: const Icon(Icons.lock),
             title: Text(store.name),
-            subtitle: const Text('has a password of its own'),
-            trailing: TextButton(
-              onPressed: () => unawaited(
-                tomSecretsUnlockStoreDialog(
+            subtitle: TomText(tomId: 'vaults.tree.ownPasswordText'),
+            trailing: TomTextButton(
+              tomId: 'vaults.tree.openStoreButton',
+              onPressed: actions.trigger(
+                'vaults.tree.openStoreButton',
+                () => tomSecretsUnlockStoreDialog(
                   context,
                   store.name,
                   keyFiles: host.keyFiles,
                 ),
               ),
-              child: const Text('Open…'),
             ),
           ),
         for (final vault in session.vaults) ...[
@@ -489,32 +556,83 @@ class _GroupTree extends StatelessWidget {
             ),
         ],
         if (session.vaults.isNotEmpty)
-          ListTile(
+          TomListTile(
+            tomId: 'vaults.tree.newVaultTile',
             key: const Key('tsm-new-vault'),
             dense: true,
             leading: const Icon(Icons.add_box_outlined),
-            title: const Text('New vault…'),
-            onTap: () => unawaited(tomSecretsShowNewVaultDialog(context)),
+            onTap: actions.trigger(
+              'vaults.tree.newVaultTile',
+              () => tomSecretsShowNewVaultDialog(context),
+            ),
           ),
       ],
     );
   }
 }
 
-class _VaultHeader extends StatelessWidget {
-  const _VaultHeader({required this.vault, required this.state});
+class _VaultHeader extends TomStatelessWidget {
+  _VaultHeader({required this.vault, required this.state});
 
   final TomSecretsOpenVault vault;
   final TomSecretsStoreState? state;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
+    final scope = ScopeCapture();
+    final actions = TomSecretsActions();
     final session = context.watch<TomSecretsSession>();
     final selected =
         session.selectedStore == vault.store && session.selectedGroup == null;
     final offline = (state?.isOffline ?? false) || (state?.keyChanged ?? false);
     final rewritten = state?.rewrittenHead != null;
     final rolledBack = state?.rolledBack ?? false;
+
+    Future<void> newGroup() async {
+      final name = await _ask(
+        context,
+        dialogId: 'vaults.newGroup.groupDialog',
+        fieldId: 'vaults.newGroup.nameField',
+      );
+      if (name == null || name.isEmpty || !context.mounted) return;
+      await tomSecretsGuarded(
+        context,
+        () => session.createGroup(vault.store, null, name),
+      );
+      if (context.mounted) _tellIfOverlay(context, name);
+    }
+
+    Future<void> development() async {
+      final chosen = await tomSecretsShowDevelopmentChecksDialog(
+        context,
+        store: vault.store,
+        initial: session.relaxationsOf(vault.store),
+      );
+      if (chosen == null || !context.mounted) return;
+      await tomSecretsGuarded(
+        context,
+        () => session.setDevelopmentRelaxations(vault.store, chosen),
+      );
+    }
+
+    Future<void> maxAge() async {
+      final current = session.maxAgeDaysOf(vault.store);
+      final text = await _ask(
+        context,
+        dialogId: 'vaults.vaultMenu.maxAgeDialog',
+        fieldId: 'vaults.vaultMenu.daysField',
+        initial: current == null ? '' : '$current',
+      );
+      if (text == null || !context.mounted) return;
+      await tomSecretsGuarded(
+        context,
+        () => session.setVaultMaxAgeDays(
+          vault.store,
+          tomSecretsMaxAgeDaysOf(text),
+        ),
+      );
+    }
+
     return ListTile(
       key: Key('tsm-vault-${vault.store}'),
       selected: selected,
@@ -530,23 +648,33 @@ class _VaultHeader extends StatelessWidget {
         style: const TextStyle(fontWeight: FontWeight.w600),
       ),
       subtitle: rolledBack
-          ? Text(
-              'an older file was put back: choose how to go on',
+          ? TomText(
+              tomId: 'vaults.tree.rolledBackText',
               key: Key('tsm-rolled-back-${vault.store}'),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             )
           : rewritten
-          ? Text(
-              'the branch on GitHub was rewritten: choose how to go on',
+          ? TomText(
+              tomId: 'vaults.tree.rewrittenText',
               key: Key('tsm-rewritten-${vault.store}'),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             )
           : offline
-          ? Text(
-              '${context.read<TomSecretsServiceConnection>().keepsUnwritten && !state!.keyChanged ? 'offline, changes wait in memory' : 'offline copy'}: ${state!.offlineReason}'
-              '${state!.fetchedAt == null ? '' : ', from ${tomSecretsAge(state!.fetchedAt!)}'}'
-              '${state!.isStaleAt(DateTime.now()) ? ' — it may be out of date' : ''}',
+          ? TomText(
+              tomId: 'vaults.tree.offlineText',
               key: Key('tsm-offline-${vault.store}'),
+              params: {
+                'waiting':
+                    context
+                        .read<TomSecretsServiceConnection>()
+                        .keepsUnwritten &&
+                    !state!.keyChanged,
+                'reason': state!.offlineReason,
+                'age': state!.fetchedAt == null
+                    ? null
+                    : tomSecretsAge(state!.fetchedAt!),
+                'stale': state!.isStaleAt(DateTime.now()),
+              },
               style: state!.isStaleAt(DateTime.now())
                   ? TextStyle(color: Theme.of(context).colorScheme.error)
                   : null,
@@ -554,166 +682,142 @@ class _VaultHeader extends StatelessWidget {
           : null,
       onTap: () => session.selectGroup(vault.store, null),
       trailing: PopupMenuButton<String>(
-        onSelected: (v) async {
-          if (v == 'rewritten') {
-            await tomSecretsShowRewrittenQuestion(context, vault.store);
-            return;
+        onSelected: (v) {
+          switch (v) {
+            case 'rewritten':
+              actions.trigger(
+                'vaults.vaultMenu.rewrittenMenuItem',
+                () => tomSecretsShowRewrittenQuestion(context, vault.store),
+              )();
+            case 'rolled-back':
+              actions.trigger(
+                'vaults.vaultMenu.rolledBackMenuItem',
+                () => tomSecretsShowRolledBackQuestion(context, vault.store),
+              )();
+            case 'export':
+              actions.trigger(
+                'vaults.vaultMenu.exportMenuItem',
+                () => tomSecretsShowExportDialog(context, store: vault.store),
+              )();
+            case 'remove':
+              actions.trigger(
+                'vaults.vaultMenu.removeMenuItem',
+                () => tomSecretsRemoveVaultDialog(context, vault),
+              )();
+            case 'product':
+              actions.trigger(
+                'vaults.vaultMenu.showProductMenuItem',
+                () => session.showProductGroups = !session.showProductGroups,
+              )();
+            case 'overlays':
+              actions.trigger(
+                'vaults.vaultMenu.showOverlaysMenuItem',
+                () => session.showOverlayGroups = !session.showOverlayGroups,
+              )();
+            case 'development':
+              actions.trigger(
+                'vaults.vaultMenu.developmentMenuItem',
+                development,
+              )();
+            case 'max-age':
+              actions.trigger('vaults.vaultMenu.maxAgeMenuItem', maxAge)();
+            case 'ssh-confirm':
+              actions.trigger(
+                'vaults.vaultMenu.sshConfirmMenuItem',
+                () => tomSecretsGuarded(
+                  context,
+                  () => session.setVaultSshConfirm(
+                    vault.store,
+                    !session.sshConfirmOf(vault.store),
+                  ),
+                ),
+              )();
+            case 'group':
+              actions.trigger('vaults.vaultMenu.newGroupMenuItem', newGroup)();
           }
-          if (v == 'rolled-back') {
-            await tomSecretsShowRolledBackQuestion(context, vault.store);
-            return;
-          }
-          if (v == 'export') {
-            await tomSecretsShowExportDialog(context, store: vault.store);
-            return;
-          }
-          if (v == 'remove') {
-            await tomSecretsRemoveVaultDialog(context, vault);
-            return;
-          }
-          if (v == 'product') {
-            session.showProductGroups = !session.showProductGroups;
-            return;
-          }
-          if (v == 'overlays') {
-            session.showOverlayGroups = !session.showOverlayGroups;
-            return;
-          }
-          if (v == 'development') {
-            final chosen = await tomSecretsShowDevelopmentChecksDialog(
-              context,
-              store: vault.store,
-              initial: session.relaxationsOf(vault.store),
-            );
-            if (chosen == null || !context.mounted) return;
-            await tomSecretsGuarded(
-              context,
-              () => session.setDevelopmentRelaxations(vault.store, chosen),
-            );
-            return;
-          }
-          if (v == 'max-age') {
-            final current = session.maxAgeDaysOf(vault.store);
-            final text = await _ask(
-              context,
-              title: 'Maximum age of its secrets',
-              label: 'Days (empty: 365)',
-              initial: current == null ? '' : '$current',
-            );
-            if (text == null || !context.mounted) return;
-            await tomSecretsGuarded(
-              context,
-              () => session.setVaultMaxAgeDays(
-                vault.store,
-                tomSecretsMaxAgeDaysOf(text),
-              ),
-            );
-            return;
-          }
-          if (v == 'ssh-confirm') {
-            await tomSecretsGuarded(
-              context,
-              () => session.setVaultSshConfirm(
-                vault.store,
-                !session.sshConfirmOf(vault.store),
-              ),
-            );
-            return;
-          }
-          if (v != 'group') return;
-          final name = await _ask(context, title: 'New group', label: 'Name');
-          if (name == null || name.isEmpty || !context.mounted) return;
-          await tomSecretsGuarded(
-            context,
-            () => session.createGroup(vault.store, null, name),
-          );
-          if (context.mounted) _tellIfOverlay(context, name);
         },
-        itemBuilder: (_) => [
-          const PopupMenuItem(value: 'group', child: Text('New group')),
-          CheckedPopupMenuItem(
-            key: Key('tsm-vault-ssh-confirm-${vault.store}'),
-            value: 'ssh-confirm',
-            checked: session.sshConfirmOf(vault.store),
-            enabled: session.readOnlyReason(vault.store) == null,
-            child: const Text('Confirm every SSH signature'),
-          ),
-          if (session.kindOf(vault.store)
-              case TomSecretsVaultKind.system ||
-                  TomSecretsVaultKind.development)
-            PopupMenuItem(
-              key: Key('tsm-vault-max-age-${vault.store}'),
-              value: 'max-age',
+        itemBuilder: scope.wrap1(
+          (BuildContext _) => <PopupMenuEntry<String>>[
+            TomPopupMenuItem(
+              tomId: 'vaults.vaultMenu.newGroupMenuItem',
+              value: 'group',
+              child: TomText(tomId: 'vaults.vaultMenu.newGroupMenuItem'),
+            ),
+            TomCheckedPopupMenuItem(
+              tomId: 'vaults.vaultMenu.sshConfirmMenuItem',
+              key: Key('tsm-vault-ssh-confirm-${vault.store}'),
+              value: 'ssh-confirm',
+              checked: session.sshConfirmOf(vault.store),
               enabled: session.readOnlyReason(vault.store) == null,
-              child: const Text('Maximum age of its secrets…'),
+              child: TomText(tomId: 'vaults.vaultMenu.sshConfirmMenuItem'),
             ),
-          if (session.kindOf(vault.store) == TomSecretsVaultKind.development)
-            PopupMenuItem(
-              key: Key('tsm-vault-development-${vault.store}'),
-              value: 'development',
-              enabled: session.readOnlyReason(vault.store) == null,
-              child: const Text('Development checks…'),
+            if (session.kindOf(vault.store)
+                case TomSecretsVaultKind.system ||
+                    TomSecretsVaultKind.development)
+              TomPopupMenuItem(
+                tomId: 'vaults.vaultMenu.maxAgeMenuItem',
+                key: Key('tsm-vault-max-age-${vault.store}'),
+                value: 'max-age',
+                enabled: session.readOnlyReason(vault.store) == null,
+                child: TomText(tomId: 'vaults.vaultMenu.maxAgeMenuItem'),
+              ),
+            if (session.kindOf(vault.store) == TomSecretsVaultKind.development)
+              TomPopupMenuItem(
+                tomId: 'vaults.vaultMenu.developmentMenuItem',
+                key: Key('tsm-vault-development-${vault.store}'),
+                value: 'development',
+                enabled: session.readOnlyReason(vault.store) == null,
+                child: TomText(tomId: 'vaults.vaultMenu.developmentMenuItem'),
+              ),
+            if (rewritten)
+              TomPopupMenuItem(
+                tomId: 'vaults.vaultMenu.rewrittenMenuItem',
+                value: 'rewritten',
+                child: TomText(tomId: 'vaults.vaultMenu.rewrittenMenuItem'),
+              ),
+            if (rolledBack)
+              TomPopupMenuItem(
+                tomId: 'vaults.vaultMenu.rolledBackMenuItem',
+                value: 'rolled-back',
+                child: TomText(tomId: 'vaults.vaultMenu.rolledBackMenuItem'),
+              ),
+            TomPopupMenuItem(
+              tomId: 'vaults.vaultMenu.exportMenuItem',
+              key: Key('tsm-vault-export-${vault.store}'),
+              value: 'export',
+              child: TomText(tomId: 'vaults.vaultMenu.exportMenuItem'),
             ),
-          if (rewritten)
-            const PopupMenuItem(
-              value: 'rewritten',
-              child: Text('The rewritten branch…'),
+            if (session.vaults.first.store != vault.store)
+              TomPopupMenuItem(
+                tomId: 'vaults.vaultMenu.removeMenuItem',
+                key: Key('tsm-vault-remove-${vault.store}'),
+                value: 'remove',
+                child: TomText(tomId: 'vaults.vaultMenu.removeMenuItem'),
+              ),
+            const PopupMenuDivider(),
+            TomCheckedPopupMenuItem(
+              tomId: 'vaults.vaultMenu.showProductMenuItem',
+              key: Key('tsm-show-product-${vault.store}'),
+              value: 'product',
+              checked: session.showProductGroups,
+              child: TomText(tomId: 'vaults.vaultMenu.showProductMenuItem'),
             ),
-          if (rolledBack)
-            const PopupMenuItem(
-              value: 'rolled-back',
-              child: Text('The older file…'),
+            TomCheckedPopupMenuItem(
+              tomId: 'vaults.vaultMenu.showOverlaysMenuItem',
+              key: Key('tsm-show-overlays-${vault.store}'),
+              value: 'overlays',
+              checked: session.showOverlayGroups,
+              child: TomText(tomId: 'vaults.vaultMenu.showOverlaysMenuItem'),
             ),
-          PopupMenuItem(
-            key: Key('tsm-vault-export-${vault.store}'),
-            value: 'export',
-            child: const Text('Export…'),
-          ),
-          if (session.vaults.first.store != vault.store)
-            PopupMenuItem(
-              key: Key('tsm-vault-remove-${vault.store}'),
-              value: 'remove',
-              child: const Text('Remove the vault…'),
-            ),
-          const PopupMenuDivider(),
-          CheckedPopupMenuItem(
-            key: Key('tsm-show-product-${vault.store}'),
-            value: 'product',
-            checked: session.showProductGroups,
-            child: const Text(_showProductLabel),
-          ),
-          CheckedPopupMenuItem(
-            key: Key('tsm-show-overlays-${vault.store}'),
-            value: 'overlays',
-            checked: session.showOverlayGroups,
-            child: const Text(_showOverlaysLabel),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-/// The switch that shows the product's own groups, in every vault's menu
-/// and the list view's filters.
-const String _showProductLabel = 'Show the app\'s own groups';
-
-/// The switch for the overlay groups, in the vault menu and the list view's
-/// filters.
-const String _showOverlaysLabel = 'Show overlay groups';
-
-/// What the mark on an overlay group says.
-const String _overlayTooltip =
-    'An overlay group: its entries are edited in an entry\'s overlay '
-    'editor. Here it can be renamed or deleted.';
-
-/// What the lock on a product group or entry says.
-const String _productTooltip =
-    'Kept by Tom Secrets Manager itself: read-only here. Change it in '
-    'Keys, Clients, Pairing or Sharing.';
-
-class _GroupRow extends StatelessWidget {
-  const _GroupRow({
+class _GroupRow extends TomStatelessWidget {
+  _GroupRow({
     required this.store,
     required this.group,
     required this.depth,
@@ -735,10 +839,99 @@ class _GroupRow extends StatelessWidget {
   final bool isOverlay;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
+    final scope = ScopeCapture();
+    final actions = TomSecretsActions();
     final session = context.watch<TomSecretsSession>();
     final selected =
         session.selectedStore == store && session.selectedGroup == group.uuid;
+
+    Future<void> emptyRecycleBin() async {
+      final contents = session.groupContents(store, group.uuid);
+      final sure = await _confirm(
+        context,
+        dialogId: 'vaults.recycleBin.emptyDialog',
+        textId: 'vaults.recycleBin.emptyText',
+        buttonId: 'vaults.recycleBin.emptyButton',
+        params: {
+          'entries': contents.entries,
+          'groups': contents.groups,
+          'store': store,
+        },
+      );
+      if (!sure || !context.mounted) return;
+      await tomSecretsGuarded(context, () => session.emptyRecycleBin(store));
+    }
+
+    Future<void> newGroup() async {
+      final name = await _ask(
+        context,
+        dialogId: 'vaults.newGroup.groupDialog',
+        fieldId: 'vaults.newGroup.nameField',
+      );
+      if (name == null || name.isEmpty || !context.mounted) return;
+      await tomSecretsGuarded(
+        context,
+        () => session.createGroup(store, group.uuid, name),
+      );
+      if (context.mounted) _tellIfOverlay(context, name);
+    }
+
+    Future<void> rename() async {
+      final name = await _ask(
+        context,
+        dialogId: 'vaults.groupMenu.renameDialog',
+        fieldId: 'vaults.groupMenu.nameField',
+        initial: group.name.get() ?? '',
+      );
+      if (name == null || name.isEmpty || !context.mounted) return;
+      await tomSecretsGuarded(
+        context,
+        () => session.renameGroup(store, group.uuid, name),
+      );
+      if (context.mounted) _tellIfOverlay(context, name);
+    }
+
+    Future<void> move() async {
+      final target = await _pickGroup(
+        context,
+        'vaults.groupMenu.moveDialog',
+        only: store,
+      );
+      if (target == null || !context.mounted) return;
+      await tomSecretsGuarded(
+        context,
+        () => session.moveGroup(store, group.uuid, target.group),
+      );
+    }
+
+    Future<void> delete() async {
+      final contents = session.groupContents(store, group.uuid);
+      final empty = contents.entries == 0 && contents.groups == 0;
+      final sure = await _confirm(
+        context,
+        dialogId: 'vaults.groupMenu.deleteDialog',
+        textId: empty
+            ? 'vaults.groupMenu.deleteEmptyText'
+            : 'vaults.groupMenu.deleteNotEmptyText',
+        buttonId: empty
+            ? 'vaults.groupMenu.deleteButton'
+            : 'vaults.groupMenu.deleteAllButton',
+        params: {
+          'name': group.name.get() ?? '',
+          'entries': contents.entries,
+          'groups': contents.groups,
+          'hasGroups': contents.groups != 0,
+          'binned': session.inRecycleBin(store, group.uuid),
+        },
+      );
+      if (!sure || !context.mounted) return;
+      await tomSecretsGuarded(
+        context,
+        () => session.deleteGroup(store, group.uuid),
+      );
+    }
+
     return ListTile(
       key: Key('tsm-group-$store-${group.name.get()}'),
       dense: true,
@@ -761,8 +954,8 @@ class _GroupRow extends StatelessWidget {
             : tomSecretsOnSurface(context, tomSecretsVaultColour(store)),
       ),
       title: isOverlay
-          ? Tooltip(
-              message: _overlayTooltip,
+          ? TomTooltip(
+              tomId: 'vaults.tree.overlayTooltip',
               child: Text(
                 group.name.get() ?? '',
                 key: Key('tsm-group-overlay-$store-${group.name.get()}'),
@@ -773,8 +966,8 @@ class _GroupRow extends StatelessWidget {
       trailing: isProduct
           ? Padding(
               padding: EdgeInsets.only(right: TomSecretsSpacing.ml),
-              child: Tooltip(
-                message: _productTooltip,
+              child: TomTooltip(
+                tomId: 'vaults.productTooltip',
                 child: Icon(
                   Icons.lock_outline_rounded,
                   key: Key('tsm-group-product-$store-${group.name.get()}'),
@@ -786,207 +979,223 @@ class _GroupRow extends StatelessWidget {
           : isRecycleBin
           ? PopupMenuButton<String>(
               key: Key('tsm-recycle-bin-menu-$store'),
-              onSelected: (v) async {
+              onSelected: (v) {
                 if (v != 'empty') return;
-                final contents = session.groupContents(store, group.uuid);
-                final sure = await _confirm(
-                  context,
-                  title: 'Empty the recycle bin?',
-                  text:
-                      'The ${_count(contents.entries, 'entry', 'entries')} '
-                      'and ${_count(contents.groups, 'group', 'groups')} in '
-                      'the recycle bin of $store are deleted for '
-                      'good. They cannot be restored.',
-                  action: 'Empty it',
-                );
-                if (!sure || !context.mounted) return;
-                await tomSecretsGuarded(
-                  context,
-                  () => session.emptyRecycleBin(store),
-                );
+                actions.trigger(
+                  'vaults.recycleBin.emptyMenuItem',
+                  emptyRecycleBin,
+                )();
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  key: Key('tsm-recycle-bin-empty'),
-                  value: 'empty',
-                  child: Text('Empty the recycle bin…'),
-                ),
-              ],
+              itemBuilder: scope.wrap1(
+                (BuildContext _) => <PopupMenuEntry<String>>[
+                  TomPopupMenuItem(
+                    tomId: 'vaults.recycleBin.emptyMenuItem',
+                    key: const Key('tsm-recycle-bin-empty'),
+                    value: 'empty',
+                    child: TomText(tomId: 'vaults.recycleBin.emptyMenuItem'),
+                  ),
+                ],
+              ),
             )
           : PopupMenuButton<String>(
-              onSelected: (v) async {
+              onSelected: (v) {
                 switch (v) {
                   case 'new':
-                    final name = await _ask(
-                      context,
-                      title: 'New group',
-                      label: 'Name',
-                    );
-                    if (name == null || name.isEmpty || !context.mounted) {
-                      return;
-                    }
-                    await tomSecretsGuarded(
-                      context,
-                      () => session.createGroup(store, group.uuid, name),
-                    );
-                    if (context.mounted) _tellIfOverlay(context, name);
+                    actions.trigger(
+                      'vaults.groupMenu.newGroupMenuItem',
+                      newGroup,
+                    )();
                   case 'rename':
-                    final name = await _ask(
-                      context,
-                      title: 'Rename group',
-                      label: 'Name',
-                      initial: group.name.get() ?? '',
-                    );
-                    if (name == null || name.isEmpty || !context.mounted) {
-                      return;
-                    }
-                    await tomSecretsGuarded(
-                      context,
-                      () => session.renameGroup(store, group.uuid, name),
-                    );
-                    if (context.mounted) _tellIfOverlay(context, name);
+                    actions.trigger(
+                      'vaults.groupMenu.renameMenuItem',
+                      rename,
+                    )();
                   case 'move':
-                    final target = await _pickGroup(
-                      context,
-                      'Move the group into',
-                      only: store,
-                    );
-                    if (target == null || !context.mounted) return;
-                    await tomSecretsGuarded(
-                      context,
-                      () => session.moveGroup(store, group.uuid, target.group),
-                    );
+                    actions.trigger('vaults.groupMenu.moveMenuItem', move)();
                   case 'export':
-                    await tomSecretsShowExportDialog(
-                      context,
-                      store: store,
-                      group: group.uuid,
-                    );
+                    actions.trigger(
+                      'vaults.groupMenu.exportMenuItem',
+                      () => tomSecretsShowExportDialog(
+                        context,
+                        store: store,
+                        group: group.uuid,
+                      ),
+                    )();
                   case 'delete':
-                    final name = group.name.get() ?? '';
-                    final contents = session.groupContents(store, group.uuid);
-                    final binned = session.inRecycleBin(store, group.uuid);
-                    final empty = contents.entries == 0 && contents.groups == 0;
-                    final sure = await _confirm(
-                      context,
-                      title: 'Delete the group $name?',
-                      text: empty
-                          ? 'The group is empty.'
-                          : 'The group is not empty: it holds '
-                                '${_count(contents.entries, 'entry', 'entries')}'
-                                '${contents.groups == 0 ? '' : ' in it and in ${_count(contents.groups, 'group', 'groups')} below it'}. '
-                                '${binned ? 'They are deleted for good with it: they cannot be restored.' : 'They are deleted with it: the entries go to the recycle bin, where they can be restored.'}',
-                      action: empty
-                          ? 'Delete the group'
-                          : 'Delete the group and its '
-                                '${_count(contents.entries, 'entry', 'entries')}',
-                    );
-                    if (!sure || !context.mounted) return;
-                    await tomSecretsGuarded(
-                      context,
-                      () => session.deleteGroup(store, group.uuid),
-                    );
+                    actions.trigger(
+                      'vaults.groupMenu.deleteMenuItem',
+                      delete,
+                    )();
                 }
               },
-              itemBuilder: (_) => isOverlay
-                  ? const [
-                      PopupMenuItem(value: 'rename', child: Text('Rename')),
-                      PopupMenuItem(
-                        key: Key('tsm-group-delete'),
-                        value: 'delete',
-                        child: Text('Delete…'),
-                      ),
-                    ]
-                  : const [
-                      PopupMenuItem(
-                        value: 'new',
-                        child: Text('New group in it'),
-                      ),
-                      PopupMenuItem(value: 'rename', child: Text('Rename')),
-                      PopupMenuItem(value: 'move', child: Text('Move…')),
-                      PopupMenuItem(value: 'export', child: Text('Export…')),
-                      PopupMenuItem(
-                        key: Key('tsm-group-delete'),
-                        value: 'delete',
-                        child: Text('Delete…'),
-                      ),
-                    ],
+              itemBuilder: scope.wrap1(
+                (BuildContext _) => isOverlay
+                    ? <PopupMenuEntry<String>>[
+                        TomPopupMenuItem(
+                          tomId: 'vaults.groupMenu.renameMenuItem',
+                          value: 'rename',
+                          child: TomText(
+                            tomId: 'vaults.groupMenu.renameMenuItem',
+                          ),
+                        ),
+                        TomPopupMenuItem(
+                          tomId: 'vaults.groupMenu.deleteMenuItem',
+                          key: const Key('tsm-group-delete'),
+                          value: 'delete',
+                          child: TomText(
+                            tomId: 'vaults.groupMenu.deleteMenuItem',
+                          ),
+                        ),
+                      ]
+                    : <PopupMenuEntry<String>>[
+                        TomPopupMenuItem(
+                          tomId: 'vaults.groupMenu.newGroupMenuItem',
+                          value: 'new',
+                          child: TomText(
+                            tomId: 'vaults.groupMenu.newGroupMenuItem',
+                          ),
+                        ),
+                        TomPopupMenuItem(
+                          tomId: 'vaults.groupMenu.renameMenuItem',
+                          value: 'rename',
+                          child: TomText(
+                            tomId: 'vaults.groupMenu.renameMenuItem',
+                          ),
+                        ),
+                        TomPopupMenuItem(
+                          tomId: 'vaults.groupMenu.moveMenuItem',
+                          value: 'move',
+                          child: TomText(
+                            tomId: 'vaults.groupMenu.moveMenuItem',
+                          ),
+                        ),
+                        TomPopupMenuItem(
+                          tomId: 'vaults.groupMenu.exportMenuItem',
+                          value: 'export',
+                          child: TomText(
+                            tomId: 'vaults.groupMenu.exportMenuItem',
+                          ),
+                        ),
+                        TomPopupMenuItem(
+                          tomId: 'vaults.groupMenu.deleteMenuItem',
+                          key: const Key('tsm-group-delete'),
+                          value: 'delete',
+                          child: TomText(
+                            tomId: 'vaults.groupMenu.deleteMenuItem',
+                          ),
+                        ),
+                      ],
+              ),
             ),
     );
   }
 }
 
-class _ListFilters extends StatelessWidget {
-  const _ListFilters();
+/// The `Option` element of an entry type in the list view's type filter.
+String _typeOptionId(TomSecretsEntryType type) => switch (type) {
+  TomSecretsEntryType.apiToken => 'vaults.filters.apiTokenOption',
+  TomSecretsEntryType.note => 'vaults.filters.noteOption',
+  TomSecretsEntryType.sshKey => 'vaults.filters.sshKeyOption',
+  _ => 'vaults.filters.loginOption',
+};
+
+class _ListFilters extends TomStatelessWidget {
+  _ListFilters();
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
     return ListView(
       key: const Key('tsm-list-filters'),
       padding: EdgeInsets.all(TomSecretsSpacing.m),
       children: [
-        Text('Vault', style: Theme.of(context).textTheme.titleSmall),
-        DropdownButton<String?>(
+        TomText(
+          tomId: 'vaults.filters.vaultText',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        TomDropdownButton<String?>(
+          tomId: 'vaults.filters.vaultSelect',
           key: const Key('tsm-filter-vault'),
           isExpanded: true,
           value: session.filterStore,
           items: [
-            const DropdownMenuItem(value: null, child: Text('All vaults')),
+            TomDropdownMenuItem(
+              tomId: 'vaults.filters.allVaultsOption',
+              value: null,
+              child: TomText(tomId: 'vaults.filters.allVaultsOption'),
+            ),
             for (final v in session.vaults)
               DropdownMenuItem(value: v.store, child: Text(v.store)),
           ],
           onChanged: (v) => session.filterStore = v,
         ),
         SizedBox(height: TomSecretsSpacing.m),
-        Text('Type', style: Theme.of(context).textTheme.titleSmall),
-        DropdownButton<TomSecretsEntryType?>(
+        TomText(
+          tomId: 'vaults.filters.typeText',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        TomDropdownButton<TomSecretsEntryType?>(
+          tomId: 'vaults.filters.typeSelect',
           key: const Key('tsm-filter-type'),
           isExpanded: true,
           value: session.filterType,
           items: [
-            const DropdownMenuItem(value: null, child: Text('All types')),
+            TomDropdownMenuItem(
+              tomId: 'vaults.filters.allTypesOption',
+              value: null,
+              child: TomText(tomId: 'vaults.filters.allTypesOption'),
+            ),
             for (final t in const [
               TomSecretsEntryType.login,
               TomSecretsEntryType.apiToken,
               TomSecretsEntryType.note,
               TomSecretsEntryType.sshKey,
             ])
-              DropdownMenuItem(value: t, child: Text(tomSecretsTypeName(t))),
+              TomDropdownMenuItem(
+                tomId: _typeOptionId(t),
+                value: t,
+                child: TomText(tomId: _typeOptionId(t)),
+              ),
           ],
           onChanged: (t) => session.filterType = t,
         ),
         SizedBox(height: TomSecretsSpacing.m),
-        Text('Tag', style: Theme.of(context).textTheme.titleSmall),
-        DropdownButton<String?>(
+        TomText(
+          tomId: 'vaults.filters.tagText',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        TomDropdownButton<String?>(
+          tomId: 'vaults.filters.tagSelect',
           key: const Key('tsm-filter-tag'),
           isExpanded: true,
           value: session.filterTag,
           items: [
-            const DropdownMenuItem(value: null, child: Text('All tags')),
+            TomDropdownMenuItem(
+              tomId: 'vaults.filters.allTagsOption',
+              value: null,
+              child: TomText(tomId: 'vaults.filters.allTagsOption'),
+            ),
             for (final t in session.allTags)
               DropdownMenuItem(value: t, child: Text(t)),
           ],
           onChanged: (t) => session.filterTag = t,
         ),
         SizedBox(height: TomSecretsSpacing.m),
-        CheckboxListTile(
+        TomCheckboxListTile(
+          tomId: 'vaults.filters.showProductCheckbox',
           key: const Key('tsm-show-product'),
           dense: true,
           contentPadding: EdgeInsets.zero,
           controlAffinity: ListTileControlAffinity.leading,
-          title: const Text(_showProductLabel),
-          subtitle: const Text('read-only'),
           value: session.showProductGroups,
           onChanged: (v) => session.showProductGroups = v ?? false,
         ),
-        CheckboxListTile(
+        TomCheckboxListTile(
+          tomId: 'vaults.filters.showOverlaysCheckbox',
           key: const Key('tsm-show-overlays'),
           dense: true,
           contentPadding: EdgeInsets.zero,
           controlAffinity: ListTileControlAffinity.leading,
-          title: const Text(_showOverlaysLabel),
-          subtitle: const Text('in the tree, to rename or delete them'),
           value: session.showOverlayGroups,
           onChanged: (v) => session.showOverlayGroups = v ?? false,
         ),
@@ -995,17 +1204,22 @@ class _ListFilters extends StatelessWidget {
   }
 }
 
-/// The name of an entry type for the user.
-String tomSecretsTypeName(TomSecretsEntryType type) => switch (type) {
-  TomSecretsEntryType.apiToken => 'API token',
-  TomSecretsEntryType.note => 'Secure note',
-  TomSecretsEntryType.sshKey => 'SSH key',
-  TomSecretsEntryType.certificate => 'Certificate',
-  TomSecretsEntryType.pgpKey => 'PGP key',
-  TomSecretsEntryType.memberKey => 'Member key',
-  TomSecretsEntryType.member => 'Member',
-  TomSecretsEntryType.login => 'Login',
+/// The `Text` element of an entry type's name (`common.entryTypes`).
+String tomSecretsTypeNameId(TomSecretsEntryType type) => switch (type) {
+  TomSecretsEntryType.apiToken => 'common.entryTypes.apiTokenText',
+  TomSecretsEntryType.note => 'common.entryTypes.noteText',
+  TomSecretsEntryType.sshKey => 'common.entryTypes.sshKeyText',
+  TomSecretsEntryType.certificate => 'common.entryTypes.certificateText',
+  TomSecretsEntryType.pgpKey => 'common.entryTypes.pgpKeyText',
+  TomSecretsEntryType.memberKey => 'common.entryTypes.memberKeyText',
+  TomSecretsEntryType.member => 'common.entryTypes.memberText',
+  TomSecretsEntryType.login => 'common.entryTypes.loginText',
 };
+
+/// The name of an entry type for the user, read under the current scope
+/// (a widget's `buildContent`).
+String tomSecretsTypeName(TomSecretsEntryType type) =>
+    TomTexts().text('${tomSecretsTypeNameId(type)}.label');
 
 /// The columns an entry's line shows after its path, by the vault-aware or
 /// uniform view (BP-25): in the vault-aware view a system vault's entry shows
@@ -1080,7 +1294,12 @@ Future<void> tomSecretsNewEntry(
     );
     return;
   }
-  final title = await _ask(context, title: 'New entry', label: 'Title');
+  final title = await _ask(
+    context,
+    dialogId: 'vaults.newEntry.entryDialog',
+    fieldId: 'vaults.newEntry.titleField',
+    labelId: 'common.fields.titleText',
+  );
   if (title == null || title.isEmpty || !context.mounted) return;
   await tomSecretsGuarded(
     context,
@@ -1088,14 +1307,25 @@ Future<void> tomSecretsNewEntry(
   );
 }
 
-class _EntryList extends StatelessWidget {
-  const _EntryList({required this.entries, required this.showPath});
+/// The `MenuItem` element of an entry type in the list's "New entry" menu.
+String _newEntryMenuItemId(TomSecretsEntryType type) => switch (type) {
+  TomSecretsEntryType.apiToken => 'vaults.list.newApiTokenMenuItem',
+  TomSecretsEntryType.note => 'vaults.list.newNoteMenuItem',
+  TomSecretsEntryType.sshKey => 'vaults.list.newSshKeyMenuItem',
+  _ => 'vaults.list.newLoginMenuItem',
+};
+
+class _EntryList extends TomStatelessWidget {
+  _EntryList({required this.entries, required this.showPath});
 
   final List<TomSecretsEntryView> entries;
   final bool showPath;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
+    final scope = ScopeCapture();
+    final actions = TomSecretsActions();
+    final texts = TomTexts();
     final session = context.watch<TomSecretsSession>();
     final marked = session.marked;
     return Column(
@@ -1106,14 +1336,22 @@ class _EntryList extends StatelessWidget {
           child: marked.isEmpty
               ? Row(
                   children: [
-                    Text(_count(entries.length, 'entry', 'entries')),
+                    Text(
+                      texts.count(
+                        'vaults.entriesMessage',
+                        entries.length,
+                        params: {'entries': entries.length},
+                      ),
+                    ),
                     const Spacer(),
-                    PopupMenuButton<TomSecretsEntryType>(
+                    TomPopupMenuButton<TomSecretsEntryType>(
+                      tomId: 'vaults.list.newEntrySelect',
                       key: const Key('tsm-new-entry'),
-                      tooltip: 'New entry',
                       icon: const Icon(Icons.add),
-                      onSelected: (t) =>
-                          unawaited(tomSecretsNewEntry(context, type: t)),
+                      onSelected: (t) => actions.trigger(
+                        _newEntryMenuItemId(t),
+                        () => tomSecretsNewEntry(context, type: t),
+                      )(),
                       itemBuilder: (_) => [
                         for (final t in const [
                           TomSecretsEntryType.login,
@@ -1121,9 +1359,10 @@ class _EntryList extends StatelessWidget {
                           TomSecretsEntryType.note,
                           TomSecretsEntryType.sshKey,
                         ])
-                          PopupMenuItem(
+                          TomPopupMenuItem(
+                            tomId: _newEntryMenuItemId(t),
                             value: t,
-                            child: Text(tomSecretsTypeName(t)),
+                            child: TomText(tomId: _newEntryMenuItemId(t)),
                           ),
                       ],
                     ),
@@ -1134,68 +1373,90 @@ class _EntryList extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        '${marked.length} marked',
+                        texts.count(
+                          'vaults.marked.markedMessage',
+                          marked.length,
+                        ),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    IconButton(
+                    TomIconButton(
+                      tomId: 'vaults.marked.moveIconButton',
                       key: const Key('tsm-move-marked'),
-                      tooltip: 'Move…',
                       icon: const Icon(Icons.drive_file_move_outline),
-                      onPressed: () async {
-                        final target = await _pickGroup(context, 'Move into');
-                        if (target == null || !context.mounted) return;
-                        await tomSecretsGuarded(
-                          context,
-                          () => session.moveEntries(
-                            marked,
-                            target.store,
-                            target.group,
-                          ),
-                        );
-                      },
+                      onPressed: actions.trigger(
+                        'vaults.marked.moveIconButton',
+                        () async {
+                          final target = await _pickGroup(
+                            context,
+                            'vaults.marked.moveDialog',
+                          );
+                          if (target == null || !context.mounted) return;
+                          await tomSecretsGuarded(
+                            context,
+                            () => session.moveEntries(
+                              marked,
+                              target.store,
+                              target.group,
+                            ),
+                          );
+                        },
+                      ),
                     ),
                     if (context.read<TomSecretsHost>().sendsShares)
-                      IconButton(
+                      TomIconButton(
+                        tomId: 'vaults.marked.shareIconButton',
                         key: const Key('tsm-share-marked'),
-                        tooltip: 'Share…',
                         icon: const Icon(Icons.ios_share_rounded),
-                        onPressed: () => unawaited(
-                          tomSecretsShowShareDialog(context, marked.toList()),
+                        onPressed: actions.trigger(
+                          'vaults.marked.shareIconButton',
+                          () => tomSecretsShowShareDialog(
+                            context,
+                            marked.toList(),
+                          ),
                         ),
                       ),
-                    IconButton(
+                    TomIconButton(
+                      tomId: 'vaults.marked.tagIconButton',
                       key: const Key('tsm-tag-marked'),
-                      tooltip: 'Tag…',
                       icon: const Icon(Icons.sell_outlined),
-                      onPressed: () async {
-                        final tag = await _ask(
-                          context,
-                          title: 'Add a tag',
-                          label: 'Tag',
-                        );
-                        if (tag == null || tag.isEmpty || !context.mounted) {
-                          return;
-                        }
-                        await tomSecretsGuarded(
-                          context,
-                          () => session.tagEntries(marked, tag),
-                        );
-                      },
-                    ),
-                    IconButton(
-                      key: const Key('tsm-delete-marked'),
-                      tooltip: 'Move to the recycle bin',
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () => tomSecretsGuarded(
-                        context,
-                        () => session.deleteEntries(marked),
+                      onPressed: actions.trigger(
+                        'vaults.marked.tagIconButton',
+                        () async {
+                          final tag = await _ask(
+                            context,
+                            dialogId: 'vaults.marked.tagDialog',
+                            fieldId: 'vaults.marked.tagField',
+                          );
+                          if (tag == null || tag.isEmpty || !context.mounted) {
+                            return;
+                          }
+                          await tomSecretsGuarded(
+                            context,
+                            () => session.tagEntries(marked, tag),
+                          );
+                        },
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Clear the marks',
+                    TomIconButton(
+                      tomId: 'vaults.marked.deleteIconButton',
+                      key: const Key('tsm-delete-marked'),
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: actions.trigger(
+                        'vaults.marked.deleteIconButton',
+                        () => tomSecretsGuarded(
+                          context,
+                          () => session.deleteEntries(marked),
+                        ),
+                      ),
+                    ),
+                    TomIconButton(
+                      tomId: 'vaults.marked.clearIconButton',
                       icon: const Icon(Icons.close),
-                      onPressed: session.clearMarked,
+                      onPressed: actions.trigger(
+                        'vaults.marked.clearIconButton',
+                        session.clearMarked,
+                      ),
                     ),
                   ],
                 ),
@@ -1205,11 +1466,13 @@ class _EntryList extends StatelessWidget {
           child: ListView.builder(
             key: const Key('tsm-entry-list'),
             itemCount: entries.length,
-            itemBuilder: (context, i) => _EntryRow(
-              view: entries[i],
-              showPath: showPath,
-              selected: session.selectedEntry == entries[i].ref,
-              marked: marked.contains(entries[i].ref),
+            itemBuilder: scope.wrap2(
+              (BuildContext context, int i) => _EntryRow(
+                view: entries[i],
+                showPath: showPath,
+                selected: session.selectedEntry == entries[i].ref,
+                marked: marked.contains(entries[i].ref),
+              ),
             ),
           ),
         ),
@@ -1218,8 +1481,8 @@ class _EntryList extends StatelessWidget {
   }
 }
 
-class _EntryRow extends StatelessWidget {
-  const _EntryRow({
+class _EntryRow extends TomStatelessWidget {
+  _EntryRow({
     required this.view,
     required this.showPath,
     required this.selected,
@@ -1232,7 +1495,7 @@ class _EntryRow extends StatelessWidget {
   final bool marked;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.read<TomSecretsSession>();
     final expires = view.expires;
     final now = DateTime.now();
@@ -1251,10 +1514,10 @@ class _EntryRow extends StatelessWidget {
         children: [
           SizedBox.square(
             dimension: 24,
-            child: Checkbox(
+            child: TomCheckbox(
+              tomId: 'vaults.list.markCheckbox',
               value: marked,
               visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               onChanged: view.isProduct
                   ? null
                   : (_) => session.toggleMarked(view.ref),
@@ -1267,11 +1530,17 @@ class _EntryRow extends StatelessWidget {
       title: Row(
         children: [
           Flexible(
-            child: Text(
-              view.title.isEmpty ? '(untitled)' : view.title,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
+            child: view.title.isEmpty
+                ? TomText(
+                    tomId: 'vaults.list.untitledText',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  )
+                : Text(
+                    view.title,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  ),
           ),
           for (final tag in view.tags.take(3))
             Padding(
@@ -1293,8 +1562,8 @@ class _EntryRow extends StatelessWidget {
         spacing: TomSecretsSpacing.s,
         children: [
           if (view.isProduct)
-            Tooltip(
-              message: _productTooltip,
+            TomTooltip(
+              tomId: 'vaults.productTooltip',
               child: Icon(
                 Icons.lock_outline_rounded,
                 key: Key('tsm-entry-product-${view.ref}'),
@@ -1304,7 +1573,10 @@ class _EntryRow extends StatelessWidget {
             ),
           if (view.overlays > 0)
             Tooltip(
-              message: '${view.overlays} overlays',
+              message: TomTexts().count(
+                'vaults.list.overlaysMessage',
+                view.overlays,
+              ),
               child: Badge.count(
                 count: view.overlays,
                 backgroundColor: Theme.of(context).colorScheme.tertiary,
@@ -1316,8 +1588,8 @@ class _EntryRow extends StatelessWidget {
               ),
             ),
           if (showTotp)
-            Tooltip(
-              message: 'one-time code (TOTP)',
+            TomTooltip(
+              tomId: 'vaults.list.totpTooltip',
               child: Icon(
                 Icons.pin_outlined,
                 key: Key('tsm-entry-totp-${view.ref}'),
@@ -1325,8 +1597,10 @@ class _EntryRow extends StatelessWidget {
               ),
             ),
           if (expires != null)
-            Tooltip(
-              message: expires.isBefore(now) ? 'expired' : 'expires',
+            TomTooltip(
+              tomId: expires.isBefore(now)
+                  ? 'vaults.list.expiredTooltip'
+                  : 'vaults.list.expiresTooltip',
               child: Icon(
                 Icons.timer_outlined,
                 size: 18,
@@ -1336,8 +1610,8 @@ class _EntryRow extends StatelessWidget {
               ),
             ),
           if (view.hasConflict)
-            Tooltip(
-              message: 'conflict',
+            TomTooltip(
+              tomId: 'vaults.list.conflictTooltip',
               child: Icon(
                 Icons.warning_amber,
                 size: 18,
@@ -1350,6 +1624,3 @@ class _EntryRow extends StatelessWidget {
     );
   }
 }
-
-/// [n] with its noun: "1 entry", "3 entries".
-String _count(int n, String one, String many) => '$n ${n == 1 ? one : many}';

@@ -569,7 +569,10 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
   Future<void> _import() async {
     final session = context.read<TomSecretsSession>();
     final share = _share!;
-    final target = await tomSecretsPickGroup(context, 'Import into');
+    final target = await tomSecretsPickGroup(
+      context,
+      tomId: 'shareDialogs.importIntoDialog',
+    );
     if (target == null || !mounted) return;
     setState(() {
       _busy = true;
@@ -741,7 +744,11 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
                     title: Text(e.title.isEmpty ? '(no title)' : e.title),
                     subtitle: Text(
                       [
-                        tomSecretsTypeName(e.type),
+                        // The type's name under the app's scope (tsm_i18n5).
+                        tomSecretsInScopeOf(
+                          context,
+                          () => tomSecretsTypeName(e.type),
+                        ),
                         if (e.attachments.isNotEmpty)
                           '${e.attachments.length} attachment(s)',
                       ].join(' · '),

@@ -16,6 +16,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
@@ -26,7 +27,7 @@ import '../widgets/password_input.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
-import '../widgets/actions.dart' show tomSecretsInScopeOf;
+import '../widgets/actions.dart' show TomSecretsActions;
 
 String _day(DateTime d) => d.toLocal().toIso8601String().substring(0, 10);
 
@@ -50,36 +51,70 @@ Future<void> _copy(BuildContext context, String text, String what) async {
   );
 }
 
-Future<bool> _confirmReplace(BuildContext context, String what) async =>
-    await showDialog<bool>(
+/// The key an entry holds already and a new one would replace.
+enum _Replaced { certificate, pgpKey }
+
+Future<bool> _confirmReplace(BuildContext context, _Replaced what) async =>
+    await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        key: const Key('tsm-typed-replace'),
-        title: Text('Replace the $what?'),
-        content: Text(
-          'The entry has a $what. The new one replaces it; the old one stays '
-          'in the entry\'s history. Whatever trusts the old one needs the '
-          'new public part.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('tsm-typed-replace-ok'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Replace'),
-          ),
-        ],
-      ),
+      builder: (context) => _ReplaceDialog(what: what),
     ) ??
     false;
 
-/// A text field of [_FormDialog].
+/// Asks whether a new key replaces the entry's [what].
+class _ReplaceDialog extends TomStatelessWidget {
+  _ReplaceDialog({required this.what});
+
+  final _Replaced what;
+
+  @override
+  Widget buildContent(BuildContext context) {
+    final actions = TomSecretsActions();
+    final certificate = what == _Replaced.certificate;
+    void ok() => Navigator.pop(context, true);
+    return TomAlertDialog(
+      tomId: certificate
+          ? 'typedKeys.certificate.replace.replaceDialog'
+          : 'typedKeys.pgpKey.replace.replaceDialog',
+      key: const Key('tsm-typed-replace'),
+      content: certificate
+          ? TomText(tomId: 'typedKeys.certificate.replace.explanationText')
+          : TomText(tomId: 'typedKeys.pgpKey.replace.explanationText'),
+      actions: [
+        TomTextButton(
+          tomId: 'common.cancelButton',
+          onPressed: actions.trigger(
+            'common.cancelButton',
+            () => Navigator.pop(context, false),
+          ),
+        ),
+        certificate
+            ? TomFilledButton(
+                tomId: 'typedKeys.certificate.replace.replaceButton',
+                key: const Key('tsm-typed-replace-ok'),
+                onPressed: actions.trigger(
+                  'typedKeys.certificate.replace.replaceButton',
+                  ok,
+                ),
+              )
+            : TomFilledButton(
+                tomId: 'typedKeys.pgpKey.replace.replaceButton',
+                key: const Key('tsm-typed-replace-ok'),
+                onPressed: actions.trigger(
+                  'typedKeys.pgpKey.replace.replaceButton',
+                  ok,
+                ),
+              ),
+      ],
+    );
+  }
+}
+
+/// A text field of [_FormDialog]: its widget key, its `Field` element
+/// [id], its initial text.
 typedef _Field = ({
   String key,
-  String label,
+  String id,
   String initial,
   bool number,
   bool obscure,
@@ -87,42 +122,39 @@ typedef _Field = ({
 
 _Field _field(
   String key,
-  String label, {
+  String id, {
   String initial = '',
   bool number = false,
   bool obscure = false,
-}) => (
-  key: key,
-  label: label,
-  initial: initial,
-  number: number,
-  obscure: obscure,
-);
+}) => (key: key, id: id, initial: initial, number: number, obscure: obscure);
 
 /// A dialog of text fields and an optional checkbox, owning its
 /// controllers (disposed with the dialog, after its closing animation).
 /// Answers the fields' texts and the checkbox, or null when cancelled.
-class _FormDialog extends StatefulWidget {
-  const _FormDialog({
+/// [dialogId], the fields' ids, [okId] and the checkbox's id are elements
+/// of the caller.
+class _FormDialog extends TomStatefulWidget {
+  _FormDialog({
     super.key,
-    required this.title,
+    required this.dialogId,
     required this.fields,
     required this.okKey,
-    required this.okLabel,
+    required this.okId,
     this.check,
   });
 
-  final String title;
+  final String dialogId;
   final List<_Field> fields;
   final String okKey;
-  final String okLabel;
-  final ({String key, String title, String subtitle})? check;
+  final String okId;
+  final ({String key, String id})? check;
 
   @override
   State<_FormDialog> createState() => _FormDialogState();
 }
 
-class _FormDialogState extends State<_FormDialog> {
+class _FormDialogState extends TomState<_FormDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   late final List<TextEditingController> _texts = [
     for (final f in widget.fields) TextEditingController(text: f.initial),
   ];
@@ -137,10 +169,10 @@ class _FormDialogState extends State<_FormDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final check = widget.check;
-    return AlertDialog(
-      title: Text(widget.title),
+    return TomAlertDialog(
+      tomId: widget.dialogId,
       content: SizedBox(
         width: 460,
         child: Column(
@@ -149,51 +181,49 @@ class _FormDialogState extends State<_FormDialog> {
             for (var i = 0; i < widget.fields.length; i++)
               // A passphrase is typed masked, with its reveal button.
               if (widget.fields[i].obscure)
-                tomSecretsInScopeOf(
-                  context,
-                  () => TomSecretsPasswordInput(
-                    fieldKey: Key(widget.fields[i].key),
-                    controller: _texts[i],
-                    decoration: InputDecoration(
-                      labelText: widget.fields[i].label,
-                    ),
-                  ),
+                TomSecretsPasswordInput(
+                  tomId: widget.fields[i].id,
+                  fieldKey: Key(widget.fields[i].key),
+                  controller: _texts[i],
                 )
               else
-                TextField(
+                TomTextField(
+                  tomId: widget.fields[i].id,
                   key: Key(widget.fields[i].key),
                   controller: _texts[i],
                   keyboardType: widget.fields[i].number
                       ? TextInputType.number
                       : null,
-                  decoration: InputDecoration(
-                    labelText: widget.fields[i].label,
-                  ),
                 ),
             if (check != null)
-              CheckboxListTile(
+              TomCheckboxListTile(
+                tomId: check.id,
                 key: Key(check.key),
                 value: _checked,
                 contentPadding: EdgeInsets.zero,
-                title: Text(check.title),
-                subtitle: Text(check.subtitle),
                 onChanged: (v) => setState(() => _checked = v ?? false),
               ),
           ],
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+        TomTextButton(
+          tomId: 'common.cancelButton',
+          onPressed: _actions.trigger(
+            'common.cancelButton',
+            () => Navigator.pop(context),
+          ),
         ),
-        FilledButton(
+        TomFilledButton(
+          tomId: widget.okId,
           key: Key(widget.okKey),
-          onPressed: () => Navigator.pop(context, (
-            values: [for (final t in _texts) t.text.trim()],
-            checked: _checked,
-          )),
-          child: Text(widget.okLabel),
+          onPressed: _actions.trigger(
+            widget.okId,
+            () => Navigator.pop(context, (
+              values: [for (final t in _texts) t.text.trim()],
+              checked: _checked,
+            )),
+          ),
         ),
       ],
     );
@@ -202,29 +232,29 @@ class _FormDialogState extends State<_FormDialog> {
 
 typedef _FormAnswer = ({List<String> values, bool checked});
 
-Future<String?> _askPassphrase(BuildContext context, String title) async {
-  final answer = await showDialog<_FormAnswer>(
+Future<String?> _askPassphrase(BuildContext context) async {
+  final answer = await TomDialogs.showDialog<_FormAnswer>(
     context: context,
     builder: (context) => _FormDialog(
-      title: title,
+      dialogId: 'typedKeys.passphrase.passphraseDialog',
       fields: [
         _field(
           'tsm-typed-passphrase',
-          'Its passphrase (empty when it has none)',
+          'typedKeys.passphrase.passphraseField',
           obscure: true,
         ),
       ],
       okKey: 'tsm-typed-passphrase-ok',
-      okLabel: 'OK',
+      okId: 'common.okButton',
     ),
   );
   return answer?.values.single;
 }
 
 /// The certificate section of the entry editor.
-class TomSecretsCertificateSection extends StatefulWidget {
+class TomSecretsCertificateSection extends TomStatefulWidget {
   /// The section of the entry [entryRef].
-  const TomSecretsCertificateSection({
+  TomSecretsCertificateSection({
     super.key,
     required this.entryRef,
     required this.readOnly,
@@ -246,7 +276,8 @@ class TomSecretsCertificateSection extends StatefulWidget {
       _CertificateSectionState();
 }
 
-class _CertificateSectionState extends State<TomSecretsCertificateSection> {
+class _CertificateSectionState extends TomState<TomSecretsCertificateSection> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   bool _busy = false;
   String? _error;
   String? _csr;
@@ -256,35 +287,37 @@ class _CertificateSectionState extends State<TomSecretsCertificateSection> {
     final entry = session.entryOf(widget.entryRef);
     if (entry == null) return;
     if (tomSecretsCertificateOf(entry) != null &&
-        !await _confirmReplace(context, 'certificate')) {
+        !await _confirmReplace(context, _Replaced.certificate)) {
       return;
     }
     if (!mounted) return;
-    final answer = await showDialog<_FormAnswer>(
+    final answer = await TomDialogs.showDialog<_FormAnswer>(
       context: context,
       builder: (context) => _FormDialog(
         key: const Key('tsm-cert-generate-dialog'),
-        title: 'Generate a certificate',
+        dialogId: 'typedKeys.certificate.generate.generateDialog',
         fields: [
           _field(
             'tsm-cert-name',
-            'Common name (e.g. api.example.com)',
+            'typedKeys.certificate.generate.commonNameField',
             initial: entry.label ?? '',
           ),
-          _field('tsm-cert-sans', 'Other names, comma-separated (optional)'),
+          _field(
+            'tsm-cert-sans',
+            'typedKeys.certificate.generate.otherNamesField',
+          ),
           _field(
             'tsm-cert-days',
-            'Valid for days',
+            'typedKeys.certificate.generate.daysField',
             initial: '365',
             number: true,
           ),
         ],
         okKey: 'tsm-cert-generate-go',
-        okLabel: 'Generate',
+        okId: 'typedKeys.certificate.generate.generateButton',
         check: (
           key: 'tsm-cert-rsa',
-          title: 'RSA 4096 (for a tool that needs RSA)',
-          subtitle: 'Otherwise ECDSA on P-384.',
+          id: 'typedKeys.certificate.generate.rsaCheckbox',
         ),
       ),
     );
@@ -318,7 +351,7 @@ class _CertificateSectionState extends State<TomSecretsCertificateSection> {
     final entry = session.entryOf(widget.entryRef);
     if (entry == null) return;
     if (tomSecretsCertificateOf(entry) != null &&
-        !await _confirmReplace(context, 'certificate')) {
+        !await _confirmReplace(context, _Replaced.certificate)) {
       return;
     }
     final picked = await files.pick();
@@ -328,7 +361,7 @@ class _CertificateSectionState extends State<TomSecretsCertificateSection> {
         utf8
             .decode(picked.bytes, allowMalformed: true)
             .contains('ENCRYPTED PRIVATE KEY')) {
-      passphrase = await _askPassphrase(context, 'The passphrase of the key');
+      passphrase = await _askPassphrase(context);
       if (passphrase == null || !mounted) return;
     }
     await _run(
@@ -358,7 +391,7 @@ class _CertificateSectionState extends State<TomSecretsCertificateSection> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
     final theme = Theme.of(context);
     final entry = session.entryOf(widget.entryRef);
@@ -374,43 +407,57 @@ class _CertificateSectionState extends State<TomSecretsCertificateSection> {
         info.notAfter.difference(DateTime.now().toUtc()).inDays < 30;
     return TomSecretsSection(
       key: const Key('tsm-cert-section'),
-      title: 'Certificate',
+      title: TomCtr.text(
+        TomCtr.resolvePath(
+          'typedKeys.certificate.certificateSection',
+          TomScope.current,
+        ),
+        'title',
+      ),
       icon: Icons.verified_rounded,
       children: [
         if (info == null && !bundle)
-          const Text(
-            'No certificate yet: generate one, or choose a certificate file '
-            '(PEM, or a PKCS#12 bundle).',
-            key: Key('tsm-cert-none'),
+          TomText(
+            tomId: 'typedKeys.certificate.noneText',
+            key: const Key('tsm-cert-none'),
           ),
         if (bundle)
-          Text(
-            'A PKCS#12 bundle (certificate.p12), its passphrase below. Its '
-            'validity is not read: set Expires by hand.',
+          TomText(
+            tomId: 'typedKeys.certificate.bundleText',
             key: const Key('tsm-cert-bundle'),
             style: theme.textTheme.bodySmall,
           ),
         if (info != null) ...[
-          Text(
-            [
-              info.subject,
-              info.keyDescription,
-              info.selfSigned ? 'self-signed' : 'issued by ${info.issuer}',
-              if (!info.hasPrivateKey) 'no private key',
-            ].join(' · '),
+          TomText(
+            tomId: 'typedKeys.certificate.summaryText',
             key: const Key('tsm-cert-summary'),
+            params: {
+              'subject': info.subject,
+              'keyDescription': info.keyDescription,
+              'selfSigned': info.selfSigned,
+              'issuer': info.issuer,
+              'privateKey': info.hasPrivateKey,
+            },
           ),
-          Text(
-            'Valid from ${_day(info.notBefore)} until ${_day(info.notAfter)}',
+          TomText(
+            tomId: 'typedKeys.certificate.validityText',
             key: const Key('tsm-cert-validity'),
+            params: {
+              'from': _day(info.notBefore),
+              'until': _day(info.notAfter),
+            },
             style: soon ? TextStyle(color: theme.colorScheme.error) : null,
           ),
           if (info.subjectAlternativeNames.isNotEmpty)
-            Text('Names: ${info.subjectAlternativeNames.join(', ')}'),
+            TomText(
+              tomId: 'typedKeys.certificate.namesText',
+              params: {'names': info.subjectAlternativeNames},
+            ),
           if (info.shortness case final why?)
-            Text(
-              'Short key ($why): generate a new one when the tool allows.',
+            TomText(
+              tomId: 'typedKeys.certificate.shortText',
               key: const Key('tsm-cert-short'),
+              params: {'why': why},
               style: TextStyle(color: theme.colorScheme.error),
             ),
           SelectableText(
@@ -424,38 +471,53 @@ class _CertificateSectionState extends State<TomSecretsCertificateSection> {
           runSpacing: TomSecretsSpacing.s,
           children: [
             if (!widget.readOnly)
-              FilledButton.tonalIcon(
+              TomFilledButton(
+                tomId: 'typedKeys.certificate.generateButton',
                 key: const Key('tsm-cert-generate'),
+                tonal: true,
                 icon: const Icon(Icons.auto_awesome_rounded),
-                label: Text(
-                  info == null
-                      ? 'Generate a certificate…'
-                      : 'Generate a new one…',
-                ),
-                onPressed: _busy ? null : () => unawaited(_generate()),
+                params: {'replaces': info != null},
+                onPressed: _busy
+                    ? null
+                    : _actions.trigger(
+                        'typedKeys.certificate.generateButton',
+                        _generate,
+                      ),
               ),
             if (!widget.readOnly && files != null)
-              OutlinedButton(
+              TomOutlinedButton(
+                tomId: 'typedKeys.certificate.fileButton',
                 key: const Key('tsm-cert-file'),
-                onPressed: _busy ? null : () => unawaited(_pick(files)),
-                child: const Text('Choose a certificate file…'),
+                onPressed: _busy
+                    ? null
+                    : _actions.trigger(
+                        'typedKeys.certificate.fileButton',
+                        () => _pick(files),
+                      ),
               ),
             if (certificate != null)
-              OutlinedButton.icon(
+              TomOutlinedButton(
+                tomId: 'typedKeys.certificate.copyButton',
                 key: const Key('tsm-cert-copy'),
                 icon: const Icon(Icons.copy_rounded),
-                label: const Text('Copy the certificate'),
-                onPressed: () => unawaited(
-                  _copy(context, utf8.decode(certificate), 'The certificate'),
+                onPressed: _actions.trigger(
+                  'typedKeys.certificate.copyButton',
+                  () => _copy(
+                    context,
+                    utf8.decode(certificate),
+                    'The certificate',
+                  ),
                 ),
               ),
             if (_csr != null)
-              OutlinedButton.icon(
+              TomOutlinedButton(
+                tomId: 'typedKeys.certificate.copyRequestButton',
                 key: const Key('tsm-cert-copy-csr'),
                 icon: const Icon(Icons.copy_rounded),
-                label: const Text('Copy the request for a CA'),
-                onPressed: () => unawaited(
-                  _copy(context, _csr!, 'The certificate signing request'),
+                onPressed: _actions.trigger(
+                  'typedKeys.certificate.copyRequestButton',
+                  () =>
+                      _copy(context, _csr!, 'The certificate signing request'),
                 ),
               ),
           ],
@@ -469,9 +531,9 @@ class _CertificateSectionState extends State<TomSecretsCertificateSection> {
 }
 
 /// The PGP key section of the entry editor.
-class TomSecretsPgpKeySection extends StatefulWidget {
+class TomSecretsPgpKeySection extends TomStatefulWidget {
   /// The section of the entry [entryRef].
-  const TomSecretsPgpKeySection({
+  TomSecretsPgpKeySection({
     super.key,
     required this.entryRef,
     required this.readOnly,
@@ -492,7 +554,8 @@ class TomSecretsPgpKeySection extends StatefulWidget {
   State<TomSecretsPgpKeySection> createState() => _PgpKeySectionState();
 }
 
-class _PgpKeySectionState extends State<TomSecretsPgpKeySection> {
+class _PgpKeySectionState extends TomState<TomSecretsPgpKeySection> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   bool _busy = false;
   String? _error;
 
@@ -519,33 +582,34 @@ class _PgpKeySectionState extends State<TomSecretsPgpKeySection> {
     final session = context.read<TomSecretsSession>();
     final entry = session.entryOf(widget.entryRef);
     if (entry == null) return;
-    if (_hasKey(entry) && !await _confirmReplace(context, 'PGP key')) return;
+    if (_hasKey(entry) && !await _confirmReplace(context, _Replaced.pgpKey)) {
+      return;
+    }
     if (!mounted) return;
     final user = entry.getString(KdbxKeyCommon.USER_NAME)?.getText() ?? '';
-    final answer = await showDialog<_FormAnswer>(
+    final answer = await TomDialogs.showDialog<_FormAnswer>(
       context: context,
       builder: (context) => _FormDialog(
         key: const Key('tsm-pgp-generate-dialog'),
-        title: 'Generate a PGP key',
+        dialogId: 'typedKeys.pgpKey.generate.generateDialog',
         fields: [
           _field(
             'tsm-pgp-user-id',
-            'User id (Name <mail@example.com>)',
+            'typedKeys.pgpKey.generate.userIdField',
             initial: user.contains('@') ? '${entry.label ?? ''} <$user>' : '',
           ),
           _field(
             'tsm-pgp-years',
-            'Expires after years (0: never)',
+            'typedKeys.pgpKey.generate.yearsField',
             initial: '2',
             number: true,
           ),
         ],
         okKey: 'tsm-pgp-generate-go',
-        okLabel: 'Generate',
+        okId: 'typedKeys.pgpKey.generate.generateButton',
         check: (
           key: 'tsm-pgp-rsa',
-          title: 'RSA 4096 (for a tool that needs RSA)',
-          subtitle: 'Otherwise ECDSA on P-384 with an ECDH subkey.',
+          id: 'typedKeys.pgpKey.generate.rsaCheckbox',
         ),
       ),
     );
@@ -570,14 +634,16 @@ class _PgpKeySectionState extends State<TomSecretsPgpKeySection> {
     final session = context.read<TomSecretsSession>();
     final entry = session.entryOf(widget.entryRef);
     if (entry == null) return;
-    if (_hasKey(entry) && !await _confirmReplace(context, 'PGP key')) return;
+    if (_hasKey(entry) && !await _confirmReplace(context, _Replaced.pgpKey)) {
+      return;
+    }
     final picked = await files.pick();
     if (picked == null || !mounted) return;
     String? passphrase;
     if (utf8
         .decode(picked.bytes, allowMalformed: true)
         .contains('PRIVATE KEY BLOCK')) {
-      passphrase = await _askPassphrase(context, 'The passphrase of the key');
+      passphrase = await _askPassphrase(context);
       if (passphrase == null || !mounted) return;
     }
     await _run(
@@ -592,7 +658,7 @@ class _PgpKeySectionState extends State<TomSecretsPgpKeySection> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
     final theme = Theme.of(context);
     final entry = session.entryOf(widget.entryRef);
@@ -607,40 +673,45 @@ class _PgpKeySectionState extends State<TomSecretsPgpKeySection> {
     ].join(' ');
     return TomSecretsSection(
       key: const Key('tsm-pgp-section'),
-      title: 'PGP key',
+      title: TomCtr.text(
+        TomCtr.resolvePath('typedKeys.pgpKey.pgpKeySection', TomScope.current),
+        'title',
+      ),
       icon: Icons.key_rounded,
       children: [
         if (entry != null && !_hasKey(entry))
-          const Text(
-            'No key yet: generate one, or choose an armoured key file (a '
-            'secret key, or someone\'s public key).',
-            key: Key('tsm-pgp-none'),
+          TomText(
+            tomId: 'typedKeys.pgpKey.noneText',
+            key: const Key('tsm-pgp-none'),
           )
         else if (info == null)
-          Text(
-            'A key this app does not read (RSA below 2048 bits, or an old '
-            'version): kept and served as it is.',
+          TomText(
+            tomId: 'typedKeys.pgpKey.unreadableText',
             style: theme.textTheme.bodySmall,
           ),
         if (info != null) ...[
-          Text(
-            [
-              info.userIds.join(', '),
-              info.keyDescription,
-              info.isPrivate ? 'secret key' : 'public key only',
-            ].join(' · '),
+          TomText(
+            tomId: 'typedKeys.pgpKey.summaryText',
             key: const Key('tsm-pgp-summary'),
+            params: {
+              'userIds': info.userIds,
+              'keyDescription': info.keyDescription,
+              'secret': info.isPrivate,
+            },
           ),
-          Text(
-            info.expires == null
-                ? 'Made ${_day(info.created)}, does not expire'
-                : 'Made ${_day(info.created)}, expires ${_day(info.expires!)}',
+          TomText(
+            tomId: 'typedKeys.pgpKey.validityText',
             key: const Key('tsm-pgp-validity'),
+            params: {
+              'made': _day(info.created),
+              'expires': info.expires == null ? null : _day(info.expires!),
+            },
           ),
           if (info.shortness case final why?)
-            Text(
-              'Short key ($why): generate a new one when the tools allow.',
+            TomText(
+              tomId: 'typedKeys.pgpKey.shortText',
               key: const Key('tsm-pgp-short'),
+              params: {'why': why},
               style: TextStyle(color: theme.colorScheme.error),
             ),
           SelectableText(
@@ -654,27 +725,38 @@ class _PgpKeySectionState extends State<TomSecretsPgpKeySection> {
           runSpacing: TomSecretsSpacing.s,
           children: [
             if (!widget.readOnly)
-              FilledButton.tonalIcon(
+              TomFilledButton(
+                tomId: 'typedKeys.pgpKey.generateButton',
                 key: const Key('tsm-pgp-generate'),
+                tonal: true,
                 icon: const Icon(Icons.auto_awesome_rounded),
-                label: Text(
-                  info == null ? 'Generate a key…' : 'Generate a new one…',
-                ),
-                onPressed: _busy ? null : () => unawaited(_generate()),
+                params: {'replaces': info != null},
+                onPressed: _busy
+                    ? null
+                    : _actions.trigger(
+                        'typedKeys.pgpKey.generateButton',
+                        _generate,
+                      ),
               ),
             if (!widget.readOnly && files != null)
-              OutlinedButton(
+              TomOutlinedButton(
+                tomId: 'typedKeys.pgpKey.fileButton',
                 key: const Key('tsm-pgp-file'),
-                onPressed: _busy ? null : () => unawaited(_pick(files)),
-                child: const Text('Choose a key file…'),
+                onPressed: _busy
+                    ? null
+                    : _actions.trigger(
+                        'typedKeys.pgpKey.fileButton',
+                        () => _pick(files),
+                      ),
               ),
             if (public != null)
-              OutlinedButton.icon(
+              TomOutlinedButton(
+                tomId: 'typedKeys.pgpKey.copyButton',
                 key: const Key('tsm-pgp-copy'),
                 icon: const Icon(Icons.copy_rounded),
-                label: const Text('Copy the public key'),
-                onPressed: () => unawaited(
-                  _copy(context, utf8.decode(public), 'The public key'),
+                onPressed: _actions.trigger(
+                  'typedKeys.pgpKey.copyButton',
+                  () => _copy(context, utf8.decode(public), 'The public key'),
                 ),
               ),
           ],

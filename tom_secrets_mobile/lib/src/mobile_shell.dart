@@ -126,9 +126,11 @@ class _ShellState extends State<TomSecretsMobileShell> {
                     MaterialPageRoute<void>(
                       builder: (_) => Scaffold(
                         appBar: AppBar(title: Text(title)),
-                        body: TomSecretsEntryEditor(
-                          ref: ref,
-                          clipboard: widget.clipboard,
+                        body: tomSecretsUiScope.runInScope(
+                          () => TomSecretsEntryEditor(
+                            ref: ref,
+                            clipboard: widget.clipboard,
+                          ),
                         ),
                       ),
                     ),
@@ -149,7 +151,9 @@ class _ShellState extends State<TomSecretsMobileShell> {
       final body = switch (_tab) {
         _Tab.vaults || _Tab.search =>
           width > tomSecretsWideWidth
-              ? TomSecretsVaultBrowser(clipboard: widget.clipboard)
+              ? tomSecretsUiScope.runInScope(
+                  () => TomSecretsVaultBrowser(clipboard: widget.clipboard),
+                )
               : width >= tomSecretsPhoneWidth
               ? _TwoPanes(
                   clipboard: widget.clipboard,
@@ -433,7 +437,9 @@ class _VaultsPane extends StatelessWidget {
                 MaterialPageRoute<void>(
                   builder: (_) => Scaffold(
                     appBar: AppBar(title: const Text('Conflicts')),
-                    body: const TomSecretsConflictsView(),
+                    body: tomSecretsUiScope.runInScope(
+                      () => TomSecretsConflictsView(),
+                    ),
                   ),
                 ),
               ),
@@ -609,7 +615,10 @@ class _EntryList extends StatelessWidget {
               MaterialPageRoute<void>(
                 builder: (_) => Scaffold(
                   appBar: AppBar(title: Text(e.title)),
-                  body: TomSecretsEntryEditor(ref: e.ref, clipboard: clipboard),
+                  body: tomSecretsUiScope.runInScope(
+                    () =>
+                        TomSecretsEntryEditor(ref: e.ref, clipboard: clipboard),
+                  ),
                 ),
               ),
             ),
@@ -680,10 +689,12 @@ class _TwoPanes extends StatelessWidget {
         Expanded(
           child: selected == null || session.entryOf(selected) == null
               ? const Center(child: Text('Pick an entry'))
-              : TomSecretsEntryEditor(
-                  key: ValueKey(selected),
-                  ref: selected,
-                  clipboard: clipboard,
+              : tomSecretsUiScope.runInScope(
+                  () => TomSecretsEntryEditor(
+                    key: ValueKey(selected),
+                    ref: selected,
+                    clipboard: clipboard,
+                  ),
                 ),
         ),
       ],

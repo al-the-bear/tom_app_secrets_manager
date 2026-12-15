@@ -15,34 +15,35 @@
 /// Each row has the same three as buttons.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../widgets/style.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
+import 'package:tom_core_kernel/tom_core_kernel.dart' show ScopeCapture;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../state/auto_type.dart';
 import '../state/session_state.dart';
+import '../widgets/actions.dart';
 
 /// Shows the quick-access popup for [request] until it is closed.
 Future<void> tomSecretsShowQuickAccess(
   BuildContext context, {
   required TomSecretsQuickAccessRequest request,
   required TomProtectedClipboard clipboard,
-}) => showDialog<void>(
+}) => TomDialogs.showDialog<void>(
   context: context,
   builder: (_) =>
       TomSecretsQuickAccessDialog(request: request, clipboard: clipboard),
 );
 
 /// The popup.
-class TomSecretsQuickAccessDialog extends StatefulWidget {
+class TomSecretsQuickAccessDialog extends TomStatefulWidget {
   /// For [request], copying through [clipboard].
-  const TomSecretsQuickAccessDialog({
+  TomSecretsQuickAccessDialog({
     super.key,
     required this.request,
     required this.clipboard,
@@ -58,7 +59,8 @@ class TomSecretsQuickAccessDialog extends StatefulWidget {
   State<TomSecretsQuickAccessDialog> createState() => _QuickAccessState();
 }
 
-class _QuickAccessState extends State<TomSecretsQuickAccessDialog> {
+class _QuickAccessState extends TomState<TomSecretsQuickAccessDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final _query = TextEditingController();
   int _selected = 0;
 
@@ -108,27 +110,44 @@ class _QuickAccessState extends State<TomSecretsQuickAccessDialog> {
     final keys = HardwareKeyboard.instance;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowDown:
-        setState(
-          () => _selected = (_selected + 1).clamp(0, results.length - 1),
-        );
+        _actions.trigger(
+          'quickAccess.keys.nextAction',
+          () => setState(
+            () => _selected = (_selected + 1).clamp(0, results.length - 1),
+          ),
+        )();
         return KeyEventResult.handled;
       case LogicalKeyboardKey.arrowUp:
-        setState(
-          () => _selected = (_selected - 1).clamp(0, results.length - 1),
-        );
+        _actions.trigger(
+          'quickAccess.keys.previousAction',
+          () => setState(
+            () => _selected = (_selected - 1).clamp(0, results.length - 1),
+          ),
+        )();
         return KeyEventResult.handled;
       case LogicalKeyboardKey.escape:
-        unawaited(_finish());
+        _actions.trigger('quickAccess.keys.closeAction', _finish)();
         return KeyEventResult.handled;
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
         if (results.isEmpty) return KeyEventResult.handled;
         final view = results[_selected.clamp(0, results.length - 1)];
         if (keys.isAltPressed) {
-          if (canType) unawaited(_type(view));
+          if (canType) {
+            _actions.trigger(
+              'quickAccess.keys.typeAction',
+              () => _type(view),
+            )();
+          }
         } else if (keys.isShiftPressed) {
-          unawaited(_copy(view, 'UserName'));
+          _actions.trigger(
+            'quickAccess.keys.copyUserNameAction',
+            () => _copy(view, 'UserName'),
+          )();
         } else {
-          unawaited(_copy(view, 'Password'));
+          _actions.trigger(
+            'quickAccess.keys.copyPasswordAction',
+            () => _copy(view, 'Password'),
+          )();
         }
         return KeyEventResult.handled;
       default:
@@ -137,7 +156,8 @@ class _QuickAccessState extends State<TomSecretsQuickAccessDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
+    final scope = ScopeCapture();
     final session = context.watch<TomSecretsSession>();
     final quick = context.watch<TomSecretsQuickAccess>();
     final support = quick.support;
@@ -165,13 +185,13 @@ class _QuickAccessState extends State<TomSecretsQuickAccessDialog> {
             children: [
               Padding(
                 padding: EdgeInsets.all(TomSecretsSpacing.m),
-                child: TextField(
+                child: TomTextField(
+                  tomId: 'quickAccess.search.loginsSearchField',
                   key: const Key('tsm-quick-access-search'),
                   controller: _query,
                   autofocus: true,
                   decoration: const InputDecoration(
                     prefixIcon: Icon(Icons.search),
-                    hintText: 'Search the logins',
                     isDense: true,
                   ),
                   onChanged: (_) => setState(() => _selected = 0),
@@ -190,72 +210,87 @@ class _QuickAccessState extends State<TomSecretsQuickAccessDialog> {
                 ),
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: TomSecretsSpacing.m),
-                child: Text(
-                  [
-                    'Enter copies the password, Shift+Enter the user name',
-                    if (support.available)
-                      'Alt+Enter types it into '
-                          '${title == null ? 'the window you came from' : '"$title"'}'
-                          '${program == null ? '' : ' ($program)'}'
-                    else if (support.reason != null)
-                      'auto-type: ${support.reason}',
-                  ].join('; '),
+                child: TomText(
+                  tomId: 'quickAccess.search.keysText',
+                  params: {
+                    'canType': support.available,
+                    'title': title,
+                    'program': program,
+                    'reason': support.reason,
+                  },
                   style: theme.textTheme.bodySmall,
                 ),
               ),
               const Divider(),
               Expanded(
                 child: results.isEmpty
-                    ? const Center(child: Text('No login matches.'))
+                    ? Center(
+                        child: TomText(tomId: 'quickAccess.results.emptyText'),
+                      )
                     : ListView.builder(
                         itemCount: results.length,
-                        itemBuilder: (context, i) {
+                        itemBuilder: scope.wrap2((context, i) {
                           final v = results[i];
-                          return ListTile(
+                          return TomListTile(
+                            tomId: 'quickAccess.results.entryTile',
+                            params: {'title': v.title},
                             key: Key('tsm-quick-access-${v.ref}'),
                             dense: true,
                             selected: i == _selected,
-                            title: Text(
-                              v.title.isEmpty ? '(untitled)' : v.title,
+                            subtitle: TomText(
+                              tomId: 'quickAccess.results.whereText',
+                              params: {
+                                'store': v.ref.store,
+                                'userName': v.userName,
+                              },
                             ),
-                            subtitle: Text(
-                              [
-                                v.ref.store,
-                                if (v.userName.isNotEmpty) v.userName,
-                              ].join(' · '),
+                            onTap: _actions.trigger(
+                              'quickAccess.results.entryTile',
+                              () => setState(() => _selected = i),
                             ),
-                            onTap: () => setState(() => _selected = i),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                IconButton(
+                                TomIconButton(
+                                  tomId:
+                                      'quickAccess.results.copyPasswordIconButton',
                                   key: Key('tsm-quick-access-password-$i'),
-                                  tooltip: 'Copy the password (Enter)',
                                   icon: const Icon(Icons.key),
-                                  onPressed: () =>
-                                      unawaited(_copy(v, 'Password')),
+                                  onPressed: _actions.trigger(
+                                    'quickAccess.results.copyPasswordIconButton',
+                                    () => _copy(v, 'Password'),
+                                  ),
                                 ),
-                                IconButton(
+                                TomIconButton(
+                                  tomId:
+                                      'quickAccess.results.copyUserNameIconButton',
                                   key: Key('tsm-quick-access-user-$i'),
-                                  tooltip: 'Copy the user name (Shift+Enter)',
                                   icon: const Icon(Icons.person),
-                                  onPressed: () =>
-                                      unawaited(_copy(v, 'UserName')),
+                                  onPressed: _actions.trigger(
+                                    'quickAccess.results.copyUserNameIconButton',
+                                    () => _copy(v, 'UserName'),
+                                  ),
                                 ),
-                                IconButton(
+                                TomIconButton(
+                                  tomId: 'quickAccess.results.typeIconButton',
                                   key: Key('tsm-quick-access-type-$i'),
+                                  // Not available: why not, as the auto-type
+                                  // support says it (tsm_i18n9).
                                   tooltip: support.available
-                                      ? 'Type it (Alt+Enter)'
+                                      ? null
                                       : support.reason,
                                   icon: const Icon(Icons.keyboard),
                                   onPressed: support.available
-                                      ? () => unawaited(_type(v))
+                                      ? _actions.trigger(
+                                          'quickAccess.results.typeIconButton',
+                                          () => _type(v),
+                                        )
                                       : null,
                                 ),
                               ],
                             ),
                           );
-                        },
+                        }),
                       ),
               ),
             ],

@@ -17,6 +17,8 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
 import 'support/scope.dart';
+import 'support/texts.dart';
+import 'support/auth.dart';
 
 final class _Clipboard implements TomClipboardPort {
   final List<String> placed = [];
@@ -55,11 +57,16 @@ void main() {
     }
   }
 
-  Future<void> unlocked(WidgetTester tester) async {
+  Future<void> unlocked(
+    WidgetTester tester, {
+    String scopePath = 'tom_secrets_ui',
+  }) async {
     tester.view.physicalSize = const Size(1700, 1100);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
+    await tester.pumpWidget(
+      inScopePath(scopePath, () => TomSecretsApp(host: host)),
+    );
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -150,10 +157,7 @@ void main() {
     final row = tester.widget<Row>(
       find.ancestor(of: close, matching: find.byType(Row)).first,
     );
-    expect(
-      (row.children.last as IconButton).key,
-      const Key('tsm-overlay-close'),
-    );
+    expect(row.children.last.key, const Key('tsm-overlay-close'));
     // The field picker is on a row below, not beside the button.
     final field = tester.getRect(find.byKey(const Key('tsm-overlay-field')));
     expect(field.top, greaterThanOrEqualTo(button.bottom));
@@ -328,5 +332,55 @@ void main() {
     await tester.tap(find.byKey(const Key('tom-merge-close')));
     await tester.pumpAndSettle();
     expect(find.text('No conflicts.'), findsOneWidget);
+  });
+
+  group('texts and grades of Environments, overlays and Conflicts '
+      '(tsm_i18n5)', () {
+    testWidgets('mounted under another scope they read their texts there', (
+      tester,
+    ) async {
+      installTexts(at: ['a.b']);
+      await unlocked(tester, scopePath: 'a.b');
+      await tester.tap(find.text('Environments'));
+      await wait(tester);
+      expect(find.text('New vault\u2026'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(
+              inner<TextField>(find.byKey(const Key('tsm-env-filter'))),
+            )
+            .decoration
+            ?.hintText,
+        'Filter keys',
+      );
+      await tester.tap(find.text('Conflicts'));
+      await tester.pump();
+      expect(find.text('Resolve\u2026'), findsOneWidget);
+    });
+
+    testWidgets('a policy hides "New vault…" and "Resolve…", makes the '
+        'filter read-only and refuses removing an overlay', (tester) async {
+      await installPolicy({
+        'tom_secrets_ui.environments.header.newVaultButton': 'none',
+        'tom_secrets_ui.environments.header.filterSearchField': 'read',
+        'tom_secrets_ui.conflicts.header.resolveButton': 'none',
+        'tom_secrets_ui.overlays.matrix.removeMenuItem': 'none',
+      });
+      await unlocked(tester);
+      await tester.tap(find.text('Environments'));
+      await wait(tester);
+      expect(find.byKey(const Key('tsm-env-column-primary')), findsOneWidget);
+      expect(find.text('New vault\u2026'), findsNothing);
+      expect(absorbedAt(find.byKey(const Key('tsm-env-filter'))), findsWidgets);
+      await tester.tap(find.text('Conflicts'));
+      await tester.pump();
+      expect(find.byKey(const Key('tsm-conflict-list')), findsOneWidget);
+      expect(find.text('Resolve\u2026'), findsNothing);
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('overlays.matrix.removeMenuItem', () => ran = true)();
+      expect(ran, isFalse);
+    });
   });
 }
