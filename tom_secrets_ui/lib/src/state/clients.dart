@@ -293,21 +293,23 @@ final class TomSecretsAuditLine {
   String? get approver => wire['approver'] as String?;
 
   /// An ssh-agent signature's key, destination and purpose (protocol.md
-  /// 7.6), in words, or null for a value request.
-  String? get sshText {
+  /// 7.6), in words (`clients.audit.sshMessage`), or null for a value
+  /// request.
+  TomSecretsTextRef? get sshText {
     final ssh = wire['ssh'];
     if (ssh is! Map) return null;
-    final names = (ssh['hostNames'] as List? ?? const []).cast<String>();
-    return [
-      'SSH key ${ssh['title'] ?? ssh['key']}',
-      if (names.isNotEmpty)
-        'for ${names.join(', ')}'
-      else if (ssh['host'] != null)
-        'for ${ssh['host']}',
-      if (ssh['forwarded'] == true) 'forwarded',
-      if (ssh['purpose'] == 'sshsig')
-        'signing ${ssh['namespace'] ?? ''}'.trim(),
-    ].join(' · ');
+    final namespace = ssh['namespace'];
+    return (
+      id: 'clients.audit.sshMessage',
+      params: {
+        'key': '${ssh['title'] ?? ssh['key']}',
+        'names': (ssh['hostNames'] as List? ?? const []).cast<String>(),
+        'host': ssh['host'],
+        'forwarded': ssh['forwarded'] == true,
+        'signing': ssh['purpose'] == 'sshsig',
+        'namespace': namespace == null ? null : '$namespace',
+      },
+    );
   }
 }
 
@@ -366,18 +368,22 @@ final class TomSecretsKeyInfo {
   String get subject =>
       key.contains(':') ? key.substring(key.indexOf(':') + 1) : key;
 
-  /// The key's use, for the user.
-  String get title => switch (kind) {
-    'github_token' => 'GitHub token for $subject',
-    'vault_keys' => 'Key file and repository key of $subject',
-    'approver_key' => 'Approver key pair of $subject',
-    'link_key' => 'Approval-link key pair of $subject',
-    'member_key' => 'Your member key ($subject)',
-    'certificate' => 'Certificate $subject',
-    'pgp_key' => 'PGP key $subject',
-    'secret_age' => 'Secret $subject: its maximum age',
-    _ => key,
-  };
+  /// The key's use, for the user (`keyInfo.<kind>Message`); a kind this
+  /// app does not know is named by its key (data).
+  TomSecretsTextRef get title {
+    final params = {'subject': subject};
+    return switch (kind) {
+      'github_token' => (id: 'keyInfo.gitHubTokenMessage', params: params),
+      'vault_keys' => (id: 'keyInfo.vaultKeysMessage', params: params),
+      'approver_key' => (id: 'keyInfo.approverKeyMessage', params: params),
+      'link_key' => (id: 'keyInfo.linkKeyMessage', params: params),
+      'member_key' => (id: 'keyInfo.memberKeyMessage', params: params),
+      'certificate' => (id: 'keyInfo.certificateMessage', params: params),
+      'pgp_key' => (id: 'keyInfo.pgpKeyMessage', params: params),
+      'secret_age' => (id: 'keyInfo.secretAgeMessage', params: params),
+      _ => tomSecretsLiteral(key),
+    };
+  }
 
   /// Whether it is past its date.
   bool get expired => daysLeft < 0;
@@ -416,25 +422,16 @@ final class TomSecretsPairsRotation {
   /// their next refresh, and the new link key is sent again later.
   final List<String> pending;
 
-  /// The result in words.
-  String get description {
-    final parts = [
-      'New approver and approval-link key pairs are in use'
-          '${approverKeyId == null ? '' : ' (approver key $approverKeyId)'}.',
-      if (resigned > 0)
-        '$resigned grant${resigned == 1 ? '' : 's'} and revocations signed '
-            'again.',
-      if (delivered.isNotEmpty)
-        'Taken over the approval link by ${delivered.join(', ')}.',
-      if (pending.isNotEmpty)
-        'Not reached: ${pending.join(', ')}. They take the key change from '
-            'the vault at their next refresh; the new link key is sent when '
-            'their link answers, and the old one works for 14 days.',
-      if (delivered.isEmpty && pending.isEmpty)
-        'No host is paired with this device.',
-    ];
-    return parts.join(' ');
-  }
+  /// The result in words (`keyInfo.pairsRotatedMessage`).
+  TomSecretsTextRef get description => (
+    id: 'keyInfo.pairsRotatedMessage',
+    params: {
+      'approverKeyId': approverKeyId,
+      'resigned': resigned > 0 ? resigned : null,
+      'delivered': delivered,
+      'pending': pending,
+    },
+  );
 }
 
 /// The reminder step of a key [daysLeft] days from its date at [now]: `first`,
@@ -704,20 +701,49 @@ final class TomSecretsClientsApi {
 
 /// A setting the service names (`settings.set`'s `nextUnlock`: a setting
 /// key or a group of them, `serviceLock`, `security`) as a person reads it
-/// in a sentence; never the dotted key.
-String tomSecretsSettingName(String key) => switch (key) {
-  'servedStores' => 'the files served',
-  'servePrimary' => 'serving the primary vault',
-  'defaultEnvironment' => 'the default environment',
-  'approvalLink' => 'the approval link',
-  'serviceLock' => 'the lock',
-  'approvalTimeoutSeconds' => 'the approval wait',
-  'codeTimeoutSeconds' => 'the approval code\'s validity',
-  'refreshMinutes' => 'the pulls of the GitHub vaults',
-  'offlineCache' => 'the offline cache',
-  'keyExpiryWarningDays' => 'the key reminders',
-  'allowedInjectionVariables' => 'the injection variables allowed',
-  'security' => 'the alerts on unusual use',
-  'browserDevelopmentExtension' => 'trusting the development extension',
-  _ => tomSecretsSettingKey(key)?.label.toLowerCase() ?? 'a setting',
-};
+/// in a sentence (`settingNames.<key>Message`); never the dotted key. A
+/// setting this app has no words of its own for is named by
+/// `tom_secrets_client`'s label (data).
+TomSecretsTextRef tomSecretsSettingName(String key) {
+  const none = <String, Object?>{};
+  return switch (key) {
+    'servedStores' => (id: 'settingNames.servedStoresMessage', params: none),
+    'servePrimary' => (id: 'settingNames.servePrimaryMessage', params: none),
+    'defaultEnvironment' => (
+      id: 'settingNames.defaultEnvironmentMessage',
+      params: none,
+    ),
+    'approvalLink' => (id: 'settingNames.approvalLinkMessage', params: none),
+    'serviceLock' => (id: 'settingNames.serviceLockMessage', params: none),
+    'approvalTimeoutSeconds' => (
+      id: 'settingNames.approvalTimeoutMessage',
+      params: none,
+    ),
+    'codeTimeoutSeconds' => (
+      id: 'settingNames.codeTimeoutMessage',
+      params: none,
+    ),
+    'refreshMinutes' => (
+      id: 'settingNames.refreshMinutesMessage',
+      params: none,
+    ),
+    'offlineCache' => (id: 'settingNames.offlineCacheMessage', params: none),
+    'keyExpiryWarningDays' => (
+      id: 'settingNames.keyExpiryWarningMessage',
+      params: none,
+    ),
+    'allowedInjectionVariables' => (
+      id: 'settingNames.injectionVariablesMessage',
+      params: none,
+    ),
+    'security' => (id: 'settingNames.securityMessage', params: none),
+    'browserDevelopmentExtension' => (
+      id: 'settingNames.developmentExtensionMessage',
+      params: none,
+    ),
+    _ => switch (tomSecretsSettingKey(key)) {
+      final setting? => tomSecretsLiteral(setting.label.toLowerCase()),
+      null => (id: 'settingNames.otherMessage', params: none),
+    },
+  };
+}

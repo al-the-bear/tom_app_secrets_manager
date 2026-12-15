@@ -12,29 +12,48 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_sync_ui/tom_sync_ui.dart'
     show TomMergeResolution, TomMergeRow, TomMergeSide;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import 'session_state.dart';
+import 'text_ref.dart';
 
 /// The renderer kind of a conflict row.
 const String tomSecretsConflictKind = 'tsm-attribute';
 
 /// The label of the side the merge kept.
-const String tomSecretsKeptSide = 'kept (newer)';
+const TomSecretsTextRef tomSecretsKeptSide = (
+  id: 'conflicts.resolve.keptSideMessage',
+  params: {},
+);
 
 /// The label of the side the merge replaced.
-const String tomSecretsReplacedSide = 'replaced (older)';
+const TomSecretsTextRef tomSecretsReplacedSide = (
+  id: 'conflicts.resolve.replacedSideMessage',
+  params: {},
+);
 
 /// One version of a conflicted attribute.
 final class TomSecretsConflictValue {
-  /// A version: its [text] (for an attachment its name and size), whether
-  /// it is [isProtected], and an attachment's [bytes].
+  /// A version: its [text] (for an attachment its name), whether it is
+  /// [isProtected], and an attachment's [bytes].
   TomSecretsConflictValue(this.text, {this.isProtected = false, this.bytes});
 
-  /// The text; the result pane edits it in place.
+  /// The text; the result pane edits it in place. For an attachment its
+  /// name ([shown] adds its size).
   String text;
+
+  /// The value as the user reads it (an attachment: its name and size), in
+  /// the scope of [texts] (else the current one).
+  String shown([TomTexts? texts]) => switch (bytes) {
+    final b? => tomSecretsText((
+      id: 'conflicts.resolve.attachmentMessage',
+      params: {'name': text, 'size': b.length},
+    ), texts),
+    null => text,
+  };
 
   /// Whether the value is protected (shown masked).
   final bool isProtected;
@@ -57,7 +76,27 @@ final class TomSecretsConflictRow extends TomMergeRow {
     required this.kept,
     required this.replaced,
     required this.replacedAbsent,
-  });
+    TomTexts? texts,
+  }) : _texts = texts;
+
+  /// The row with its texts (headline, the sides' labels, why a side is
+  /// absent) read under the scope of [texts]: the merge view, a widget of
+  /// another package, reads them outside any scope.
+  TomSecretsConflictRow shownWith(TomTexts texts) => TomSecretsConflictRow._(
+    ref: ref,
+    attribute: attribute,
+    title: title,
+    where: where,
+    kept: kept,
+    replaced: replaced,
+    replacedAbsent: replacedAbsent,
+    texts: texts,
+  );
+
+  /// The scope the row's texts are read in; null: the current one.
+  final TomTexts? _texts;
+
+  String _text(TomSecretsTextRef ref) => tomSecretsText(ref, _texts);
 
   /// The entry.
   final TomSecretsEntryRef ref;
@@ -77,8 +116,8 @@ final class TomSecretsConflictRow extends TomMergeRow {
   /// The value the merge replaced, or null when that side removed it.
   final TomSecretsConflictValue? replaced;
 
-  /// Why the replaced value cannot be shown, or null.
-  final String? replacedAbsent;
+  /// Why the replaced value cannot be shown (a text reference), or null.
+  final TomSecretsTextRef? replacedAbsent;
 
   @override
   String get kind => tomSecretsConflictKind;
@@ -90,26 +129,35 @@ final class TomSecretsConflictRow extends TomMergeRow {
   String get key => TomMergeRow.joinKey([ref.store, ref.uuid.uuid, attribute]);
 
   @override
-  String get headline =>
-      '${title.isEmpty ? '(untitled)' : title} · '
-      '${tomSecretsAttributeLabel(attribute)}';
+  String get headline => _text((
+    id: 'conflicts.resolve.headlineMessage',
+    params: {
+      'title': title,
+      'attribute': _text(tomSecretsAttributeLabel(attribute)),
+    },
+  ));
 
   @override
   String get subtitle => where;
 
   @override
   List<TomMergeSide> get sides => [
-    TomMergeSide(tomSecretsKeptSide, kept),
+    TomMergeSide(_text(tomSecretsKeptSide), kept),
     TomMergeSide(
-      tomSecretsReplacedSide,
+      _text(tomSecretsReplacedSide),
       replaced,
-      absentBecause: replacedAbsent,
+      absentBecause: switch (replacedAbsent) {
+        final why? => _text(why),
+        null => null,
+      },
     ),
   ];
 
   @override
-  TomMergeResolution get seed =>
-      TomMergeResolution(value: kept?.copy(), source: tomSecretsKeptSide);
+  TomMergeResolution get seed => TomMergeResolution(
+    value: kept?.copy(),
+    source: _text(tomSecretsKeptSide),
+  );
 
   /// Text attributes are edited in the result; an attachment or the group
   /// is taken from a side as it is.
@@ -124,18 +172,26 @@ final class TomSecretsConflictRow extends TomMergeRow {
   };
 }
 
-/// An attribute as the user reads it.
-String tomSecretsAttributeLabel(String attribute) => switch (attribute) {
-  'tags' => 'Tags',
-  'expiry' => 'Expiry',
-  'group' => 'Group',
-  _ when attribute.startsWith('field:') => attribute.substring(6),
-  _ when attribute.startsWith('binary:') =>
-    'Attachment ${attribute.substring(7)}',
-  _ when attribute.startsWith('custom:') =>
-    'Custom data ${attribute.substring(7)}',
-  _ => attribute,
-};
+/// An attribute as the user reads it: a text reference, rendered with
+/// `tomSecretsText` where it is shown (a field's name is data).
+TomSecretsTextRef tomSecretsAttributeLabel(String attribute) =>
+    switch (attribute) {
+      'tags' => (id: 'conflicts.attributes.tagsMessage', params: const {}),
+      'expiry' => (id: 'conflicts.attributes.expiryMessage', params: const {}),
+      'group' => (id: 'conflicts.attributes.groupMessage', params: const {}),
+      _ when attribute.startsWith('field:') => tomSecretsLiteral(
+        attribute.substring(6),
+      ),
+      _ when attribute.startsWith('binary:') => (
+        id: 'conflicts.attributes.attachmentMessage',
+        params: {'name': attribute.substring(7)},
+      ),
+      _ when attribute.startsWith('custom:') => (
+        id: 'conflicts.attributes.customDataMessage',
+        params: {'key': attribute.substring(7)},
+      ),
+      _ => tomSecretsLiteral(attribute),
+    };
 
 /// The value of [attribute] in [entry], or null when it has none.
 TomSecretsConflictValue? tomSecretsAttributeOf(
@@ -155,7 +211,7 @@ TomSecretsConflictValue? tomSecretsAttributeOf(
     final binary = entry.getBinary(KdbxKey(name));
     if (binary == null) return null;
     return TomSecretsConflictValue(
-      '$name (${binary.value.length} bytes)',
+      name,
       isProtected: binary.isProtected,
       bytes: binary.value,
     );
@@ -275,11 +331,14 @@ List<TomSecretsConflictRow> tomSecretsConflictRows(
             .firstOrNull;
         for (final attribute in c.fields) {
           if (!seen.add(attribute)) continue;
-          final String? absent;
+          final TomSecretsTextRef? absent;
           if (attribute == 'group') {
-            absent = 'The history keeps no group: the entry stays where it is.';
+            absent = (id: 'conflicts.resolve.noGroupMessage', params: const {});
           } else if (loser == null) {
-            absent = 'The replaced version is no longer in the history.';
+            absent = (
+              id: 'conflicts.resolve.replacedGoneMessage',
+              params: const {},
+            );
           } else {
             absent = null;
           }

@@ -29,6 +29,7 @@ import '../ports/desktop_ports.dart';
 import '../state/auto_type.dart';
 import '../state/qr_reader.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import '../widgets/generator_dialog.dart';
 import '../widgets/protected_field.dart';
@@ -134,20 +135,34 @@ final class _OtpProblem {
 
 /// The derivation section's last outcome: the App's key kept, a test that
 /// worked (an AWS or GitHub credential valid until [until]), a test that
-/// failed with [detail], or a message another package reported ([detail]).
+/// failed with [detail], or a message of the session or another package
+/// ([report]).
 enum _DeriveStatusKind { appKeyKept, works, failed, reported }
 
 final class _DeriveStatus {
-  const _DeriveStatus(this.kind, {this.detail, this.aws = false, this.until});
+  const _DeriveStatus(
+    this.kind, {
+    this.detail,
+    this.report,
+    this.aws = false,
+    this.until,
+  });
 
   final _DeriveStatusKind kind;
   final String? detail;
+
+  /// What was reported (`reported`): a text of the session, or a message
+  /// of the service or another package (`tomSecretsLiteral`).
+  final TomSecretsTextRef? report;
   final bool aws;
   final String? until;
 }
 
 class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
   late final _actions = TomSecretsActions(widget.constructionScope);
+
+  /// The editor's notices, read under its scope when they are shown.
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
   final _title = TextEditingController();
   final _user = TextEditingController();
   final _password = TextEditingController();
@@ -171,7 +186,7 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
   _KeyProblem? _keyError;
   _OtpProblem? _otpError;
   bool _keyBusy = false;
-  String? _sshError;
+  TomSecretsTextRef? _sshError;
   // Derived credentials (protocol.md 5.2): the source's kind, its fields.
   TomSecretsDerivationKind? _deriveKind;
   final Map<KdbxKey, TextEditingController> _derive = {
@@ -474,19 +489,16 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
         messenger,
         kind: 'entry-saved',
         message: outcome == TomSecretsSaveOutcome.waiting
-            ? tomSecretsWaitingSaveMessage(
-                _session.connection.stores[widget.ref.store]?.state,
+            ? tomSecretsText(
+                tomSecretsWaitingSaveMessage(
+                  _session.connection.stores[widget.ref.store]?.state,
+                ),
+                _texts,
               )
-            : 'Saved',
+            : _texts.text('entryEditor.actions.savedMessage.text'),
       );
     } on TomSecretsAdminException catch (e) {
-      tomShowNotice(
-        messenger,
-        kind: 'entry-saved',
-        message: tomSecretsDescribeAdminError(e),
-        // An error can be copied (tsm_ux15).
-        action: tomSecretsCopyAction(tomSecretsDescribeAdminError(e)),
-      );
+      _tellError(messenger, e);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -607,16 +619,28 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
         });
       });
       _load();
-      tomShowNotice(messenger, kind: 'entry-saved', message: 'Restored');
-    } on TomSecretsAdminException catch (e) {
       tomShowNotice(
         messenger,
         kind: 'entry-saved',
-        message: tomSecretsDescribeAdminError(e),
-        // An error can be copied (tsm_ux15).
-        action: tomSecretsCopyAction(tomSecretsDescribeAdminError(e)),
+        message: _texts.text('entryEditor.history.restoredMessage.text'),
       );
+    } on TomSecretsAdminException catch (e) {
+      _tellError(messenger, e);
     }
+  }
+
+  /// Shows the refused save [e] as a notice the user can copy (tsm_ux15).
+  void _tellError(
+    ScaffoldMessengerState? messenger,
+    TomSecretsAdminException e,
+  ) {
+    final message = tomSecretsText(tomSecretsDescribeAdminError(e), _texts);
+    tomShowNotice(
+      messenger,
+      kind: 'entry-saved',
+      message: message,
+      action: tomSecretsCopyAction(message, _texts),
+    );
   }
 
   Future<void> _addAttachment() async {
@@ -713,7 +737,7 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
       }
       _type = TomSecretsEntryType.sshKey;
     } on FormatException catch (e) {
-      if (mounted) setState(() => _sshError = e.message);
+      if (mounted) setState(() => _sshError = tomSecretsRefusedText(e));
     } on TomSecretsAdminException catch (e) {
       if (mounted) setState(() => _sshError = tomSecretsDescribeAdminError(e));
     } finally {
@@ -855,7 +879,9 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
                       tomShowNotice(
                         ScaffoldMessenger.maybeOf(context),
                         kind: 'copied',
-                        message: 'The public key is copied.',
+                        message: _texts.text(
+                          'entryEditor.sshKey.publicKeyCopiedMessage.text',
+                        ),
                       );
                     },
                   ),
@@ -914,7 +940,7 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
         if (_keyBusy) const LinearProgressIndicator(key: Key('tsm-ssh-busy')),
         if (_sshError != null)
           Text(
-            _sshError!,
+            tomSecretsText(_sshError!),
             key: const Key('tsm-ssh-error'),
             style: TextStyle(color: theme.colorScheme.error),
           ),
@@ -1048,7 +1074,7 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
         ),
         if (!support.available && support.reason != null)
           Text(
-            support.reason!,
+            tomSecretsText(support.reason!),
             key: const Key('tsm-auto-type-unavailable'),
             style: Theme.of(context).textTheme.bodySmall,
           )
@@ -1061,7 +1087,7 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
             outcome.result != TomSecretsAutoTypeResult.typed &&
             outcome.message != null)
           Text(
-            outcome.message!,
+            tomSecretsText(outcome.message!),
             key: const Key('tsm-auto-type-outcome'),
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
@@ -1123,7 +1149,7 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
         setState(
           () => _deriveStatus = _DeriveStatus(
             _DeriveStatusKind.reported,
-            detail: e.message,
+            report: tomSecretsRefusedText(e),
           ),
         );
       }
@@ -1132,7 +1158,7 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
         setState(
           () => _deriveStatus = _DeriveStatus(
             _DeriveStatusKind.reported,
-            detail: tomSecretsDescribeAdminError(e),
+            report: tomSecretsDescribeAdminError(e),
           ),
         );
       }
@@ -1387,7 +1413,7 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
                     params: {'message': status.detail},
                   ),
                   _DeriveStatusKind.reported => Text(
-                    status.detail ?? '',
+                    status.report == null ? '' : tomSecretsText(status.report!),
                     key: const Key('tsm-derive-status'),
                   ),
                 },
@@ -1436,7 +1462,9 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
       TomSecretReference(
         target: TomSecretPathTarget(widget.ref.store, [
           ...view.groups,
-          view.title.isEmpty ? '(untitled)' : view.title,
+          view.title.isEmpty
+              ? _texts.text('entryEditor.references.untitledMessage.text')
+              : view.title,
         ]),
       ),
     );
@@ -1458,7 +1486,7 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
           if (readOnly != null)
             MaterialBanner(
               key: const Key('tsm-read-only'),
-              content: Text(readOnly),
+              content: Text(tomSecretsText(readOnly)),
               actions: const [SizedBox.shrink()],
             ),
           if (changed)
@@ -1669,7 +1697,7 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
                 onCopied: () => tomShowNotice(
                   ScaffoldMessenger.maybeOf(context),
                   kind: 'copied',
-                  message: 'Copied; the clipboard is cleared in 30 seconds.',
+                  message: _texts.text('entryEditor.fields.copiedMessage.text'),
                 ),
                 extra: readOnly != null
                     ? null

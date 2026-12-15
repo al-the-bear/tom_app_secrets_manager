@@ -11,10 +11,12 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../ports/desktop_ports.dart';
 import 'service_connection.dart';
+import 'text_ref.dart';
 
 /// The device preference keys of the watch.
 abstract final class TomSecretsApprovalWatchKeys {
@@ -48,15 +50,25 @@ final class TomSecretsWatchedRequest {
       (wire['identity']! as Map).cast<String, Object?>();
 
   /// The program asking: the script with its interpreter, else the
-  /// executable; the command a `tsm run` starts.
-  String get program {
+  /// executable (data, also the key the Clients screen groups by).
+  String get executable {
     final i = _identity;
-    final what = i['script'] != null
+    return i['script'] != null
         ? '${i['interpreter'] ?? i['exe']} ${i['script']}'
         : '${i['exe']}';
-    final command = i['command'];
-    return command == null ? what : '$what, starts $command';
   }
+
+  /// The command a `tsm run` starts, or null.
+  String? get command => _identity['command'] as String?;
+
+  /// The program asking as the screens say it: [executable], with the
+  /// [command] a `tsm run` starts (the section `approvalWatch`, shown by
+  /// the Clients screen and the notification). A reference compares by
+  /// identity: group by [executable] and [command].
+  TomSecretsTextRef get programText => (
+    id: 'approvalWatch.programMessage',
+    params: {'program': executable, 'command': command},
+  );
 
   /// The first 12 hex digits of the program's SHA-256 (its script's for
   /// an interpreter), or null.
@@ -89,14 +101,20 @@ final class TomSecretsWatchedRequest {
 /// The watch over [connection], its switch kept in [preferences]; a new
 /// request is notified through [notifier] while [window] is hidden.
 final class TomSecretsApprovalWatch extends ChangeNotifier {
-  /// The watch; [interval] between polls (15 seconds).
+  /// The watch; [interval] between polls (15 seconds). Its notifications
+  /// read the section `notifications` with [texts], by default a
+  /// [TomTexts] of the scope it is constructed in (the app's).
   TomSecretsApprovalWatch({
     required this.connection,
     required this.preferences,
     this.notifier,
     this.window,
     this.interval = const Duration(seconds: 15),
-  });
+    TomTexts? texts,
+  }) : texts = texts ?? TomTexts();
+
+  /// The texts of its notifications.
+  final TomTexts texts;
 
   /// The connection to this device's service.
   final TomSecretsServiceConnection connection;
@@ -259,13 +277,20 @@ final class TomSecretsApprovalWatch extends ChangeNotifier {
     if (w != null && await w.isVisible()) return;
     final hosts = {for (final r in fresh) r.host};
     await n.notify(
-      title: fresh.length == 1
-          ? 'A server waits for an approval'
-          : '${fresh.length} requests wait on servers',
+      title: texts.count('notifications.serverWaitsTitleMessage', fresh.length),
       body: fresh.length == 1
-          ? '${fresh.single.program} on ${fresh.single.host} asks for '
-                '${fresh.single.refs.length == 1 ? 'a secret' : '${fresh.single.refs.length} secrets'}.'
-          : 'On ${hosts.join(', ')}. Open Clients › Waiting on a server.',
+          ? texts.count(
+              'notifications.serverAsksMessage',
+              fresh.single.refs.length,
+              params: {
+                'program': tomSecretsText(fresh.single.programText, texts),
+                'host': fresh.single.host,
+              },
+            )
+          : texts.text(
+              'notifications.serversWaitMessage.text',
+              params: {'hosts': hosts.toList()},
+            ),
       onClick: w == null ? null : () => unawaited(w.show()),
     );
   }

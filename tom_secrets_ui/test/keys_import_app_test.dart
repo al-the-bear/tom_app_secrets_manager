@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_basics/utilities.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
@@ -460,13 +461,18 @@ void main() {
       await connection.connect();
       await connection.unlock(demoPassword);
       final reminders = TomSecretsReminders(connection, preferences);
+      final texts = inPackage(TomTexts.new);
       final day = DateTime(2026, 11, 15, 9);
-      expect(await reminders.notifyDaily(notifier, now: day), isTrue);
+      expect(
+        await reminders.notifyDaily(notifier, now: day, texts: texts),
+        isTrue,
+      );
       expect(notifier.shown.single.$2, contains('the keys of team (expired)'));
       expect(
         await reminders.notifyDaily(
           notifier,
           now: day.add(const Duration(hours: 5)),
+          texts: texts,
         ),
         isFalse,
       );
@@ -474,6 +480,7 @@ void main() {
         await reminders.notifyDaily(
           notifier,
           now: day.add(const Duration(days: 1)),
+          texts: texts,
         ),
         isTrue,
       );
@@ -489,10 +496,17 @@ void main() {
       await connection.connect();
       await connection.unlock(demoPassword);
       final reminders = TomSecretsReminders(connection, preferences);
+      final texts = inPackage(TomTexts.new);
       expect(reminders.due.single.isSecretAge, isTrue);
-      expect(reminders.due.single.label, contains('the secret team/Api/Token'));
+      expect(
+        inPackage(() => tomSecretsText(reminders.due.single.label)),
+        contains('the secret team/Api/Token'),
+      );
       final day = DateTime(2026, 11, 15, 9);
-      expect(await reminders.notifyDaily(notifier, now: day), isTrue);
+      expect(
+        await reminders.notifyDaily(notifier, now: day, texts: texts),
+        isTrue,
+      );
       expect(notifier.shown.single.$1, 'A secret is due for rotation');
       // Not the next days: once a week.
       for (final d in [1, 3, 6]) {
@@ -500,6 +514,7 @@ void main() {
           await reminders.notifyDaily(
             notifier,
             now: day.add(Duration(days: d)),
+            texts: texts,
           ),
           isFalse,
           reason: 'day $d',
@@ -509,6 +524,7 @@ void main() {
         await reminders.notifyDaily(
           notifier,
           now: day.add(const Duration(days: 7)),
+          texts: texts,
         ),
         isTrue,
       );
@@ -523,6 +539,7 @@ void main() {
         await reminders.notifyDaily(
           notifier,
           now: day.add(const Duration(days: 8)),
+          texts: texts,
         ),
         isTrue,
       );

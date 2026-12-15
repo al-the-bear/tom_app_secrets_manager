@@ -42,9 +42,9 @@ class _RelaysState extends TomState<TomSecretsRelaysSection> {
   late final TomSecretsRelaySettings _settings;
   final _add = TextEditingController();
 
-  /// The settings' refusal of a relay id (their message), or the text of a
-  /// token the service did not keep.
-  String? _error;
+  /// The settings' refusal of a relay id, or the text of a token the
+  /// service did not keep.
+  TomSecretsTextRef? _error;
   TomSecretsTextRef? _tokenError;
   Map<TomSecretsRelayId, bool> _tokens = const {};
 
@@ -125,9 +125,10 @@ class _RelaysState extends TomState<TomSecretsRelaysSection> {
       await _settings.add(_add.text);
       _add.clear();
     } on FormatException catch (e) {
-      setState(() => _error = e.message);
-    } on StateError catch (e) {
-      setState(() => _error = e.message);
+      // The relay id parser words it (a runtime text, i18n.md § 9).
+      setState(() => _error = tomSecretsLiteral(e.message));
+    } on TomSecretsRelayListedError catch (e) {
+      setState(() => _error = e.text);
     }
   }
 
@@ -279,7 +280,7 @@ class _RelaysState extends TomState<TomSecretsRelaysSection> {
           Padding(
             padding: EdgeInsets.only(top: TomSecretsSpacing.xs),
             child: TomSecretsErrorText(
-              _error ?? tomSecretsText(_tokenError!),
+              tomSecretsText((_error ?? _tokenError)!),
               textKey: const Key('tsm-relay-error'),
             ),
           ),

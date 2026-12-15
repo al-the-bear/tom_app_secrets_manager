@@ -16,6 +16,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
@@ -23,6 +24,7 @@ import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../ports/desktop_ports.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
 import '../widgets/password_input.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
@@ -31,23 +33,31 @@ import '../widgets/actions.dart' show TomSecretsActions;
 
 String _day(DateTime d) => d.toLocal().toIso8601String().substring(0, 10);
 
-String _describe(Object e) => switch (e) {
+/// What went wrong, for the user: the service's refusal, the session's
+/// text, or a message another package wrote (a literal runtime text).
+TomSecretsTextRef _describe(Object e) => switch (e) {
   TomSecretsAdminException() => tomSecretsDescribeAdminError(e),
-  TomSecretsCertificateException(:final message) => message,
-  TomSecretsPgpKeyException(:final message) => message,
-  FormatException(:final message) => message,
-  StateError(:final message) => message,
-  _ => '$e',
+  TomSecretsCertificateException(:final message) => tomSecretsLiteral(message),
+  TomSecretsPgpKeyException(:final message) => tomSecretsLiteral(message),
+  FormatException() => tomSecretsRefusedText(e),
+  StateError() => tomSecretsStateRefusal(e),
+  _ => tomSecretsLiteral('$e'),
 };
 
-Future<void> _copy(BuildContext context, String text, String what) async {
+/// Copies the public [text] and says so with [message] (read when it is
+/// shown).
+Future<void> _copy(
+  BuildContext context,
+  String text,
+  String Function() message,
+) async {
   // Public material is no secret: the plain clipboard.
   await Clipboard.setData(ClipboardData(text: text));
   if (!context.mounted) return;
   tomShowNotice(
     ScaffoldMessenger.maybeOf(context),
     kind: 'copied',
-    message: '$what is copied.',
+    message: message(),
   );
 }
 
@@ -278,8 +288,11 @@ class TomSecretsCertificateSection extends TomStatefulWidget {
 
 class _CertificateSectionState extends TomState<TomSecretsCertificateSection> {
   late final _actions = TomSecretsActions(widget.constructionScope);
+
+  /// The section's notices, read under its scope when they are shown.
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
   bool _busy = false;
-  String? _error;
+  TomSecretsTextRef? _error;
   String? _csr;
 
   Future<void> _generate() async {
@@ -505,7 +518,9 @@ class _CertificateSectionState extends TomState<TomSecretsCertificateSection> {
                   () => _copy(
                     context,
                     utf8.decode(certificate),
-                    'The certificate',
+                    () => _texts.text(
+                      'typedKeys.certificate.certificateCopiedMessage.text',
+                    ),
                   ),
                 ),
               ),
@@ -516,15 +531,23 @@ class _CertificateSectionState extends TomState<TomSecretsCertificateSection> {
                 icon: const Icon(Icons.copy_rounded),
                 onPressed: _actions.trigger(
                   'typedKeys.certificate.copyRequestButton',
-                  () =>
-                      _copy(context, _csr!, 'The certificate signing request'),
+                  () => _copy(
+                    context,
+                    _csr!,
+                    () => _texts.text(
+                      'typedKeys.certificate.requestCopiedMessage.text',
+                    ),
+                  ),
                 ),
               ),
           ],
         ),
         if (_busy) const LinearProgressIndicator(key: Key('tsm-cert-busy')),
         if (_error != null)
-          TomSecretsErrorText(_error!, textKey: const Key('tsm-cert-error')),
+          TomSecretsErrorText(
+            tomSecretsText(_error!),
+            textKey: const Key('tsm-cert-error'),
+          ),
       ],
     );
   }
@@ -556,8 +579,11 @@ class TomSecretsPgpKeySection extends TomStatefulWidget {
 
 class _PgpKeySectionState extends TomState<TomSecretsPgpKeySection> {
   late final _actions = TomSecretsActions(widget.constructionScope);
+
+  /// The section's notices, read under its scope when they are shown.
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
   bool _busy = false;
-  String? _error;
+  TomSecretsTextRef? _error;
 
   Future<void> _run(Future<void> Function() f) async {
     setState(() {
@@ -756,14 +782,23 @@ class _PgpKeySectionState extends TomState<TomSecretsPgpKeySection> {
                 icon: const Icon(Icons.copy_rounded),
                 onPressed: _actions.trigger(
                   'typedKeys.pgpKey.copyButton',
-                  () => _copy(context, utf8.decode(public), 'The public key'),
+                  () => _copy(
+                    context,
+                    utf8.decode(public),
+                    () => _texts.text(
+                      'typedKeys.pgpKey.publicKeyCopiedMessage.text',
+                    ),
+                  ),
                 ),
               ),
           ],
         ),
         if (_busy) const LinearProgressIndicator(key: Key('tsm-pgp-busy')),
         if (_error != null)
-          TomSecretsErrorText(_error!, textKey: const Key('tsm-pgp-error')),
+          TomSecretsErrorText(
+            tomSecretsText(_error!),
+            textKey: const Key('tsm-pgp-error'),
+          ),
       ],
     );
   }

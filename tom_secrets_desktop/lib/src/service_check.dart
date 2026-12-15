@@ -19,6 +19,8 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:tom_core_kernel/tom_core_kernel.dart'
+    show TomTextResourceProvider;
 import 'package:tom_core_storage/settings.dart' show TomSecretStore;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
@@ -218,7 +220,20 @@ final class TomSecretsCheckKeychain implements TomSecretStore {
 /// writes its result there; answers whether [args] asked for one. A
 /// password for the unlock is read from `check-password` in the data
 /// directory when the check put one there (a demo vault's).
+///
+/// It runs before the app installs its texts: without them an empty
+/// provider is installed, so a message the hosts give names its resource
+/// path in the result (a developer's file, § 9) instead of failing.
 Future<bool> tomSecretsRunServiceCheck(List<String> args) async {
+  if (!args.contains(tomSecretsCheckInstalledServiceArgument) &&
+      !args.contains(tomSecretsCheckServiceArgument)) {
+    return false;
+  }
+  if (!TomTextResourceProvider.isAppResourceProviderInstalled) {
+    TomTextResourceProvider.setAppResourceProvider(
+      TomTextResourceProvider.from(const {}),
+    );
+  }
   final installedAt = args.indexOf(tomSecretsCheckInstalledServiceArgument);
   if (installedAt >= 0 && installedAt + 1 < args.length) {
     final data = args[installedAt + 1];

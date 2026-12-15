@@ -114,7 +114,12 @@ void main() {
     await answer(tester, '@host:bigbeast');
 
     expect(group('@host:bigbeast'), findsNothing, reason: 'hidden');
-    expect(notice(tester), tomSecretsOverlayGroupNotice('@host:bigbeast'));
+    expect(
+      notice(tester),
+      inPackage(
+        () => tomSecretsText(tomSecretsOverlayGroupNotice('@host:bigbeast')),
+      ),
+    );
     expect(notice(tester), contains("an entry's overlay editor"));
     await tester.tap(find.byKey(const Key('tsm-overlay-group-show')));
     await tester.pumpAndSettle();
@@ -168,7 +173,11 @@ void main() {
     expect(group('@environment:staging'), findsNothing);
     expect(
       notice(tester),
-      tomSecretsOverlayGroupNotice('@environment:staging'),
+      inPackage(
+        () => tomSecretsText(
+          tomSecretsOverlayGroupNotice('@environment:staging'),
+        ),
+      ),
     );
 
     // The vault menu's switch.

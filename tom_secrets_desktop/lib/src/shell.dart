@@ -12,6 +12,7 @@ import 'dart:ui' show Size;
 
 import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
@@ -177,11 +178,21 @@ final class TomSecretsPluginNotifier implements TomSecretsNotifier {
   final Map<int, Map<String, void Function()>> _actions = {};
   int _next = 1;
 
-  /// The notification buttons the app shows, by their action id with their
-  /// label: macOS takes only the buttons of a category registered at the
-  /// start, one category per button here.
-  static const actionCategories = {
-    'turn-off-breach-check': 'Turn off breach check',
+  /// The notification buttons the app shows, by their action id: macOS
+  /// takes only the buttons of a category registered at the start, one
+  /// category per button here ([actionLabels]).
+  static const actionCategories = ['turn-off-breach-check'];
+
+  /// The label of each button of [actionCategories], read by [texts]
+  /// (`notifications.<name>Action`).
+  static Map<String, String> actionLabels(TomTexts texts) => {
+    for (final id in actionCategories)
+      id: switch (id) {
+        'turn-off-breach-check' => texts.text(
+          'notifications.turnOffBreachCheckAction.label',
+        ),
+        _ => id,
+      },
   };
 
   /// The Windows app user model id and the toast activator's GUID: the app's
@@ -191,23 +202,32 @@ final class TomSecretsPluginNotifier implements TomSecretsNotifier {
   /// See [windowsAppId].
   static const windowsGuid = '3b3e2ab4-5d5a-4b7e-9c0a-6f1e8d2c4a91';
 
-  /// Sets notifications up for [appName].
-  static Future<TomSecretsPluginNotifier> create(String appName) async {
+  /// Sets notifications up for [appName]. The buttons' labels are read
+  /// under the scope current now (the app constructs it in
+  /// `tomSecretsDesktopScope`), or by [texts].
+  static Future<TomSecretsPluginNotifier> create(
+    String appName, {
+    TomTexts? texts,
+  }) async {
+    final read = texts ?? TomTexts();
     final plugin = FlutterLocalNotificationsPlugin();
     final notifier = TomSecretsPluginNotifier._(plugin);
     await plugin.initialize(
       settings: InitializationSettings(
         macOS: DarwinInitializationSettings(
           notificationCategories: [
-            for (final MapEntry(key: id, value: label)
-                in actionCategories.entries)
+            for (final MapEntry(key: id, value: label) in actionLabels(
+              read,
+            ).entries)
               DarwinNotificationCategory(
                 id,
                 actions: [DarwinNotificationAction.plain(id, label)],
               ),
           ],
         ),
-        linux: const LinuxInitializationSettings(defaultActionName: 'Open'),
+        linux: LinuxInitializationSettings(
+          defaultActionName: read.text('notifications.openAction.label'),
+        ),
         windows: WindowsInitializationSettings(
           appName: appName,
           appUserModelId: windowsAppId,
@@ -244,7 +264,7 @@ final class TomSecretsPluginNotifier implements TomSecretsNotifier {
     }
     // macOS shows the buttons of one registered category.
     final category =
-        actions.length == 1 && actionCategories.containsKey(actions.single.id)
+        actions.length == 1 && actionCategories.contains(actions.single.id)
         ? actions.single.id
         : null;
     await _plugin.show(

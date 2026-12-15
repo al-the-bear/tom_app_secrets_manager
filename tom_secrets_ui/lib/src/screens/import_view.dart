@@ -312,7 +312,7 @@ class _ImportState extends TomState<TomSecretsImportView> {
       );
     } on TomSecretsAdminException catch (e) {
       // The service's refusal, as `tomSecretsDescribeAdminError` says it
-      // (data, tsm_i18n9).
+      // (a text reference, rendered with the error).
       _error = (
         id: 'import.messages.notSavedMessage',
         params: {'reason': tomSecretsDescribeAdminError(e)},
@@ -338,7 +338,8 @@ class _ImportState extends TomState<TomSecretsImportView> {
   void _notThe(TomSecretsImportFormat format, String why) {
     if (!mounted) return;
     // A protected export read with a wrong password is still the export.
-    // The format's name (the state's) and the importer's message are data.
+    // The format's name (the state's text) and the importer's message
+    // (data).
     setState(
       () => _error = _needsPassword
           ? (
@@ -486,9 +487,8 @@ class _ImportState extends TomState<TomSecretsImportView> {
                             TomChoiceChip(
                               tomId: 'import.export.formatChip',
                               key: Key('tsm-import-format-${f.name}'),
-                              // The format's name as the state words it
-                              // (tsm_i18n9).
-                              params: {'format': f.label},
+                              // The format's name as the state words it.
+                              params: {'format': tomSecretsText(f.label)},
                               selected: _format == f,
                               onSelected: (_) {
                                 setState(() => _format = f);
@@ -532,6 +532,8 @@ class _ImportState extends TomState<TomSecretsImportView> {
                       ),
                     if (error != null)
                       TomSecretsErrorText(
+                        // Its parameters may be texts themselves (the
+                        // format's name, the service's refusal).
                         tomSecretsText(error),
                         textKey: const Key('tsm-import-error'),
                       ),
@@ -545,10 +547,13 @@ class _ImportState extends TomState<TomSecretsImportView> {
                       TomText(
                         tomId: 'import.mapping.sourceText',
                         params: {
-                          // The export's name and the format's name (data;
-                          // the format's is the state's, tsm_i18n9).
+                          // The export's name (data) and the format's name
+                          // (the state's text).
                           'source': source.displayName,
-                          'format': _format?.label,
+                          'format': switch (_format) {
+                            final f? => tomSecretsText(f.label),
+                            null => null,
+                          },
                           'vaults': source.vaults.length,
                           'items': source.vaults.fold<int>(
                             0,

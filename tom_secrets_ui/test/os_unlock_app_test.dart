@@ -117,7 +117,9 @@ void main() {
     await lockService(tester);
     expect(service.bundles, hasLength(1));
     expect(service.bundles.single.vault, service.stores.first.name);
-    expect(gated.prompts, [TomSecretsOsUnlock.unlockReason]);
+    expect(gated.prompts, [
+      inPackage(() => tomSecretsText(TomSecretsOsUnlock.unlockReason)),
+    ]);
     expect(service.locked, isFalse);
     expect(find.byKey(const Key('tsm-unlock')), findsNothing);
     // The editing path opened the primary with the composite key the
@@ -144,7 +146,9 @@ void main() {
     gated.prompts.clear();
 
     await lockService(tester);
-    expect(gated.prompts, [TomSecretsOsUnlock.unlockReason]);
+    expect(gated.prompts, [
+      inPackage(() => tomSecretsText(TomSecretsOsUnlock.unlockReason)),
+    ]);
     expect(service.locked, isFalse, reason: 'opened with the token');
     expect(service.bundles, isEmpty);
     expect(

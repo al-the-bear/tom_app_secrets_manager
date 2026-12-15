@@ -27,18 +27,21 @@ import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
 import '../widgets/actions.dart';
 
-String _describe(Object e) => switch (e) {
+/// Why an action failed, for people: a text of the section or the service's
+/// error as the app words it, else the message the failing package wrote (a
+/// runtime text, i18n.md § 9).
+TomSecretsTextRef _describe(Object e) => switch (e) {
   TomSecretsAdminException(details: final d)
       when d['reason'] == 'no_recipients' =>
-    'there is no shared vault there (no recipients file beside it)',
+    (id: 'sharedVaults.problems.noRecipientsMessage', params: const {}),
   TomSecretsAdminException() => tomSecretsDescribeAdminError(e),
-  TomSecretsSharedVaultException(:final message) => message,
-  TomSecretsMemberKeyException(:final message) => message,
-  TomSecretsAgeException(:final message) => message,
-  TomSecretsRotationException(:final message) => message,
-  ArgumentError(:final message) => '$message',
-  StateError(:final message) => message,
-  _ => '$e',
+  TomSecretsSharedVaultException(:final message) => tomSecretsLiteral(message),
+  TomSecretsMemberKeyException(:final message) => tomSecretsLiteral(message),
+  TomSecretsAgeException(:final message) => tomSecretsLiteral(message),
+  TomSecretsRotationException(:final message) => tomSecretsLiteral(message),
+  ArgumentError() => tomSecretsArgumentRefusal(e),
+  StateError() => tomSecretsStateRefusal(e),
+  _ => tomSecretsLiteral('$e'),
 };
 
 /// The shared vaults section.
@@ -55,12 +58,12 @@ class _SharedVaultsState extends TomState<TomSecretsSharedVaultsSection> {
 
   /// Each vault's recipients file as read, by store (read when expanded).
   final Map<String, TomSecretsSharedVaultRead> _read = {};
-  final Map<String, String> _problems = {};
+  final Map<String, TomSecretsTextRef> _problems = {};
 
   /// The message under the buttons: a text of the section, or why an
   /// action failed ([_failure], as [_describe] words it).
   TomSecretsTextRef? _message;
-  String? _failure;
+  TomSecretsTextRef? _failure;
   bool _busy = false;
 
   @override
@@ -368,8 +371,8 @@ class _SharedVaultsState extends TomState<TomSecretsSharedVaultsSection> {
         !_busy &&
         session.memberKeyRecipient != null &&
         session.sharingReadOnlyReason == null;
-    final error =
-        _failure ?? (_message == null ? null : tomSecretsText(_message!));
+    final shown = _failure ?? _message;
+    final error = shown == null ? null : tomSecretsText(shown);
     return TomSecretsSection(
       title: TomCtr.text(
         TomCtr.resolvePath(
@@ -465,7 +468,10 @@ class _SharedVaultsState extends TomState<TomSecretsSharedVaultsSection> {
       },
       children: [
         if (_problems[store] case final p?)
-          Text(p, style: TextStyle(color: theme.colorScheme.error)),
+          Text(
+            tomSecretsText(p),
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
         if (read == null && _problems[store] == null)
           const LinearProgressIndicator(),
         if (read != null) ...[

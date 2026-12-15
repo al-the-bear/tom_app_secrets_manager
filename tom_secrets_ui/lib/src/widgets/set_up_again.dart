@@ -13,6 +13,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
@@ -38,6 +39,8 @@ Future<void> tomSecretsSetUpAgain(BuildContext context) async {
   final host = context.read<TomSecretsHost>();
   final setUpAgain = host.setUpAgain;
   if (setUpAgain == null) return;
+  // The notices in the words of the screen it was asked from.
+  final texts = tomSecretsInScopeOf(context, TomTexts.new);
   final standalone =
       context.read<TomSecretsServiceChoice?>()?.current ==
       TomSecretsServiceKind.local;
@@ -83,22 +86,23 @@ Future<void> tomSecretsSetUpAgain(BuildContext context) async {
     kind: 'set-up-again',
     move: () => setUpAgain(relays),
     done: (aside) =>
-        'This machine\'s setup was moved to $aside. Set it up again; '
-        'delete that folder once you no longer need it.',
-    failed: 'This machine was not set up again',
+        texts.text('setUpAgain.movedMessage.text', params: {'aside': aside}),
+    failed: (error) =>
+        texts.text('setUpAgain.notMovedMessage.text', params: {'error': error}),
   );
 }
 
 /// Stops the service, runs [move] (which moves the setup aside and answers
-/// where to) and attaches again; tells the user [done] or [failed] with
-/// the reason, under the notice [kind]. Shared by "Leave the demo vault"
-/// and "Set this machine up again".
+/// where to) and attaches again; tells the user [done] (the folder it was
+/// moved to) or [failed] (the error), resolved by the caller, under the
+/// notice [kind]. Shared by "Leave the demo vault" and "Set this machine up
+/// again".
 Future<void> tomSecretsMoveSetupAside(
   BuildContext context, {
   required String kind,
   required Future<String> Function() move,
   required String Function(String aside) done,
-  required String failed,
+  required String Function(Object error) failed,
 }) async {
   final connection = context.read<TomSecretsServiceConnection>();
   final messenger = ScaffoldMessenger.maybeOf(context);
@@ -108,7 +112,7 @@ Future<void> tomSecretsMoveSetupAside(
     await connection.connect();
     tomShowNotice(messenger, kind: kind, message: done(aside));
   } on Object catch (e) {
-    tomShowNotice(messenger, kind: kind, message: '$failed: $e');
+    tomShowNotice(messenger, kind: kind, message: failed(e));
     // Whatever happened, the app shows where the machine stands now.
     await connection.connect();
   }

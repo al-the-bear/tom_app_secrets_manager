@@ -23,6 +23,7 @@ import '../state/proposals.dart';
 import '../ports/desktop_ports.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import '../widgets/passkey_vault_dialog.dart';
 import '../widgets/style.dart';
@@ -155,9 +156,8 @@ class _WaitingPasskeyCard extends TomStatelessWidget {
         tomId: 'proposals.waitingPasskey.passkeyTile',
         params: {'site': passkey.relyingParty, 'userName': passkey.userName},
         leading: const Icon(Icons.key_rounded),
-        // A message of the autofill state (data, tsm_i18n9); else the
-        // tile's subtitle.
-        subtitle: error == null ? null : Text(error),
+        // The autofill state's message; else the tile's subtitle.
+        subtitle: error == null ? null : Text(tomSecretsText(error)),
         trailing: TomFilledButton(
           tomId: 'proposals.waitingPasskey.chooseVaultButton',
           tonal: true,
@@ -188,7 +188,7 @@ class _ProposalCardState extends TomState<_ProposalCard> {
   );
   String? _vault;
   bool _busy = false;
-  String? _error;
+  TomSecretsTextRef? _error;
 
   @override
   void dispose() {
@@ -206,7 +206,8 @@ class _ProposalCardState extends TomState<_ProposalCard> {
     } on TomSecretsAdminException catch (e) {
       if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
     } on StateError catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      // The session's text, or the message as written (data, § 9).
+      if (mounted) setState(() => _error = tomSecretsStateRefusal(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -400,7 +401,7 @@ class _ProposalCardState extends TomState<_ProposalCard> {
             if (_error != null)
               Padding(
                 padding: EdgeInsets.only(top: TomSecretsSpacing.sm),
-                child: TomSecretsErrorText(_error!),
+                child: TomSecretsErrorText(tomSecretsText(_error!)),
               ),
           ],
         ),

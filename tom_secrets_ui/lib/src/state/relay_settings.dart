@@ -20,6 +20,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../ports/desktop_ports.dart';
 import 'service_connection.dart';
+import 'text_ref.dart';
 
 /// The relays this device knows (device preferences, part-relay).
 class TomSecretsRelaySettings extends ChangeNotifier {
@@ -88,12 +89,12 @@ class TomSecretsRelaySettings extends ChangeNotifier {
   }
 
   /// Adds the relay [text] names at the end; throws [FormatException] for
-  /// no relay id, [StateError] when it is listed already. The first relay
-  /// that offers pairing becomes the pairing default.
+  /// no relay id, [TomSecretsRelayListedError] when it is listed already.
+  /// The first relay that offers pairing becomes the pairing default.
   Future<TomSecretsRelayId> add(String text) async {
     final id = TomSecretsRelayId.parse(text);
     final list = relays;
-    if (list.contains(id)) throw StateError('${id.text} is listed already');
+    if (list.contains(id)) throw TomSecretsRelayListedError(id);
     await _write([...list, id]);
     if (pairingRelay == null &&
         id.services.contains(TomSecretsRelayService.pairing)) {
@@ -128,6 +129,21 @@ class TomSecretsRelaySettings extends ChangeNotifier {
     await preferences.write(pairingKey, id?.text);
     notifyListeners();
   }
+}
+
+/// [TomSecretsRelaySettings.add]'s refusal of a relay listed already: its
+/// [text] for people, its message for developers.
+final class TomSecretsRelayListedError extends StateError {
+  /// [relay] is listed already.
+  TomSecretsRelayListedError(this.relay)
+    : super('${relay.text} is listed already');
+
+  /// The relay.
+  final TomSecretsRelayId relay;
+
+  /// What the user is told.
+  TomSecretsTextRef get text =>
+      (id: 'relays.listedAlreadyMessage', params: {'relay': relay.text});
 }
 
 /// **[C]** Which of [relays] (relay servers) have an instance token kept

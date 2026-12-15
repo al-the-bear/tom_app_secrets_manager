@@ -309,7 +309,7 @@ void main() {
             throw const TomSecretsDemoVaultException('GitHub is away.'),
       );
       await unreachable.tryDemo();
-      expect(unreachable.error, 'GitHub is away.');
+      expect(inPackageText(unreachable.error), 'GitHub is away.');
       expect(unreachable.onGitHub, isFalse);
       expect(unreachable.busy, isFalse);
 
@@ -324,7 +324,7 @@ void main() {
             ..owner = 'someone'
             ..password = 'typed-before';
       await refused.tryDemo();
-      expect(refused.error, contains('did not take its token'));
+      expect(inPackageText(refused.error), contains('did not take its token'));
       expect(refused.owner, 'someone');
       expect(refused.password, 'typed-before');
       expect(refused.onGitHub, isFalse);
@@ -368,7 +368,10 @@ void main() {
       await tester.tap(find.byKey(const Key('tsm-fr-finish')));
       await settle(find.byKey(const Key('tsm-demo-banner')));
       expect(find.byKey(const Key('tsm-demo-banner')), findsOneWidget);
-      expect(find.textContaining(tomSecretsDemoVaultWarning), findsOneWidget);
+      expect(
+        find.textContaining('Demo vault: anything you store here is public.'),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('tsm-rail')), findsOneWidget);
 
       // "Reset the demo vault": asked, then saved with the demo entries.

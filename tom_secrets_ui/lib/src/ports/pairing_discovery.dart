@@ -11,6 +11,8 @@ library;
 
 import 'dart:io';
 
+import '../state/text_ref.dart';
+
 /// The mDNS service type of an open pairing window.
 const String tomSecretsPairingServiceType = '_tsm-pair._tcp';
 
@@ -152,11 +154,8 @@ Future<TomSecretsPairingFind> tomSecretsFindPairingWindow(
   if (advert == null) {
     return TomSecretsPairingFind._(
       problem: seen.any((a) => a.number == number)
-          ? 'More than one machine on this network shows a code with '
-                '$number: type the address its Pairing screen shows.'
-          : 'No machine on this network shows a code with $number. Over '
-                'the VPN, or where the network blocks it, type the address '
-                'its Pairing screen shows.',
+          ? (id: 'pairingDiscovery.severalMessage', params: {'number': number})
+          : (id: 'pairingDiscovery.noneMessage', params: {'number': number}),
     );
   }
   return TomSecretsPairingFind._(
@@ -175,8 +174,9 @@ final class TomSecretsPairingFind {
   /// The window's port, or null when not found.
   final int? port;
 
-  /// Why it was not found, for the user, or null.
-  final String? problem;
+  /// Why it was not found, for the user (render it with
+  /// `tomSecretsText`), or null.
+  final TomSecretsTextRef? problem;
 
   /// `address:port` as the address field takes it (IPv6 in brackets), or
   /// null.

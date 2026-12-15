@@ -17,6 +17,7 @@ import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import '../ports/service_host.dart';
 import '../state/service_choice.dart';
 import '../state/service_connection.dart';
+import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import 'gate_screens.dart';
 import '../widgets/style.dart' show TomSecretsSpacing;
@@ -117,7 +118,7 @@ class _TomSecretsServiceChoiceScreenState
         if (choice.reason case final reason?) ...[
           TomText(
             tomId: 'serviceChoice.choice.reasonText',
-            params: {'reason': reason},
+            params: {'reason': tomSecretsText(reason)},
             key: const Key('tsm-service-choice-reason'),
             style: TextStyle(color: theme.colorScheme.error),
           ),

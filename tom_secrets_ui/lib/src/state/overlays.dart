@@ -17,6 +17,9 @@ import 'package:tom_secrets_client/tom_secrets_client.dart'
         TomSecretsClientException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
+import 'session_state.dart' show TomSecretsInputRefused;
+import 'text_ref.dart';
+
 /// Where the value a request gets comes from.
 enum TomSecretsValueSource {
   /// The shared entry itself.
@@ -74,15 +77,18 @@ final class TomSecretsResolved {
   final TomSecretsValueSource source;
 
   /// Why [step] was dropped, for the user: the binding the request does not
-  /// match; null for a kept candidate.
-  String? dropReasonOf(TomSecretsExplainedCandidate step) {
+  /// match (a text reference, rendered with `tomSecretsText` where it is
+  /// shown); null for a kept candidate.
+  TomSecretsTextRef? dropReasonOf(TomSecretsExplainedCandidate step) {
     if (step.kept) return null;
     final requested = request[step.dropDimension];
+    final bound = {'dimension': step.dropDimension, 'bound': step.dropBound};
     return requested == null
-        ? 'bound ${step.dropDimension}:${step.dropBound}, a dimension not '
-              'declared'
-        : 'bound ${step.dropDimension}:${step.dropBound}, the request has '
-              '$requested';
+        ? (id: 'overlays.which.notDeclaredMessage', params: bound)
+        : (
+            id: 'overlays.which.requestHasMessage',
+            params: {...bound, 'requested': requested},
+          );
   }
 }
 
@@ -118,22 +124,31 @@ final class TomSecretsResolutionModel {
   factory TomSecretsResolutionModel.build(
     List<({String store, KdbxFile file})> vaults,
   ) {
-    final warnings = <String>[];
+    final warnings = <TomSecretsTextRef>[];
     var config = TomSecretsConfig.builtIn();
     if (vaults.isNotEmpty) {
       try {
         config = TomSecretsMetadata.read(vaults.first.file).config ?? config;
       } on TomSecretsMetadataException catch (e) {
-        warnings.add('the primary\'s metadata: ${e.message}');
+        warnings.add((
+          id: 'overlays.warnings.metadataMessage',
+          params: {'message': e.message},
+        ));
       } on TomSecretsConfigException catch (e) {
-        warnings.add('the configuration: ${e.message}');
+        warnings.add((
+          id: 'overlays.warnings.configurationMessage',
+          params: {'message': e.message},
+        ));
       }
     }
     final stores = [
       for (final v in vaults) TomSecretsStore.fromFile(v.file, name: v.store),
     ];
     for (final s in stores) {
-      warnings.addAll(s.warnings.map((w) => '${s.name}: $w'));
+      // The store's name and the core's warning: data.
+      warnings.addAll(
+        s.warnings.map((w) => tomSecretsLiteral('${s.name}: $w')),
+      );
     }
     return TomSecretsResolutionModel._(config, stores, warnings);
   }
@@ -145,7 +160,7 @@ final class TomSecretsResolutionModel {
   final List<TomSecretsStore> stores;
 
   /// What the index skipped and why, and a configuration that did not read.
-  final List<String> warnings;
+  final List<TomSecretsTextRef> warnings;
 
   final Map<String, List<TomSecretsGrantUse>> _readers = {};
 
@@ -263,7 +278,10 @@ final class TomSecretsResolutionModel {
       if (p.isEmpty) continue;
       final colon = p.indexOf(':');
       if (colon < 1 || colon == p.length - 1) {
-        throw FormatException('"$p" is not <dimension>:<value>');
+        throw TomSecretsInputRefused((
+          id: 'overlays.which.qualifierMessage',
+          params: {'qualifier': p},
+        ), '"$p" is not <dimension>:<value>');
       }
       out.add(
         TomSecretBinding(

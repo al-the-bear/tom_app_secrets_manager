@@ -43,6 +43,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 import 'package:tom_secrets_client/admin.dart'
     show
@@ -108,6 +109,7 @@ class TomSecretsSettingsView extends TomStatefulWidget {
 
 class _SettingsState extends TomState<TomSecretsSettingsView> {
   late final _actions = TomSecretsActions(widget.constructionScope);
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
   TomSecretsSettingsReport? _report;
   // The device settings as the screen shows them, and as last written: a
   // change is written as it is made (tsm_ux2), the steppers' clicks
@@ -119,13 +121,13 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
 
   /// What the service answered against reading the settings, as it words
   /// it.
-  String? _error;
+  TomSecretsTextRef? _error;
 
   /// The outcome of the last change of the device settings.
   TomSecretsTextRef? _deviceMessage;
   bool? _loginItem;
   late final TextEditingController _config;
-  String? _configError;
+  TomSecretsTextRef? _configError;
   final _link = TextEditingController();
   final _injection = TextEditingController();
   final _sshHosts = TextEditingController(text: '*');
@@ -515,15 +517,21 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
         await osUnlock.forgetSession();
       }
       if (!mounted) return;
-      // The settings' names as tomSecretsSettingName words them (data here).
-      final names = [for (final k in changed) tomSecretsSettingName(k)];
+      // The settings' names as tomSecretsSettingName words them.
+      final names = [
+        for (final k in changed)
+          tomSecretsText(tomSecretsSettingName(k), _texts),
+      ];
       final TomSecretsTextRef message = later.isEmpty
           ? (id: 'settings.machine.changedMessage', params: {'names': names})
           : (
               id: 'settings.machine.changedLaterMessage',
               params: {
                 'names': names,
-                'later': [for (final k in later) tomSecretsSettingName(k)],
+                'later': [
+                  for (final k in later)
+                    tomSecretsText(tomSecretsSettingName(k), _texts),
+                ],
                 'laterCount': later.length,
               },
             );
@@ -541,7 +549,7 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
           () => tomShowNotice(
             ScaffoldMessenger.maybeOf(context),
             kind: 'settings',
-            message: tomSecretsText(message),
+            message: tomSecretsText(message, _texts),
             action: TomSnackBarAction(
               tomId: 'settings.machine.undoButton',
               key: const Key('tsm-settings-undo'),
@@ -562,7 +570,9 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
         _showDevice(before);
         _deviceMessage = (
           id: 'settings.machine.refusedMessage',
-          params: {'error': tomSecretsDescribeAdminError(e)},
+          params: {
+            'error': tomSecretsText(tomSecretsDescribeAdminError(e), _texts),
+          },
         );
       });
     }
@@ -599,12 +609,13 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
       await _load();
     } on TomSecretsAdminException catch (e) {
       if (mounted) {
+        final message = tomSecretsText(tomSecretsDescribeAdminError(e), _texts);
         tomShowNotice(
           ScaffoldMessenger.maybeOf(context),
           kind: 'settings',
-          message: tomSecretsDescribeAdminError(e),
+          message: message,
           // An error can be copied (tsm_ux15).
-          action: tomSecretsCopyAction(tomSecretsDescribeAdminError(e)),
+          action: tomSecretsCopyAction(message, _texts),
         );
       }
     }
@@ -619,11 +630,12 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
         tomShowNotice(
           ScaffoldMessenger.maybeOf(context),
           kind: 'settings',
-          message: 'The shared configuration is saved in the primary vault.',
+          message: _texts.text('settings.shared.savedMessage.text'),
         );
       }
     } on TomSecretsConfigException catch (e) {
-      if (mounted) setState(() => _configError = e.message);
+      // The configuration's parser words it (a runtime text, i18n.md § 9).
+      if (mounted) setState(() => _configError = tomSecretsLiteral(e.message));
     } on TomSecretsAdminException catch (e) {
       if (mounted) {
         setState(() => _configError = tomSecretsDescribeAdminError(e));
@@ -723,7 +735,7 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
       return TomSecretsSection(
         title: _text('settings.machine.machineSection', 'title'),
         icon: Icons.dns_rounded,
-        children: [TomSecretsErrorText(_error!)],
+        children: [TomSecretsErrorText(tomSecretsText(_error!))],
       );
     }
     if (report == null) {
@@ -1099,7 +1111,7 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
         style: muted,
       );
     }
-    final label = {'osUnlock': os.label};
+    final label = {'osUnlock': tomSecretsText(os.label)};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1127,7 +1139,10 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
           id: 'os-unlock-saved',
           child: TomSwitchListTile(
             tomId: 'settings.machine.rememberPasswordSwitch',
-            params: {'osUnlock': os.label, 'primary': os.primary},
+            params: {
+              'osUnlock': tomSecretsText(os.label),
+              'primary': os.primary,
+            },
             key: const Key('tsm-settings-os-unlock-saved'),
             dense: true,
             contentPadding: EdgeInsets.zero,
@@ -1144,7 +1159,7 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
         ),
         if (os.message != null)
           Text(
-            os.message!,
+            tomSecretsText(os.message!),
             key: const Key('tsm-settings-os-unlock-message'),
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
@@ -1653,7 +1668,7 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
           ),
           if (autofill.error case final error?)
             Text(
-              error,
+              tomSecretsText(error),
               key: const Key('tsm-autofill-error'),
               style: TextStyle(color: theme.colorScheme.error),
             ),
@@ -1881,7 +1896,9 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
             decoration: InputDecoration(
               hintMaxLines: 14,
               hintText: _text('settings.shared.configField', 'hint'),
-              errorText: _configError,
+              errorText: _configError == null
+                  ? null
+                  : tomSecretsText(_configError!),
               border: const OutlineInputBorder(),
             ),
           ),
@@ -1932,6 +1949,7 @@ class _AutoTypeSettings extends TomStatefulWidget {
 
 class _AutoTypeSettingsState extends TomState<_AutoTypeSettings> {
   late final _actions = TomSecretsActions(widget.constructionScope);
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
   final Map<String, TextEditingController> _fields = {};
 
   /// That the text typed is no hotkey, or null.
@@ -1974,9 +1992,13 @@ class _AutoTypeSettingsState extends TomState<_AutoTypeSettings> {
     tomShowNotice(
       messenger,
       kind: 'settings',
+      // The hotkey as the platform writes it (i18n.md § 9).
       message: hotkey == null
-          ? 'The hotkey is off; in effect now.'
-          : '$hotkey is the hotkey; in effect now.',
+          ? _texts.text('settings.autoType.hotkeyOffMessage.text')
+          : _texts.text(
+              'settings.autoType.hotkeySetMessage.text',
+              params: {'hotkey': '$hotkey'},
+            ),
       action: widget.constructionScope.runInScope(
         () => TomSnackBarAction(
           tomId: 'settings.autoType.undoButton',
@@ -2027,9 +2049,8 @@ class _AutoTypeSettingsState extends TomState<_AutoTypeSettings> {
       ),
     );
     final notHotkey = _notHotkey;
-    final error = notHotkey == null
-        ? quick.hotkeyError
-        : tomSecretsText(notHotkey);
+    final shownError = notHotkey ?? quick.hotkeyError;
+    final error = shownError == null ? null : tomSecretsText(shownError);
     return TomSecretsSection(
       key: const Key('tsm-settings-auto-type'),
       title: _text('settings.autoType.autoTypeSection', 'title'),
@@ -2052,7 +2073,7 @@ class _AutoTypeSettingsState extends TomState<_AutoTypeSettings> {
               ),
               SizedBox(width: TomSecretsSpacing.s),
               Expanded(
-                // The reason the platform layer gives is data.
+                // Why it does not work, as the platform layer says it.
                 child: support.available
                     ? TomText(
                         tomId: 'settings.autoType.worksText',
@@ -2060,7 +2081,7 @@ class _AutoTypeSettingsState extends TomState<_AutoTypeSettings> {
                       )
                     : support.reason != null
                     ? Text(
-                        support.reason!,
+                        tomSecretsText(support.reason!),
                         key: const Key('tsm-settings-auto-type-state'),
                       )
                     : TomText(
@@ -2126,7 +2147,25 @@ class _ServiceChoiceTile extends TomStatelessWidget {
 
   final TomSecretsServiceChoice choice;
 
-  String _name(TomSecretsServiceKind kind) => choice.nameOf(kind);
+  /// [kind] in words, read under the current scope (in [buildContent]):
+  /// the app's own service, this machine's running service, the remote
+  /// service by its name and address.
+  String _name(TomSecretsServiceKind kind) {
+    final texts = TomTexts();
+    if (kind == TomSecretsServiceKind.inApp) {
+      return texts.text('settings.serviceChoice.inAppServiceMessage.text');
+    }
+    if (kind == TomSecretsServiceKind.local) {
+      return texts.text('settings.serviceChoice.localServiceMessage.text');
+    }
+    final remote = choice.remoteOf(kind);
+    return remote == null
+        ? texts.text('settings.serviceChoice.someRemoteServiceMessage.text')
+        : texts.text(
+            'settings.serviceChoice.remoteServiceMessage.text',
+            params: {'service': remote.service, 'address': remote.address},
+          );
+  }
 
   @override
   Widget buildContent(BuildContext context) {
@@ -2368,7 +2407,7 @@ class _UnlockSectionState extends TomState<TomSecretsUnlockSettings> {
   TomSecretsTextRef? _done;
 
   /// What the service answered against it, as it words it.
-  String? _failure;
+  TomSecretsTextRef? _failure;
   bool _busy = false;
 
   Future<void> _run(
@@ -2433,8 +2472,8 @@ class _UnlockSectionState extends TomState<TomSecretsUnlockSettings> {
         key: pinStateKey,
       );
     }
-    final done = _done;
-    final message = _failure ?? (done == null ? null : tomSecretsText(done));
+    final shown = _failure ?? _done;
+    final message = shown == null ? null : tomSecretsText(shown);
     return TomSecretsSection(
       title: _text('settings.unlock.unlockSection', 'title'),
       icon: Icons.pin_rounded,
@@ -2513,7 +2552,10 @@ class _UnlockSectionState extends TomState<TomSecretsUnlockSettings> {
             id: 'unlock-biometric',
             child: TomSwitchListTile(
               tomId: 'settings.unlock.biometricSwitch',
-              params: {'osUnlock': os.label, 'offered': os.offered},
+              params: {
+                'osUnlock': tomSecretsText(os.label),
+                'offered': os.offered,
+              },
               key: const Key('tsm-settings-quick-biometric'),
               dense: true,
               contentPadding: EdgeInsets.zero,
@@ -2528,7 +2570,7 @@ class _UnlockSectionState extends TomState<TomSecretsUnlockSettings> {
           params: {
             'noOsUnlock': os.host == null,
             'showBiometric': widget.showBiometric,
-            'osUnlock': os.label,
+            'osUnlock': tomSecretsText(os.label),
           },
           key: const Key('tsm-settings-unlock-survives'),
           style: muted,

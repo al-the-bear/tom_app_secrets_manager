@@ -22,6 +22,8 @@ import 'package:tom_core_storage/github.dart' show TomGitHubStorage;
 import 'package:tom_github_api/tom_github_api.dart' show GitHubApiClient;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
+import 'text_ref.dart';
+
 /// The demo repository's owner.
 const String tomSecretsDemoVaultOwner = 'al-the-bear';
 
@@ -53,10 +55,6 @@ const String tomSecretsDemoVaultGroup = 'demo';
 /// repository's GitHub token.
 const String tomSecretsDemoVaultTokenEntry = 'github-token';
 
-/// The warning the demo shows wherever it is open.
-const String tomSecretsDemoVaultWarning =
-    'Demo vault: anything you store here is public.';
-
 /// Whether [locator] names a vault of the demo repository.
 bool tomSecretsIsDemoVault(String? locator) =>
     locator?.trim().startsWith(
@@ -77,11 +75,17 @@ String tomSecretsNewDemoVaultLocator({Random? random}) {
 
 /// Why the demo vault could not be opened, said to the user.
 final class TomSecretsDemoVaultException implements Exception {
-  /// The failure [message].
-  const TomSecretsDemoVaultException(this.message);
+  /// The failure [message] (for logs); [text] says it to the user (default:
+  /// [message] as it is).
+  const TomSecretsDemoVaultException(this.message, [this._text]);
 
-  /// What went wrong.
+  /// What went wrong, the developer message.
   final String message;
+
+  final TomSecretsTextRef? _text;
+
+  /// What went wrong, for the user.
+  TomSecretsTextRef get text => _text ?? tomSecretsLiteral(message);
 
   @override
   String toString() => message;
@@ -106,6 +110,10 @@ Future<Uint8List> tomSecretsFetchDemoVault({
       throw TomSecretsDemoVaultException(
         'The demo vault could not be fetched from GitHub '
         '(HTTP ${response.statusCode}). Try again later.',
+        (
+          id: 'demoVault.fetchFailedMessage',
+          params: {'status': response.statusCode},
+        ),
       );
     }
     return response.bodyBytes;
@@ -114,6 +122,7 @@ Future<Uint8List> tomSecretsFetchDemoVault({
   } on Object catch (e) {
     throw TomSecretsDemoVaultException(
       'GitHub cannot be reached to fetch the demo vault: $e',
+      (id: 'demoVault.unreachableMessage', params: {'error': '$e'}),
     );
   } finally {
     if (own) c.close();
@@ -135,6 +144,7 @@ Future<String> tomSecretsDemoVaultTokenOf(Uint8List kdbx) async {
     throw const TomSecretsDemoVaultException(
       'The demo vault does not open with its published password: it is '
       'being reset. Try again later.',
+      (id: 'demoVault.doesNotOpenMessage', params: <String, Object?>{}),
     );
   }
   final product = file.body.rootGroup.groups
@@ -151,6 +161,7 @@ Future<String> tomSecretsDemoVaultTokenOf(Uint8List kdbx) async {
     throw const TomSecretsDemoVaultException(
       'The demo vault carries no GitHub token: it is being reset. Try again '
       'later.',
+      (id: 'demoVault.noTokenMessage', params: <String, Object?>{}),
     );
   }
   return token;
@@ -321,6 +332,7 @@ Future<String> tomSecretsCreateDemoVault({
   } on Object catch (e) {
     throw TomSecretsDemoVaultException(
       'Your demo vault could not be written to GitHub: $e',
+      (id: 'demoVault.writeFailedMessage', params: {'error': '$e'}),
     );
   } finally {
     storage.close();

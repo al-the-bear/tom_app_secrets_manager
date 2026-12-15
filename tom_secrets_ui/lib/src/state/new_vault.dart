@@ -11,6 +11,8 @@ import 'dart:typed_data';
 
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
+import 'text_ref.dart';
+
 /// Where a new vault lives.
 enum TomSecretsNewVaultPlace {
   /// Beside the primary: in its GitHub repository, or its folder on the disk
@@ -119,6 +121,28 @@ final class TomSecretsNewVaultSpec {
 /// A store name (protocol.md 3).
 final RegExp tomSecretsStoreNamePattern = RegExp(r'^[a-z0-9][a-z0-9_-]*$');
 
+/// A new vault's name or place the user gave that cannot be taken: [text]
+/// says why to the user, the message (English) to a developer's log.
+final class TomSecretsNewVaultRefused extends ArgumentError {
+  /// The refusal [text]; [value], [name] and [message] as
+  /// [ArgumentError.value] takes them.
+  TomSecretsNewVaultRefused(
+    this.text,
+    Object? value,
+    String name,
+    String message,
+  ) : super.value(value, name, message);
+
+  /// What the user reads.
+  final TomSecretsTextRef text;
+}
+
+/// What the user reads about the [ArgumentError] [e] creating a vault
+/// raised: the refusal's text ([TomSecretsNewVaultRefused]), else its
+/// message (a literal runtime text, e.g. the locator's own refusal).
+TomSecretsTextRef tomSecretsNewVaultRefusal(ArgumentError e) =>
+    e is TomSecretsNewVaultRefused ? e.text : tomSecretsLiteral('${e.message}');
+
 /// The locator a new vault of [spec] gets, the primary being at
 /// [primaryLocation]. Throws [ArgumentError] for a place that cannot be
 /// named (no repository, no folder, a primary that is neither a file nor on
@@ -129,7 +153,8 @@ String tomSecretsNewVaultLocation(
 ) {
   if (!tomSecretsStoreNamePattern.hasMatch(spec.name) ||
       spec.name.length > 64) {
-    throw ArgumentError.value(
+    throw TomSecretsNewVaultRefused(
+      (id: 'newVault.create.storeNameMessage', params: const {}),
       spec.name,
       'name',
       'a store name is lower-case letters, digits, - and _',
@@ -159,7 +184,8 @@ String tomSecretsNewVaultLocation(
       if (!RegExp(
         r'^[A-Za-z0-9-]+/[A-Za-z0-9._-]+(@[^/\s]+)?$',
       ).hasMatch(repository)) {
-        throw ArgumentError.value(
+        throw TomSecretsNewVaultRefused(
+          (id: 'newVault.create.repositoryNameMessage', params: const {}),
           repository,
           'repository',
           'a GitHub repository is owner/name',
@@ -173,7 +199,12 @@ String tomSecretsNewVaultLocation(
     case TomSecretsNewVaultPlace.file:
       final folder = (spec.folder ?? '').trim();
       if (folder.isEmpty) {
-        throw ArgumentError.value(folder, 'folder', 'name the folder');
+        throw TomSecretsNewVaultRefused(
+          (id: 'newVault.create.folderMissingMessage', params: const {}),
+          folder,
+          'folder',
+          'name the folder',
+        );
       }
       location = inFolder('file:', folder);
   }

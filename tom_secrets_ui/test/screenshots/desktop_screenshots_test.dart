@@ -259,7 +259,7 @@ final class _Keyboard implements TomSecretsKeyboard {
   @override
   bool secureInputActive() => false;
   @override
-  String? takeRefusal() => null;
+  TomSecretsTextRef? takeRefusal() => null;
   @override
   void typeCharacter(String character) {}
   @override

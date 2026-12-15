@@ -20,6 +20,7 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../ports/desktop_ports.dart';
 import '../state/service_connection.dart';
+import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
@@ -59,7 +60,7 @@ class _SignInState extends TomState<TomSecretsGitHubSignInSection> {
 
   /// The login [_note] names (signed in), or null.
   Object? _noteLogin;
-  String? _error;
+  TomSecretsTextRef? _error;
   bool _busy = false;
   final _clientId = TextEditingController();
   StreamSubscription<Map<String, Object?>>? _events;
@@ -292,7 +293,10 @@ class _SignInState extends TomState<TomSecretsGitHubSignInSection> {
             key: const Key('tsm-github-message'),
           ),
         if (_error != null)
-          TomSecretsErrorText(_error!, textKey: const Key('tsm-github-error')),
+          TomSecretsErrorText(
+            tomSecretsText(_error!),
+            textKey: const Key('tsm-github-error'),
+          ),
       ],
     );
   }

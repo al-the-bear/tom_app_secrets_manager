@@ -9,9 +9,12 @@ library;
 
 import 'dart:convert';
 
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
+
 import '../ports/desktop_ports.dart';
 import 'clients.dart' show tomSecretsReminderStep;
 import 'service_connection.dart';
+import 'text_ref.dart';
 
 /// The device preference keys of the reminders.
 abstract final class TomSecretsReminderKeys {
@@ -44,22 +47,27 @@ final class TomSecretsDueKey {
   /// Whole days left (negative once expired).
   final int daysLeft;
 
-  /// The key in a few words.
-  String get label {
+  /// The key in a few words, with when it is due (the section
+  /// `reminders`, shown by the shell's banner and the notification).
+  TomSecretsTextRef get label {
     final subject = key.contains(':')
         ? key.substring(key.indexOf(':') + 1)
         : key;
-    final what = switch (key.split(':').first) {
-      'github-token' => 'the GitHub token for $subject',
-      'vault-keys' => 'the keys of $subject',
-      'approver-key' => 'the approver key pair of $subject',
-      'link-key' => 'the approval-link key pair of $subject',
-      'secret-age' => 'the secret $subject',
-      _ => key,
+    final params = <String, Object?>{
+      'subject': subject,
+      'key': key,
+      'days': daysLeft,
+      'expired': daysLeft < 0,
+      'today': daysLeft == 0,
     };
-    return daysLeft < 0
-        ? '$what (expired)'
-        : '$what (${daysLeft == 0 ? 'today' : 'in $daysLeft days'})';
+    return switch (key.split(':').first) {
+      'github-token' => (id: 'reminders.gitHubTokenMessage', params: params),
+      'vault-keys' => (id: 'reminders.vaultKeysMessage', params: params),
+      'approver-key' => (id: 'reminders.approverKeyMessage', params: params),
+      'link-key' => (id: 'reminders.linkKeyMessage', params: params),
+      'secret-age' => (id: 'reminders.secretAgeMessage', params: params),
+      _ => (id: 'reminders.otherKeyMessage', params: params),
+    };
   }
 
   /// Whether it is a system secret's maximum age (tsm_vuln28), reminded of
@@ -124,10 +132,13 @@ final class TomSecretsReminders {
   /// none was shown today (part-key-rotation: once a day while a reminder is
   /// due and the app runs), and the week's for the system secrets past or
   /// near their maximum age (tsm_vuln28: once a week); [onClick] runs on its
-  /// click. Answers whether it notified.
+  /// click. The texts are the section `notifications`, read with [texts]
+  /// (constructed in the scope of the app that notifies). Answers whether
+  /// it notified.
   Future<bool> notifyDaily(
     TomSecretsNotifier notifier, {
     required DateTime now,
+    required TomTexts texts,
     void Function()? onClick,
   }) async {
     final keys = [
@@ -144,12 +155,16 @@ final class TomSecretsReminders {
         preferences.read(TomSecretsReminderKeys.notifiedOn) != today) {
       await preferences.write(TomSecretsReminderKeys.notifiedOn, today);
       await notifier.notify(
-        title: keys.length == 1
-            ? 'A key is due'
-            : '${keys.length} keys are due',
-        body:
-            '${keys.take(3).map((k) => k.label).join(', ')}'
-            '${keys.length > 3 ? ', …' : ''}. Open Keys to renew or rotate.',
+        title: texts.count('notifications.keysDueTitleMessage', keys.length),
+        body: texts.text(
+          'notifications.keysDueMessage.text',
+          params: {
+            'keys': [
+              for (final k in keys.take(3)) tomSecretsText(k.label, texts),
+            ],
+            'more': keys.length > 3,
+          },
+        ),
         onClick: onClick,
       );
       notified = true;
@@ -163,12 +178,16 @@ final class TomSecretsReminders {
     if (ages.isNotEmpty && weekDue) {
       await preferences.write(TomSecretsReminderKeys.ageNotifiedOn, today);
       await notifier.notify(
-        title: ages.length == 1
-            ? 'A secret is due for rotation'
-            : '${ages.length} secrets are due for rotation',
-        body:
-            '${ages.take(3).map((k) => k.label).join(', ')}'
-            '${ages.length > 3 ? ', …' : ''}. Open Keys to change them.',
+        title: texts.count('notifications.secretsDueTitleMessage', ages.length),
+        body: texts.text(
+          'notifications.secretsDueMessage.text',
+          params: {
+            'keys': [
+              for (final k in ages.take(3)) tomSecretsText(k.label, texts),
+            ],
+            'more': ages.length > 3,
+          },
+        ),
         onClick: onClick,
       );
       notified = true;

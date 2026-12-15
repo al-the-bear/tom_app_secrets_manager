@@ -27,6 +27,7 @@ import 'dart:convert';
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show
         TomSecretsAutoTypeKey,
@@ -70,6 +71,9 @@ final class TomSecretsMacKeyboard implements TomSecretsKeyboard {
   final DynamicLibrary _app;
   final DynamicLibrary _cf;
   final DynamicLibrary _carbon;
+
+  // Its texts, read under the scope it was opened in (`autoType.*`).
+  final TomTexts _texts = TomTexts();
 
   late final _isTrusted = _app.lookupFunction<Bool Function(), bool Function()>(
     'AXIsProcessTrusted',
@@ -202,13 +206,14 @@ final class TomSecretsMacKeyboard implements TomSecretsKeyboard {
   @override
   TomSecretsAutoTypeSupport support() => _isTrusted()
       ? TomSecretsAutoTypeSupport.ok
-      : const TomSecretsAutoTypeSupport(
+      : TomSecretsAutoTypeSupport(
           available: false,
           permissionNeeded: true,
-          reason:
-              'macOS lets the app type into other windows only with the '
-              'Accessibility permission (System Settings › Privacy & Security '
-              '› Accessibility).',
+          // This package's own text, resolved here: the screens of
+          // tom_secrets_ui render a reference under their own scope.
+          reason: tomSecretsLiteral(
+            _texts.text('autoType.accessibilityMessage.text'),
+          ),
         );
 
   @override
@@ -243,7 +248,7 @@ final class TomSecretsMacKeyboard implements TomSecretsKeyboard {
   bool secureInputActive() => _secureInput() != 0;
 
   @override
-  String? takeRefusal() => null;
+  TomSecretsTextRef? takeRefusal() => null;
 
   @override
   TomSecretsWindow? activeWindow() {

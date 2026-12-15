@@ -243,7 +243,7 @@ void main() {
 
     final (engine, session) = await unlock();
     final inbox = session.inbox.single;
-    expect(inbox.title, '1 entry from Bob');
+    expect(tomSecretsUiText(inbox.title), '1 entry from Bob');
     expect(
       server.bytesAt(
         demoRepo,
@@ -302,7 +302,7 @@ void main() {
     await session.checkInbox();
     final package = session.inbox.single;
     expect(package.relay, 'tsm:https://relay.example');
-    expect(package.title, '1 entry from Bob');
+    expect(tomSecretsUiText(package.title), '1 entry from Bob');
     await session.acceptInboxPackage(package, 'crew', null);
     expect(holds(session, 'crew', 'Gate code'), isTrue);
     expect(session.inbox, isEmpty);

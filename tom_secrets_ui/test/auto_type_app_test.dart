@@ -24,6 +24,12 @@ import 'support/scope.dart';
 import 'support/texts.dart';
 import 'support/auth.dart';
 
+/// What [outcome] says, rendered in the package's scope.
+String? said(TomSecretsAutoTypeOutcome outcome) => switch (outcome.message) {
+  final m? => inPackage(() => tomSecretsText(m)),
+  null => null,
+};
+
 final class _Clipboard implements TomClipboardPort {
   final List<String> placed = [];
 
@@ -67,10 +73,10 @@ final class _Keyboard implements TomSecretsKeyboard {
   @override
   TomSecretsAutoTypeSupport support() => trusted
       ? TomSecretsAutoTypeSupport.ok
-      : const TomSecretsAutoTypeSupport(
+      : TomSecretsAutoTypeSupport(
           available: false,
           permissionNeeded: true,
-          reason: 'The Accessibility permission is missing.',
+          reason: tomSecretsLiteral('The Accessibility permission is missing.'),
         );
 
   @override
@@ -86,10 +92,10 @@ final class _Keyboard implements TomSecretsKeyboard {
   bool secureInputActive() => secure;
 
   @override
-  String? takeRefusal() {
+  TomSecretsTextRef? takeRefusal() {
     final why = refusal;
     refusal = null;
-    return why;
+    return why == null ? null : tomSecretsLiteral(why);
   }
 
   void _count() {
@@ -188,7 +194,7 @@ void main() {
         pause: _noPause,
       ).typeEntry(entry);
       expect(outcome.result, TomSecretsAutoTypeResult.stopped);
-      expect(outcome.message, contains('window changed'));
+      expect(said(outcome), contains('window changed'));
       expect(keyboard.typed.toString(), 'dem');
 
       keyboard
@@ -200,7 +206,7 @@ void main() {
         pause: _noPause,
       ).typeEntry(entry);
       expect(outcome.result, TomSecretsAutoTypeResult.stopped);
-      expect(outcome.message, contains('secure input'));
+      expect(said(outcome), contains('secure input'));
 
       keyboard
         ..secure = false
@@ -209,7 +215,7 @@ void main() {
         keyboard,
         pause: _noPause,
       ).typeEntry(entry);
-      expect(outcome.message, 'Windows refused the keys.');
+      expect(said(outcome), 'Windows refused the keys.');
     });
 
     test('bound to the window\'s identity, not its title: a window of the '
@@ -268,7 +274,7 @@ void main() {
         ..changeTitleAfter = null;
       outcome = await typer.typeEntry(entry);
       expect(outcome.result, TomSecretsAutoTypeResult.refused);
-      expect(outcome.message, contains('cannot be identified'));
+      expect(said(outcome), contains('cannot be identified'));
       expect(keyboard.typed.toString(), isEmpty);
     });
 
@@ -285,13 +291,13 @@ void main() {
         keyboard,
         pause: _noPause,
       ).typeEntry(entry);
-      expect(outcome.message, 'Auto-type is off for this entry.');
+      expect(said(outcome), 'Auto-type is off for this entry.');
       entry.autoType = const KdbxAutoTypeSettings(defaultSequence: '{NOPE}');
       outcome = await TomSecretsAutoTyper(
         keyboard,
         pause: _noPause,
       ).typeEntry(entry);
-      expect(outcome.message, contains('unknown placeholder {NOPE}'));
+      expect(said(outcome), contains('unknown placeholder {NOPE}'));
       expect(keyboard.typed.toString(), isEmpty);
     });
 

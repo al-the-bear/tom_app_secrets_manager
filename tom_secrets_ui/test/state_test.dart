@@ -198,7 +198,9 @@ void main() {
         expect(connection.pendingApprovals, 0);
         expect(connection.stores['team']!.isOffline, isTrue);
         expect(
-          connection.stores['team']!.offlineReason,
+          inPackage(
+            () => tomSecretsText(connection.stores['team']!.offlineReason!),
+          ),
           'GitHub is not reachable',
         );
         await service.die();
@@ -345,14 +347,22 @@ void main() {
       });
       expect(session.saveProgress, isNull);
       expect(
-        tomSecretsSaveProgressText(
-          const TomSecretsSaveProgress('primary', mib, 4 * mib),
+        inPackage(
+          () => tomSecretsText(
+            tomSecretsSaveProgressText(
+              const TomSecretsSaveProgress('primary', mib, 4 * mib),
+            ),
+          ),
         ),
         'Saving primary: 1.0 of 4.0 MB sent',
       );
       expect(
-        tomSecretsSaveProgressText(
-          const TomSecretsSaveProgress('primary', 4 * mib, 4 * mib),
+        inPackage(
+          () => tomSecretsText(
+            tomSecretsSaveProgressText(
+              const TomSecretsSaveProgress('primary', 4 * mib, 4 * mib),
+            ),
+          ),
         ),
         'Sent 4.0 MB; the service is writing primary…',
       );
@@ -504,7 +514,10 @@ void main() {
     test('a store served from its offline copy is read-only', () async {
       service.store('team').state = 'offline';
       await unlocked();
-      expect(session.readOnlyReason('team'), contains('read-only'));
+      expect(
+        inPackage(() => tomSecretsText(session.readOnlyReason('team')!)),
+        contains('read-only'),
+      );
       expect(session.readOnlyReason('primary'), isNull);
     });
 

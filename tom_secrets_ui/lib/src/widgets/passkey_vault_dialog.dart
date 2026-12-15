@@ -7,9 +7,13 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
+
+import 'actions.dart';
 import 'style.dart' show TomSecretsSpacing;
 
 /// Where a new passkey goes, as Settings says it (tsm_ux1).
+// The phone's Settings still read it (tsm_i18n10).
 const String tomSecretsNewPasskeyRule =
     'A new passkey goes into the vault that holds a login of its site. When '
     'no vault does and more than one may take it, the app asks which one '
@@ -17,19 +21,29 @@ const String tomSecretsNewPasskeyRule =
 
 /// Asks which of [vaults] the passkey of [userName] at [rpId] goes into;
 /// answers the vault, or null when the user cancels.
+///
+/// The dialog reads the section `passkeyVault` under [scope], by default
+/// the scope of the Tom widget above [context] (`tomSecretsScopeOf`); a
+/// caller outside `tom_secrets_ui`'s screens passes the scope it mounts
+/// the package under.
 Future<String?> tomSecretsChoosePasskeyVault(
   BuildContext context, {
   required String rpId,
   required String? userName,
   required List<String> vaults,
-}) => showDialog<String>(
-  context: context,
-  builder: (_) =>
-      _PasskeyVaultDialog(rpId: rpId, userName: userName, vaults: vaults),
-);
+  TomScope? scope,
+}) {
+  final at = scope ?? tomSecretsScopeOf(context);
+  return showDialog<String>(
+    context: context,
+    builder: (_) => at.runInScope(
+      () => _PasskeyVaultDialog(rpId: rpId, userName: userName, vaults: vaults),
+    ),
+  );
+}
 
-class _PasskeyVaultDialog extends StatefulWidget {
-  const _PasskeyVaultDialog({
+class _PasskeyVaultDialog extends TomStatefulWidget {
+  _PasskeyVaultDialog({
     required this.rpId,
     required this.userName,
     required this.vaults,
@@ -43,23 +57,25 @@ class _PasskeyVaultDialog extends StatefulWidget {
   State<_PasskeyVaultDialog> createState() => _PasskeyVaultDialogState();
 }
 
-class _PasskeyVaultDialogState extends State<_PasskeyVaultDialog> {
+class _PasskeyVaultDialogState extends TomState<_PasskeyVaultDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   String? _vault;
 
   @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
+  Widget buildContent(BuildContext context) {
+    final userName = widget.userName;
+    return TomAlertDialog(
+      tomId: 'passkeyVault.saveDialog',
+      params: {'site': widget.rpId},
       key: const Key('tsm-passkey-vault-dialog'),
-      title: Text('Save the passkey for ${widget.rpId}'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '${(widget.userName ?? '').isEmpty ? 'The passkey' : 'The passkey of ${widget.userName}'}'
-              ' goes into a new login. No '
-              'vault holds a login of this site yet: choose the vault.',
+            TomText(
+              tomId: 'passkeyVault.introText',
+              params: {'userName': (userName ?? '').isEmpty ? null : userName},
             ),
             SizedBox(height: TomSecretsSpacing.s),
             RadioGroup<String>(
@@ -67,13 +83,18 @@ class _PasskeyVaultDialogState extends State<_PasskeyVaultDialog> {
               onChanged: (v) => setState(() => _vault = v),
               child: Column(
                 children: [
+                  // The vaults' names are data: no text of the resources.
                   for (final v in widget.vaults)
-                    RadioListTile<String>(
-                      key: Key('tsm-passkey-vault-$v'),
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(v),
-                      value: v,
+                    tomSecretsGraded(
+                      context,
+                      'passkeyVault.vaultRadio',
+                      () => RadioListTile<String>(
+                        key: Key('tsm-passkey-vault-$v'),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(v),
+                        value: v,
+                      ),
                     ),
                 ],
               ),
@@ -82,16 +103,22 @@ class _PasskeyVaultDialogState extends State<_PasskeyVaultDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Not now'),
+        TomTextButton(
+          tomId: 'passkeyVault.notNowButton',
+          onPressed: _actions.trigger(
+            'passkeyVault.notNowButton',
+            () => Navigator.pop(context),
+          ),
         ),
-        FilledButton(
+        TomFilledButton(
+          tomId: 'common.saveButton',
           key: const Key('tsm-passkey-vault-save'),
           onPressed: _vault == null
               ? null
-              : () => Navigator.pop(context, _vault),
-          child: const Text('Save'),
+              : _actions.trigger(
+                  'common.saveButton',
+                  () => Navigator.pop(context, _vault),
+                ),
         ),
       ],
     );

@@ -461,7 +461,10 @@ void main() {
     );
     expect(find.byKey(const Key('tsm-mobile-tabs')), findsOneWidget);
     expect(find.byKey(const Key('tsm-demo-banner')), findsOneWidget);
-    expect(find.textContaining(tomSecretsDemoVaultWarning), findsOneWidget);
+    expect(
+      find.textContaining('Demo vault: anything you store here is public.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('"Try the demo vault" when the demo cannot be fetched: it '
@@ -615,7 +618,10 @@ void main() {
     await tester.tap(row.first);
     await tester.pumpAndSettle();
     expect(find.byType(TomSecretsEntryEditor), findsOneWidget);
-    expect(find.text(tomSecretsProductReadOnly), findsOneWidget);
+    expect(
+      find.text(tomSecretsUiText(tomSecretsProductReadOnly)),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<TextField>(

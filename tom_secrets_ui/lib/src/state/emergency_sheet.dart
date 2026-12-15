@@ -133,9 +133,10 @@ final class TomSecretsSheetVault {
     };
   }
 
-  /// Its format: KDBX 4, or KDBX 4 inside the `.tsmx` outer layer.
-  String get format =>
-      outer ? '.kdbx.tsmx (KDBX 4 in the TSMX outer layer)' : '.kdbx (KDBX 4)';
+  /// Its format as the sheet prints it in [texts]: KDBX 4, or KDBX 4 inside
+  /// the `.tsmx` outer layer.
+  String formatIn(TomTexts texts) =>
+      texts.text('emergencySheet.formatMessage.text', params: {'outer': outer});
 
   /// Its outer cipher in words, as the sheet prints it in [texts] (a cipher
   /// this machine did not read: a text).
@@ -326,7 +327,7 @@ final class TomSecretsEmergencySheet {
         ),
         t.text(
           'emergencySheet.formatLineMessage.text',
-          params: {'format': v.format},
+          params: {'format': v.formatIn(t)},
         ),
         t.text(
           'emergencySheet.cipherLineMessage.text',

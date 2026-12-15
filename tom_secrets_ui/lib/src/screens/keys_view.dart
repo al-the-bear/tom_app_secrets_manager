@@ -24,12 +24,14 @@ import 'package:tom_core_kernel/tom_core_kernel.dart' show ScopeCapture;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../state/clients.dart';
 import '../state/rotation.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
 import '../widgets/emergency_sheet_offer.dart';
 import '../widgets/style.dart';
 import 'github_sign_in.dart';
@@ -56,29 +58,37 @@ class TomSecretsKeysView extends TomStatefulWidget {
 
 class _KeysState extends TomState<TomSecretsKeysView> {
   late final _actions = TomSecretsActions(widget.constructionScope);
+
+  /// The texts of the notices, resolved when one is shown.
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
   List<TomSecretsKeyInfo>? _keys;
   TomSecretsSettingsReport? _settings;
   Map<String, Object?> _draft = const {};
-  String? _error;
 
-  /// Why the last guided rotation step failed, shown in its section.
-  String? _guidedError;
+  /// Why the screen could not be read: the service's refusal, or a message
+  /// of the session (a literal, § 9).
+  TomSecretsTextRef? _error;
+
+  /// Why the last guided rotation step failed, shown in its section: the
+  /// service's refusal, or the session's or the core's message (a literal).
+  TomSecretsTextRef? _guidedError;
 
   /// The rotation ages were saved (until the next change).
   bool _agesSaved = false;
 
-  /// Why saving the rotation ages failed (a message of the service).
-  String? _agesError;
+  /// Why saving the rotation ages failed.
+  TomSecretsTextRef? _agesError;
   List<TomSecretsPendingRotation> _pending = const [];
 
   /// The vaults the last Finish the rotation re-keyed.
   List<String>? _rekeyed;
 
-  /// Why the last Finish the rotation failed (a message of the service).
-  String? _finishError;
+  /// Why the last Finish the rotation failed.
+  TomSecretsTextRef? _finishError;
 
-  /// What rotating the key pairs answered (the service's description).
-  String? _pairsMessage;
+  /// What rotating the key pairs answered: the service's description (a
+  /// literal, § 9), or why it refused.
+  TomSecretsTextRef? _pairsMessage;
 
   TomSecretsClientsApi get _api =>
       TomSecretsClientsApi(context.read<TomSecretsServiceConnection>());
@@ -203,7 +213,7 @@ class _KeysState extends TomState<TomSecretsKeysView> {
       tomShowNotice(
         ScaffoldMessenger.maybeOf(context),
         kind: 'member-key-rotating',
-        message: 'Your member key is rotating already: see Sharing.',
+        message: _texts.text('keys.rotateMemberKey.rotatingMessage.text'),
       );
       return;
     }
@@ -237,8 +247,10 @@ class _KeysState extends TomState<TomSecretsKeysView> {
     if (go != true || !mounted) return;
     try {
       await session.startMemberKeyRotation();
+    } on StateError catch (e) {
+      if (mounted) setState(() => _error = tomSecretsStateRefusal(e));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = tomSecretsLiteral('$e'));
     }
     await _load();
   }
@@ -288,8 +300,8 @@ class _KeysState extends TomState<TomSecretsKeysView> {
       },
     );
     if (go != true || !mounted) return;
-    // The service's description of what it did, or its error (data).
-    String message;
+    // What the service did, or its refusal.
+    TomSecretsTextRef message;
     try {
       message = (await api.rotateKeyPairs()).description;
     } on TomSecretsAdminException catch (e) {
@@ -355,8 +367,9 @@ class _KeysState extends TomState<TomSecretsKeysView> {
   Widget buildContent(BuildContext context) {
     final theme = Theme.of(context);
     final keys = _keys;
-    // A message of the service (data, tsm_i18n9).
-    if (_error != null) return Center(child: TomSecretsErrorText(_error!));
+    if (_error != null) {
+      return Center(child: TomSecretsErrorText(tomSecretsText(_error!)));
+    }
     if (keys == null) return const Center(child: CircularProgressIndicator());
     return ListView(
       key: const Key('tsm-keys'),
@@ -377,9 +390,8 @@ class _KeysState extends TomState<TomSecretsKeysView> {
                   Card(
                     child: Padding(
                       padding: EdgeInsets.all(TomSecretsSpacing.m),
-                      // What the service answered (data).
                       child: Text(
-                        _pairsMessage!,
+                        tomSecretsText(_pairsMessage!),
                         key: const Key('tsm-pairs-message'),
                       ),
                     ),
@@ -472,8 +484,10 @@ class _KeysState extends TomState<TomSecretsKeysView> {
         'secret_age' => Icons.hourglass_bottom_rounded,
         _ => Icons.devices_other_outlined,
       }, color: colour),
-      // The key's title as the service names it (data).
-      title: Text(k.title, style: const TextStyle(fontWeight: FontWeight.w500)),
+      title: Text(
+        tomSecretsText(k.title),
+        style: const TextStyle(fontWeight: FontWeight.w500),
+      ),
       subtitle: TomText(
         tomId: 'keys.list.dueText',
         params: {
@@ -594,8 +608,7 @@ class _KeysState extends TomState<TomSecretsKeysView> {
                       tomId: 'keys.pending.rekeyedText',
                       params: {'stores': rekeyed},
                     )
-                  // A message of the service (data, tsm_i18n9).
-                  : Text(_finishError!),
+                  : Text(tomSecretsText(_finishError!)),
             ),
             if (_pending.isNotEmpty)
               TomFilledButton(
@@ -704,9 +717,8 @@ class _KeysState extends TomState<TomSecretsKeysView> {
                   ),
           ),
         if (_guidedError != null)
-          // A message of the service or the session (data, tsm_i18n9).
           Text(
-            _guidedError!,
+            tomSecretsText(_guidedError!),
             key: const Key('tsm-guided-error'),
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
@@ -825,11 +837,11 @@ class _KeysState extends TomState<TomSecretsKeysView> {
         setState(() => _guidedError = tomSecretsDescribeAdminError(e));
       }
     } on TomSecretsRotationException catch (e) {
-      if (mounted) setState(() => _guidedError = e.message);
+      if (mounted) setState(() => _guidedError = tomSecretsLiteral(e.message));
     } on StateError catch (e) {
-      if (mounted) setState(() => _guidedError = e.message);
+      if (mounted) setState(() => _guidedError = tomSecretsStateRefusal(e));
     } on ArgumentError catch (e) {
-      if (mounted) setState(() => _guidedError = '${e.message}');
+      if (mounted) setState(() => _guidedError = tomSecretsArgumentRefusal(e));
     }
     await _load();
   }
@@ -1147,8 +1159,10 @@ class _KeysState extends TomState<TomSecretsKeysView> {
                 key: const Key('tsm-ages-message'),
               )
             else if (_agesError != null)
-              // A message of the service (data, tsm_i18n9).
-              Text(_agesError!, key: const Key('tsm-ages-message')),
+              Text(
+                tomSecretsText(_agesError!),
+                key: const Key('tsm-ages-message'),
+              ),
           ],
         ),
       ],

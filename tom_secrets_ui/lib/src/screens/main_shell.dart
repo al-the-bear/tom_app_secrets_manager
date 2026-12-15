@@ -35,6 +35,7 @@ import '../state/reminders.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
 import '../state/settings_search.dart';
+import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import '../widgets/demo_banner.dart';
 import '../widgets/waiting_save.dart';
@@ -111,6 +112,7 @@ class TomSecretsMainShell extends TomStatefulWidget {
 
 class _MainShellState extends TomState<TomSecretsMainShell> {
   late final _actions = TomSecretsActions(widget.constructionScope);
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
   final FocusNode _search = FocusNode(debugLabel: 'search');
   final TextEditingController _query = TextEditingController();
   // On Settings the top bar searches the settings (tsm_ux5).
@@ -237,10 +239,13 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
       tomShowNotice(
         ScaffoldMessenger.maybeOf(context),
         kind: 'integrations',
-        message:
-            'Updated the ${repaired.map((i) => i.name).join(' and ')} '
-            'integration to name this machine\'s '
-            '${repaired.length == 1 && repaired.single.name == 'git' ? 'helper' : 'agent'}.',
+        message: _texts.text(
+          'shell.notices.integrationsMessage.text',
+          params: {
+            'names': [for (final i in repaired) i.name],
+            'helper': repaired.length == 1 && repaired.single.name == 'git',
+          },
+        ),
       );
     }
     // Once, after the service applied the in-memory default to this
@@ -254,20 +259,19 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
       tomShowNotice(
         ScaffoldMessenger.maybeOf(context),
         kind: 'offline-cache-removed',
-        message:
-            'The vaults are now kept in memory only: this device\'s offline '
-            'copies were deleted. Settings › "Keep the last fetched vault '
-            'files on this disk" turns them on again.',
+        message: _texts.text('shell.notices.offlineCacheRemovedMessage.text'),
       );
     }
     if (browsers.isNotEmpty) {
       tomShowNotice(
         ScaffoldMessenger.maybeOf(context),
         kind: 'browser-integration',
-        message:
-            'Updated the browser integration of '
-            '${browsers.map((b) => b.label).join(', ')}: the app moved or '
-            'was updated.',
+        message: _texts.text(
+          'shell.notices.browserIntegrationMessage.text',
+          params: {
+            'browsers': [for (final b in browsers) b.label],
+          },
+        ),
       );
     }
   }
@@ -727,7 +731,7 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                                 key: Key('tsm-sync-${s.name}'),
                                 iconOnly: true,
                                 presentation: TomSyncPresentation.of(
-                                  tomSecretsSyncSummary(s),
+                                  tomSecretsSyncSummary(s, texts),
                                 ),
                               ),
                             ),
@@ -862,20 +866,22 @@ const double tomSecretsNarrowWindowWidth = 1200;
 
 /// The sync summary of a GitHub vault for `tom_sync_ui`'s indicator:
 /// its changes not yet pushed, offline while served from its cached copy,
-/// last synced at its last fetch.
-TomSyncSummary tomSecretsSyncSummary(TomSecretsStoreState s) => TomSyncSummary(
-  scope: s.name,
-  state: s.notPushed > 0 ? TomSyncState.dirty : TomSyncState.clean,
-  offline: s.isOffline,
-  pendingCount: s.notPushed,
-  lastSyncedAt: s.fetchedAt,
-  offlineLocations: s.isOffline
-      ? [TomOfflineLocation(label: s.name, pendingCount: s.notPushed)]
-      : const [],
-  noun: 'change',
-  nounPlural: 'changes',
-  applicationName: 'the secrets service',
-);
+/// last synced at its last fetch. The words it hands the indicator are the
+/// sub-section `shell.sync`, read with [texts].
+TomSyncSummary tomSecretsSyncSummary(TomSecretsStoreState s, TomTexts texts) =>
+    TomSyncSummary(
+      scope: s.name,
+      state: s.notPushed > 0 ? TomSyncState.dirty : TomSyncState.clean,
+      offline: s.isOffline,
+      pendingCount: s.notPushed,
+      lastSyncedAt: s.fetchedAt,
+      offlineLocations: s.isOffline
+          ? [TomOfflineLocation(label: s.name, pendingCount: s.notPushed)]
+          : const [],
+      noun: texts.text('shell.sync.changeMessage.text'),
+      nounPlural: texts.text('shell.sync.changesMessage.text'),
+      applicationName: texts.text('shell.sync.applicationMessage.text'),
+    );
 
 /// The banner of the keys due (part-key-rotation, Reminders): what is due,
 /// the button [openButtonId] (to the screen where the key is renewed), and
@@ -923,7 +929,7 @@ class TomSecretsReminderBanner extends TomStatelessWidget {
           'shell.reminders.dueMessage',
           keys.length,
           params: {
-            'keys': [for (final k in keys.take(3)) k.label],
+            'keys': [for (final k in keys.take(3)) tomSecretsText(k.label)],
             'more': keys.length > 3,
           },
         ),

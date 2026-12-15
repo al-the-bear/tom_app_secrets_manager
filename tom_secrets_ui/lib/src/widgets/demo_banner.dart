@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
@@ -47,6 +48,8 @@ bool tomSecretsMayLeaveDemo(BuildContext context) {
 /// machine not set up: the First run opens. The demo vault stays on GitHub.
 Future<void> tomSecretsLeaveDemo(BuildContext context) async {
   final leave = context.read<TomSecretsHost>().leaveDemo;
+  // The notices in the words of the screen it was asked from.
+  final texts = tomSecretsInScopeOf(context, TomTexts.new);
   if (leave == null) return;
   final standalone =
       context.read<TomSecretsServiceChoice?>()?.current ==
@@ -87,9 +90,9 @@ Future<void> tomSecretsLeaveDemo(BuildContext context) async {
     kind: 'demo-leave',
     move: leave,
     done: (aside) =>
-        'The demo setup was moved to $aside. Set up your own vault; '
-        'delete that folder once you no longer need it.',
-    failed: 'The demo vault was not left',
+        texts.text('demoBanner.leftMessage.text', params: {'aside': aside}),
+    failed: (error) =>
+        texts.text('demoBanner.notLeftMessage.text', params: {'error': error}),
   );
 }
 
@@ -110,6 +113,7 @@ class TomSecretsDemoBanner extends TomStatefulWidget {
 
 class _DemoBannerState extends TomState<TomSecretsDemoBanner> {
   late final _actions = TomSecretsActions(widget.constructionScope);
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
   bool _resetting = false;
 
   Future<void> _reset() async {
@@ -148,13 +152,16 @@ class _DemoBannerState extends TomState<TomSecretsDemoBanner> {
       tomShowNotice(
         messenger,
         kind: 'demo-reset',
-        message: 'The demo vault has its demo entries back.',
+        message: _texts.text('demoBanner.resetDoneMessage.text'),
       );
     } on Object catch (e) {
       tomShowNotice(
         messenger,
         kind: 'demo-reset',
-        message: 'The demo vault was not reset: $e',
+        message: _texts.text(
+          'demoBanner.notResetMessage.text',
+          params: {'error': e},
+        ),
       );
     } finally {
       if (mounted) setState(() => _resetting = false);

@@ -26,6 +26,7 @@ import 'rotation.dart';
 import 'demo_vault.dart';
 import 'service_connection.dart';
 import 'shares.dart';
+import 'text_ref.dart';
 
 /// A save is shown with its progress from this many bytes on.
 const int tomSecretsSaveProgressFrom = 1024 * 1024;
@@ -218,10 +219,80 @@ bool tomSecretsIsProductPath(List<String> groups) =>
         (groups.first == tomSecretsGrantsGroup ||
             groups.first == tomSecretsSharingGroup));
 
-/// What the browser says about an entry of the product's own.
-const String tomSecretsProductReadOnly =
-    'This entry is the app\'s own data and read-only here. Change it in '
-    'Keys, Clients, Pairing or Sharing.';
+/// What the browser says about an entry of the product's own: a text
+/// reference to render with `tomSecretsText` where it is shown.
+const TomSecretsTextRef tomSecretsProductReadOnly = (
+  id: 'session.readOnly.productEntryMessage',
+  params: {},
+);
+
+/// A file the user picked that does not hold what was asked for: [text]
+/// says so to the user, [message] (English) to a developer's log.
+final class TomSecretsInputRefused extends FormatException {
+  /// The refusal [text], with the developer [message].
+  const TomSecretsInputRefused(this.text, String message) : super(message);
+
+  /// What the user reads.
+  final TomSecretsTextRef text;
+}
+
+/// A step the session refuses in the state it is in, the user's to change
+/// (a vault that cannot be written now): [text] says why to the user, the
+/// message (English) to a developer's log.
+final class TomSecretsStateRefused extends StateError {
+  /// The refusal [text], with the developer [message].
+  TomSecretsStateRefused(this.text, super.message);
+
+  /// What the user reads.
+  final TomSecretsTextRef text;
+}
+
+/// A key rotation the session refuses because [rotation] of the same target
+/// runs: [text] says why to the user, the message (English) to a
+/// developer's log.
+final class TomSecretsRotationRefused extends TomSecretsStateRefused {
+  /// The refusal [text], with the developer message, for the running
+  /// [rotation].
+  TomSecretsRotationRefused(super.text, super.message, this.rotation);
+
+  /// The rotation in the way.
+  final TomSecretsRotation rotation;
+}
+
+/// An argument the session refuses, the user's to change (their own key to
+/// remove, a rotation that leaves no key): [text] says why to the user, the
+/// message (English) to a developer's log.
+final class TomSecretsArgumentRefused extends ArgumentError {
+  /// The refusal [text]; [value], [name] and [message] as
+  /// [ArgumentError.value] takes them.
+  TomSecretsArgumentRefused(
+    this.text,
+    Object? value,
+    String name,
+    String message,
+  ) : super.value(value, name, message);
+
+  /// What the user reads.
+  final TomSecretsTextRef text;
+}
+
+/// What the user reads about the [StateError] [e] a step of the session
+/// raised: the session's text ([TomSecretsStateRefused]), else the message
+/// as it was written (a literal runtime text).
+TomSecretsTextRef tomSecretsStateRefusal(StateError e) =>
+    e is TomSecretsStateRefused ? e.text : tomSecretsLiteral(e.message);
+
+/// What the user reads about the [ArgumentError] [e] a step of the session
+/// raised: the session's text ([TomSecretsArgumentRefused],
+/// [TomSecretsNewVaultRefused]), else its message (a literal runtime text).
+TomSecretsTextRef tomSecretsArgumentRefusal(ArgumentError e) =>
+    e is TomSecretsArgumentRefused ? e.text : tomSecretsNewVaultRefusal(e);
+
+/// What the user reads about the [FormatException] [e] a file the user
+/// picked raised: the session's text ([TomSecretsInputRefused]), else the
+/// message another package wrote (a literal runtime text).
+TomSecretsTextRef tomSecretsRefusedText(FormatException e) =>
+    e is TomSecretsInputRefused ? e.text : tomSecretsLiteral(e.message);
 
 /// The preference keys the session keeps per device.
 abstract final class TomSecretsPreferenceKeys {
@@ -245,8 +316,8 @@ final class TomSecretsVaultFailure {
   /// The store.
   final String store;
 
-  /// Why, for the user.
-  final String message;
+  /// Why, for the user: a text reference to render with `tomSecretsText`.
+  final TomSecretsTextRef message;
 }
 
 /// The open vaults, the index, the selection and the view switches.
@@ -683,10 +754,14 @@ class TomSecretsSession extends ChangeNotifier {
     if (guided != null) {
       // Its keys are the guided rotation's until it finishes or is
       // cancelled (part-key-rotation).
-      throw TomSecretsRotationException(
+      throw TomSecretsRotationRefused(
+        (
+          id: 'rotate.refusals.guidedRunsMessage',
+          params: {'target': guided.target},
+        ),
         'a guided rotation of ${guided.target} runs: finish or cancel it '
         'first',
-        rotation: guided,
+        guided,
       );
     }
     final at = (now ?? DateTime.now()).toUtc();
@@ -708,10 +783,10 @@ class TomSecretsSession extends ChangeNotifier {
     final keptComposite =
         isPrimary && rotation.password == null && old['compositeKey'] is String;
     if (keptComposite && rotation.keyFile != TomSecretsKeyFileChange.keep) {
-      throw StateError(
-        'Changing the key file keeps the master password, which this '
-        'unlock (the OS unlock) does not hold: lock, unlock with the master '
-        'password, and rotate again.',
+      throw TomSecretsStateRefused(
+        (id: 'rotate.refusals.keyFileKeepsPasswordMessage', params: const {}),
+        'changing the key file keeps the master password, which the OS '
+        'unlock does not hold',
       );
     }
     final oldKeyFile = old['keyFile'] is String
@@ -728,13 +803,23 @@ class TomSecretsSession extends ChangeNotifier {
     if (!keptComposite &&
         (password == null || password.isEmpty) &&
         keyFile == null) {
-      throw ArgumentError('a vault needs a master password or a key file');
+      throw TomSecretsArgumentRefused(
+        (id: 'rotate.refusals.noPasswordOrKeyFileMessage', params: const {}),
+        rotation,
+        'rotation',
+        'a vault needs a master password or a key file',
+      );
     }
     final oldOuter = old['outerKey'] as String?;
     final outer = location.endsWith(tomSecretsOuterSuffix);
     if ((rotation.newRepositoryKey || rotation.cipher != null) &&
         (!outer || oldOuter == null)) {
-      throw ArgumentError('$store is not outer encrypted');
+      throw TomSecretsArgumentRefused(
+        (id: 'session.refusals.notOuterMessage', params: {'store': store}),
+        rotation,
+        'rotation',
+        '$store is not outer encrypted',
+      );
     }
     final newOuter = rotation.newRepositoryKey
         ? TomSecretsRepositoryKey.generate().toBase64()
@@ -1069,7 +1154,15 @@ class TomSecretsSession extends ChangeNotifier {
     }
     final from = vault.location;
     if (add == from.endsWith(tomSecretsOuterSuffix)) {
-      throw ArgumentError(
+      throw TomSecretsArgumentRefused(
+        (
+          id: add
+              ? 'rotate.refusals.outerAlreadyMessage'
+              : 'rotate.refusals.noOuterMessage',
+          params: {'store': store},
+        ),
+        add,
+        'add',
         add
             ? '$store is outer encrypted already'
             : '$store has no outer '
@@ -1165,14 +1258,24 @@ class TomSecretsSession extends ChangeNotifier {
       for (final v in TomSecretsPrimaryVaults(primary.file).list()) v.name,
     };
     if (taken.contains(name)) {
-      throw ArgumentError.value(name, 'name', 'a vault $name exists already');
+      throw TomSecretsNewVaultRefused(
+        (id: 'newVault.create.nameTakenMessage', params: {'name': name}),
+        name,
+        'name',
+        'a vault $name exists already',
+      );
     }
     final location = tomSecretsNewVaultLocation(spec, primary.location);
     final held = (await _heldKeys([primary.store]))[primary.store]!;
     final primaryKeyFile = held['keyFile'] as String?;
     if (spec.keyFile == TomSecretsNewKeyFile.primary &&
         primaryKeyFile == null) {
-      throw ArgumentError('the primary has no key file');
+      throw TomSecretsNewVaultRefused(
+        (id: 'newVault.create.noPrimaryKeyFileMessage', params: const {}),
+        spec.keyFile,
+        'keyFile',
+        'the primary has no key file',
+      );
     }
     final generated = spec.password == null || spec.password!.isEmpty;
     final password = generated
@@ -1602,11 +1705,22 @@ class TomSecretsSession extends ChangeNotifier {
 
   /// Why the entry [ref] cannot be changed in the browser now, or null: it
   /// is the product's own ([tomSecretsProductReadOnly]), or its vault is
-  /// read-only ([readOnlyReason]).
-  String? entryReadOnlyReason(TomSecretsEntryRef ref) {
+  /// read-only ([readOnlyReason]). A text reference whose `reason` may be
+  /// a text reference itself (the connection's offline reason): render it
+  /// with `tomSecretsText`.
+  TomSecretsTextRef? entryReadOnlyReason(TomSecretsEntryRef ref) {
     if (isProductEntry(ref)) return tomSecretsProductReadOnly;
-    final reason = readOnlyReason(ref.store);
-    return reason == null ? null : 'This vault is $reason.';
+    return switch (_readOnly(ref.store)) {
+      null => null,
+      (system: true, offline: _) => (
+        id: 'session.readOnly.systemVaultEntryMessage',
+        params: const {},
+      ),
+      (system: false, :final offline) => (
+        id: 'session.readOnly.offlineEntryMessage',
+        params: {'reason': offline},
+      ),
+    };
   }
 
   /// What the browser lists and searches: [index], with the product's own
@@ -1627,12 +1741,28 @@ class TomSecretsSession extends ChangeNotifier {
   /// a save is refused until the store is reachable), with why. A service
   /// that keeps a save GitHub cannot take in memory
   /// ([TomSecretsServiceConnection.keepsUnwritten]) takes edits of an
-  /// offline store.
-  String? readOnlyReason(String store) {
+  /// offline store. A text reference whose `reason` may be a text
+  /// reference itself (the connection's offline reason): render it with
+  /// `tomSecretsText`.
+  TomSecretsTextRef? readOnlyReason(String store) => switch (_readOnly(store)) {
+    null => null,
+    (system: true, offline: _) => (
+      id: 'session.readOnly.systemVaultMessage',
+      params: const {},
+    ),
+    (system: false, :final offline) => (
+      id: 'session.readOnly.offlineMessage',
+      params: {'reason': offline},
+    ),
+  };
+
+  /// Why [store] cannot be saved now ([readOnlyReason]): a system vault,
+  /// else the connection's reason for its being offline; null when it can.
+  ({bool system, TomSecretsTextRef? offline})? _readOnly(String store) {
     if (systemVaultsReadOnly) {
       final file = _vaultOf(store)?.file;
       if (file != null && _isSystem(file)) {
-        return 'read-only on this device: a system vault';
+        return (system: true, offline: null);
       }
     }
     final state = connection.stores[store];
@@ -1640,7 +1770,7 @@ class TomSecretsSession extends ChangeNotifier {
     // rotation's two slots) is read, never written, also while current.
     if (state == null || !(state.isOffline || state.keyChanged)) return null;
     if (!state.keyChanged && connection.keepsUnwritten) return null;
-    return 'read-only: ${state.offlineReason}';
+    return (system: false, offline: state.offlineReason);
   }
 
   static bool _isSystem(KdbxFile file) {
@@ -1936,7 +2066,10 @@ class TomSecretsSession extends ChangeNotifier {
     final text = utf8.decode(bytes, allowMalformed: true);
     final isPrivate = text.contains('BEGIN PGP PRIVATE KEY BLOCK');
     if (!isPrivate && !text.contains('BEGIN PGP PUBLIC KEY BLOCK')) {
-      throw const FormatException('the file holds no armoured OpenPGP key');
+      throw const TomSecretsInputRefused((
+        id: 'typedKeys.pgpKey.noKeyMessage',
+        params: {},
+      ), 'the file holds no armoured OpenPGP key');
     }
     TomSecretsPgpKeyInfo? info;
     await updateEntry(
@@ -2043,7 +2176,10 @@ class TomSecretsSession extends ChangeNotifier {
   ) async {
     final info = TomSecretsSshKeyInfo.parse(bytes);
     if (info == null) {
-      throw const FormatException('the file holds no SSH private key');
+      throw const TomSecretsInputRefused((
+        id: 'entryEditor.sshKey.noPrivateKeyMessage',
+        params: {},
+      ), 'the file holds no SSH private key');
     }
     await updateEntry(
       ref,
@@ -2060,12 +2196,18 @@ class TomSecretsSession extends ChangeNotifier {
     try {
       key = await TomSecretsSshPrivateKey.decode(bytes);
     } on TomSecretsSshKeyException {
-      throw const FormatException('the file holds no private key');
+      throw const TomSecretsInputRefused((
+        id: 'entryEditor.derive.noPrivateKeyMessage',
+        params: {},
+      ), 'the file holds no private key');
     }
     final rsa = key.keyType == 'ssh-rsa';
     key.dispose();
     if (!rsa) {
-      throw const FormatException('a GitHub App key is an RSA key');
+      throw const TomSecretsInputRefused((
+        id: 'entryEditor.derive.notRsaMessage',
+        params: {},
+      ), 'a GitHub App key is an RSA key');
     }
     await updateEntry(ref, (e) {
       e.removeBinary(const KdbxKey(TomSecretsDeriveFields.githubPem));
@@ -2681,10 +2823,13 @@ class TomSecretsSession extends ChangeNotifier {
   String? get primaryStore => _vaults.keys.firstOrNull;
 
   /// Why the primary cannot take a member key or a member now (read-only,
-  /// not open), or null.
-  String? get sharingReadOnlyReason {
+  /// not open), or null. A text reference, rendered with
+  /// `tomSecretsText` ([readOnlyReason]).
+  TomSecretsTextRef? get sharingReadOnlyReason {
     final primary = _vaults.values.firstOrNull;
-    if (primary == null) return 'the primary vault is not open';
+    if (primary == null) {
+      return (id: 'session.readOnly.primaryClosedMessage', params: const {});
+    }
     return readOnlyReason(primary.store);
   }
 
@@ -2807,9 +2952,14 @@ class TomSecretsSession extends ChangeNotifier {
     final file = _primaryFile;
     if (file == null) throw StateError('no primary is open');
     final why = sharingReadOnlyReason;
-    if (why != null) throw StateError(why);
+    if (why != null) {
+      throw TomSecretsStateRefused(why, 'the primary cannot be written now');
+    }
     if (tomSecretsMemberKeyEntries(file).isNotEmpty) {
-      throw StateError('a member key exists already');
+      throw TomSecretsStateRefused((
+        id: 'sharing.refusals.memberKeyExistsMessage',
+        params: const {},
+      ), 'a member key exists already');
     }
     final key = await TomSecretsMemberKey.generate();
     try {
@@ -2857,7 +3007,9 @@ class TomSecretsSession extends ChangeNotifier {
     final file = _primaryFile;
     if (file == null) throw StateError('no primary is open');
     final why = sharingReadOnlyReason;
-    if (why != null) throw StateError(why);
+    if (why != null) {
+      throw TomSecretsStateRefused(why, 'the primary cannot be written now');
+    }
     await tomSecretsAddMember(
       file,
       name: name,
@@ -2916,7 +3068,10 @@ class TomSecretsSession extends ChangeNotifier {
         ? const <KdbxEntry>[]
         : tomSecretsMemberKeyEntries(primary);
     if (entries.isEmpty) {
-      throw StateError('make your member key first (open Sharing)');
+      throw TomSecretsStateRefused((
+        id: 'session.refusals.memberKeyFirstMessage',
+        params: const {},
+      ), 'no member key: make it first');
     }
     // During a member key's rotation the file may be for the old or the
     // new key (part-key-rotation): each is tried, the newest first.
@@ -2955,7 +3110,10 @@ class TomSecretsSession extends ChangeNotifier {
     if (primary == null) throw StateError('no primary is open');
     final own = memberKeyRecipient;
     if (own == null) {
-      throw StateError('make your member key first (open Sharing)');
+      throw TomSecretsStateRefused((
+        id: 'session.refusals.memberKeyFirstMessage',
+        params: const {},
+      ), 'no member key: make it first');
     }
     final name = spec.name;
     if ({
@@ -3053,7 +3211,12 @@ class TomSecretsSession extends ChangeNotifier {
     final primary = _vaults.values.firstOrNull;
     if (primary == null) throw StateError('no primary is open');
     if (recipient == memberKeyRecipient) {
-      throw ArgumentError('you cannot remove your own key');
+      throw TomSecretsArgumentRefused(
+        (id: 'sharedVaults.refusals.ownKeyMessage', params: const {}),
+        recipient,
+        'recipient',
+        'the own member key cannot be removed',
+      );
     }
     final read = await readSharedVault(store: store);
     final next = read.keys.withoutMember(recipient);
@@ -3172,14 +3335,22 @@ class TomSecretsSession extends ChangeNotifier {
     final primary = _vaults.values.firstOrNull;
     if (primary == null) throw StateError('no primary is open');
     final why = sharingReadOnlyReason;
-    if (why != null) throw StateError(why);
+    if (why != null) {
+      throw TomSecretsStateRefused(why, 'the primary cannot be written now');
+    }
     final old = memberKeyRecipient;
-    if (old == null) throw StateError('you have no member key yet');
+    if (old == null) {
+      throw TomSecretsStateRefused((
+        id: 'session.refusals.noMemberKeyMessage',
+        params: const {},
+      ), 'no member key yet');
+    }
     final running = memberKeyRotation;
     if (running != null) {
-      throw TomSecretsRotationException(
-        'your member key is rotating already',
-        rotation: running,
+      throw TomSecretsRotationRefused(
+        (id: 'session.refusals.memberKeyRotatingMessage', params: const {}),
+        'the member key is rotating already',
+        running,
       );
     }
     final at = (now ?? DateTime.now()).toUtc();
@@ -3250,11 +3421,19 @@ class TomSecretsSession extends ChangeNotifier {
   }) async {
     final record = memberKeyRotation;
     if (record == null) {
-      throw StateError('no rotation of your member key runs');
+      throw TomSecretsStateRefused((
+        id: 'session.refusals.noMemberKeyRotationMessage',
+        params: const {},
+      ), 'no rotation of the member key runs');
     }
     final at = (now ?? DateTime.now()).toUtc();
     if (!early && !record.isDueAt(at)) {
-      throw StateError(
+      throw TomSecretsStateRefused(
+        (
+          id: 'session.refusals.migrationPeriodMessage',
+          // The day it ends (data).
+          params: {'day': record.endsAt.toIso8601String().substring(0, 10)},
+        ),
         'the migration period ends on '
         '${record.endsAt.toIso8601String().substring(0, 10)}',
       );
@@ -3356,10 +3535,20 @@ class TomSecretsSession extends ChangeNotifier {
     DateTime? now,
   }) async {
     final record = sharedVaultRotation(store);
-    if (record == null) throw StateError('no rotation of $store runs');
+    if (record == null) {
+      throw TomSecretsStateRefused((
+        id: 'sharedVaults.refusals.noRotationMessage',
+        params: {'store': store},
+      ), 'no rotation of $store runs');
+    }
     final at = (now ?? DateTime.now()).toUtc();
     if (!early && !record.isDueAt(at)) {
-      throw StateError(
+      throw TomSecretsStateRefused(
+        (
+          id: 'session.refusals.migrationPeriodMessage',
+          // The day it ends (data).
+          params: {'day': record.endsAt.toIso8601String().substring(0, 10)},
+        ),
         'the migration period ends on '
         '${record.endsAt.toIso8601String().substring(0, 10)}',
       );
@@ -3625,14 +3814,16 @@ class TomSecretsSession extends ChangeNotifier {
     KdbxUuid? group,
   ) async {
     if (tomSecretsShareRefused(shareTrust(share).trust)) {
-      throw StateError(
-        'this share is refused: it is not signed by the member it names',
-      );
+      throw TomSecretsStateRefused((
+        id: 'shareDialogs.refusals.forgedMessage',
+        params: const {},
+      ), 'the share is not signed by the member it names');
     }
     final file = _vaultOf(store)?.file;
     if (file == null) throw StateError('$store is not open');
-    final why = readOnlyReason(store);
-    if (why != null) throw StateError('$store is $why');
+    if (readOnlyReason(store) case final why?) {
+      throw TomSecretsStateRefused(why, '$store cannot be written now');
+    }
     final target = group == null
         ? file.body.rootGroup
         : _groupOf(file, group) ?? file.body.rootGroup;
@@ -3882,7 +4073,11 @@ class TomSecretsSession extends ChangeNotifier {
         member: member,
         name: name,
         bytes: Uint8List(0),
-        problem: 'it cannot be read now (${_describe(e)})',
+        problem: (
+          id: 'shareDialogs.problems.unreadableMessage',
+          // What failed, as the failing package wrote it (data).
+          params: {'reason': _developerDescription(e)},
+        ),
         relay: relay,
       );
     }
@@ -3913,7 +4108,7 @@ class TomSecretsSession extends ChangeNotifier {
         member: member,
         name: name,
         bytes: bytes,
-        problem: e.message,
+        problem: tomSecretsLiteral(e.message),
         relay: relay,
       );
     } on TomSecretsShareException catch (e) {
@@ -3922,7 +4117,7 @@ class TomSecretsSession extends ChangeNotifier {
         member: member,
         name: name,
         bytes: bytes,
-        problem: e.message,
+        problem: tomSecretsLiteral(e.message),
         relay: relay,
       );
     }
@@ -4044,27 +4239,42 @@ class TomSecretsSession extends ChangeNotifier {
     final primary = _vaults.values.firstOrNull;
     if (primary == null) throw StateError('no primary is open');
     if (!newKeyFile && !newRepositoryKey) {
-      throw ArgumentError('a new key file or a new repository key');
+      throw TomSecretsArgumentRefused(
+        (id: 'keys.refusals.nothingToRotateMessage', params: const {}),
+        newKeyFile,
+        'newKeyFile',
+        'a new key file or a new repository key',
+      );
     }
     if (kindOf(store) == TomSecretsVaultKind.shared) {
-      throw StateError('a shared vault\'s key rotates on the Sharing screen');
+      throw TomSecretsStateRefused((
+        id: 'keys.refusals.sharedOnSharingMessage',
+        params: const {},
+      ), 'a shared vault\'s key rotates on the Sharing screen');
     }
     final why = readOnlyReason(primary.store);
-    if (why != null) throw StateError(why);
+    if (why != null) {
+      throw TomSecretsStateRefused(why, 'the primary cannot be written now');
+    }
     final location = _locationOf(store);
     if (location == null) throw StateError('the primary lists no $store');
     final outer = location.endsWith(tomSecretsOuterSuffix);
     if (newRepositoryKey && !outer) {
-      throw ArgumentError('$store is not outer encrypted');
+      throw TomSecretsArgumentRefused(
+        (id: 'session.refusals.notOuterMessage', params: {'store': store}),
+        newRepositoryKey,
+        'newRepositoryKey',
+        '$store is not outer encrypted',
+      );
     }
     final isPrimary = store == primary.store;
     final held = await _heldKeys([store]);
     final old = held[store]!;
     if (isPrimary && newKeyFile && old['compositeKey'] is String) {
-      throw StateError(
-        'Changing the key file needs the master password, which this unlock '
-        '(the OS unlock) does not hold: lock, unlock with the master '
-        'password, and prepare again.',
+      throw TomSecretsStateRefused(
+        (id: 'keys.refusals.keyFileNeedsPasswordMessage', params: const {}),
+        'changing the key file needs the master password, which the OS '
+        'unlock does not hold',
       );
     }
     final record = tomSecretsPrepareGuidedRotation(
@@ -4100,9 +4310,17 @@ class TomSecretsSession extends ChangeNotifier {
     await load();
     final primary = _vaults.values.first;
     final record = guidedRotationOf(store);
-    if (record == null) throw StateError('no guided rotation of $store runs');
+    if (record == null) {
+      throw TomSecretsStateRefused((
+        id: 'keys.refusals.noGuidedMessage',
+        params: {'store': store},
+      ), 'no guided rotation of $store runs');
+    }
     if (record.switched != null) {
-      throw StateError('the rotation of ${record.target} switched already');
+      throw TomSecretsStateRefused((
+        id: 'keys.refusals.switchedAlreadyMessage',
+        params: {'target': record.target},
+      ), 'the rotation of ${record.target} switched already');
     }
     final at = (now ?? DateTime.now()).toUtc();
     final repositoryOnly = record.kind == TomSecretsRotationKind.repositoryKey;
@@ -4205,13 +4423,26 @@ class TomSecretsSession extends ChangeNotifier {
     await load();
     final primary = _vaults.values.first;
     final record = guidedRotationOf(store);
-    if (record == null) throw StateError('no guided rotation of $store runs');
+    if (record == null) {
+      throw TomSecretsStateRefused((
+        id: 'keys.refusals.noGuidedMessage',
+        params: {'store': store},
+      ), 'no guided rotation of $store runs');
+    }
     if (record.switched == null) {
-      throw StateError('the rotation did not switch yet: switch or cancel it');
+      throw TomSecretsStateRefused((
+        id: 'keys.refusals.notSwitchedMessage',
+        params: const {},
+      ), 'the rotation of $store did not switch yet');
     }
     final at = (now ?? DateTime.now()).toUtc();
     if (!early && !record.isDueAt(at)) {
-      throw StateError(
+      throw TomSecretsStateRefused(
+        (
+          id: 'session.refusals.migrationPeriodMessage',
+          // The day it ends (data).
+          params: {'day': record.endsAt.toIso8601String().substring(0, 10)},
+        ),
         'the migration period ends on '
         '${record.endsAt.toIso8601String().substring(0, 10)}',
       );
@@ -4274,11 +4505,17 @@ class TomSecretsSession extends ChangeNotifier {
     final primary = _vaults.values.firstOrNull;
     if (primary == null) throw StateError('no primary is open');
     final record = guidedRotationOf(store);
-    if (record == null) throw StateError('no guided rotation of $store runs');
+    if (record == null) {
+      throw TomSecretsStateRefused((
+        id: 'keys.refusals.noGuidedMessage',
+        params: {'store': store},
+      ), 'no guided rotation of $store runs');
+    }
     if (record.switched != null) {
-      throw StateError(
-        'the rotation switched already: it only goes forward (finish now)',
-      );
+      throw TomSecretsStateRefused((
+        id: 'keys.refusals.onlyForwardMessage',
+        params: const {},
+      ), 'the rotation of $store switched already: it only goes forward');
     }
     final list = TomSecretsPrimaryVaults(primary.file);
     for (final v in list.list()) {
@@ -4403,7 +4640,25 @@ class TomSecretsSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  static String _describe(Object e) => switch (e) {
+  /// Why a vault could not be opened, for the user ([failures]).
+  static TomSecretsTextRef _describe(Object e) => switch (e) {
+    TomSecretsAdminException(:final kind, :final message, :final details) =>
+      details['reason'] == 'too_large'
+          ? (
+              id: 'session.failures.tooLargeMessage',
+              params: {'message': message},
+            )
+          : tomSecretsLiteral('$kind: $message'),
+    KdbxInvalidKeyException() => (
+      id: 'session.failures.keysDoNotOpenMessage',
+      params: const {},
+    ),
+    _ => tomSecretsLiteral('$e'),
+  };
+
+  /// [_describe] in English, for a field that still holds a resolved
+  /// String (an inbox package's `problem`, shares.dart).
+  static String _developerDescription(Object e) => switch (e) {
     TomSecretsAdminException(:final kind, :final message, :final details) =>
       details['reason'] == 'too_large'
           ? 'the file is too large to edit before phase B ($message)'

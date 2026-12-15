@@ -22,6 +22,8 @@ import 'package:tom_secrets_service/tom_secrets_service.dart'
     show tomSecretsProcessInfo;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
+import 'support/scope.dart';
+
 const _password = 'primary-demo-pw';
 
 void main() {
@@ -69,7 +71,7 @@ void main() {
       'TSM_SERVICE': script.path,
       'TSM_CONFIG_DIR': '${dir.path}/config',
     };
-    machine = TomSecretsDesktopServiceHost(environment: env);
+    machine = inPackage(() => TomSecretsDesktopServiceHost(environment: env));
   });
 
   tearDown(() {
@@ -133,9 +135,11 @@ void main() {
 
   test('the self-check takes the app\'s own service, not TSM_SERVICE, and '
       'names one it cannot find', () async {
-    final missing = await tomSecretsCheckInAppService(
-      '${dir.path}/data',
-      environment: {...env, 'TSM_SERVICE': '${dir.path}/ignored'},
+    final missing = await inPackage(
+      () => tomSecretsCheckInAppService(
+        '${dir.path}/data',
+        environment: {...env, 'TSM_SERVICE': '${dir.path}/ignored'},
+      ),
     );
     expect(missing['started'], isFalse);
     expect(missing['answer'], contains('No service executable'));

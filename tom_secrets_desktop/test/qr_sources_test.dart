@@ -14,6 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_secrets_desktop/tom_secrets_desktop.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
+import 'support/scope.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger =
@@ -91,9 +93,11 @@ void main() {
     expect(await sources.clipboardImage(), isA<TomSecretsQrImage>());
     expect(runs.last, 'xclip');
 
-    final none = TomSecretsDesktopQrSources(
-      platform: 'linux',
-      run: (tool, args) async => throw ProcessException(tool, args),
+    final none = inPackage(
+      () => TomSecretsDesktopQrSources(
+        platform: 'linux',
+        run: (tool, args) async => throw ProcessException(tool, args),
+      ),
     );
     await expectLater(
       none.clipboardImage(),

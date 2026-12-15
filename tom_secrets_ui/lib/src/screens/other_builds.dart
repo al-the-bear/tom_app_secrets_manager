@@ -171,8 +171,9 @@ class TomSecretsStaleLoginItemsBanner extends TomStatelessWidget {
     final model = context.watch<TomSecretsStaleLoginItemsModel?>();
     if (model == null) return const SizedBox.shrink();
     final actions = TomSecretsActions();
-    List<Map<String, Object?>> builds(List<TomSecretsStaleLoginItem> items) =>
-        [for (final i in items) tomSecretsBuildParams(i.path, i.version)];
+    List<Map<String, Object?>> builds(List<TomSecretsStaleLoginItem> items) => [
+      for (final i in items) tomSecretsBuildParams(i.path, i.version),
+    ];
     if (model.items.isNotEmpty) {
       return MaterialBanner(
         key: const Key('tsm-stale-login-items'),

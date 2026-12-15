@@ -16,6 +16,7 @@
 library;
 
 import 'service_connection.dart';
+import 'text_ref.dart';
 
 /// GitHub's page for a new fine-grained token.
 const String tomSecretsNewTokenPage =
@@ -118,17 +119,15 @@ final class TomSecretsTokenRenewed {
   /// The expiry GitHub reported, or null.
   final DateTime? expiresAt;
 
-  /// The result in words.
-  String get description {
-    final place = where == 'keychain'
-        ? 'this machine\'s keychain'
-        : 'the primary vault';
-    final until = expiresAt == null
-        ? 'it does not expire'
-        : 'it expires on ${expiresAt!.toLocal().toIso8601String().substring(0, 10)}';
-    return 'The new token for $repository works and is kept in $place; '
-        '$until.';
-  }
+  /// The result in words (`renewToken.result.renewedMessage`).
+  TomSecretsTextRef get description => (
+    id: 'renewToken.result.renewedMessage',
+    params: {
+      'repository': repository,
+      'keychain': where == 'keychain',
+      'expires': expiresAt?.toLocal().toIso8601String().substring(0, 10),
+    },
+  );
 }
 
 /// Hands [token] for [repository] to the service (`token.set`). Throws

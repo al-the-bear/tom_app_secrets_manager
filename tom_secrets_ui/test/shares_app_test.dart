@@ -418,7 +418,7 @@ void main() {
     final apiKey = session.inbox.firstWhere(
       (p) => p.share!.entries.single.title == 'Api key',
     );
-    expect(apiKey.title, '1 entry from Bob');
+    expect(inPackage(() => tomSecretsText(apiKey.title)), '1 entry from Bob');
     expect(find.text('1 entry from Bob'), findsNWidgets(2));
 
     await tap(tester, find.byKey(Key('tsm-inbox-open-${apiKey.name}')));
@@ -632,9 +632,15 @@ void main() {
     TomSecretsInboxPackage named(String title) =>
         session.inbox.firstWhere((p) => p.share!.entries.single.title == title);
     expect(named('Unsigned').trust, TomSecretsShareTrust.unsigned);
-    expect(named('Unsigned').title, '1 entry, says it is from Bob');
+    expect(
+      inPackage(() => tomSecretsText(named('Unsigned').title)),
+      '1 entry, says it is from Bob',
+    );
     expect(named('Forged').trust, TomSecretsShareTrust.wrongSigningKey);
-    expect(named('Forged').title, '1 entry claiming to be from Bob: forged');
+    expect(
+      inPackage(() => tomSecretsText(named('Forged').title)),
+      '1 entry claiming to be from Bob: forged',
+    );
 
     // Unsigned: said, importable.
     await tap(tester, find.byKey(Key('tsm-inbox-open-$unsigned')));
@@ -682,15 +688,18 @@ void main() {
     );
     await tap(tester, find.text('Cancel'));
     await wait(tester, 2);
-    Object? error;
+    String? error;
     await tester.runAsync(() async {
       try {
         await session.importShare(named('Forged').share!, 'crew', null);
       } on StateError catch (e) {
-        error = e;
+        error = inPackageText(tomSecretsStateRefusal(e));
       }
     });
-    expect('$error', contains('refused'));
+    expect(
+      error,
+      'this share is refused: it is not signed by the member it names',
+    );
     expect(session.index.any((v) => v.title == 'Forged'), isFalse);
   });
 

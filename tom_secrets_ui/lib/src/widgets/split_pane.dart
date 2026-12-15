@@ -16,7 +16,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
+
 import '../ports/desktop_ports.dart' show TomSecretsPreferences;
+import 'actions.dart' show tomSecretsInScopeOf;
 
 /// The preferences the split screens keep their widths under.
 abstract final class TomSecretsLayoutPreferences {
@@ -172,6 +175,8 @@ class _SplitPaneState extends State<TomSecretsSplitPane> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      // The screen readers' words, in the scope of the screen above it.
+      final texts = tomSecretsInScopeOf(context, TomTexts.new);
       final available = constraints.maxWidth;
       final panes = widget.panes;
       final shown = TomSecretsSplitPane.fit(panes, _widths, available);
@@ -186,7 +191,10 @@ class _SplitPaneState extends State<TomSecretsSplitPane> {
             ),
             TomSecretsDividerHandle(
               key: Key('tsm-divider-${panes[i].name}'),
-              label: 'Divider after ${panes[i].name}',
+              label: texts.text(
+                'splitPane.dividerMessage.text',
+                params: {'pane': panes[i].name},
+              ),
               width: shown[i],
               onDrag: (dx) => _set(i, shown[i] + dx, shown, available),
               onReset: () => _reset(i),
@@ -275,14 +283,15 @@ class _DividerState extends State<TomSecretsDividerHandle> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final active = _focused || _hovered;
-    final value = '${widget.width.round()} pixels';
+    // The screen readers' words, in the scope of the screen above it.
+    final texts = tomSecretsInScopeOf(context, TomTexts.new);
+    String pixels(double width) =>
+        texts.count('splitPane.pixelsMessage', width.round());
     return Semantics(
       label: widget.label,
-      value: value,
-      increasedValue:
-          '${(widget.width + TomSecretsSplitPane.keyStep).round()} pixels',
-      decreasedValue:
-          '${(widget.width - TomSecretsSplitPane.keyStep).round()} pixels',
+      value: pixels(widget.width),
+      increasedValue: pixels(widget.width + TomSecretsSplitPane.keyStep),
+      decreasedValue: pixels(widget.width - TomSecretsSplitPane.keyStep),
       onIncrease: () => widget.onDrag(TomSecretsSplitPane.keyStep),
       onDecrease: () => widget.onDrag(-TomSecretsSplitPane.keyStep),
       child: Focus(

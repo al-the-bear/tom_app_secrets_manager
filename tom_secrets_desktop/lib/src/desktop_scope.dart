@@ -14,3 +14,9 @@ final TomScope tomSecretsDesktopScope = TomScopeBase(
   scopeId: 'desktop',
   parentScope: null,
 );
+
+/// Texts read in [tomSecretsDesktopScope], for the app's calls of this
+/// package's functions that run later, outside the scope (leaving the demo,
+/// setting the machine up again).
+TomTexts tomSecretsDesktopTexts() =>
+    tomSecretsDesktopScope.runInScope(TomTexts.new);

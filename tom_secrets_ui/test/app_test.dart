@@ -77,6 +77,8 @@ final class _Window implements TomSecretsWindowHost {
 
 final class _Notifier implements TomSecretsNotifier {
   final List<String> titles = [];
+  final List<String> bodies = [];
+  List<TomSecretsNotificationAction> actions = const [];
   void Function()? click;
   @override
   Future<void> notify({
@@ -86,6 +88,8 @@ final class _Notifier implements TomSecretsNotifier {
     List<TomSecretsNotificationAction> actions = const [],
   }) async {
     titles.add(title);
+    bodies.add(body);
+    this.actions = actions;
     click = onClick;
   }
 }
@@ -354,21 +358,29 @@ void main() {
   test('a bad password where the device holds no key file says the key '
       'file may be missing (tsm_do16b)', () {
     expect(
-      tomSecretsDescribeAdminError(
-        TomSecretsAdminException(
-          'denied',
-          'x',
-          details: {'reason': 'bad_password', 'keyFileHeld': false},
+      inPackage(
+        () => tomSecretsText(
+          tomSecretsDescribeAdminError(
+            TomSecretsAdminException(
+              'denied',
+              'x',
+              details: {'reason': 'bad_password', 'keyFileHeld': false},
+            ),
+          ),
         ),
       ),
       contains('key file this device does not hold'),
     );
     expect(
-      tomSecretsDescribeAdminError(
-        TomSecretsAdminException(
-          'denied',
-          'x',
-          details: {'reason': 'bad_password', 'keyFileHeld': true},
+      inPackage(
+        () => tomSecretsText(
+          tomSecretsDescribeAdminError(
+            TomSecretsAdminException(
+              'denied',
+              'x',
+              details: {'reason': 'bad_password', 'keyFileHeld': true},
+            ),
+          ),
         ),
       ),
       'Wrong master password or key file.',
@@ -968,8 +980,9 @@ void main() {
           preferences: prefs,
         );
         final connection = TomSecretsServiceConnection(h.service);
-        final bridge = TomSecretsHostBridge(host: h, connection: connection)
-          ..start();
+        final bridge = inPackage(
+          () => TomSecretsHostBridge(host: h, connection: connection),
+        )..start();
         await Future<void>.delayed(const Duration(milliseconds: 20));
         expect(capture.calls, [true], reason: 'excluded by default (DP-33)');
         expect(login.enabled, isTrue, reason: 'on at the first start (DP-30)');
@@ -989,7 +1002,7 @@ void main() {
         service.emit({'op': 'approval_needed', 'approvalId': 'a-9'});
         await Future<void>.delayed(const Duration(milliseconds: 20));
         expect(tray.state, TomSecretsTrayState.attention);
-        expect(tray.items.map((i) => i.label), contains('1 approvals waiting'));
+        expect(tray.items.map((i) => i.label), contains('1 approval waiting'));
 
         service.emit({
           'op': 'unlock_needed',
@@ -1009,8 +1022,9 @@ void main() {
 
         // A second start leaves the user's choice alone.
         await login.setEnabled(false);
-        final again = TomSecretsHostBridge(host: h, connection: connection)
-          ..start();
+        final again = inPackage(
+          () => TomSecretsHostBridge(host: h, connection: connection),
+        )..start();
         await Future<void>.delayed(const Duration(milliseconds: 20));
         expect(login.enabled, isFalse);
         // The capture setting switched off is applied as off.
@@ -1121,6 +1135,206 @@ void main() {
         findsOneWidget,
         reason: 'the refused shortcut leaves the vaults unlocked',
       );
+    });
+  });
+
+  group('texts and grades (tsm_i18n9)', () {
+    late _Notifier notifier;
+    late _Tray tray;
+
+    setUp(() {
+      notifier = _Notifier();
+      tray = _Tray();
+      host = TomSecretsHost(
+        service: FakeHost(service),
+        preferences: TomSecretsMemoryPreferences(),
+        clipboard: clipboard,
+        notifier: notifier,
+        window: _Window(),
+        tray: tray,
+      );
+    });
+
+    Future<void> openIn(WidgetTester tester, String scopePath) async {
+      tester.view.physicalSize = const Size(1600, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        inScopePath(scopePath, () => TomSecretsApp(host: host)),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+    }
+
+    Future<void> wrongPassword(WidgetTester tester) async {
+      await tester.enterText(
+        find.byKey(const Key('tsm-unlock-passphrase')),
+        'wrong',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-unlock')));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+
+    Finder absorbedAround(Finder finder) => find.ancestor(
+      of: finder,
+      matching: find.byWidgetPredicate(
+        (w) => w is AbsorbPointer && w.absorbing,
+      ),
+    );
+
+    TomSecretsHealth healthOf(TomSecretsServiceConnection connection) {
+      final check = TomSecretsBreachCheck();
+      addTearDown(check.close);
+      final health = TomSecretsHealth(
+        session: TomSecretsSession(connection, host.preferences),
+        preferences: host.preferences,
+        check: check,
+      );
+      addTearDown(health.dispose);
+      return health;
+    }
+
+    final run = TomSecretsBreachRun(
+      checked: 12,
+      breached: 2,
+      full: true,
+      at: DateTime.utc(2026, 11, 30),
+    );
+
+    testWidgets('mounted under another scope: the refused unlock, the notice, '
+        'the notification and the tray menu read their texts there', (
+      tester,
+    ) async {
+      installTexts(at: ['a.b']);
+      await openIn(tester, 'a.b');
+      // The admin error (tomSecretsDescribeAdminError) on the screen.
+      await wrongPassword(tester);
+      expect(find.text('Wrong master password or key file.'), findsOneWidget);
+      expect(absorbedAround(find.byTooltip('Copy the message')), findsNothing);
+      // A notice: the error copied.
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => null,
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.tap(find.byTooltip('Copy the message'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Copied.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      // A notification the app's bridge sends while the window is closed.
+      service.emit({
+        'op': 'unlock_needed',
+        'identity': {'exe': '/usr/bin/demo'},
+      });
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      expect(notifier.titles, contains('Unlock the secrets'));
+      expect(
+        notifier.bodies,
+        contains('/usr/bin/demo waits for the secrets service to be unlocked.'),
+      );
+      // The tray menu.
+      await unlock(tester);
+      expect(find.byKey(const Key('tsm-rail')), findsOneWidget);
+      expect(tray.items.map((i) => i.label), contains('Lock'));
+      expect(tray.tooltip, startsWith('Tom Secrets Manager — '));
+    });
+
+    test('a bridge constructed under another scope words its notifications '
+        'there; an admin error reads the same there', () async {
+      installTexts(at: ['a.b', 'tom_secrets_ui']);
+      final connection = TomSecretsServiceConnection(host.service);
+      addTearDown(connection.dispose);
+      final bridge = inScopePath(
+        'a.b',
+        () => TomSecretsHostBridge(
+          host: host,
+          connection: connection,
+          health: healthOf(connection),
+        ),
+      );
+      await bridge.notifyBreachRun(run);
+      expect(notifier.titles.single, 'Breach check: 2 passwords were found');
+      expect(
+        notifier.bodies.single,
+        'All 12 passwords checked: 2 appear in known breaches. Open Health '
+        'to change them.',
+      );
+      expect(notifier.actions.map((a) => a.label), ['Turn off breach check']);
+      final error = TomSecretsAdminException(
+        'denied',
+        'x',
+        details: {'reason': 'bad_pin', 'attemptsLeft': 2},
+      );
+      final there = inScopePath(
+        'a.b',
+        () => tomSecretsText(tomSecretsDescribeAdminError(error)),
+      );
+      expect(
+        there,
+        'Wrong PIN: 2 attempts left before the master password is needed.',
+      );
+      expect(there, inPackageText(tomSecretsDescribeAdminError(error)));
+    });
+
+    test("a policy leaves out a tray item and the breach notification's "
+        'action, shows a read-only item without its action, and refuses '
+        'the action', () async {
+      await installPolicy({
+        'tom_secrets_ui.tray.stopServiceMenuItem': 'none',
+        'tom_secrets_ui.tray.lockMenuItem': 'read',
+        'tom_secrets_ui.notifications.turnOffBreachCheckAction': 'none',
+      });
+      final connection = TomSecretsServiceConnection(host.service);
+      addTearDown(connection.dispose);
+      final bridge = inPackage(
+        () => TomSecretsHostBridge(
+          host: host,
+          connection: connection,
+          health: healthOf(connection),
+        ),
+      )..start();
+      addTearDown(bridge.dispose);
+      await connection.connect();
+      await connection.unlock(demoPassword);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final labels = tray.items.map((i) => i.label);
+      expect(labels, contains('Quit the app (the service keeps running)'));
+      expect(labels, isNot(contains('Stop the service')));
+      expect(tray.items.singleWhere((i) => i.label == 'Lock').onSelected, null);
+
+      await bridge.notifyBreachRun(run);
+      expect(notifier.titles.last, 'Breach check: 2 passwords were found');
+      expect(notifier.actions, isEmpty);
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('notifications.turnOffBreachCheckAction', () => ran = true)();
+      expect(ran, isFalse);
+    });
+
+    testWidgets('a policy makes the Copy button of an error read-only', (
+      tester,
+    ) async {
+      await installPolicy({
+        'tom_secrets_ui.selectable.copyMessageIconButton': 'read',
+      });
+      await openIn(tester, 'tom_secrets_ui');
+      await wrongPassword(tester);
+      expect(find.text('Wrong master password or key file.'), findsOneWidget);
+      expect(absorbedAround(find.byTooltip('Copy the message')), findsWidgets);
     });
   });
 }

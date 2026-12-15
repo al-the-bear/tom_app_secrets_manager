@@ -37,13 +37,15 @@ import '../widgets/selectable.dart' show TomSecretsErrorText;
 /// What a date is shown as on this screen.
 String _day(DateTime d) => d.toLocal().toIso8601String().substring(0, 10);
 
-/// Why an action failed, for people.
-String _describe(Object e) => switch (e) {
+/// Why an action failed, for people: the service's error as the app words
+/// it, else the message the failing package wrote (a runtime text, i18n.md
+/// § 9).
+TomSecretsTextRef _describe(Object e) => switch (e) {
   TomSecretsAdminException() => tomSecretsDescribeAdminError(e),
-  TomSecretsMemberKeyException(:final message) => message,
-  TomSecretsRotationException(:final message) => message,
-  StateError(:final message) => message,
-  _ => '$e',
+  TomSecretsMemberKeyException(:final message) => tomSecretsLiteral(message),
+  TomSecretsRotationException(:final message) => tomSecretsLiteral(message),
+  StateError() => tomSecretsStateRefusal(e),
+  _ => tomSecretsLiteral('$e'),
 };
 
 /// The Sharing screen.
@@ -57,6 +59,7 @@ class TomSecretsSharingView extends TomStatefulWidget {
 
 class _SharingState extends TomState<TomSecretsSharingView> {
   late final _actions = TomSecretsActions(widget.constructionScope);
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
   final TextEditingController _name = TextEditingController();
   bool _creating = false;
   bool _signing = false;
@@ -64,7 +67,7 @@ class _SharingState extends TomState<TomSecretsSharingView> {
   /// The message above the sections: a text of the screen, or why an
   /// action failed ([_failure], as [_describe] words it).
   TomSecretsTextRef? _message;
-  String? _failure;
+  TomSecretsTextRef? _failure;
 
   void _say(TomSecretsTextRef message) => setState(() {
     _message = message;
@@ -105,7 +108,7 @@ class _SharingState extends TomState<TomSecretsSharingView> {
       if (mounted) {
         _say((
           id: 'sharing.problems.signingFailedMessage',
-          params: {'error': _describe(e)},
+          params: {'error': tomSecretsText(_describe(e), _texts)},
         ));
       }
     } finally {
@@ -137,7 +140,7 @@ class _SharingState extends TomState<TomSecretsSharingView> {
       if (mounted) {
         _say((
           id: 'sharing.problems.createFailedMessage',
-          params: {'error': _describe(e)},
+          params: {'error': tomSecretsText(_describe(e), _texts)},
         ));
       }
     } finally {
@@ -149,7 +152,11 @@ class _SharingState extends TomState<TomSecretsSharingView> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       await context.read<TomSecretsSession>().setMemberName(_name.text);
-      tomShowNotice(messenger, kind: 'member-name', message: 'Name saved.');
+      tomShowNotice(
+        messenger,
+        kind: 'member-name',
+        message: _texts.text('sharing.memberKey.nameSavedMessage.text'),
+      );
     } on Object catch (e) {
       if (mounted) _fail(e);
     }
@@ -161,7 +168,7 @@ class _SharingState extends TomState<TomSecretsSharingView> {
     tomShowNotice(
       messenger,
       kind: 'copied',
-      message: 'Your public member key is on the clipboard.',
+      message: _texts.text('sharing.memberKey.copiedMessage.text'),
     );
   }
 
@@ -283,7 +290,7 @@ class _SharingState extends TomState<TomSecretsSharingView> {
       tomShowNotice(
         ScaffoldMessenger.maybeOf(context),
         kind: 'member-added',
-        message: added == 1 ? 'Member added.' : '$added members added.',
+        message: _texts.count('sharing.members.addedMessage', added),
       );
     }
   }
@@ -300,8 +307,8 @@ class _SharingState extends TomState<TomSecretsSharingView> {
   @override
   Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
-    final message =
-        _failure ?? (_message == null ? null : tomSecretsText(_message!));
+    final shown = _failure ?? _message;
+    final message = shown == null ? null : tomSecretsText(shown);
     return ListView(
       key: const Key('tsm-sharing'),
       padding: EdgeInsets.all(TomSecretsSpacing.m),
@@ -367,7 +374,7 @@ class _SharingState extends TomState<TomSecretsSharingView> {
             TomText(
               tomId: 'sharing.memberKey.readOnlyText',
               // Why the primary vault is read-only, as the session words it.
-              params: {'reason': readOnly},
+              params: {'reason': tomSecretsText(readOnly)},
             )
           else
             Align(
@@ -777,6 +784,7 @@ class _AddMemberDialog extends TomStatefulWidget {
 
 class _AddMemberState extends TomState<_AddMemberDialog> {
   late final _actions = TomSecretsActions(widget.constructionScope);
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
   final TextEditingController _name = TextEditingController();
   final TextEditingController _text = TextEditingController();
   List<TomSecretsReceivedMemberCard> _keys = const [];
@@ -784,7 +792,7 @@ class _AddMemberState extends TomState<_AddMemberDialog> {
   /// What went wrong: a text of the dialog, or the message of the key
   /// reader or of the failure ([_failure], data).
   TomSecretsTextRef? _problem;
-  String? _failure;
+  TomSecretsTextRef? _failure;
   bool _checked = false;
   bool _adding = false;
 
@@ -819,7 +827,7 @@ class _AddMemberState extends TomState<_AddMemberDialog> {
       setState(() {
         _keys = const [];
         _problem = null;
-        _failure = e.message;
+        _failure = tomSecretsLiteral(e.message);
       });
     }
   }
@@ -871,8 +879,14 @@ class _AddMemberState extends TomState<_AddMemberDialog> {
         final typed = _name.text.trim();
         final name = _keys.length == 1
             ? typed
+            // A typed name is numbered as it is (data).
             : (k.name ??
-                  (typed.isEmpty ? 'Member ${i + 1}' : '$typed ${i + 1}'));
+                  (typed.isEmpty
+                      ? _texts.text(
+                          'sharing.addMember.numberedNameMessage.text',
+                          params: {'number': i + 1},
+                        )
+                      : '$typed ${i + 1}'));
         await session.addMember(
           name,
           k.recipient,
@@ -892,7 +906,10 @@ class _AddMemberState extends TomState<_AddMemberDialog> {
           } else {
             _problem = (
               id: 'sharing.addMember.partlyAddedMessage',
-              params: {'count': added, 'error': _describe(e)},
+              params: {
+                'count': added,
+                'error': tomSecretsText(_describe(e), _texts),
+              },
             );
             _failure = null;
           }
@@ -911,8 +928,8 @@ class _AddMemberState extends TomState<_AddMemberDialog> {
         !_adding &&
         _keys.isNotEmpty &&
         (_keys.length > 1 || _name.text.trim().isNotEmpty);
-    final problem =
-        _failure ?? (_problem == null ? null : tomSecretsText(_problem!));
+    final shown = _failure ?? _problem;
+    final problem = shown == null ? null : tomSecretsText(shown);
     return TomAlertDialog(
       tomId: 'sharing.addMember.addMemberDialog',
       content: SizedBox(

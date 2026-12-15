@@ -310,7 +310,7 @@ void main() {
       'keyChanged': true,
     });
     expect(changed.keyChanged, isTrue);
-    expect(changed.offlineReason, contains('its key changed'));
+    expect(inPackageText(changed.offlineReason), contains('its key changed'));
     final plain = TomSecretsStoreState.fromWire(const {
       'name': 'crew',
       'state': 'current',

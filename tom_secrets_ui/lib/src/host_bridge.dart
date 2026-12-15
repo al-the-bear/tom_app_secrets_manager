@@ -7,9 +7,17 @@
 /// (DP-31), keeping the window out
 /// of screen capture (DP-33), and starting at login on the first start
 /// (DP-30).
+///
+/// Its texts are the sections `notifications` and `tray`, read with the
+/// [TomTexts] it is given (the app passes one constructed in its own
+/// construction scope), resolved when a notification or the tray menu is
+/// handed to the OS.
 library;
 
 import 'dart:async';
+
+import 'package:tom_core_kernel/tom_core_kernel.dart'
+    show TomAuthState, TomAuthorization, TomTexts;
 
 import 'ports/desktop_ports.dart';
 import 'state/auto_type.dart';
@@ -18,6 +26,7 @@ import 'state/os_unlock.dart';
 import 'state/proposals.dart';
 import 'state/reminders.dart';
 import 'state/service_connection.dart';
+import 'state/text_ref.dart';
 
 /// The device preference keys the bridge keeps.
 abstract final class TomSecretsHostPreferenceKeys {
@@ -34,13 +43,24 @@ abstract final class TomSecretsHostPreferenceKeys {
 final class TomSecretsHostBridge {
   /// A bridge for [host] following [connection]; [osUnlock] keeps the OS
   /// unlock's items; [health]'s breach-check runs become notifications.
+  /// [texts] reads its notifications and tray menu, by default a
+  /// [TomTexts] of the scope it is constructed in.
   TomSecretsHostBridge({
     required this.host,
     required this.connection,
     this.osUnlock,
     this.health,
     this.quickAccess,
-  });
+    TomTexts? texts,
+  }) : texts = texts ?? TomTexts();
+
+  /// The texts of its notifications and tray menu.
+  final TomTexts texts;
+
+  /// Whether the element [id] (a tray item, a notification's action) is
+  /// offered under the policy: `full` only, as an action that runs.
+  bool _allowed(String id) =>
+      TomAuthorization.resolveAuth(texts.path(id)) == TomAuthState.full;
 
   /// The host.
   final TomSecretsHost host;
@@ -109,9 +129,12 @@ final class TomSecretsHostBridge {
     unawaited(
       notifier.notify(
         title: outcome.result == TomSecretsAutoTypeResult.stopped
-            ? 'Auto-type stopped'
-            : 'Auto-type did not start',
-        body: outcome.message ?? '',
+            ? texts.text('notifications.autoTypeStoppedMessage.text')
+            : texts.text('notifications.autoTypeNotStartedMessage.text'),
+        body: switch (outcome.message) {
+          final message? => tomSecretsText(message, texts),
+          null => '',
+        },
         onClick: host.window == null
             ? null
             : () => unawaited(host.window!.show()),
@@ -128,18 +151,26 @@ final class TomSecretsHostBridge {
     if (notifier == null || health == null) return;
     final window = host.window;
     await notifier.notify(
-      title: run.title,
-      body: run.body,
+      title: texts.count('notifications.breachTitleMessage', run.breached),
+      body: texts.text(
+        'notifications.breachMessage.text',
+        params: {
+          'checked': run.checked,
+          'breached': run.breached,
+          'full': run.full,
+        },
+      ),
       onClick: () {
         health.requestShow();
         if (window != null) unawaited(window.show());
       },
       actions: [
-        TomSecretsNotificationAction(
-          id: 'turn-off-breach-check',
-          label: 'Turn off breach check',
-          onPressed: () => unawaited(health.setBreachEnabled(false)),
-        ),
+        if (_allowed('notifications.turnOffBreachCheckAction'))
+          TomSecretsNotificationAction(
+            id: 'turn-off-breach-check',
+            label: texts.text('notifications.turnOffBreachCheckAction.label'),
+            onPressed: () => unawaited(health.setBreachEnabled(false)),
+          ),
       ],
     );
   }
@@ -159,6 +190,7 @@ final class TomSecretsHostBridge {
       ).notifyDaily(
         notifier,
         now: clock(),
+        texts: texts,
         onClick: window == null ? null : () => unawaited(window.show()),
       );
     } finally {
@@ -245,45 +277,64 @@ final class TomSecretsHostBridge {
               ? TomSecretsTrayState.attention
               : TomSecretsTrayState.unlocked);
     final window = host.window;
+    // A menu item the policy hides is left out; one it disables is shown
+    // without its action.
+    TomSecretsTrayItem? item(
+      String id, {
+      Map<String, Object?>? params,
+      void Function()? onSelected,
+    }) {
+      final grade = TomAuthorization.resolveAuth(texts.path(id));
+      if (grade == TomAuthState.none) return null;
+      return TomSecretsTrayItem(
+        texts.text('$id.label', params: params),
+        onSelected: grade == TomAuthState.full ? onSelected : null,
+      );
+    }
+
     unawaited(
       tray.update(
         state: state,
-        tooltip: 'Tom Secrets Manager — ${statusLine()}',
+        tooltip: texts.text(
+          'tray.statusTooltip.tooltip',
+          params: {'status': statusLine()},
+        ),
         items: [
           if (window != null)
-            TomSecretsTrayItem(
-              'Open',
+            ?item(
+              'tray.openMenuItem',
               onSelected: () => unawaited(window.show()),
             ),
           if (attached && !c.locked && quickAccess != null)
-            TomSecretsTrayItem(
-              'Quick access',
+            ?item(
+              'tray.quickAccessMenuItem',
               onSelected: () => unawaited(quickAccess!.open()),
             ),
           if (attached && !c.locked)
-            TomSecretsTrayItem(
-              'Lock',
+            ?item(
+              'tray.lockMenuItem',
               onSelected: () => unawaited(c.lock().catchError((Object _) {})),
             ),
           if (attached &&
               ((osUnlock?.hasSession ?? false) ||
                   c.quickUnlock.pinArmed ||
                   c.quickUnlock.tokenArmed))
-            TomSecretsTrayItem(
-              'Lock completely (the master password next)',
+            ?item(
+              'tray.lockCompletelyMenuItem',
               onSelected: () => unawaited(
                 (osUnlock?.lockCompletely() ?? c.lock(completely: true))
                     .catchError((Object _) {}),
               ),
             ),
           if (attached && c.locked && window != null)
-            TomSecretsTrayItem(
-              'Unlock…',
+            ?item(
+              'tray.unlockMenuItem',
               onSelected: () => unawaited(window.show()),
             ),
           if (c.pendingApprovals > 0)
-            TomSecretsTrayItem(
-              '${c.pendingApprovals} approvals waiting',
+            ?item(
+              'tray.approvalsMenuItem',
+              params: {'count': c.pendingApprovals},
               onSelected: window == null
                   ? null
                   : () => unawaited(window.show()),
@@ -291,16 +342,15 @@ final class TomSecretsHostBridge {
           TomSecretsTrayItem(statusLine()),
           const TomSecretsTrayItem.separator(),
           if (window != null)
-            TomSecretsTrayItem(
+            ?item(
               // The app's own service ends with the app (protocol.md 6.7).
-              inApp
-                  ? 'Quit the app (its service ends with it)'
-                  : 'Quit the app (the service keeps running)',
+              'tray.quitMenuItem',
+              params: {'inApp': inApp},
               onSelected: () => unawaited(window.quit()),
             ),
           if (attached && !inApp)
-            TomSecretsTrayItem(
-              'Stop the service',
+            ?item(
+              'tray.stopServiceMenuItem',
               onSelected: () => unawaited(stopService()),
             ),
         ],
@@ -312,26 +362,33 @@ final class TomSecretsHostBridge {
   String statusLine({DateTime? now}) {
     final c = connection;
     if (c.phase != TomSecretsConnectionPhase.attached) {
-      return 'service not running';
+      return texts.text('tray.notRunningMessage.text');
     }
-    if (c.locked) return 'locked';
+    if (c.locked) return texts.text('tray.lockedMessage.text');
     final stores = c.stores.values.toList();
-    if (stores.isEmpty) return 'unlocked';
+    if (stores.isEmpty) return texts.text('tray.unlockedMessage.text');
     final offline = stores.where((s) => s.isOffline).toList();
-    if (offline.isEmpty) return '${stores.length} vaults synced';
-    final first = offline.first;
-    final at = first.fetchedAt;
-    final age = at == null
-        ? ''
-        : ', copy from ${_age((now ?? DateTime.now()).difference(at))}';
-    return '${offline.map((s) => s.name).join(', ')} offline$age';
+    if (offline.isEmpty) {
+      return texts.count('tray.syncedMessage', stores.length);
+    }
+    final at = offline.first.fetchedAt;
+    return texts.text(
+      'tray.offlineMessage.text',
+      params: {
+        'stores': [for (final s in offline) s.name],
+        'age': at == null ? null : _age((now ?? DateTime.now()).difference(at)),
+      },
+    );
   }
 
-  static String _age(Duration d) => d.inHours < 1
-      ? '${d.inMinutes} min ago'
+  String _age(Duration d) => d.inHours < 1
+      ? texts.text(
+          'tray.minutesAgoMessage.text',
+          params: {'minutes': d.inMinutes},
+        )
       : d.inDays < 1
-      ? '${d.inHours} h ago'
-      : '${d.inDays} days ago';
+      ? texts.text('tray.hoursAgoMessage.text', params: {'hours': d.inHours})
+      : texts.count('tray.daysAgoMessage', d.inDays);
 
   Future<void> _onEvent(Map<String, Object?> event) async {
     final op = event['op'];
@@ -345,11 +402,11 @@ final class TomSecretsHostBridge {
       final notifier = host.notifier;
       final window = host.window;
       await notifier?.notify(
-        title: 'An older vault file was put back',
-        body:
-            '${event['store']} on its store is older than the version this '
-            'machine has seen. It serves its copy and writes nothing until '
-            'you choose.',
+        title: texts.text('notifications.rolledBackTitleMessage.text'),
+        body: texts.text(
+          'notifications.rolledBackMessage.text',
+          params: {'store': event['store']},
+        ),
         onClick: window == null ? null : () => unawaited(window.show()),
       );
       return;
@@ -360,11 +417,11 @@ final class TomSecretsHostBridge {
       final notifier = host.notifier;
       final window = host.window;
       await notifier?.notify(
-        title: 'Security profile changed',
-        body: event['profile'] == 'production'
-            ? '${event['device']} runs the production profile again.'
-            : '${event['device']} now runs the ${event['profile']} profile: '
-                  'relaxed checks for its development secrets.',
+        title: texts.text('notifications.securityProfileTitleMessage.text'),
+        body: texts.text(
+          'notifications.securityProfileMessage.text',
+          params: {'device': event['device'], 'profile': event['profile']},
+        ),
         onClick: window == null ? null : () => unawaited(window.show()),
       );
       return;
@@ -374,11 +431,18 @@ final class TomSecretsHostBridge {
       // told whether the window is open or not.
       final notifier = host.notifier;
       final window = host.window;
+      // The service's own message is shown as it came (data).
+      final message = event['message'];
       await notifier?.notify(
         title: event['kind'] == 'lag'
-            ? 'An audit is behind'
-            : 'An audit was changed or cut',
-        body: '${event['message'] ?? 'the audit of ${event['host']}'}',
+            ? texts.text('notifications.auditLagTitleMessage.text')
+            : texts.text('notifications.auditBrokenTitleMessage.text'),
+        body: message != null
+            ? '$message'
+            : texts.text(
+                'notifications.auditMessage.text',
+                params: {'host': event['host']},
+              ),
         onClick: window == null ? null : () => unawaited(window.show()),
       );
       return;
@@ -400,12 +464,20 @@ final class TomSecretsHostBridge {
       final prompt = TomSecretsApprovalPrompt.fromEvent(event);
       if (prompt == null) return;
       await notifier.notify(
-        title: 'Approve a request',
+        title: texts.text('notifications.approvalTitleMessage.text'),
         body: prompt.browser
-            ? 'The browser extension on ${prompt.host} asks for the logins '
-                  'of ${prompt.site}.'
-            : '${prompt.who} on ${prompt.host} asks for '
-                  '${prompt.refs.length == 1 ? 'a secret' : '${prompt.refs.length} secrets'}.',
+            ? texts.text(
+                'notifications.approvalBrowserMessage.text',
+                params: {'host': prompt.host, 'site': prompt.site},
+              )
+            : texts.count(
+                'notifications.approvalMessage',
+                prompt.refs.length,
+                params: {
+                  'who': tomSecretsText(prompt.who, texts),
+                  'host': prompt.host,
+                },
+              ),
         onClick: window == null ? null : () => unawaited(window.show()),
       );
       return;
@@ -416,8 +488,15 @@ final class TomSecretsHostBridge {
       final prompt = TomSecretsDeviceChangePrompt.fromEvent(event);
       if (prompt == null) return;
       await notifier.notify(
-        title: 'Approve a device change',
-        body: '${prompt.host} asks to ${prompt.action} ${prompt.device}.',
+        title: texts.text('notifications.deviceChangeTitleMessage.text'),
+        body: texts.text(
+          'notifications.deviceChangeMessage.text',
+          params: {
+            'host': prompt.host,
+            'action': prompt.action,
+            'device': prompt.device,
+          },
+        ),
         onClick: window == null ? null : () => unawaited(window.show()),
       );
       return;
@@ -427,20 +506,23 @@ final class TomSecretsHostBridge {
       final proposal = TomSecretsProposal.fromEvent(event, 0);
       if (proposal == null) return;
       await notifier.notify(
-        title: 'Save a login?',
-        body:
-            'A login for ${proposal.site} (${proposal.userName}) waits under '
-            'Proposals.',
+        title: texts.text('notifications.proposalTitleMessage.text'),
+        body: texts.text(
+          'notifications.proposalMessage.text',
+          params: {'site': proposal.site, 'userName': proposal.userName},
+        ),
         onClick: window == null ? null : () => unawaited(window.show()),
       );
       return;
     }
     final identity = (event['identity'] as Map?)?.cast<String, Object?>();
-    final who =
-        identity?['exe'] ?? identity?['script'] ?? 'A program on this machine';
+    final who = identity?['exe'] ?? identity?['script'];
     await notifier.notify(
-      title: 'Unlock the secrets',
-      body: '$who waits for the secrets service to be unlocked.',
+      title: texts.text('notifications.unlockTitleMessage.text'),
+      body: texts.text(
+        'notifications.unlockMessage.text',
+        params: {'who': who},
+      ),
       onClick: window == null ? null : () => unawaited(window.show()),
     );
   }

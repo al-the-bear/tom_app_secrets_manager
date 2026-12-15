@@ -8,12 +8,15 @@ library;
 
 import 'package:flutter/widgets.dart';
 import 'package:qr/qr.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 
-/// [data] as a QR code, [size] logical pixels wide.
-class TomSecretsQrCode extends StatelessWidget {
+/// [data] as a QR code, [size] logical pixels wide; what assistive
+/// technology reads is the element `qrCode.qrImage` (its `semanticLabel`)
+/// under the scope it is constructed in.
+class TomSecretsQrCode extends TomStatelessWidget {
   /// The code of [data]; [lowErrorCorrection] for the most data (level L, up
   /// to 2,953 bytes: a share, `tomSecretsQrCapacity`), else level M.
-  const TomSecretsQrCode({
+  TomSecretsQrCode({
     super.key,
     required this.data,
     this.size = 200,
@@ -30,8 +33,12 @@ class TomSecretsQrCode extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'QR code',
+  Widget buildContent(BuildContext context) => Semantics(
+    // Drawn, not built: no component carries the label (i18n.md § 4).
+    label: TomCtr.text(
+      TomCtr.resolvePath('qrCode.qrImage', TomScope.current),
+      'semanticLabel',
+    ),
     child: SizedBox.square(
       dimension: size,
       child: CustomPaint(

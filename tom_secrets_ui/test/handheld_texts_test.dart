@@ -43,11 +43,15 @@ void main() {
         'The vault team needs 256 MiB to open, more than this device '
         'gives: lower its Argon2 memory in the desktop app.';
     expect(
-      tomSecretsDescribeAdminError(
-        TomSecretsAdminException(
-          'unavailable',
-          message,
-          details: const {'reason': 'kdf_memory'},
+      inPackage(
+        () => tomSecretsText(
+          tomSecretsDescribeAdminError(
+            TomSecretsAdminException(
+              'unavailable',
+              message,
+              details: const {'reason': 'kdf_memory'},
+            ),
+          ),
         ),
       ),
       message,
@@ -62,9 +66,10 @@ void main() {
       full: true,
       at: DateTime.utc(2026, 11, 30),
     );
-    expect(found.body, endsWith('Open Health to change them.'));
+    String text(TomSecretsTextRef ref) => inPackage(() => tomSecretsText(ref));
+    expect(text(found.body), endsWith('Open Health to change them.'));
     expect(
-      found.summary,
+      text(found.summary),
       'All 12 passwords checked: 2 appear in known breaches.',
     );
     final clean = TomSecretsBreachRun(
@@ -73,7 +78,7 @@ void main() {
       full: false,
       at: DateTime.utc(2026, 11, 30),
     );
-    expect(clean.body, clean.summary);
-    expect(clean.summary, isNot(contains('Health')));
+    expect(text(clean.body), text(clean.summary));
+    expect(text(clean.summary), isNot(contains('Health')));
   });
 }

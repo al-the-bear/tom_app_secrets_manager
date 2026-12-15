@@ -16,6 +16,7 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
 import '../widgets/emergency_sheet_offer.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
@@ -55,7 +56,10 @@ class _DeviceKeysState extends TomState<_DeviceKeysDialog> {
   late final _actions = TomSecretsActions(widget.constructionScope);
   bool _busy = false;
   bool _done = false;
-  String? _error;
+
+  /// Why the move failed: the service's refusal, or the session's message
+  /// (a literal, § 9).
+  TomSecretsTextRef? _error;
   TomSecretsSlotKeyPair? _recovery;
   List<String> _cut = const [];
 
@@ -81,7 +85,7 @@ class _DeviceKeysState extends TomState<_DeviceKeysDialog> {
     } on TomSecretsAdminException catch (e) {
       if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
     } on ArgumentError catch (e) {
-      if (mounted) setState(() => _error = '${e.message}');
+      if (mounted) setState(() => _error = tomSecretsArgumentRefusal(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -132,9 +136,8 @@ class _DeviceKeysState extends TomState<_DeviceKeysDialog> {
               ),
             if (_error != null) ...[
               SizedBox(height: TomSecretsSpacing.s),
-              // A message of the service or the session (data, tsm_i18n9).
               TomSecretsErrorText(
-                _error!,
+                tomSecretsText(_error!),
                 textKey: const Key('tsm-device-keys-error'),
               ),
             ],

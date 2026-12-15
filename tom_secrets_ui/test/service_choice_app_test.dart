@@ -234,6 +234,13 @@ void main() {
           .value,
       isTrue,
     );
+    expect(
+      find.text(
+        "Stop starting with this machine's running service (it was "
+        'remembered)',
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const Key('tsm-gate-use-own')));
     await wait(tester);
     expect(find.byKey(const Key('tsm-unlock-passphrase')), findsOneWidget);

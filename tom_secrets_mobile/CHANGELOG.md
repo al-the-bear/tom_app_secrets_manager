@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
+- tom_secrets_ui's text references (the OS unlock's name and message, the
+  inbox title, the breach run, vault failures, read-only reasons, pairing
+  and demo problems) are rendered under its mount (`tomSecretsUiText`);
+  the device key tile and the passkey vault dialog are constructed there
+  (tsm_i18n9).
 - The settings search header and field, the refresh field and the unlock
   settings are constructed in tom_secrets_ui's mount; the PIN's index entry
   is the phone's own (tsm_i18n8).

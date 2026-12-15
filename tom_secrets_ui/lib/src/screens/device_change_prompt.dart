@@ -16,6 +16,7 @@ import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../state/service_connection.dart';
+import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart';
@@ -168,7 +169,7 @@ class _DeviceChangePromptState
                         ),
                         'text',
                       )
-                    : tomSecretsDescribeAdminError(error),
+                    : tomSecretsText(tomSecretsDescribeAdminError(error)),
                 textKey: const Key('tsm-devicechange-error'),
               ),
             ],

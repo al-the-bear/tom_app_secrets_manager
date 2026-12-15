@@ -901,7 +901,7 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                 TomSecretsErrorText(
                   error.kind == 'not_found'
                       ? text('approval.endedMessage', 'text')
-                      : tomSecretsDescribeAdminError(error),
+                      : tomSecretsText(tomSecretsDescribeAdminError(error)),
                 ),
             ],
           ),

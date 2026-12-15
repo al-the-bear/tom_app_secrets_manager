@@ -176,7 +176,7 @@ void main() {
     m
       ..byPairing = true
       ..host = 'newdesk';
-    expect(m.blocker, contains('Receive the pairing'));
+    expect(inPackageText(m.blocker), contains('Receive the pairing'));
     final (w, code) = await window();
     m
       ..pairAddress = '127.0.0.1:${w.port}'
@@ -186,7 +186,7 @@ void main() {
     expect((await w.result).receiver, 'newdesk');
     expect(m.receipt!.giver, 'mbp');
     expect(Directory(firstRun.dataDirectory).existsSync(), isFalse);
-    expect(m.blocker, 'Type the master password.');
+    expect(inPackageText(m.blocker), 'Type the master password.');
     m.password = demoPassword;
     m.next();
     expect(m.step, TomSecretsFirstRunStep.machine, reason: 'no protection');
@@ -234,8 +234,8 @@ void main() {
     await m.setUp();
     expect(m.busy, isFalse, reason: 'the spinner ends');
     expect(m.step, TomSecretsFirstRunStep.machine);
-    expect(m.error, contains('The setup failed'));
-    expect(m.error, contains('keychain write refused'));
+    expect(inPackageText(m.error), contains('The setup failed'));
+    expect(inPackageText(m.error), contains('keychain write refused'));
     expect(
       File('${firstRun.dataDirectory}/bootstrap.yaml').existsSync(),
       isFalse,
@@ -261,7 +261,7 @@ void main() {
       ..pairCode = code.text
       ..pairLink = '0.0.0.0:47731';
     await m.receive();
-    expect(m.error, contains('every interface'));
+    expect(inPackageText(m.error), contains('every interface'));
     expect(m.receipt, isNull);
 
     m.pairLink = ' 10.8.0.6:47731 ';
@@ -292,11 +292,11 @@ void main() {
           : '${code.number}-$second-$first';
     await m.receive();
     await failed;
-    expect(m.error, startsWith('Wrong code'));
+    expect(inPackageText(m.error), startsWith('Wrong code'));
     expect(m.receipt, isNull);
     m.pairAddress = 'no port';
     await m.receive();
-    expect(m.error, contains('host:port'));
+    expect(inPackageText(m.error), contains('host:port'));
   });
 
   test(
@@ -355,8 +355,8 @@ void main() {
           ..byPairing = true
           ..pairCode = '7-guitar-orbit';
     await m.receive();
-    expect(m.error, contains('No machine on this network'));
-    expect(m.error, contains('VPN'));
+    expect(inPackageText(m.error), contains('No machine on this network'));
+    expect(inPackageText(m.error), contains('VPN'));
     const twin = TomSecretsPairingAdvert(
       device: 'a',
       number: 7,
@@ -366,14 +366,14 @@ void main() {
     await lan.advertise(twin);
     await lan.advertise(twin);
     await m.receive();
-    expect(m.error, contains('More than one machine'));
+    expect(inPackageText(m.error), contains('More than one machine'));
     final without =
         TomSecretsFirstRunModel(firstRun: firstRun, connection: connection)
           ..byPairing = true
           ..pairCode = '7-guitar-orbit';
     expect(without.canFind, isFalse);
     await without.receive();
-    expect(without.error, contains('Type the other machine'));
+    expect(inPackageText(without.error), contains('Type the other machine'));
   });
 
   testWidgets('the wizard: Pair with another desktop, then the last step '

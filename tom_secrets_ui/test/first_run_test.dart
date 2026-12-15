@@ -120,10 +120,10 @@ void main() {
       expect(m.localPath, '${dir.path}/data${sep}vaults${sep}primary.kdbx');
       m.localPath = '${dir.path}/vaults/primary.kdbx';
       m.password = 'short';
-      expect(m.blocker, contains('at least'));
+      expect(inPackageText(m.blocker), contains('at least'));
       m.password = demoPassword;
       m.repeat = 'other';
-      expect(m.blocker, 'The two passwords differ.');
+      expect(inPackageText(m.blocker), 'The two passwords differ.');
       m.repeat = demoPassword;
       expect(m.blocker, isNull);
       m.next();
@@ -139,7 +139,7 @@ void main() {
       m
         ..host = 'Not Valid'
         ..changed();
-      expect(m.blocker, contains('host name'));
+      expect(inPackageText(m.blocker), contains('host name'));
       m
         ..host = 'demo-host'
         ..defaultEnvironment = 'prod'
@@ -208,7 +208,7 @@ void main() {
       expect(m.step, TomSecretsFirstRunStep.machine);
       await m.setUp();
       expect(m.step, TomSecretsFirstRunStep.primary);
-      expect(m.error, contains('does not open'));
+      expect(inPackageText(m.error), contains('does not open'));
       expect(File(firstRun.bootstrapPath).existsSync(), isFalse);
       expect(host.starts, 0);
     });
@@ -224,7 +224,7 @@ void main() {
       m.next();
       expect(m.step, TomSecretsFirstRunStep.protection);
       expect(m.openIsOuter, isTrue);
-      expect(m.blocker, contains('repository key'));
+      expect(inPackageText(m.blocker), contains('repository key'));
       m
         ..openRepositoryKey = TomSecretsRepositoryKey.generate().toBase64()
         ..changed();
@@ -242,7 +242,7 @@ void main() {
             ..repository = 'demo-vaults'
             ..password = demoPassword
             ..repeat = demoPassword;
-      expect(m.blocker, contains('Check the repository'));
+      expect(inPackageText(m.blocker), contains('Check the repository'));
       await expectLater(
         m.checkGitHub(),
         throwsA(isA<TomTokenRequiredException>()),

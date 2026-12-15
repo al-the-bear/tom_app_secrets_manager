@@ -17,6 +17,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_core_storage/settings.dart'
     show TomSecretStore, TomSecretStoreException;
 import 'package:tom_secrets_client/admin.dart';
@@ -104,14 +105,22 @@ final class TomSecretsDesktopRemoteServices
     implements TomSecretsRemoteServices {
   /// The remote services kept in [preferences], this device's link key in
   /// [keychain] (null: none answers, nothing can be paired), its name
-  /// [device] (default the host name).
+  /// [device] (default the host name). Its texts and those of its hosts
+  /// ([TomSecretsRemoteServiceHost]) are read under the scope current now
+  /// (the app constructs it in `tomSecretsDesktopScope`), or by [texts].
   TomSecretsDesktopRemoteServices({
     required this.preferences,
     required this.keychain,
     String? device,
     DateTime Function()? clock,
+    TomTexts? texts,
   }) : device = device ?? Platform.localHostname.split('.').first,
+       texts = texts ?? TomTexts(),
        _clock = clock ?? DateTime.now;
+
+  /// Reads the texts of pairing and of the remote services' hosts
+  /// (`remoteService.*`).
+  final TomTexts texts;
 
   /// The preferences key of the services paired (a JSON list).
   static const String key = 'service.remotes';
@@ -192,8 +201,10 @@ final class TomSecretsDesktopRemoteServices
     final at = tomSecretsSplitAddress(address);
     if (at == null || at.port < 1) {
       throw TomSecretsRemotePairingException(
-        'The address is <address>:<port>, as tsm remote pair prints it, '
-        'not "$address".',
+        texts.text(
+          'remoteService.addressMessage.text',
+          params: {'address': address},
+        ),
       );
     }
     final TomSecretsPairingCode parsed;
@@ -201,15 +212,13 @@ final class TomSecretsDesktopRemoteServices
       parsed = TomSecretsPairingCode.parse(code);
     } on FormatException {
       throw TomSecretsRemotePairingException(
-        'The code is <number>-<word>-<word>, as tsm remote pair prints it, '
-        'not "$code".',
+        texts.text('remoteService.codeMessage.text', params: {'code': code}),
       );
     }
     final me = await linkKey(create: true);
     if (me == null) {
-      throw const TomSecretsRemotePairingException(
-        'Pairing with a remote service keeps a key in the system keychain, '
-        'which does not answer.',
+      throw TomSecretsRemotePairingException(
+        texts.text('remoteService.keychainMessage.text'),
       );
     }
     final paired = await () async {
@@ -222,13 +231,19 @@ final class TomSecretsDesktopRemoteServices
           linkKey: me.publicKey,
         );
       } on TomSecretsPairingException catch (e) {
+        final params = {'address': address, 'error': e.message};
         throw TomSecretsRemotePairingException(switch (e.failure) {
-          TomSecretsPairingFailure.wrongCode =>
-            'The code is wrong; it pairs no more: run tsm remote pair again.',
-          TomSecretsPairingFailure.closed =>
-            'The service at $address did not answer, or no pairing window '
-                'is open there (tsm remote pair): ${e.message}',
-          _ => 'The pairing failed: ${e.message}',
+          TomSecretsPairingFailure.wrongCode => texts.text(
+            'remoteService.wrongCodeMessage.text',
+          ),
+          TomSecretsPairingFailure.closed => texts.text(
+            'remoteService.closedMessage.text',
+            params: params,
+          ),
+          _ => texts.text(
+            'remoteService.pairingFailedMessage.text',
+            params: params,
+          ),
         });
       }
     }();
@@ -319,12 +334,14 @@ final class TomSecretsRemoteServiceHost implements TomSecretsServiceHost {
   Future<TomSecretsAdminClient> connect() async {
     final record = remotes.record(id);
     if (record == null) {
-      throw TomSecretsLinkException('this service is no longer paired');
+      throw TomSecretsLinkException(
+        remotes.texts.text('remoteService.notPairedMessage.text'),
+      );
     }
     final me = await remotes.linkKey();
     if (me == null) {
       throw TomSecretsLinkException(
-        'this device\'s remote admin key is not in the system keychain',
+        remotes.texts.text('remoteService.noLinkKeyMessage.text'),
       );
     }
     final at = tomSecretsSplitAddress(record.info.address)!;
@@ -346,25 +363,31 @@ final class TomSecretsRemoteServiceHost implements TomSecretsServiceHost {
 
   @override
   Future<TomSecretsAttach> attach() async {
-    final address = remotes.record(id)?.info.address ?? 'its address';
+    // Without a record the texts say "its address".
+    final address = remotes.record(id)?.info.address;
+    final texts = remotes.texts;
     try {
       return TomSecretsAttached(TomSecretsAdminClientChannel(await connect()));
     } on TomSecretsLinkException catch (e) {
       return TomSecretsServiceStartFailed(
-        'The service at $address did not take this device\'s link '
-        '(${e.message}). Is it running with remote admin on, and is this '
-        'device still paired (tsm remote list there)?',
+        texts.text(
+          'remoteService.linkRefusedMessage.text',
+          params: {'address': address, 'error': e.message},
+        ),
       );
     } on TomSecretsAdminException catch (e) {
+      final params = {'address': address, 'error': e.message};
       if (e.kind == tomSecretsServiceKeyChanged ||
           e.kind == 'service_impostor') {
         return TomSecretsServiceKeyChanged(
-          'The service at $address presents another identity than the one '
-          'paired: ${e.message}',
+          texts.text(
+            'remoteService.identityChangedMessage.text',
+            params: params,
+          ),
         );
       }
       return TomSecretsServiceStartFailed(
-        'The service at $address refused: ${e.message}',
+        texts.text('remoteService.refusedMessage.text', params: params),
       );
     }
   }
@@ -374,8 +397,8 @@ final class TomSecretsRemoteServiceHost implements TomSecretsServiceHost {
 
   @override
   Future<TomSecretsAttach> claim(String password, {Uint8List? keyFile}) async =>
-      const TomSecretsCannotStart(
-        'A remote service is unlocked with its master password, not claimed.',
+      TomSecretsCannotStart(
+        remotes.texts.text('remoteService.claimMessage.text'),
       );
 
   @override

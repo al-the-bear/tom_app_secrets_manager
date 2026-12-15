@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart';
 import '../ports/desktop_ports.dart' show TomSecretsPreferences;
 import '../ports/service_host.dart';
 import 'service_connection.dart';
+import 'text_ref.dart';
 
 /// A service the app used before: its [kind], when it was last used, and
 /// the [words] of its identity when known.
@@ -98,14 +99,15 @@ class TomSecretsServiceChoice extends ChangeNotifier {
   final DateTime Function() _clock;
 
   bool _asking = false;
-  String? _reason;
+  TomSecretsTextRef? _reason;
   bool _usingRemembered = false;
 
   /// Whether the start-up choice is shown.
   bool get asking => _asking;
 
-  /// Why it is shown again (a remembered service that failed), or null.
-  String? get reason => _reason;
+  /// Why it is shown again (a remembered service that failed): the
+  /// service's own message, or that it did not answer; null otherwise.
+  TomSecretsTextRef? get reason => _reason;
 
   /// The kind in use.
   TomSecretsServiceKind get current => switching.kind;
@@ -267,15 +269,20 @@ class TomSecretsServiceChoice extends ChangeNotifier {
 
   /// [kind] in words: the app's own service, this machine's running
   /// service, the remote service by its name and address.
-  String nameOf(TomSecretsServiceKind kind) {
-    if (kind == TomSecretsServiceKind.inApp) return 'the app\'s own service';
+  TomSecretsTextRef nameOf(TomSecretsServiceKind kind) {
+    if (kind == TomSecretsServiceKind.inApp) {
+      return (id: 'serviceChoice.names.ownMessage', params: const {});
+    }
     if (kind == TomSecretsServiceKind.local) {
-      return 'this machine\'s running service';
+      return (id: 'serviceChoice.names.localMessage', params: const {});
     }
     final remote = remoteOf(kind);
     return remote == null
-        ? 'a remote service'
-        : 'the service on ${remote.service} (${remote.address})';
+        ? (id: 'serviceChoice.names.remoteMessage', params: const {})
+        : (
+            id: 'serviceChoice.names.remoteNamedMessage',
+            params: {'service': remote.service, 'address': remote.address},
+          );
   }
 
   /// Keeps the choice from being remembered: the app asks at the next
@@ -294,7 +301,7 @@ class TomSecretsServiceChoice extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _ask(String? reason) {
+  void _ask(TomSecretsTextRef? reason) {
     _asking = true;
     _reason = reason;
     notifyListeners();
@@ -350,7 +357,12 @@ class TomSecretsServiceChoice extends ChangeNotifier {
     };
     if (!failed.contains(phase)) return;
     _usingRemembered = false;
-    _ask(connection.message ?? 'The service did not answer.');
+    final message = connection.message;
+    _ask(
+      message != null
+          ? tomSecretsLiteral(message)
+          : (id: 'serviceChoice.choice.noAnswerMessage', params: const {}),
+    );
   }
 
   @override

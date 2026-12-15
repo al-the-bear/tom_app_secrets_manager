@@ -179,11 +179,11 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
           id: 'biometric',
           child: SwitchListTile(
             key: const Key('tsm-mobile-setting-biometric'),
-            title: Text('Unlock with ${os.label}'),
+            title: Text('Unlock with ${tomSecretsUiText(os.label)}'),
             subtitle: Text(
               !os.offered
-                  ? '${os.label} is not set up on this device.'
-                  : '${os.gateOnly ? 'The master password is kept in the keychain behind ${os.label}.' : 'The master password is kept under a key only ${os.label} releases.'} '
+                  ? '${tomSecretsUiText(os.label)} is not set up on this device.'
+                  : '${os.gateOnly ? 'The master password is kept in the keychain behind ${tomSecretsUiText(os.label)}.' : 'The master password is kept under a key only ${tomSecretsUiText(os.label)} releases.'} '
                         'It unlocks after the app was closed too, so you seldom '
                         'type the master password and may forget it: type it '
                         'now and then.',
@@ -202,7 +202,7 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
         if (os.message case final m?)
           Padding(
             padding: EdgeInsets.symmetric(horizontal: TomSecretsSpacing.l),
-            child: Text(m),
+            child: Text(tomSecretsUiText(m)),
           ),
         const Divider(),
         Padding(
@@ -388,9 +388,10 @@ class _SettingsState extends State<TomSecretsMobileSettingsView> {
         ),
         // Its key for its slot in the vaults with per-device keys, which a
         // desktop sets by hand when the phone's record has none.
-        const TomSecretsSetting(
+        TomSecretsSetting(
           id: 'device-key',
-          child: TomSecretsDeviceKeyTile(),
+          // tom_secrets_ui's tile, constructed in its mount (`ui`).
+          child: tomSecretsUiScope.runInScope(TomSecretsDeviceKeyTile.new),
         ),
         const TomSecretsSetting(
           id: 'kept',

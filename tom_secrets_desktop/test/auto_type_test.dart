@@ -11,29 +11,34 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_secrets_desktop/tom_secrets_desktop.dart';
+import 'package:tom_secrets_ui/tom_secrets_ui.dart' show tomSecretsText;
+
+import 'support/scope.dart';
 
 void main() {
   test('Linux: Wayland and a missing display are named, X11 passes', () {
+    String? why(Map<String, String> environment) {
+      final ref = tomSecretsX11Unavailable(environment);
+      return ref == null ? null : inPackage(() => tomSecretsText(ref));
+    }
+
     expect(
-      tomSecretsX11Unavailable({
-        'XDG_SESSION_TYPE': 'wayland',
-        'DISPLAY': ':0',
-      }),
+      why({'XDG_SESSION_TYPE': 'wayland', 'DISPLAY': ':0'}),
       contains('Wayland'),
     );
-    expect(
-      tomSecretsX11Unavailable({'WAYLAND_DISPLAY': 'wayland-0'}),
-      contains('Wayland'),
-    );
-    expect(tomSecretsX11Unavailable({}), contains('No X11 display'));
+    expect(why({'WAYLAND_DISPLAY': 'wayland-0'}), contains('Wayland'));
+    expect(why({}), contains('No X11 display'));
     expect(
       tomSecretsX11Unavailable({'XDG_SESSION_TYPE': 'x11', 'DISPLAY': ':0'}),
       isNull,
     );
-    final keyboard = TomSecretsX11Keyboard.open(
-      environment: {'XDG_SESSION_TYPE': 'wayland'},
+    final keyboard = inPackage(
+      () => TomSecretsX11Keyboard.open(
+        environment: {'XDG_SESSION_TYPE': 'wayland'},
+      ),
     );
     expect(keyboard.support().available, isFalse);
+    expect(tomSecretsText(keyboard.support().reason!), contains('Wayland'));
     expect(keyboard.activeWindow(), isNull);
   });
 

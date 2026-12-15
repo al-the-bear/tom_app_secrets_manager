@@ -191,17 +191,25 @@ The platform code is in `macos/` (Swift, the channels
 ## Usage
 
 The app's composition root fills the host from this package (shortened from
-`tom_secrets_app/lib/main.dart`):
+`tom_secrets_app/lib/main.dart`). The package's texts are in
+`lib/resources/tom_secrets_desktop_en.json`, which the app mounts under the
+scope `desktop` (`tomSecretsDesktopScope`): the components that show text
+(the service hosts, the remote services, the keyboards, the QR sources, the
+file dialogs, AutoFill, the passkey plugin, the notifications) read it under
+the scope they are constructed in, so the app constructs them in it
+(`tomSecretsDesktopTexts()` for the functions it calls later):
 
 ```dart
+T inDesktop<T>(T Function() body) => tomSecretsDesktopScope.runInScope(body);
+
 final window = await TomSecretsPluginWindow.create(
   title: 'Tom Secrets Manager',
   hidden: false,
   hideOnClose: true,
 );
-const files = TomSecretsDesktopFiles();
+final files = inDesktop(TomSecretsDesktopFiles.new);
 final host = TomSecretsHost(
-  service: TomSecretsDesktopServiceHost(),
+  service: inDesktop(TomSecretsDesktopServiceHost.new),
   tray: TomSecretsPluginTray(),
   window: window,
   captureGuard: TomSecretsPlatformCaptureGuard(),
@@ -213,7 +221,7 @@ final host = TomSecretsHost(
   printer: const TomSecretsDesktopPrinter(),
   openUrl: tomSecretsDesktopOpenUrl,
   clipboard: tomSecretsDesktopClipboard(),
-  qrSources: TomSecretsDesktopQrSources(),
+  qrSources: inDesktop(TomSecretsDesktopQrSources.new),
   pairingDiscovery: const TomSecretsBonsoirPairingDiscovery(),
 );
 runApp(TomSecretsApp(host: host));

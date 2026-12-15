@@ -31,6 +31,7 @@ import 'package:tom_core_kernel/tom_core_kernel.dart';
 import 'package:tom_flutter_ui/tom_flutter_ui.dart'
     show TomAuthorizationScope, TomThemeScope;
 
+import 'state/text_ref.dart';
 import 'widgets/style.dart' show tomSecretsTomTheme;
 
 /// The scope `tom_secrets_ui` is mounted under in both apps (`ui` in their
@@ -39,6 +40,11 @@ final TomScope tomSecretsUiScope = TomScopeBase(
   scopeId: 'ui',
   parentScope: null,
 );
+
+/// [ref] rendered under [tomSecretsUiScope]: for an app's own code that
+/// shows a text of tom_secrets_ui outside the package's widgets.
+String tomSecretsUiText(TomSecretsTextRef ref) =>
+    tomSecretsUiScope.runInScope(() => tomSecretsText(ref));
 
 /// The assembled texts file of [app] in [language], as the app's assets
 /// hold it.

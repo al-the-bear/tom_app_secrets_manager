@@ -393,21 +393,22 @@ Iterable<(KdbxGroup, List<String>)> _walk(
   }
 }
 
-/// What a group named [name] is, when it is an overlay group.
-String tomSecretsOverlayGroupNotice(String name) =>
-    '$name is an overlay group: its entries are edited in an entry\'s '
-    'overlay editor, and the tree hides it.';
+/// What a group named [name] is, when it is an overlay group: a text
+/// reference to render with `tomSecretsText` where it is shown.
+TomSecretsTextRef tomSecretsOverlayGroupNotice(String name) =>
+    (id: 'vaults.overlayNotice.overlayGroupMessage', params: {'name': name});
 
 /// Tells the user that the group [name] just created or renamed is an
 /// overlay group, with a way to show the overlay groups.
 void _tellIfOverlay(BuildContext context, String name) {
   if (!tomSecretsIsOverlayGroup(name) || !context.mounted) return;
   final session = context.read<TomSecretsSession>();
+  final texts = tomSecretsInScopeOf(context, TomTexts.new);
   tomShowNotice(
     ScaffoldMessenger.maybeOf(context),
     kind: 'vault-change',
     key: const Key('tsm-overlay-group-notice'),
-    message: tomSecretsOverlayGroupNotice(name),
+    message: tomSecretsText(tomSecretsOverlayGroupNotice(name), texts),
     action: session.showOverlayGroups
         ? null
         : tomSecretsInScopeOf(
@@ -483,15 +484,18 @@ Future<void> tomSecretsGuarded(
   Future<void> Function() f,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
+  // The notice's texts, under the scope of the component that runs [f].
+  final texts = tomSecretsInScopeOf(context, TomTexts.new);
   try {
     await f();
   } on TomSecretsAdminException catch (e) {
+    final message = tomSecretsText(tomSecretsDescribeAdminError(e), texts);
     tomShowNotice(
       messenger,
       kind: 'vault-change',
-      message: tomSecretsDescribeAdminError(e),
+      message: message,
       // An error can be copied (tsm_ux15).
-      action: tomSecretsCopyAction(tomSecretsDescribeAdminError(e)),
+      action: tomSecretsCopyAction(message, texts),
     );
   }
 }
@@ -518,7 +522,7 @@ class _GroupTree extends TomStatelessWidget {
             dense: true,
             leading: const Icon(Icons.error_outline),
             title: Text(failure.store),
-            subtitle: Text(failure.message),
+            subtitle: Text(tomSecretsText(failure.message)),
           ),
         for (final store in waiting)
           ListTile(
@@ -670,7 +674,10 @@ class _VaultHeader extends TomStatelessWidget {
                         .read<TomSecretsServiceConnection>()
                         .keepsUnwritten &&
                     !state!.keyChanged,
-                'reason': state!.offlineReason,
+                'reason': switch (state!.offlineReason) {
+                  final why? => tomSecretsText(why),
+                  null => null,
+                },
                 'age': state!.fetchedAt == null
                     ? null
                     : tomSecretsText(tomSecretsAge(state!.fetchedAt!)),
@@ -1229,31 +1236,51 @@ String tomSecretsTypeName(TomSecretsEntryType type) =>
 /// uniform view (BP-25): in the vault-aware view a system vault's entry shows
 /// its key, the dimensions it is bound in and which clients read it and
 /// when, a personal or shared vault's entry its login and URL; the uniform
-/// view shows every one of them the entry has.
-List<String> tomSecretsEntryDetails(
+/// view shows every one of them the entry has. Text references: render each
+/// with [tomSecretsText] where it is shown (a key or a login is a
+/// literal, `tomSecretsLiteral`).
+List<TomSecretsTextRef> tomSecretsEntryDetails(
   TomSecretsSession session,
   TomSecretsEntryView view,
 ) {
   final system = session.kindOf(view.ref.store) == TomSecretsVaultKind.system;
   final login = [
-    if (view.userName.isNotEmpty) view.userName,
-    if (view.url.isNotEmpty) view.url,
+    if (view.userName.isNotEmpty) tomSecretsLiteral(view.userName),
+    if (view.url.isNotEmpty) tomSecretsLiteral(view.url),
   ];
   if (session.vaultAware && !system) {
-    return login.isEmpty && view.key != null ? [view.key!] : login;
+    return login.isEmpty && view.key != null
+        ? [tomSecretsLiteral(view.key!)]
+        : login;
   }
   final indexed = session.indexedOf(view.ref);
   final readers = indexed == null
       ? const <TomSecretsGrantUse>[]
       : session.resolution.readersOf(indexed);
   final last = readers.map((r) => r.lastUsed).nonNulls.firstOrNull;
-  final machine = [
-    if (view.key case final key?) key else if (session.vaultAware) '(no key)',
+  final machine = <TomSecretsTextRef>[
+    if (view.key case final key?)
+      tomSecretsLiteral(key)
+    else if (session.vaultAware)
+      (id: 'vaults.details.noKeyMessage', params: const {}),
     if (indexed != null && indexed.bindings.isNotEmpty)
-      'bound ${[for (final MapEntry(:key, :value) in indexed.bindings.entries) '$key:$value'].join(',')}',
+      (
+        id: 'vaults.details.boundMessage',
+        params: {
+          'bindings': [
+            for (final MapEntry(:key, :value) in indexed.bindings.entries)
+              '$key:$value',
+          ].join(','),
+        },
+      ),
     if (readers.isNotEmpty)
-      '${readers.length} client${readers.length == 1 ? '' : 's'}'
-          '${last == null ? ', not used yet' : ', last ${tomSecretsText(tomSecretsAge(last))}'}',
+      (
+        id: 'vaults.details.readersMessage',
+        params: {
+          'count': readers.length,
+          'lastUsed': last == null ? null : tomSecretsAge(last),
+        },
+      ),
   ];
   return session.vaultAware ? machine : [...login, ...machine];
 }
@@ -1288,9 +1315,10 @@ Future<void> tomSecretsNewEntry(
     tomShowNotice(
       ScaffoldMessenger.maybeOf(context),
       kind: 'vault-change',
-      message:
-          'This is an overlay group: an overlay is made in an entry\'s '
-          'overlay editor. Choose another group for the new entry.',
+      message: tomSecretsInScopeOf(
+        context,
+        () => TomTexts().text('vaults.newEntry.overlayGroupMessage.text'),
+      ),
     );
     return;
   }
@@ -1298,9 +1326,10 @@ Future<void> tomSecretsNewEntry(
     tomShowNotice(
       ScaffoldMessenger.maybeOf(context),
       kind: 'vault-change',
-      message:
-          'This group is the app\'s own and read-only: choose another '
-          'group for the new entry.',
+      message: tomSecretsInScopeOf(
+        context,
+        () => TomTexts().text('vaults.newEntry.productGroupMessage.text'),
+      ),
     );
     return;
   }
@@ -1509,7 +1538,9 @@ class _EntryRow extends TomStatelessWidget {
     final session = context.read<TomSecretsSession>();
     final expires = view.expires;
     final now = DateTime.now();
-    final details = tomSecretsEntryDetails(session, view);
+    final details = [
+      for (final d in tomSecretsEntryDetails(session, view)) tomSecretsText(d),
+    ];
     final hasTotp = TomSecretsTotp.fromEntry(view.entry) != null;
     final showTotp =
         hasTotp &&

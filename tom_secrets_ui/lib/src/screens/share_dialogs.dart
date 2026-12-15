@@ -17,6 +17,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
@@ -25,6 +26,7 @@ import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 import '../ports/desktop_ports.dart';
 import '../state/session_state.dart';
 import '../state/shares.dart';
+import '../state/text_ref.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
@@ -32,14 +34,22 @@ import 'vault_browser.dart' show tomSecretsPickGroup, tomSecretsTypeName;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
 import '../widgets/actions.dart';
 
-String _describe(Object e) => switch (e) {
+/// Why reading, sending or importing a share failed, for people: a text of
+/// the dialogs or the service's error as the app words it, else the message
+/// the failing package wrote (a runtime text, i18n.md § 9).
+TomSecretsTextRef _describe(Object e) => switch (e) {
   TomSecretsAdminException() => tomSecretsDescribeAdminError(e),
-  TomSecretsAgeException(reason: TomSecretsAgeFailure.noMatch) =>
-    'this share is not for your member key, or the passphrase is wrong',
-  TomSecretsAgeException(:final message) => 'the share is damaged: $message',
-  TomSecretsShareException(:final message) => message,
-  StateError(:final message) => message,
-  _ => '$e',
+  TomSecretsAgeException(reason: TomSecretsAgeFailure.noMatch) => (
+    id: 'shareDialogs.problems.notForYouMessage',
+    params: const {},
+  ),
+  TomSecretsAgeException(:final message) => (
+    id: 'shareDialogs.problems.damagedMessage',
+    params: {'message': message},
+  ),
+  TomSecretsShareException(:final message) => tomSecretsLiteral(message),
+  StateError() => tomSecretsStateRefusal(e),
+  _ => tomSecretsLiteral('$e'),
 };
 
 /// How a share is protected.
@@ -65,12 +75,13 @@ class _ShareDialog extends TomStatefulWidget {
 
 class _ShareDialogState extends TomState<_ShareDialog> {
   late final _actions = TomSecretsActions(widget.constructionScope);
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
   var _protection = _Protection.members;
   final Set<String> _chosen = {};
   String? _classical;
   final _passphrase = TextEditingController();
   bool _busy = false;
-  String? _error;
+  TomSecretsTextRef? _error;
   Uint8List? _file;
 
   /// The same share without its signature, for the QR code when the signed
@@ -152,7 +163,7 @@ class _ShareDialogState extends TomState<_ShareDialog> {
     tomShowNotice(
       messenger,
       kind: 'share-copied',
-      message: 'The share is on the clipboard: paste it into a message.',
+      message: _texts.text('shareDialogs.share.copiedMessage.text'),
     );
   }
 
@@ -369,7 +380,10 @@ class _ShareDialogState extends TomState<_ShareDialog> {
         },
         if (_error != null) ...[
           SizedBox(height: TomSecretsSpacing.s),
-          TomSecretsErrorText(_error!, textKey: const Key('tsm-share-error')),
+          TomSecretsErrorText(
+            tomSecretsText(_error!),
+            textKey: const Key('tsm-share-error'),
+          ),
         ],
         if (_busy) const LinearProgressIndicator(),
       ],
@@ -477,7 +491,7 @@ class _ShareDialogState extends TomState<_ShareDialog> {
             key: const Key('tsm-share-no-qr'),
             style: theme.textTheme.bodySmall,
           ),
-        if (_error != null) TomSecretsErrorText(_error!),
+        if (_error != null) TomSecretsErrorText(tomSecretsText(_error!)),
       ],
     );
   }
@@ -513,7 +527,7 @@ class _ImportShareDialogState extends TomState<_ImportShareDialog> {
   Uint8List? _bytes;
   TomSecretsShare? _share;
   bool _busy = false;
-  String? _error;
+  TomSecretsTextRef? _error;
 
   /// Whether the pasted text was no share (said in [buildContent]).
   bool _notAShare = false;
@@ -525,6 +539,7 @@ class _ImportShareDialogState extends TomState<_ImportShareDialog> {
     if (p != null) {
       _bytes = p.bytes;
       _share = p.share;
+      // Why it does not open, as the session words it.
       _error = p.problem;
     }
   }
@@ -674,7 +689,7 @@ class _ImportShareDialogState extends TomState<_ImportShareDialog> {
     final member = share == null ? null : session.shareTrust(share).member;
     return TomAlertDialog(
       tomId: 'shareDialogs.importShare.importDialog',
-      params: {'title': inbox?.title},
+      params: {'title': inbox == null ? null : tomSecretsText(inbox.title)},
       key: const Key('tsm-import-share-dialog'),
       content: SizedBox(
         width: 520,
@@ -803,7 +818,7 @@ class _ImportShareDialogState extends TomState<_ImportShareDialog> {
               if (_error != null || _notAShare) ...[
                 SizedBox(height: TomSecretsSpacing.s),
                 TomSecretsErrorText(
-                  _error ??
+                  (_error == null ? null : tomSecretsText(_error!)) ??
                       TomCtr.text(
                         TomCtr.resolvePath(
                           'shareDialogs.importShare.notAShareMessage',
@@ -863,7 +878,8 @@ class TomSecretsSharesSection extends TomStatelessWidget {
   TomSecretsSharesSection({super.key});
 
   Future<void> _import(
-    BuildContext context, [
+    BuildContext context,
+    TomTexts texts, [
     TomSecretsInboxPackage? package,
   ]) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -872,7 +888,7 @@ class TomSecretsSharesSection extends TomStatelessWidget {
     tomShowNotice(
       messenger,
       kind: 'share-imported',
-      message: n == 1 ? '1 entry imported.' : '$n entries imported.',
+      message: texts.count('shareDialogs.shares.importedMessage', n),
     );
   }
 
@@ -881,6 +897,8 @@ class TomSecretsSharesSection extends TomStatelessWidget {
     final session = context.watch<TomSecretsSession>();
     final inbox = session.inbox;
     final actions = TomSecretsActions();
+    // The notices' texts, read under this section's scope.
+    final texts = TomTexts();
     return TomSecretsSection(
       key: const Key('tsm-shares'),
       title: TomCtr.text(
@@ -895,7 +913,7 @@ class TomSecretsSharesSection extends TomStatelessWidget {
         icon: const Icon(Icons.download_rounded),
         onPressed: actions.trigger(
           'shareDialogs.shares.importButton',
-          () => _import(context),
+          () => _import(context, texts),
         ),
       ),
       children: [
@@ -918,14 +936,16 @@ class TomSecretsSharesSection extends TomStatelessWidget {
                     ? Icons.password_rounded
                     : Icons.mail_outline,
               ),
-              title: Text(p.title),
+              title: Text(tomSecretsText(p.title)),
               subtitle: TomText(
                 tomId: 'shareDialogs.shares.packageText',
                 params: {
                   'vault': p.store,
                   'day': p.day?.toIso8601String().substring(0, 10),
                   'passphrase': p.passphrase,
-                  'problem': p.problem,
+                  'problem': p.problem == null
+                      ? null
+                      : tomSecretsText(p.problem!),
                 },
               ),
               trailing: TomTextButton(
@@ -933,7 +953,7 @@ class TomSecretsSharesSection extends TomStatelessWidget {
                 key: Key('tsm-inbox-open-${p.name}'),
                 onPressed: actions.trigger(
                   'shareDialogs.shares.openButton',
-                  () => _import(context, p),
+                  () => _import(context, texts, p),
                 ),
               ),
             ),

@@ -10,7 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
-    show TomSecretsSpacing, tomSecretsChoosePasskeyVault;
+    show TomSecretsSpacing, tomSecretsChoosePasskeyVault, tomSecretsUiScope;
 
 import 'mobile_autofill.dart';
 import 'mobile_engine.dart';
@@ -117,6 +117,7 @@ class _PasskeyAnswerState extends State<TomSecretsPasskeyAnswer> {
                 rpId: passkey.relyingParty,
                 userName: passkey.userName,
                 vaults: vaults,
+                scope: tomSecretsUiScope,
               )
             : null,
       ),

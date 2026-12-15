@@ -20,6 +20,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show TomSecretsAutoTypeModifier;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
@@ -135,7 +136,8 @@ int _onXError(Pointer<Void> display, Pointer<Uint8> event) {
 
 /// Hotkeys on X11: `XGrabKey` on the root window (also with Caps Lock and
 /// Num Lock held), the key events read every 100 ms on a display connection
-/// of its own.
+/// of its own. Its refusals are read under the scope it was opened in
+/// (`autoType.*Message`).
 final class TomSecretsX11Hotkeys implements TomSecretsHotkeys {
   TomSecretsX11Hotkeys._(this._x11, this._display);
 
@@ -161,6 +163,7 @@ final class TomSecretsX11Hotkeys implements TomSecretsHotkeys {
 
   final DynamicLibrary _x11;
   final Pointer<Void> _display;
+  final TomTexts _texts = TomTexts();
   final Map<String, (int keycode, int modifiers, void Function())> _keys = {};
   Timer? _poll;
 
@@ -241,7 +244,11 @@ final class TomSecretsX11Hotkeys implements TomSecretsHotkeys {
   ) async {
     await unregister(id);
     final keycode = _keysymToKeycode(_display, _keysymOf(hotkey.key));
-    if (keycode == 0) throw StateError('no key for ${hotkey.key}');
+    if (keycode == 0) {
+      throw StateError(
+        _texts.text('autoType.noKeyMessage.text', params: {'key': hotkey.key}),
+      );
+    }
     final mask = _maskOf(hotkey.modifiers);
     final root = _root(_display);
     _xError = 0;
@@ -254,7 +261,12 @@ final class TomSecretsX11Hotkeys implements TomSecretsHotkeys {
         _ungrab(_display, keycode, mask | extra, root);
       }
       _sync(_display, 0);
-      throw StateError('another program holds $hotkey');
+      throw StateError(
+        _texts.text(
+          'autoType.hotkeyTakenMessage.text',
+          params: {'hotkey': hotkey},
+        ),
+      );
     }
     _keys[id] = (keycode, mask, onPressed);
     _poll ??= Timer.periodic(const Duration(milliseconds: 100), (_) => _read());

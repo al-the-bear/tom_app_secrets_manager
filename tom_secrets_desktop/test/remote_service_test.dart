@@ -28,6 +28,8 @@ import 'package:tom_secrets_service/tom_secrets_service.dart'
         TomSecretsServiceConfig;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
+import 'support/scope.dart';
+
 const _password = 'primary-demo-pw';
 
 const _argon2 = KdbxArgon2(
@@ -106,10 +108,12 @@ void main() {
 
     preferences = TomSecretsMemoryPreferences();
     keychain = TomInMemorySecretStore();
-    remotes = TomSecretsDesktopRemoteServices(
-      preferences: preferences,
-      keychain: () async => keychain,
-      device: 'desk',
+    remotes = inPackage(
+      () => TomSecretsDesktopRemoteServices(
+        preferences: preferences,
+        keychain: () async => keychain,
+        device: 'desk',
+      ),
     );
   });
 
@@ -195,10 +199,12 @@ void main() {
   });
 
   test('without a keychain nothing is paired', () async {
-    final none = TomSecretsDesktopRemoteServices(
-      preferences: preferences,
-      keychain: () async => null,
-      device: 'desk',
+    final none = inPackage(
+      () => TomSecretsDesktopRemoteServices(
+        preferences: preferences,
+        keychain: () async => null,
+        device: 'desk',
+      ),
     );
     await expectLater(
       none.pair(address, '7-guitar-orbit'),

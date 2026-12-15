@@ -2,6 +2,24 @@
 
 ## 0.1.0
 
+- Texts outside widgets (tsm_i18n9): the service's errors
+  (`tomSecretsDescribeAdminError`, `adminErrors.*`), every notice, the
+  notifications and the tray menu (`notifications.*`, `tray.*`, with the
+  tray items' and the breach action's grades checked), the setting names
+  and the texts the state layer builds come from the resources. They are
+  text references resolved where shown; `TomSecretsTextRef` gains literals
+  (`tomSecretsLiteral`) and renders nested references; `tomSecretsUiText`
+  renders one under the mount for app code. API: the functions and getters
+  that built English now answer `TomSecretsTextRef` (among them
+  `tomSecretsDescribeAdminError`, `tomSecretsSettingName`,
+  `TomSecretsKeyInfo.title`, `TomSecretsInboxPackage.title`,
+  `TomSecretsBreachRun.title` / `body` / `summary`, `TomSecretsOsUnlock`'s
+  `label` / `message`, the First run's `error` / `blocker`, the read-only
+  reasons, `TomSecretsVaultFailure.message`, `offlineReason`);
+  `tomSecretsCopyAction(message, texts)`; `TomSecretsWatchedRequest.program`
+  became `executable`, `command` and `programText`; the session's refusals
+  are `TomSecretsStateRefused`, `TomSecretsInputRefused`,
+  `TomSecretsNewVaultRefused` (subtypes of the errors they were).
 - Texts from resources, Settings, Status, Import (tsm_i18n8): Settings and
   its search, Status, Import, Export, the New vault and Remove vault dialogs
   read every text from the resources; every interactive element is

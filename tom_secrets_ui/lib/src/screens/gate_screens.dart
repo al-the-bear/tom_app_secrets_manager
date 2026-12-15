@@ -25,6 +25,7 @@ import 'package:tom_secrets_client/admin.dart'
 import '../ports/desktop_ports.dart';
 import '../state/os_unlock.dart';
 import '../state/service_connection.dart';
+import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import '../widgets/service_back.dart';
 import '../widgets/set_up_again.dart';
@@ -370,7 +371,7 @@ class _ClaimScreenState extends TomState<TomSecretsClaimScreen> {
       if (_error case final error?) ...[
         SizedBox(height: TomSecretsSpacing.s),
         TomSecretsErrorText(
-          tomSecretsDescribeAdminError(error),
+          tomSecretsText(tomSecretsDescribeAdminError(error)),
           textKey: const Key('tsm-claim-error'),
         ),
       ],
@@ -581,7 +582,7 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
                 if (problem case final p?) ...[
                   SizedBox(height: TomSecretsSpacing.s),
                   Text(
-                    tomSecretsDescribeAdminError(p),
+                    tomSecretsText(tomSecretsDescribeAdminError(p)),
                     key: const Key('tsm-unlock-token-error'),
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
@@ -669,12 +670,12 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
         if (kept) ...[
           TomFilledButton(
             tomId: 'gate.unlock.osUnlockButton',
-            params: {'label': os.label},
+            params: {'label': tomSecretsText(os.label)},
             key: const Key('tsm-unlock-os'),
             onPressed: _busy
                 ? null
                 : _actions.trigger('gate.unlock.osUnlockButton', _osUnlock),
-            icon: Icon(tomSecretsOsUnlockIcon(os.label)),
+            icon: Icon(tomSecretsOsUnlockIcon(os.name ?? '')),
           ),
           SizedBox(height: TomSecretsSpacing.m),
           TomText(
@@ -687,16 +688,16 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
           Padding(
             padding: EdgeInsets.only(bottom: TomSecretsSpacing.m),
             child: Text(
-              note,
+              tomSecretsText(note),
               key: const Key('tsm-unlock-os-note'),
               textAlign: TextAlign.center,
             ),
           ),
-        if (os.message != null)
+        if (os.message case final message?)
           Padding(
             padding: EdgeInsets.only(bottom: TomSecretsSpacing.m),
             child: Text(
-              os.message!,
+              tomSecretsText(message),
               key: const Key('tsm-unlock-os-message'),
               textAlign: TextAlign.center,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
@@ -732,7 +733,7 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
         if (os.offered && os.offersQuick)
           TomCheckboxListTile(
             tomId: 'gate.unlock.biometricCheckbox',
-            params: {'label': os.label},
+            params: {'label': tomSecretsText(os.label)},
             key: const Key('tsm-unlock-biometric'),
             contentPadding: EdgeInsets.zero,
             dense: true,
@@ -742,7 +743,7 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
         if (os.offered && !os.saved)
           TomCheckboxListTile(
             tomId: 'gate.unlock.rememberCheckbox',
-            params: {'label': os.label},
+            params: {'label': tomSecretsText(os.label)},
             key: const Key('tsm-unlock-remember'),
             contentPadding: EdgeInsets.zero,
             dense: true,
@@ -751,7 +752,7 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
             subtitle: TomText(
               tomId: 'gate.unlock.rememberWarningText',
               params: {
-                'label': os.label,
+                'label': tomSecretsText(os.label),
                 'handheld': context.read<TomSecretsHost>().handheld,
                 'gateOnly': os.gateOnly,
               },
@@ -781,7 +782,7 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
         if (_error case final error?) ...[
           SizedBox(height: TomSecretsSpacing.s),
           TomSecretsErrorText(
-            tomSecretsDescribeAdminError(error),
+            tomSecretsText(tomSecretsDescribeAdminError(error)),
             textKey: const Key('tsm-unlock-error'),
           ),
         ],
@@ -846,12 +847,12 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
         if (kept) ...[
           TomFilledButton(
             tomId: 'gate.unlock.osUnlockButton',
-            params: {'label': os.label},
+            params: {'label': tomSecretsText(os.label)},
             key: const Key('tsm-unlock-os'),
             onPressed: _busy
                 ? null
                 : _actions.trigger('gate.unlock.osUnlockButton', _osUnlock),
-            icon: Icon(tomSecretsOsUnlockIcon(os.label)),
+            icon: Icon(tomSecretsOsUnlockIcon(os.name ?? '')),
           ),
           SizedBox(height: TomSecretsSpacing.m),
           TomText(tomId: 'gate.unlock.orPinText', textAlign: TextAlign.center),
@@ -861,16 +862,16 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
           Padding(
             padding: EdgeInsets.only(bottom: TomSecretsSpacing.m),
             child: Text(
-              note,
+              tomSecretsText(note),
               key: const Key('tsm-unlock-os-note'),
               textAlign: TextAlign.center,
             ),
           ),
-        if (os.message != null)
+        if (os.message case final message?)
           Padding(
             padding: EdgeInsets.only(bottom: TomSecretsSpacing.m),
             child: Text(
-              os.message!,
+              tomSecretsText(message),
               key: const Key('tsm-unlock-os-message'),
               textAlign: TextAlign.center,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
@@ -907,7 +908,7 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
         if (_error case final error?) ...[
           SizedBox(height: TomSecretsSpacing.s),
           TomSecretsErrorText(
-            tomSecretsDescribeAdminError(error),
+            tomSecretsText(tomSecretsDescribeAdminError(error)),
             textKey: const Key('tsm-unlock-error'),
           ),
         ],
@@ -1037,7 +1038,9 @@ class _UnlockStoreDialogState extends TomState<_UnlockStoreDialog> {
             onSubmitted: _actions.trigger('gate.openStore.openButton', _open),
           ),
           if (_error case final error?)
-            TomSecretsErrorText(tomSecretsDescribeAdminError(error)),
+            TomSecretsErrorText(
+              tomSecretsText(tomSecretsDescribeAdminError(error)),
+            ),
         ],
       ),
     ),
@@ -1059,62 +1062,92 @@ class _UnlockStoreDialogState extends TomState<_UnlockStoreDialog> {
   );
 }
 
-/// An admin error as the user reads it: never a value.
-String tomSecretsDescribeAdminError(TomSecretsAdminException e) => switch ((
-  e.kind,
-  e.details['reason'],
-)) {
-  ('denied', 'bad_password') when e.details['keyFileHeld'] == false =>
-    'Wrong master password, or the vault has a key file this device does '
-        'not hold: choose it (from the emergency sheet) and unlock again.',
-  ('denied', 'bad_password') => 'Wrong master password or key file.',
-  ('denied', 'needs_key') =>
-    'This device holds no key that opens the primary vault\'s file. Give '
-        'its repository key (or recovery key) from the emergency sheet.',
-  ('denied', 'bad_pin') =>
-    'Wrong PIN: ${e.details['attemptsLeft'] ?? 'few'} attempts left before '
-        'the master password is needed.',
-  ('denied', 'pin_wiped') =>
-    'Too many wrong PINs: type the master password. The PIN works again '
-        'after it.',
-  ('denied', 'quick_expired') =>
-    'The quick unlock ended (7 days after the master password): type the '
-        'master password.',
-  ('denied', 'no_quick_unlock') =>
-    'The PIN does not unlock now (the service restarted, or you locked '
-        'completely): type the master password.',
-  ('denied', 'rekeyed') => 'The master password changed: type the new one.',
-  ('malformed', 'pin') => e.message,
-  ('denied', 'password_first') => 'Unlock with the master password first.',
-  ('denied', 'wrong_executable') =>
-    'The service accepts no admin from this app here: it must be '
-        'installed beside the service, or named in its bootstrap.',
-  ('denied', 'history_rewritten') =>
-    'The vault\'s branch on GitHub was rewritten. Choose on the vault how to '
-        'go on: take the file on GitHub, or merge this copy over it.',
-  ('denied', 'stale_base') =>
-    'The vault changed meanwhile; it was read again. Make the change once '
-        'more.',
+/// An admin error as the user reads it, a reference to its `Message`
+/// element in `adminErrors` (resolved by whoever shows it, i18n.md § 5);
+/// never a value. Where the service's own message says what to do, it is
+/// shown as it came (a literal, § 9), and an error no element names shows
+/// its kind, reason and message as parameters.
+TomSecretsTextRef tomSecretsDescribeAdminError(
+  TomSecretsAdminException e,
+) => switch ((e.kind, e.details['reason'])) {
+  ('denied', 'bad_password') when e.details['keyFileHeld'] == false => (
+    id: 'adminErrors.badPasswordKeyFileMessage',
+    params: const {},
+  ),
+  ('denied', 'bad_password') => (
+    id: 'adminErrors.badPasswordMessage',
+    params: const {},
+  ),
+  ('denied', 'needs_key') => (
+    id: 'adminErrors.needsKeyMessage',
+    params: const {},
+  ),
+  ('denied', 'bad_pin') => (
+    id: 'adminErrors.badPinMessage',
+    params: {'attemptsLeft': e.details['attemptsLeft']},
+  ),
+  ('denied', 'pin_wiped') => (
+    id: 'adminErrors.pinWipedMessage',
+    params: const {},
+  ),
+  ('denied', 'quick_expired') => (
+    id: 'adminErrors.quickExpiredMessage',
+    params: const {},
+  ),
+  ('denied', 'no_quick_unlock') => (
+    id: 'adminErrors.noQuickUnlockMessage',
+    params: const {},
+  ),
+  ('denied', 'rekeyed') => (id: 'adminErrors.rekeyedMessage', params: const {}),
+  ('malformed', 'pin') => tomSecretsLiteral(e.message),
+  ('denied', 'password_first') => (
+    id: 'adminErrors.passwordFirstMessage',
+    params: const {},
+  ),
+  ('denied', 'wrong_executable') => (
+    id: 'adminErrors.wrongExecutableMessage',
+    params: const {},
+  ),
+  ('denied', 'history_rewritten') => (
+    id: 'adminErrors.historyRewrittenMessage',
+    params: const {},
+  ),
+  ('denied', 'stale_base') => (
+    id: 'adminErrors.staleBaseMessage',
+    params: const {},
+  ),
   // Where there is no copy to serve (the mobile app holds none): the
   // refusal says what to do itself.
-  ('offline', 'no_copy') || ('token_expired', 'no_copy') => e.message,
-  ('offline', _) || ('token_expired', _) =>
-    'The vault is served from the copy held: '
-        '${e.kind == 'offline' ? 'GitHub is not reachable' : 'the GitHub token expired'}. '
-        'The change could not be written.',
-  ('denied', 'token_refused') =>
-    'GitHub refused the token: it may be mistyped, expired or revoked.',
-  ('denied', 'token_no_access') =>
-    'The token does not see the repository: under Repository access, '
-        'select it.',
-  ('denied', 'token_read_only') =>
-    'The token may read the repository but not write to it: give it '
-        'Contents: Read and write.',
+  ('offline', 'no_copy') ||
+  ('token_expired', 'no_copy') => tomSecretsLiteral(e.message),
+  ('offline', _) => (id: 'adminErrors.offlineMessage', params: const {}),
+  ('token_expired', _) => (
+    id: 'adminErrors.tokenExpiredMessage',
+    params: const {},
+  ),
+  ('denied', 'token_refused') => (
+    id: 'adminErrors.tokenRefusedMessage',
+    params: const {},
+  ),
+  ('denied', 'token_no_access') => (
+    id: 'adminErrors.tokenNoAccessMessage',
+    params: const {},
+  ),
+  ('denied', 'token_read_only') => (
+    id: 'adminErrors.tokenReadOnlyMessage',
+    params: const {},
+  ),
   // The phone's memory guard: its message says what to do.
-  ('unavailable', 'kdf_memory') => e.message,
-  ('not_running', _) => 'The service is not running.',
-  (final kind, final reason?) => '$kind ($reason): ${e.message}',
-  (final kind, _) => '$kind: ${e.message}',
+  ('unavailable', 'kdf_memory') => tomSecretsLiteral(e.message),
+  ('not_running', _) => (id: 'adminErrors.notRunningMessage', params: const {}),
+  (final kind, final reason?) => (
+    id: 'adminErrors.otherWithReasonMessage',
+    params: {'kind': kind, 'reason': reason, 'message': e.message},
+  ),
+  (final kind, _) => (
+    id: 'adminErrors.otherMessage',
+    params: {'kind': kind, 'message': e.message},
+  ),
 };
 
 /// The host's preferences, for widgets below the root.

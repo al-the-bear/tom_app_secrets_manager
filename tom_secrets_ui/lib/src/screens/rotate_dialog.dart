@@ -21,6 +21,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import '../ports/desktop_ports.dart';
 import '../state/rotation.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
 import '../widgets/emergency_sheet_offer.dart';
 import '../widgets/generator_dialog.dart';
 import '../widgets/password_input.dart';
@@ -60,7 +61,10 @@ class _RotateState extends TomState<TomSecretsRotateDialog> {
   bool _newRepositoryKey = false;
   TomSecretsOuterCipher? _cipher;
   bool _running = false;
-  String? _error;
+
+  /// Why the rotation or move failed: the service's refusal, or the
+  /// session's message (a literal, § 9).
+  TomSecretsTextRef? _error;
   TomSecretsRotated? _done;
 
   // Adding or removing the outer encryption (`vault.move`): the mode
@@ -118,7 +122,9 @@ class _RotateState extends TomState<TomSecretsRotateDialog> {
     } on TomSecretsAdminException catch (e) {
       if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
     } on ArgumentError catch (e) {
-      if (mounted) setState(() => _error = '${e.message}');
+      if (mounted) setState(() => _error = tomSecretsArgumentRefusal(e));
+    } on StateError catch (e) {
+      if (mounted) setState(() => _error = tomSecretsStateRefusal(e));
     } finally {
       if (mounted) setState(() => _running = false);
     }
@@ -153,9 +159,9 @@ class _RotateState extends TomState<TomSecretsRotateDialog> {
     } on TomSecretsAdminException catch (e) {
       if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
     } on ArgumentError catch (e) {
-      if (mounted) setState(() => _error = '${e.message}');
+      if (mounted) setState(() => _error = tomSecretsArgumentRefusal(e));
     } on StateError catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => _error = tomSecretsStateRefusal(e));
     } finally {
       if (mounted) setState(() => _running = false);
     }
@@ -440,8 +446,10 @@ class _RotateState extends TomState<TomSecretsRotateDialog> {
         ),
         if (_error != null) ...[
           SizedBox(height: TomSecretsSpacing.s),
-          // A message of the service or the session (data, tsm_i18n9).
-          TomSecretsErrorText(_error!, textKey: const Key('tsm-rotate-error')),
+          TomSecretsErrorText(
+            tomSecretsText(_error!),
+            textKey: const Key('tsm-rotate-error'),
+          ),
         ],
       ],
     );
@@ -524,8 +532,10 @@ class _RotateState extends TomState<TomSecretsRotateDialog> {
         ),
         if (_error != null) ...[
           SizedBox(height: TomSecretsSpacing.s),
-          // A message of the service or the session (data, tsm_i18n9).
-          TomSecretsErrorText(_error!, textKey: const Key('tsm-rotate-error')),
+          TomSecretsErrorText(
+            tomSecretsText(_error!),
+            textKey: const Key('tsm-rotate-error'),
+          ),
         ],
       ],
     );

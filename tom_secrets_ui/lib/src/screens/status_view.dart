@@ -75,7 +75,9 @@ Future<void> _rotateIdentity(
   } on TomSecretsAdminException catch (e) {
     notice = TomSnackBar(
       scope: scope,
-      content: Text(tomSecretsDescribeAdminError(e)),
+      content: Text(
+        scope.runInScope(() => tomSecretsText(tomSecretsDescribeAdminError(e))),
+      ),
     );
   }
   messenger?.showSnackBar(notice);
@@ -165,7 +167,7 @@ class TomSecretsStatusView extends TomStatelessWidget {
                     ),
                   ),
                 ),
-              const TomSecretsDeviceKeyTile(),
+              TomSecretsDeviceKeyTile(),
               TomListTile(
                 tomId: 'status.service.lockModeTile',
                 params: {'mode': c.lockMode},
@@ -235,7 +237,10 @@ class TomSecretsStatusView extends TomStatelessWidget {
                       'reason': s.reason,
                       'found': s.rollbackFound,
                       'known': s.rollbackKnown,
-                      'other': s.offlineReason ?? s.state,
+                      'other': switch (s.offlineReason) {
+                        final why? => tomSecretsText(why),
+                        null => s.state,
+                      },
                       'source': s.source,
                       'fetched': s.fetchedAt == null
                           ? null

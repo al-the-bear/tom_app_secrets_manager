@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
@@ -76,6 +77,11 @@ class TomSecretsApp extends TomStatefulWidget {
 
 class _TomSecretsAppState extends TomState<TomSecretsApp>
     with WidgetsBindingObserver {
+  // The texts of what the app hands to the OS (notifications, the tray
+  // menu), read under the scope the app is constructed in.
+  late final TomTexts _texts = widget.constructionScope.runInScope(
+    TomTexts.new,
+  );
   // The host of the kind chosen at start-up, where the app chooses.
   late final TomSecretsSwitchingServiceHost? _switching =
       widget.host.serviceHosts == null
@@ -118,10 +124,13 @@ class _TomSecretsAppState extends TomState<TomSecretsApp>
     port: widget.host.clipboard,
     clearAfter: widget.host.clipboardClearAfter,
   );
-  late final TomSecretsOsUnlock _osUnlock = TomSecretsOsUnlock(
-    connection: _connection,
-    host: widget.host.osUnlock,
-    preferences: widget.host.preferences,
+  // Constructed in the app's scope: it words the OS prompt's reasons.
+  late final TomSecretsOsUnlock _osUnlock = widget.constructionScope.runInScope(
+    () => TomSecretsOsUnlock(
+      connection: _connection,
+      host: widget.host.osUnlock,
+      preferences: widget.host.preferences,
+    ),
   );
   late final TomSecretsAutofill? _autofill = widget.host.autofill == null
       ? null
@@ -159,6 +168,7 @@ class _TomSecretsAppState extends TomState<TomSecretsApp>
     preferences: widget.host.preferences,
     notifier: widget.host.notifier,
     window: widget.host.window,
+    texts: _texts,
   );
   // The alerts on unusual use, where this device computes them (7.8).
   late final TomSecretsUsageAlerts? _alerts = widget.host.alertState == null
@@ -168,6 +178,7 @@ class _TomSecretsAppState extends TomState<TomSecretsApp>
           notifier: widget.host.notifier,
           window: widget.host.window,
           state: widget.host.alertState,
+          texts: _texts,
         );
   late final TomSecretsHostBridge _bridge = TomSecretsHostBridge(
     host: widget.host,
@@ -175,6 +186,7 @@ class _TomSecretsAppState extends TomState<TomSecretsApp>
     osUnlock: _osUnlock,
     health: _health,
     quickAccess: _quickAccess,
+    texts: _texts,
   );
 
   @override
@@ -250,6 +262,7 @@ class _TomSecretsAppState extends TomState<TomSecretsApp>
       ),
     ],
     child: MaterialApp(
+      // The product's name (a proper name, i18n.md § 9).
       title: 'Tom Secrets Manager',
       debugShowCheckedModeBanner: false,
       theme: tomSecretsTheme(Brightness.light),

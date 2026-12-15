@@ -28,6 +28,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../ports/desktop_ports.dart';
 import 'session_state.dart';
+import 'text_ref.dart';
 
 /// The preference keys of the health report.
 abstract final class TomSecretsHealthPreferenceKeys {
@@ -65,27 +66,28 @@ final class TomSecretsBreachRun {
   /// When it ran.
   final DateTime at;
 
-  /// The notification's title.
-  String get title => breached == 0
-      ? 'Breach check: nothing found'
-      : 'Breach check: ${breached == 1 ? 'a password was' : '$breached passwords were'} found';
+  /// The parameters of its texts.
+  Map<String, Object?> get _params => {
+    'checked': checked,
+    'breached': breached,
+    'full': full,
+  };
 
-  /// The notification's text; never a password or a title.
-  String get body => breached == 0
-      ? summary
-      : '$summary Open Health to change ${breached == 1 ? 'it' : 'them'}.';
+  /// The notification's title (`health.breachRun.titleMessage`).
+  TomSecretsTextRef get title =>
+      (id: 'health.breachRun.titleMessage', params: _params);
+
+  /// The notification's text (`health.breachRun.bodyMessage`): the
+  /// [summary], and "Open Health" when something was found; never a
+  /// password or a title.
+  TomSecretsTextRef get body =>
+      (id: 'health.breachRun.bodyMessage', params: _params);
 
   /// What the run found, as the Health screen itself says it (no "Open
-  /// Health"); never a password or a title.
-  String get summary {
-    final what = full
-        ? 'All $checked passwords checked'
-        : '${checked == 1 ? 'A new or changed password' : '$checked new or changed passwords'} checked';
-    return breached == 0
-        ? '$what: none appears in known breaches.'
-        : '$what: $breached ${breached == 1 ? 'appears' : 'appear'} in known '
-              'breaches.';
-  }
+  /// Health", `health.breachRun.summaryMessage`); never a password or a
+  /// title.
+  TomSecretsTextRef get summary =>
+      (id: 'health.breachRun.summaryMessage', params: _params);
 }
 
 /// The health report and the breach check over a [TomSecretsSession].
@@ -196,7 +198,8 @@ class TomSecretsHealth extends ChangeNotifier {
   /// Whether a run is going on.
   bool get running => _running;
 
-  /// Why the last run failed, or null.
+  /// Why the last run failed, or null: the range API's message as it came
+  /// (data, i18n.md § 9).
   String? get lastError => _lastError;
 
   /// The last run in this session of the app, or null.

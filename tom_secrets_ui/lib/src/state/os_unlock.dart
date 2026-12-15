@@ -34,6 +34,7 @@ library;
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_core_storage/settings.dart';
 import 'package:tom_secrets_client/admin.dart'
     show TomSecretsAdminException, TomSecretsUnlockBundle;
@@ -42,6 +43,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
 
 import '../ports/desktop_ports.dart';
 import 'service_connection.dart';
+import 'text_ref.dart';
 
 /// The device preference keys of the OS unlock.
 abstract final class TomSecretsOsUnlockKeys {
@@ -77,7 +79,9 @@ final class TomSecretsOsUnlockItem {
 /// The app's OS unlock.
 class TomSecretsOsUnlock extends ChangeNotifier {
   /// The OS unlock of [host] (null: none on this platform) for
-  /// [connection], recording its items in [preferences].
+  /// [connection], recording its items in [preferences]. Constructed in
+  /// the package's scope: the OS prompt's reasons are resolved there
+  /// ([unlockReason], [keepReason]), when the prompt is shown.
   TomSecretsOsUnlock({
     required this.connection,
     required this.host,
@@ -93,19 +97,29 @@ class TomSecretsOsUnlock extends ChangeNotifier {
   /// The device's preferences.
   final TomSecretsPreferences preferences;
 
+  /// The texts of the OS prompt's reasons, under the scope this was
+  /// constructed in.
+  final TomTexts _texts = TomTexts();
+
   TomGatedAvailability _availability = TomGatedAvailability.none;
-  String? _message;
-  String? _note;
+  TomSecretsTextRef? _message;
+  TomSecretsTextRef? _note;
   bool _busy = false;
 
   /// The handle of [store]'s item in the gated store.
   static String handleOf(String store) => 'tom_secrets.os_unlock.$store';
 
   /// The reason the OS prompt shows.
-  static const String unlockReason = 'unlock the Tom Secrets Manager';
+  static const TomSecretsTextRef unlockReason = (
+    id: 'osUnlock.unlockReasonMessage',
+    params: <String, Object?>{'product': 'Tom Secrets Manager'},
+  );
 
   /// The reason of a write that prompts (Windows Hello).
-  static const String keepReason = 'keep the unlock of the Tom Secrets Manager';
+  static const TomSecretsTextRef keepReason = (
+    id: 'osUnlock.keepReasonMessage',
+    params: <String, Object?>{'product': 'Tom Secrets Manager'},
+  );
 
   /// What gates an item here now.
   TomGatedAvailability get availability => _availability;
@@ -118,20 +132,25 @@ class TomSecretsOsUnlock extends ChangeNotifier {
   /// DP-181): the weaker form, named as such.
   bool get gateOnly => _availability == TomGatedAvailability.gateOnly;
 
-  /// The check's name ("Touch ID", "Windows Hello").
-  String get label => host?.label ?? 'the OS unlock';
+  /// The check's name as the host names it ("Touch ID", "Windows Hello":
+  /// a name, data), or null without one.
+  String? get name => host?.label;
+
+  /// The check's name for the user: [name], else the OS unlock in words.
+  TomSecretsTextRef get label =>
+      (id: 'osUnlock.labelMessage', params: {'label': name});
 
   /// What the last attempt said, for the user, or null.
-  String? get message => _message;
+  TomSecretsTextRef? get message => _message;
 
   /// Why the OS unlock is not offered now although it was kept (another
   /// service, a service started anew), for the user; not an error. Null
   /// once a new item is kept.
-  String? get note => _note;
+  TomSecretsTextRef? get note => _note;
 
   /// The sentence of [note].
-  String get worksAgainNote =>
-      '$label works again after one unlock with the master password.';
+  TomSecretsTextRef get worksAgainNote =>
+      (id: 'osUnlock.worksAgainMessage', params: {'label': name});
 
   /// Whether an OS unlock or a write runs.
   bool get busy => _busy;
@@ -302,7 +321,7 @@ class TomSecretsOsUnlock extends ChangeNotifier {
             'token': base64.encode(plain),
           }),
           lifetime: lifetime,
-          reason: keepReason,
+          reason: tomSecretsText(keepReason, _texts),
         );
         await _record({
           ...items,
@@ -346,7 +365,7 @@ class TomSecretsOsUnlock extends ChangeNotifier {
           'bundle': base64.encode(plain),
         }),
         lifetime: lifetime,
-        reason: keepReason,
+        reason: tomSecretsText(keepReason, _texts),
       );
       await _record({
         ...items,
@@ -361,14 +380,16 @@ class TomSecretsOsUnlock extends ChangeNotifier {
     } on TomGatedSecretStoreException catch (e) {
       _message = e.kind == TomGatedSecretErrorKind.cancelled
           ? null
-          : '$label could not keep the unlock (${e.kind.name}); the master '
-                'password still unlocks.';
+          : (
+              id: 'osUnlock.notKeptMessage',
+              params: {'label': name, 'kind': e.kind.name},
+            );
     } on TomSecretsAdminException catch (e) {
       // A connection that cannot carry sealed fields keeps nothing now; the
       // next one does (tsm_bug2).
       _message = e.kind == 'unsupported'
           ? null
-          : 'The unlock could not be kept: ${e.message}';
+          : (id: 'osUnlock.keepFailedMessage', params: {'message': e.message});
     } finally {
       bundle?.dispose();
       plain?.fillRange(0, plain.length, 0);
@@ -393,7 +414,7 @@ class TomSecretsOsUnlock extends ChangeNotifier {
       try {
         text = await host!.store.read(
           handleOf(item.store),
-          reason: unlockReason,
+          reason: tomSecretsText(unlockReason, _texts),
         );
       } on TomGatedSecretStoreException catch (e) {
         switch (e.kind) {
@@ -401,19 +422,22 @@ class TomSecretsOsUnlock extends ChangeNotifier {
             return false;
           case TomGatedSecretErrorKind.invalidated:
             await forget(item.store);
-            _message =
-                '$label changed (a new fingerprint or face): type the master '
-                'password once; the next unlock keeps it again.';
+            _message = (
+              id: 'osUnlock.invalidatedMessage',
+              params: {'label': name},
+            );
           case TomGatedSecretErrorKind.lockedOut:
-            _message =
-                '$label is locked after too many attempts: type the master '
-                'password.';
+            _message = (
+              id: 'osUnlock.lockedOutMessage',
+              params: {'label': name},
+            );
           case TomGatedSecretErrorKind.unavailable:
-            _message =
-                '$label cannot be used now (a remote session, a closed lid): '
-                'type the master password.';
+            _message = (
+              id: 'osUnlock.unavailableMessage',
+              params: {'label': name},
+            );
           case TomGatedSecretErrorKind.failed:
-            _message = '$label did not answer: type the master password.';
+            _message = (id: 'osUnlock.failedMessage', params: {'label': name});
         }
         return false;
       }
@@ -455,25 +479,27 @@ class TomSecretsOsUnlock extends ChangeNotifier {
         // limit, "Lock completely"): the master password, then it is kept
         // again.
         await forget(item.store);
-        _message =
-            'The quick unlock ended: type the master password; $label works '
-            'again after it.';
+        _message = (id: 'osUnlock.quickEndedMessage', params: {'label': name});
         return false;
       }
       if (e.kind == 'denied' || e.kind == 'not_found') {
         // Re-keyed (perhaps on another machine): the composite key no longer
         // opens the vault.
         await forget(item.store);
-        _message =
-            'The master password of ${item.store} changed: type the new one; '
-            'the next unlock keeps it again.';
+        _message = (
+          id: 'osUnlock.rekeyedMessage',
+          params: {'store': item.store},
+        );
       } else {
-        _message = 'The unlock failed: ${e.message}';
+        _message = (
+          id: 'osUnlock.unlockFailedMessage',
+          params: {'message': e.message},
+        );
       }
       return false;
     } on Object {
       await forget(item.store);
-      _message = 'The kept unlock cannot be read: type the master password.';
+      _message = (id: 'osUnlock.unreadableMessage', params: const {});
       return false;
     } finally {
       bundle?.dispose();

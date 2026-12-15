@@ -21,6 +21,7 @@ import '../ports/desktop_ports.dart';
 import '../state/first_run_model.dart';
 import '../state/os_unlock.dart';
 import '../state/service_connection.dart';
+import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import '../widgets/emergency_sheet_offer.dart';
 import '../widgets/style.dart';
@@ -208,7 +209,7 @@ class _WizardState extends TomState<TomSecretsFirstRunWizard> {
                             SizedBox(width: TomSecretsSpacing.s),
                             Expanded(
                               child: Text(
-                                m.error!,
+                                tomSecretsText(m.error!),
                                 style: TextStyle(
                                   color: theme.colorScheme.onErrorContainer,
                                 ),
@@ -279,7 +280,7 @@ class _WizardState extends TomState<TomSecretsFirstRunWizard> {
             child: Padding(
               padding: EdgeInsets.only(right: TomSecretsSpacing.m),
               child: Text(
-                blocker,
+                tomSecretsText(blocker),
                 key: const Key('tsm-fr-blocker'),
                 textAlign: TextAlign.end,
                 style: Theme.of(context).textTheme.bodySmall,
@@ -783,7 +784,7 @@ class _WizardState extends TomState<TomSecretsFirstRunWizard> {
                         action: m.checkGitHub,
                       );
                     } on TomSecretsFirstRunException catch (e) {
-                      m.fail(e.message);
+                      m.fail(tomSecretsLiteral(e.message));
                     }
                   }),
           ),
@@ -1090,7 +1091,7 @@ class _WizardState extends TomState<TomSecretsFirstRunWizard> {
         TomCheckboxListTile(
           tomId: 'firstRun.machine.biometricCheckbox',
           key: const Key('tsm-fr-quick-biometric'),
-          params: {'method': os.label},
+          params: {'method': tomSecretsText(os.label)},
           contentPadding: EdgeInsets.zero,
           dense: true,
           value: os.quickOn,

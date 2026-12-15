@@ -18,6 +18,7 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../ports/desktop_ports.dart';
 import '../state/service_connection.dart';
+import '../state/text_ref.dart';
 import '../state/token_renewal.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
@@ -65,8 +66,8 @@ class _RenewState extends TomState<TomSecretsRenewTokenDialog> {
   bool _opened = false;
   bool _running = false;
 
-  /// Why the last check failed (a message of the service).
-  String? _error;
+  /// Why the last check failed.
+  TomSecretsTextRef? _error;
 
   /// A page could not be opened here (its address went to the clipboard).
   bool _notOpened = false;
@@ -230,15 +231,10 @@ class _RenewState extends TomState<TomSecretsRenewTokenDialog> {
       if (_error != null || _notOpened) ...[
         SizedBox(height: TomSecretsSpacing.s),
         TomSecretsErrorText(
-          // A message of the service (data, tsm_i18n9), or this dialog's.
-          _error ??
-              TomCtr.text(
-                TomCtr.resolvePath(
-                  'renewToken.form.notOpenedMessage',
-                  TomScope.current,
-                ),
-                'text',
-              ),
+          tomSecretsText(
+            _error ??
+                (id: 'renewToken.form.notOpenedMessage', params: const {}),
+          ),
           textKey: const Key('tsm-renew-error'),
         ),
       ],
@@ -250,8 +246,8 @@ class _RenewState extends TomState<TomSecretsRenewTokenDialog> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     mainAxisSize: MainAxisSize.min,
     children: [
-      // The state layer's description of the new token (tsm_i18n9).
-      Text(done.description),
+      // The state layer's description of the new token.
+      Text(tomSecretsText(done.description)),
       SizedBox(height: TomSecretsSpacing.m),
       TomText(tomId: 'renewToken.result.deleteOldText'),
       Align(

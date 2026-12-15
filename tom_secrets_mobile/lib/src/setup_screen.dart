@@ -19,6 +19,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
         tomSecretsUiScope,
+        tomSecretsUiText,
         TomSecretsSpacing,
         TomSecretsCodeScanner,
         TomSecretsDemoVaultException,
@@ -250,7 +251,7 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
           await widget.ownAddresses(),
         );
         if (found.problem != null) {
-          setState(() => _error = found.problem);
+          setState(() => _error = tomSecretsUiText(found.problem!));
           return;
         }
         _address.text = found.typed!;
@@ -407,7 +408,7 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
       );
       widget.onSetUp(unlockWith: tomSecretsDemoVaultPassword);
     } on TomSecretsDemoVaultException catch (e) {
-      setState(() => _error = e.message);
+      setState(() => _error = tomSecretsUiText(e.text));
     } on Object catch (e) {
       setState(() => _error = _problemOf(e));
     } finally {

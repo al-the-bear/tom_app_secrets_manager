@@ -67,7 +67,7 @@ class _PairingState extends TomState<TomSecretsPairingView> {
   late final TomSecretsRelaySettings _relays;
 
   /// The service's refusal, as `tomSecretsDescribeAdminError` says it.
-  String? _error;
+  TomSecretsTextRef? _error;
 
   /// What the screen says instead (a pairing window that cannot open, a
   /// change waiting for an approval), shown where [_error] is.
@@ -99,7 +99,7 @@ class _PairingState extends TomState<TomSecretsPairingView> {
 
   /// [error] (a refusal described) or [notice] shown, the other cleared;
   /// neither: both cleared.
-  void _say({String? error, TomSecretsTextRef? notice}) {
+  void _say({TomSecretsTextRef? error, TomSecretsTextRef? notice}) {
     if (!mounted) return;
     setState(() {
       _error = error;
@@ -264,7 +264,7 @@ class _PairingState extends TomState<TomSecretsPairingView> {
           Padding(
             padding: EdgeInsets.only(top: TomSecretsSpacing.s),
             child: Text(
-              m.message!,
+              tomSecretsText(m.message!),
               key: const Key('tsm-pair-message'),
               style: TextStyle(
                 color: m.stage == TomSecretsPairingStage.failed
@@ -275,7 +275,7 @@ class _PairingState extends TomState<TomSecretsPairingView> {
           ),
         if (_error != null || _notice != null)
           TomSecretsErrorText(
-            _error ?? tomSecretsText(_notice!),
+            tomSecretsText((_error ?? _notice)!),
             textKey: const Key('tsm-pair-error'),
           ),
       ],
@@ -356,7 +356,10 @@ class _PairingState extends TomState<TomSecretsPairingView> {
         if (m.relayProblem != null)
           TomText(
             tomId: 'pairing.waiting.relayProblemText',
-            params: {'problem': m.relayProblem, 'lan': m.listening.isNotEmpty},
+            params: {
+              'problem': tomSecretsText(m.relayProblem!),
+              'lan': m.listening.isNotEmpty,
+            },
             key: const Key('tsm-pair-relay-problem'),
             style: TextStyle(color: theme.colorScheme.error),
           ),

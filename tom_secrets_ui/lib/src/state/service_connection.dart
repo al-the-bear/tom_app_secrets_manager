@@ -26,6 +26,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
 
 import '../ports/service_host.dart';
 import 'proposals.dart';
+import 'text_ref.dart';
 
 /// Where the connection stands.
 enum TomSecretsConnectionPhase {
@@ -165,14 +166,25 @@ final class TomSecretsStoreState {
         now.difference(at) > TomSecretsOfflineCache.defaultStaleAfter;
   }
 
-  /// Why it is offline, for the user, or null.
-  String? get offlineReason => switch (state) {
-    _ when keyChanged =>
-      'its key changed on another device: take up the new key (it comes '
-          'with the primary, a shared vault\'s recipients file or pairing)',
-    'token_expired' => 'the GitHub token expired',
-    'offline' => 'GitHub is not reachable',
-    _ => source == 'cache' ? 'served from the copy held' : null,
+  /// Why it is offline, for the user (a clause the showing text puts in
+  /// its sentence), or null.
+  TomSecretsTextRef? get offlineReason => switch (state) {
+    _ when keyChanged => (
+      id: 'serviceConnection.offline.keyChangedMessage',
+      params: const {},
+    ),
+    'token_expired' => (
+      id: 'serviceConnection.offline.tokenExpiredMessage',
+      params: const {},
+    ),
+    'offline' => (
+      id: 'serviceConnection.offline.unreachableMessage',
+      params: const {},
+    ),
+    _ =>
+      source == 'cache'
+          ? (id: 'serviceConnection.offline.cacheMessage', params: const {})
+          : null,
   };
 }
 
@@ -957,21 +969,6 @@ final class TomSecretsSshPromptInfo {
 
   /// An `SSHSIG` signature's namespace (`git`, `file`, …).
   final String? namespace;
-
-  /// What the signature is for, in words.
-  String get purposeText => switch (purpose) {
-    'userauth' => 'to log in',
-    'sshsig' =>
-      namespace == 'git'
-          ? 'to sign a git commit or tag'
-          : 'to sign${namespace == null ? '' : ' ($namespace)'}',
-    _ => 'to sign',
-  };
-
-  /// The destination in words: its names, else its host key, else unknown.
-  String get destinationText => hostNames.isNotEmpty
-      ? hostNames.join(', ')
-      : hostKeyFingerprint ?? 'not told (an older ssh or no login)';
 }
 
 /// A request waiting for an approval (`approval_needed`, protocol.md 6.5,
@@ -1207,12 +1204,15 @@ final class TomSecretsApprovalPrompt {
   String? get command => identity['command'] as String?;
 
   /// Who asks, in one line: the script with its interpreter, or the
-  /// executable.
-  String get who => script != null
-      ? '${interpreter ?? exe} $script'
+  /// executable (paths, shown as they are), or an unknown program.
+  TomSecretsTextRef get who => script != null
+      ? tomSecretsLiteral('${interpreter ?? exe} $script')
       : exe.isEmpty
-      ? 'an unknown program'
-      : exe;
+      ? (
+          id: 'serviceConnection.approval.unknownProgramMessage',
+          params: const {},
+        )
+      : tomSecretsLiteral(exe);
 
   /// The folder a `folder` decision suggests: the script's, else the
   /// executable's.
@@ -1340,22 +1340,6 @@ final class TomSecretsDeviceChangePrompt {
   /// (Device key) and `tsm status` show it; null for another change or a
   /// key that cannot be read.
   String? get deviceKeyId => tomSecretsDeviceKeyIdOf(outerKey);
-
-  /// What it does, in words.
-  String get what => switch (action) {
-    'revoke' =>
-      'Revoke $device: it approves nothing any more, and every vault with '
-          'per-device keys is written again without its slot.',
-    'slot' => switch (deviceKeyId) {
-      final id? =>
-        'Set the device key of $device by hand to the key with the id $id: '
-            'every vault with per-device keys is written again with a slot '
-            'for it.',
-      null => 'Set the device key of $device by hand: the key cannot be read.',
-    },
-    'forget' => 'Forget the revoked device $device and its record.',
-    _ => '$action $device',
-  };
 }
 
 /// **[C]** The id of the device key [base64] (a slot public key), as a

@@ -236,6 +236,7 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
                 rpId: passkey.relyingParty,
                 userName: passkey.userName,
                 vaults: vaults,
+                scope: tomSecretsUiScope,
               );
             },
           ),

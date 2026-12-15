@@ -9,15 +9,18 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
+import 'actions.dart';
 import 'style.dart';
 import 'selectable.dart' show TomSecretsNoSelect;
 
 /// The current code of [totp] and the seconds left in its period, updated
-/// every second; the code is copied through the protected clipboard.
-class TomSecretsTotpView extends StatefulWidget {
+/// every second; the code is copied through the protected clipboard. Its
+/// texts are the section `totpView` under the scope it is constructed in.
+class TomSecretsTotpView extends TomStatefulWidget {
   /// The view of [totp].
-  const TomSecretsTotpView({
+  TomSecretsTotpView({
     super.key,
     required this.totp,
     required this.clipboard,
@@ -37,7 +40,8 @@ class TomSecretsTotpView extends StatefulWidget {
   State<TomSecretsTotpView> createState() => _TomSecretsTotpViewState();
 }
 
-class _TomSecretsTotpViewState extends State<TomSecretsTotpView> {
+class _TomSecretsTotpViewState extends TomState<TomSecretsTotpView> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   late final Timer _timer;
 
   @override
@@ -55,7 +59,7 @@ class _TomSecretsTotpViewState extends State<TomSecretsTotpView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final now = widget.clock();
     final period = widget.totp.period;
     final left = period - (now.millisecondsSinceEpoch ~/ 1000) % period;
@@ -83,12 +87,15 @@ class _TomSecretsTotpViewState extends State<TomSecretsTotpView> {
           ),
         ),
         SizedBox(width: TomSecretsSpacing.s),
-        Text('${left}s'),
-        IconButton(
+        TomText(tomId: 'totpView.secondsText', params: {'seconds': left}),
+        TomIconButton(
+          tomId: 'totpView.copyIconButton',
           key: const Key('tsm-totp-copy'),
-          tooltip: 'Copy the code',
           icon: const Icon(Icons.copy),
-          onPressed: () => unawaited(widget.clipboard.copy(code)),
+          onPressed: _actions.trigger(
+            'totpView.copyIconButton',
+            () => unawaited(widget.clipboard.copy(code)),
+          ),
         ),
       ],
     );

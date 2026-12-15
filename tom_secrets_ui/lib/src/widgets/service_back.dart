@@ -13,6 +13,7 @@ import 'package:provider/provider.dart';
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 
 import '../state/service_choice.dart';
+import '../state/text_ref.dart';
 import 'actions.dart';
 import 'style.dart' show TomSecretsSpacing;
 
@@ -74,7 +75,9 @@ class _ServiceBackActionsState extends TomState<TomSecretsServiceBackActions> {
           if (remembered)
             TomCheckboxListTile(
               tomId: 'serviceBack.forgetRememberedCheckbox',
-              params: {'service': choice.nameOf(choice.current)},
+              params: {
+                'service': tomSecretsText(choice.nameOf(choice.current)),
+              },
               key: const Key('tsm-gate-forget-remembered'),
               dense: true,
               contentPadding: EdgeInsets.zero,

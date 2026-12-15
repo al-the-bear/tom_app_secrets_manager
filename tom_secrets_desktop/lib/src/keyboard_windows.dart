@@ -21,6 +21,7 @@ import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show
         TomSecretsAutoTypeKey,
@@ -42,6 +43,9 @@ final class TomSecretsWindowsKeyboard implements TomSecretsKeyboard {
   }
 
   final DynamicLibrary _user32;
+
+  // Its texts, read under the scope it was opened in (`autoType.*`).
+  final TomTexts _texts = TomTexts();
 
   late final _sendInput = _user32
       .lookupFunction<
@@ -89,14 +93,18 @@ final class TomSecretsWindowsKeyboard implements TomSecretsKeyboard {
   static const _unicode = 0x0004;
   static const _extended = 0x0001;
 
-  // Why the last `SendInput` sent fewer events than asked, or null.
-  String? _lastRefusal;
+  // Whether the last `SendInput` sent fewer events than asked.
+  bool _refused = false;
 
   @override
-  String? takeRefusal() {
-    final why = _lastRefusal;
-    _lastRefusal = null;
-    return why;
+  TomSecretsTextRef? takeRefusal() {
+    final refused = _refused;
+    _refused = false;
+    // This package's own text, resolved here: the screens of
+    // tom_secrets_ui render a reference under their own scope.
+    return refused
+        ? tomSecretsLiteral(_texts.text('autoType.windowsRefusedMessage.text'))
+        : null;
   }
 
   void _send(List<(int vk, int scan, int flags)> events) {
@@ -115,10 +123,7 @@ final class TomSecretsWindowsKeyboard implements TomSecretsKeyboard {
           ..setUint32(at + 12, flags, Endian.little);
       }
       final sent = _sendInput(events.length, buffer, _inputSize);
-      _lastRefusal = sent == events.length
-          ? null
-          : 'Windows refused the keys (the window may belong to a program '
-                'running as administrator).';
+      _refused = sent != events.length;
     } finally {
       calloc.free(buffer);
     }

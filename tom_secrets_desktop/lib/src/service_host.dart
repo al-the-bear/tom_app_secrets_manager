@@ -12,6 +12,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_core_storage/io.dart' show TomDesktopSecretStore;
 import 'package:tom_core_storage/settings.dart'
     show TomSecretStore, TomSecretStoreAvailability, TomSecretStoreException;
@@ -72,14 +73,19 @@ final class TomSecretsDesktopServiceHost
   /// A host for this user's service: [environment] (default the process's;
   /// `TSM_RUNTIME_DIR`, `TSM_DATA_DIR`, `TSM_SERVICE`), the service
   /// executable beside [executableDirectory] (default the app's), the
-  /// keychain [keychain] (default the OS keychain, when it answers).
+  /// keychain [keychain] (default the OS keychain, when it answers). Its
+  /// texts, and those of the app's own service and the installer on it, are
+  /// read under the scope current now (the app constructs it in
+  /// `tomSecretsDesktopScope`), or by [texts].
   TomSecretsDesktopServiceHost({
     Map<String, String>? environment,
     String? executableDirectory,
     TomSecretStore? keychain,
     this.endpointInspector = const TomSecretsSystemEndpointInspector(),
     TomSecretsServicePins? pins,
+    TomTexts? texts,
   }) : _pins = pins,
+       texts = texts ?? TomTexts(),
        environment = environment ?? Platform.environment,
        executableDirectory =
            executableDirectory ?? File(Platform.resolvedExecutable).parent.path,
@@ -87,6 +93,9 @@ final class TomSecretsDesktopServiceHost
 
   /// The environment the service is found and started with.
   final Map<String, String> environment;
+
+  /// Reads the texts of the service hosts (`serviceHost.*`).
+  final TomTexts texts;
 
   /// Where the service executable is looked for when `TSM_SERVICE` names
   /// none.
@@ -161,7 +170,7 @@ final class TomSecretsDesktopServiceHost
     // What answers now may not be what showed the words.
     if (!tomSecretsIdentityNamedBy(words, presented.publicKey)) {
       return TomSecretsServiceKeyChanged(
-        'the service presents another identity than the one compared',
+        texts.text('serviceHost.identityMismatchMessage.text'),
         pinned: words,
         presented: presented.words,
       );
@@ -368,7 +377,10 @@ final class TomSecretsDesktopServiceHost
     final exe = serviceExecutable;
     if (!await File(exe).exists()) {
       return TomSecretsCannotStart(
-        'No service executable at $exe (TSM_SERVICE names another).',
+        texts.text(
+          'serviceHost.noExecutableMessage.text',
+          params: {'path': exe},
+        ),
       );
     }
     final result = await tomSecretsStartService(
@@ -529,13 +541,15 @@ final class TomSecretsInAppServiceHost
     final exe = serviceExecutable;
     if (!await File(exe).exists()) {
       return TomSecretsCannotStart(
-        'No service executable at $exe (TSM_SERVICE names another).',
+        machine.texts.text(
+          'serviceHost.noExecutableMessage.text',
+          params: {'path': exe},
+        ),
       );
     }
     if (await machine.runtime.inAppRunning()) {
-      return const TomSecretsServiceStartFailed(
-        'The app\'s own service runs already: another copy of the app runs '
-        'it.',
+      return TomSecretsServiceStartFailed(
+        machine.texts.text('serviceHost.inAppRunningMessage.text'),
       );
     }
     final started = await tomSecretsStartInAppService(
@@ -757,7 +771,7 @@ final class TomSecretsDesktopServiceInstaller
     final tsm = host.distributionTsmExecutable;
     if (!File(tsm).existsSync()) {
       throw TomSecretsServiceInstallException(
-        'This app brings no tsm to install the service with ($tsm).',
+        host.texts.text('serviceHost.noTsmMessage.text', params: {'path': tsm}),
       );
     }
     final ProcessResult result;
@@ -769,7 +783,12 @@ final class TomSecretsDesktopServiceInstaller
     if (result.exitCode != 0) {
       final text = '${result.stderr}'.trim();
       throw TomSecretsServiceInstallException(
-        text.isEmpty ? 'tsm exited ${result.exitCode}' : text,
+        text.isEmpty
+            ? host.texts.text(
+                'serviceHost.tsmExitedMessage.text',
+                params: {'code': result.exitCode},
+              )
+            : text,
       );
     }
   }

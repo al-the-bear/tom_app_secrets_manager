@@ -21,6 +21,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../state/overlays.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import '../widgets/protected_field.dart';
 import '../widgets/style.dart';
@@ -77,7 +78,7 @@ class _OverlayEditorState extends TomState<TomSecretsOverlayEditor> {
   String? _editing;
   final TextEditingController _edit = TextEditingController();
   TomSecretsResolved? _answer;
-  String? _whichError;
+  TomSecretsTextRef? _whichError;
 
   @override
   void dispose() {
@@ -157,7 +158,7 @@ class _OverlayEditorState extends TomState<TomSecretsOverlayEditor> {
       });
     } on FormatException catch (e) {
       setState(() {
-        _whichError = e.message;
+        _whichError = tomSecretsRefusedText(e);
         _answer = null;
       });
     }
@@ -284,7 +285,7 @@ class _OverlayEditorState extends TomState<TomSecretsOverlayEditor> {
               const Spacer(),
               if (readOnly != null) ...[
                 Text(
-                  readOnly,
+                  tomSecretsText(readOnly),
                   style: TextStyle(color: theme.colorScheme.error),
                 ),
                 SizedBox(width: TomSecretsSpacing.l),
@@ -363,7 +364,10 @@ class _OverlayEditorState extends TomState<TomSecretsOverlayEditor> {
               SizedBox(height: TomSecretsSpacing.m),
               _WhichBox(
                 controller: _which,
-                error: _whichError,
+                error: switch (_whichError) {
+                  final e? => tomSecretsText(e),
+                  null => null,
+                },
                 answer: _answer,
                 field: _field,
                 dimensions: dimensionOrder,
@@ -374,7 +378,9 @@ class _OverlayEditorState extends TomState<TomSecretsOverlayEditor> {
                 Padding(
                   padding: EdgeInsets.only(top: TomSecretsSpacing.s),
                   child: Text(
-                    model.warnings.join('\n'),
+                    [
+                      for (final w in model.warnings) tomSecretsText(w),
+                    ].join('\n'),
                     style: theme.textTheme.bodySmall,
                   ),
                 ),
@@ -390,7 +396,7 @@ class _OverlayEditorState extends TomState<TomSecretsOverlayEditor> {
     TomSecretsResolutionModel model,
     TomSecretsIndexedEntry base,
     TomSecretsMatrixRow row,
-    String? readOnly,
+    TomSecretsTextRef? readOnly,
   ) {
     final session = context.read<TomSecretsSession>();
     // One set of actions per row: an action runs the callback its trigger
@@ -852,7 +858,10 @@ class _WhichBox extends TomStatelessWidget {
                             : _bindings(step.entry),
                         'kept': step.kept,
                         'rank': step.kept ? step.vector!.join(' ') : null,
-                        'reason': step.kept ? null : answer.dropReasonOf(step),
+                        'reason': switch (answer.dropReasonOf(step)) {
+                          final why? => tomSecretsText(why),
+                          null => null,
+                        },
                       },
                       style: const TextStyle(fontSize: 12),
                     ),

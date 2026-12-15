@@ -23,6 +23,7 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../state/conflicts.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import '../widgets/protected_field.dart'
     show TomSecretsMaskGuard, tomSecretsMaskedContextMenu;
@@ -127,7 +128,9 @@ class TomSecretsConflictsView extends TomStatelessWidget {
                           children: [
                             for (final f in fields)
                               TomSecretsChip(
-                                tomSecretsAttributeLabel(f.attribute),
+                                tomSecretsText(
+                                  tomSecretsAttributeLabel(f.attribute),
+                                ),
                                 colour: theme.colorScheme.error,
                               ),
                             TomSecretsChip(
@@ -179,10 +182,14 @@ Future<void> tomSecretsShowConflicts(
         child: Dialog(
           child: Builder(
             builder: scope.wrap1((context) {
+              // The merge view (another package's widget) reads the rows'
+              // texts outside any scope: they read them under this one.
+              final texts = TomTexts();
               final rows = context
                   .watch<TomSecretsSession>()
                   .conflictRows
                   .where((r) => entry == null || r.ref == entry)
+                  .map((r) => r.shownWith(texts))
                   .toList();
               return TomMergeView(
                 title: TomCtr.text(
@@ -204,7 +211,12 @@ Future<void> tomSecretsShowConflicts(
                   } on TomSecretsAdminException catch (e) {
                     messenger?.showSnackBar(
                       TomSnackBar(
-                        content: Text(tomSecretsDescribeAdminError(e)),
+                        content: Text(
+                          tomSecretsText(
+                            tomSecretsDescribeAdminError(e),
+                            texts,
+                          ),
+                        ),
                       ),
                     );
                   }
@@ -248,7 +260,7 @@ class _AttributeBodyState extends TomState<_AttributeBody> {
     final request = widget.request;
     final value = _value;
     final row = request.row as TomSecretsConflictRow;
-    final label = tomSecretsAttributeLabel(row.attribute);
+    final label = tomSecretsText(tomSecretsAttributeLabel(row.attribute));
     final masked = value.isProtected && !_revealed;
     void toggle() => setState(() => _revealed = !_revealed);
     final reveal = !value.isProtected
@@ -306,7 +318,7 @@ class _AttributeBodyState extends TomState<_AttributeBody> {
                 label,
                 masked
                     ? '•' * 10
-                    : (value.text.isEmpty
+                    : (value.shown().isEmpty
                           ? TomCtr.text(
                               TomCtr.resolvePath(
                                 'conflicts.resolve.emptyValueText',
@@ -314,7 +326,7 @@ class _AttributeBodyState extends TomState<_AttributeBody> {
                               ),
                               'label',
                             )
-                          : value.text),
+                          : value.shown()),
               ),
             ],
           ),

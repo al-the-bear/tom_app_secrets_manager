@@ -12,6 +12,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart'
     show
@@ -26,6 +27,7 @@ import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../state/clients.dart' show tomSecretsSettingName;
 import '../state/service_connection.dart';
+import '../state/text_ref.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/actions.dart' show TomSecretsActions;
 import '../widgets/style.dart' show TomSecretsSpacing;
@@ -140,6 +142,9 @@ class _HostSettingsDialog extends TomStatefulWidget {
 
 class _HostSettingsState extends TomState<_HostSettingsDialog> {
   late final _actions = TomSecretsActions(widget.constructionScope);
+
+  /// The texts of the notice, resolved when it is shown.
+  late final _tomTexts = widget.constructionScope.runInScope(TomTexts.new);
   Map<String, Object?>? _device;
   List<String> _stores = const [];
   final Map<String, String> _values = {};
@@ -147,9 +152,9 @@ class _HostSettingsState extends TomState<_HostSettingsDialog> {
   final Map<String, TextEditingController> _texts = {};
   bool _busy = true;
 
-  /// What the service or the client package answered against the change,
-  /// as they word it.
-  String? _error;
+  /// What the service answered against the change, or the client
+  /// package's message as it words it (a literal, § 9).
+  TomSecretsTextRef? _error;
 
   /// The setting whose value is not one it takes (worded in
   /// [buildContent]).
@@ -238,7 +243,7 @@ class _HostSettingsState extends TomState<_HostSettingsDialog> {
       next = tomSecretsApplySettings(device, changes);
     } on FormatException catch (e) {
       setState(() {
-        _error = e.message;
+        _error = tomSecretsLiteral(e.message);
         _refused = null;
       });
       return;
@@ -258,15 +263,16 @@ class _HostSettingsState extends TomState<_HostSettingsDialog> {
       Navigator.of(context).pop(true);
       final later = [
         for (final k in (answer['nextUnlock'] as List? ?? const []))
-          tomSecretsSettingName('$k'),
+          tomSecretsText(tomSecretsSettingName('$k'), _tomTexts),
       ];
       if (messenger != null) {
         tomShowNotice(
           messenger,
           kind: 'host-settings',
-          message:
-              'The settings of ${widget.host} are written.'
-              '${later.isEmpty ? '' : ' At its next unlock: ${later.join(', ')}.'}',
+          message: _tomTexts.text(
+            'hostSettings.writtenMessage.text',
+            params: {'host': widget.host, 'later': later},
+          ),
         );
       }
     } on TomSecretsAdminException catch (e) {
@@ -384,7 +390,11 @@ class _HostSettingsState extends TomState<_HostSettingsDialog> {
   @override
   Widget buildContent(BuildContext context) {
     final refused = _refused;
-    final error = refused == null ? _error : _refusal(refused);
+    final error = refused != null
+        ? _refusal(refused)
+        : _error == null
+        ? null
+        : tomSecretsText(_error!);
     return TomAlertDialog(
       tomId: 'hostSettings.settingsDialog',
       params: {'host': widget.host},

@@ -9,6 +9,8 @@ import 'dart:typed_data';
 
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
+import 'text_ref.dart';
+
 /// A package in the user's inbox folder of a shared vault: found at the
 /// sync, opened with the member key where it can be, imported or declined
 /// by the user.
@@ -52,8 +54,9 @@ final class TomSecretsInboxPackage {
   /// import.
   final bool passphrase;
 
-  /// Why it does not open, or null.
-  final String? problem;
+  /// Why it does not open, or null: a text reference to render with
+  /// `tomSecretsText` (a literal for the message another package wrote).
+  final TomSecretsTextRef? problem;
 
   /// How far [share] can be trusted to come from the member it names, when
   /// it was opened.
@@ -66,22 +69,27 @@ final class TomSecretsInboxPackage {
   String? get sender => share?.from?.name;
 
   /// "1 entry from Bob" in words: how many entries, from whom; a sender
-  /// the signature does not confirm is only what the share says.
-  String get title {
+  /// the signature does not confirm is only what the share says. A
+  /// reference, resolved by the screen that shows it (i18n.md § 5).
+  TomSecretsTextRef get title {
     final n = share?.entries.length;
-    final what = n == null
-        ? 'A share'
-        : n == 1
-        ? '1 entry'
-        : '$n entries';
-    if (sender == null) return what;
+    final params = <String, Object?>{
+      'opened': n != null,
+      'count': n,
+      'sender': sender,
+    };
+    if (sender == null) return (id: 'shares.titleMessage', params: params);
     return switch (trust) {
-      TomSecretsShareTrust.verified ||
-      TomSecretsShareTrust.forwarded => '$what from $sender',
+      TomSecretsShareTrust.verified || TomSecretsShareTrust.forwarded => (
+        id: 'shares.fromMessage',
+        params: params,
+      ),
       TomSecretsShareTrust.wrongSigningKey ||
-      TomSecretsShareTrust.badSignature =>
-        '$what claiming to be from $sender: forged',
-      _ => '$what, says it is from $sender',
+      TomSecretsShareTrust.badSignature => (
+        id: 'shares.forgedMessage',
+        params: params,
+      ),
+      _ => (id: 'shares.saysFromMessage', params: params),
     };
   }
 }

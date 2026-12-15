@@ -12,43 +12,46 @@ import 'dart:typed_data';
 
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
+import 'text_ref.dart';
+
 /// The exports the app reads.
 enum TomSecretsImportFormat {
   /// 1Password's 1PUX export (a zip; recommended).
-  onePux('1Password (1PUX)'),
+  onePux((id: 'import.formats.onePuxMessage', params: {})),
 
   /// 1Password's CSV export.
-  onePasswordCsv('1Password (CSV)'),
+  onePasswordCsv((id: 'import.formats.onePasswordCsvMessage', params: {})),
 
   /// Enpass's JSON export (recommended).
-  enpassJson('Enpass (JSON)'),
+  enpassJson((id: 'import.formats.enpassJsonMessage', params: {})),
 
   /// Enpass's CSV export.
-  enpassCsv('Enpass (CSV)'),
+  enpassCsv((id: 'import.formats.enpassCsvMessage', params: {})),
 
   /// Bitwarden's JSON export, plain or password-protected.
-  bitwardenJson('Bitwarden (JSON)'),
+  bitwardenJson((id: 'import.formats.bitwardenJsonMessage', params: {})),
 
   /// Chrome's password export (also other Chromium browsers).
-  chromeCsv('Chrome (CSV)'),
+  chromeCsv((id: 'import.formats.chromeCsvMessage', params: {})),
 
   /// Edge's password export.
-  edgeCsv('Edge (CSV)'),
+  edgeCsv((id: 'import.formats.edgeCsvMessage', params: {})),
 
   /// Firefox's password export.
-  firefoxCsv('Firefox (CSV)'),
+  firefoxCsv((id: 'import.formats.firefoxCsvMessage', params: {})),
 
   /// Safari's (and the Passwords app's) export.
-  safariCsv('Safari (CSV)'),
+  safariCsv((id: 'import.formats.safariCsvMessage', params: {})),
 
   /// Another KDBX file (KeePass, KeePassXC, …): imported as a group or
   /// merged, opened with its own password or key file.
-  keepass('KeePass (KDBX)');
+  keepass((id: 'import.formats.keepassMessage', params: {}));
 
   const TomSecretsImportFormat(this.label);
 
-  /// How the user reads it.
-  final String label;
+  /// How the user reads it: a text reference, rendered with
+  /// `tomSecretsText` where it is shown.
+  final TomSecretsTextRef label;
 
   /// Whether the export names no vault of its own (Enpass exports one
   /// vault per file): the user names it.

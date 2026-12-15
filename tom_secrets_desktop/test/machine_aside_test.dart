@@ -24,6 +24,8 @@ import 'package:tom_secrets_desktop/tom_secrets_desktop.dart';
 import 'package:tom_secrets_service/tom_secrets_service.dart'
     show tomSecretsRelayTokenHandle;
 
+import 'support/scope.dart';
+
 const _primary = 'github:al-the-bear/tom_demo_vaults/primary.kdbx.tsmx';
 const _relay = 'tsm:https://relay.example.test';
 
@@ -44,8 +46,16 @@ void main() {
 
   test('a data directory without a setup is refused, nothing moved', () async {
     await expectLater(
-      tomSecretsSetMachineAside(dataDirectory: data, macOS: false),
-      throwsA(isA<TomSecretsDemoAsideException>()),
+      inPackage(
+        () => tomSecretsSetMachineAside(dataDirectory: data, macOS: false),
+      ),
+      throwsA(
+        isA<TomSecretsDemoAsideException>().having(
+          (e) => e.message,
+          'message',
+          contains('not set up'),
+        ),
+      ),
     );
     expect(root.listSync(), hasLength(1));
   });

@@ -25,6 +25,7 @@ import '../ports/pairing_discovery.dart';
 import 'pairing_invitation.dart';
 import 'relay_settings.dart';
 import 'service_connection.dart';
+import 'text_ref.dart';
 
 /// Where a pairing stands.
 enum TomSecretsPairingStage {
@@ -144,20 +145,23 @@ class TomSecretsPairingModel extends ChangeNotifier {
   TomSecretsRelayId? pairingRelay;
 
   TomSecretsRelayId? _relay;
-  String? _relayFailure;
+  TomSecretsTextRef? _relayFailure;
 
   /// The relay the open window also waits on, or null.
   TomSecretsRelayId? get relay => _relay;
 
   /// Why the relay is not used (it could not host, or failed before anyone
   /// came; the window stays open on the LAN), or null.
-  String? get relayProblem {
+  TomSecretsTextRef? get relayProblem {
     if (_relayFailure != null) return _relayFailure;
     final error = _window?.relayError;
     if (error == null) return null;
     return error is TomSecretsRelayException
-        ? 'The relay ${error.relay} failed: ${error.message}'
-        : 'The relay failed: $error';
+        ? (
+            id: 'pairing.window.relayFailedMessage',
+            params: {'relay': error.relay, 'message': error.message},
+          )
+        : (id: 'pairing.window.relayErrorMessage', params: {'error': '$error'});
   }
 
   /// mDNS for announcing the window on the LAN, or null.
@@ -186,7 +190,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   DateTime? _closesAt;
   Timer? _tick;
   String? _receiver;
-  String? _message;
+  TomSecretsTextRef? _message;
   List<TomSecretsPairingChoice> _choices = const [];
   String? _configYaml;
   bool includeConfig = true;
@@ -262,7 +266,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   }
 
   /// The last result or failure, for the user.
-  String? get message => _message;
+  TomSecretsTextRef? get message => _message;
 
   /// The vaults the bundle may carry, the primary first.
   List<TomSecretsPairingChoice> get choices => _choices;
@@ -523,15 +527,20 @@ class TomSecretsPairingModel extends ChangeNotifier {
         ], device).host();
         _relay = chosen;
       } on TomSecretsRelayException catch (e) {
-        _relayFailure = 'The relay ${e.relay} cannot host: ${e.message}';
+        _relayFailure = (
+          id: 'pairing.window.relayCannotHostMessage',
+          params: {'relay': e.relay, 'message': e.message},
+        );
       }
     }
     if (addresses.isEmpty && channel == null) {
       _fail(
         _relayFailure == null
-            ? 'This machine has no LAN or VPN address to listen on.'
-            : '${_relayFailure!}; and this machine has no LAN or VPN address '
-                  'to listen on.',
+            ? (id: 'pairing.window.noAddressMessage', params: const {})
+            : (
+                id: 'pairing.window.relayCannotHostNoAddressMessage',
+                params: _relayFailure!.params,
+              ),
       );
       return;
     }
@@ -729,25 +738,38 @@ class TomSecretsPairingModel extends ChangeNotifier {
       try {
         await _record(given);
       } on Object catch (e) {
-        _fail('The device paired, but the service did not keep it: $e');
+        _fail((id: 'pairing.outcome.notKeptMessage', params: {'error': '$e'}));
       }
     } on TomSecretsPairingException catch (e) {
       if (_window != opened) return;
       _fail(switch (e.failure) {
-        TomSecretsPairingFailure.wrongCode =>
-          'Wrong code: the pairing is closed. Open a new one.',
-        TomSecretsPairingFailure.declined => 'Declined: nothing was sent.',
-        TomSecretsPairingFailure.closed =>
-          'The pairing window closed without a device.',
-        TomSecretsPairingFailure.refused => 'Not paired: ${e.message}.',
-        _ => 'The pairing failed: ${e.message}',
+        TomSecretsPairingFailure.wrongCode => (
+          id: 'pairing.outcome.wrongCodeMessage',
+          params: const {},
+        ),
+        TomSecretsPairingFailure.declined => (
+          id: 'pairing.outcome.declinedMessage',
+          params: const {},
+        ),
+        TomSecretsPairingFailure.closed => (
+          id: 'pairing.outcome.closedMessage',
+          params: const {},
+        ),
+        TomSecretsPairingFailure.refused => (
+          id: 'pairing.outcome.refusedMessage',
+          params: {'message': e.message},
+        ),
+        _ => (
+          id: 'pairing.outcome.failedMessage',
+          params: {'message': e.message},
+        ),
       });
     } on TomSecretsRelayException catch (e) {
       if (_window != opened) return;
-      _fail(
-        'The relay ${e.relay} failed: ${e.message}. Open a new pairing, on '
-        'another relay or on the same network.',
-      );
+      _fail((
+        id: 'pairing.outcome.relayFailedMessage',
+        params: {'relay': e.relay, 'message': e.message},
+      ));
     } finally {
       if (_window == opened) await _stop();
     }
@@ -795,23 +817,28 @@ class TomSecretsPairingModel extends ChangeNotifier {
         'vaults': names,
       });
       _stage = TomSecretsPairingStage.paired;
-      _message =
-          '${given.receiver} is paired as a server: its key file gives it '
-          '${names.length} vault(s), never the primary.';
+      _message = (
+        id: 'pairing.outcome.serverPairedMessage',
+        params: {'receiver': given.receiver, 'count': names.length},
+      );
       notifyListeners();
       await loadDevices();
       return;
     }
     _stage = TomSecretsPairingStage.paired;
-    _message =
-        '${given.receiver} is paired: it received '
-        '${_choices.where((c) => c.chosen).length} vault(s)'
-        '${keys.approverKey != null ? ' and approves for this machine' : ''}.';
+    _message = (
+      id: 'pairing.outcome.pairedMessage',
+      params: {
+        'receiver': given.receiver,
+        'count': _choices.where((c) => c.chosen).length,
+        'approves': keys.approverKey != null,
+      },
+    );
     notifyListeners();
     await loadDevices();
   }
 
-  void _fail(String message) {
+  void _fail(TomSecretsTextRef message) {
     _stage = TomSecretsPairingStage.failed;
     _message = message;
     notifyListeners();

@@ -14,20 +14,21 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
 import 'style.dart';
 
 /// What the editor says after a save that waits for GitHub; [state] is the
 /// vault's state as the service reports it (`token_expired`: GitHub
 /// refused the token).
-String tomSecretsWaitingSaveMessage(String? state) => state == 'token_expired'
-    ? 'Saved on this device; GitHub refused the token. It is written there '
-          'once a valid token is given (Keys).'
-    : 'Saved on this device; GitHub cannot be reached. It is written there '
-          'when GitHub answers.';
+TomSecretsTextRef tomSecretsWaitingSaveMessage(String? state) =>
+    state == 'token_expired'
+    ? (id: 'waitingSave.tokenRefusedMessage', params: const {})
+    : (id: 'waitingSave.offlineMessage', params: const {});
 
 /// [at] in local time as `HH:MM`.
 String _clock(DateTime at) {
@@ -48,6 +49,7 @@ class TomSecretsWaitingSaveBanner extends TomStatefulWidget {
 }
 
 class _WaitingState extends TomState<TomSecretsWaitingSaveBanner> {
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
   StreamSubscription<({String store, DateTime since, DateTime at})>? _sub;
   TomSecretsSession? _session;
 
@@ -64,9 +66,14 @@ class _WaitingState extends TomState<TomSecretsWaitingSaveBanner> {
       tomShowNotice(
         ScaffoldMessenger.maybeOf(context),
         kind: 'save-written',
-        message:
-            '${w.store}: the change saved at ${_clock(w.since)} was written '
-            'to GitHub at ${_clock(w.at)}.',
+        message: _texts.text(
+          'waitingSave.writtenMessage.text',
+          params: {
+            'store': w.store,
+            'since': _clock(w.since),
+            'at': _clock(w.at),
+          },
+        ),
       );
     });
   }

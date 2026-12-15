@@ -14,7 +14,10 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 
+import 'actions.dart' show tomSecretsGraded, tomSecretsInScopeOf;
 import 'style.dart' show TomSecretsSpacing;
 
 /// The `builder` of a `MaterialApp`: every route in one selection area.
@@ -124,32 +127,60 @@ class _CopyBlockState extends State<TomSecretsCopyBlock> {
 
 /// Copies the lines of the [TomSecretsCopyBlock] around it ("Copy
 /// details"), or [text] when given, and says so.
+///
+/// Its texts are read under the scope of the nearest Tom widget above it
+/// (`tomSecretsScopeOf`): the tooltip, without [tooltip], is the element
+/// `selectable.copyDetailsIconButton`, the notice
+/// `selectable.copiedMessage`.
 class TomSecretsCopyButton extends StatelessWidget {
-  /// A button with [tooltip]; [text] instead of the block's lines.
-  const TomSecretsCopyButton({
-    super.key,
-    this.tooltip = 'Copy details',
-    this.text,
-  });
+  /// A button with [tooltip] (a text the caller read; default the element
+  /// `selectable.copyDetailsIconButton`); [text] instead of the block's
+  /// lines.
+  const TomSecretsCopyButton({super.key, this.tooltip, this.text});
 
-  /// What the button says.
-  final String tooltip;
+  /// What the button says, or null for "Copy details".
+  final String? tooltip;
 
   /// The text to copy; null: the block's lines.
   final String? text;
 
-  /// Copies [value] and tells the user.
+  /// Copies [value] and tells the user, in the words of the scope of the
+  /// Tom widget above [context].
   static Future<void> copy(BuildContext context, String value) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
+    final texts = tomSecretsInScopeOf(context, TomTexts.new);
     await Clipboard.setData(ClipboardData(text: value));
     messenger?.hideCurrentSnackBar();
     messenger?.showSnackBar(
-      const SnackBar(content: Text('Copied.'), duration: Duration(seconds: 2)),
+      SnackBar(
+        content: Text(texts.text('selectable.copiedMessage.text')),
+        duration: const Duration(seconds: 2),
+      ),
     );
   }
 
   @override
-  Widget build(BuildContext context) => IconButton(
+  Widget build(BuildContext context) => tomSecretsInScopeOf(
+    context,
+    () => tooltip == null
+        ? tomSecretsGraded(
+            context,
+            'selectable.copyDetailsIconButton',
+            () => _button(
+              context,
+              TomCtr.text(
+                TomCtr.resolvePath(
+                  'selectable.copyDetailsIconButton',
+                  TomScope.current,
+                ),
+                'tooltip',
+              ),
+            ),
+          )
+        : _button(context, tooltip!),
+  );
+
+  Widget _button(BuildContext context, String tooltip) => IconButton(
     tooltip: tooltip,
     iconSize: 18,
     visualDensity: VisualDensity.compact,
@@ -165,7 +196,9 @@ class TomSecretsCopyButton extends StatelessWidget {
   );
 }
 
-/// An error message in the error colour with a Copy button beside it.
+/// An error message in the error colour with a Copy button beside it (the
+/// element `selectable.copyMessageIconButton`, read under the scope of the
+/// Tom widget above it).
 class TomSecretsErrorText extends StatelessWidget {
   /// [message] shown; [textKey] the text's key.
   const TomSecretsErrorText(this.message, {super.key, this.textKey});
@@ -188,13 +221,33 @@ class TomSecretsErrorText extends StatelessWidget {
         ),
       ),
       SizedBox(width: TomSecretsSpacing.xs),
-      TomSecretsCopyButton(tooltip: 'Copy the message', text: message),
+      tomSecretsInScopeOf(
+        context,
+        () => tomSecretsGraded(
+          context,
+          'selectable.copyMessageIconButton',
+          () => TomSecretsCopyButton(
+            tooltip: TomCtr.text(
+              TomCtr.resolvePath(
+                'selectable.copyMessageIconButton',
+                TomScope.current,
+              ),
+              'tooltip',
+            ),
+            text: message,
+          ),
+        ),
+      ),
     ],
   );
 }
 
-/// The "Copy" action of an error notice: copies [message].
-SnackBarAction tomSecretsCopyAction(String message) => SnackBarAction(
-  label: 'Copy',
-  onPressed: () => Clipboard.setData(ClipboardData(text: message)),
-);
+/// The "Copy" action of an error notice: copies [message]; its label is the
+/// element `selectable.copyButton` under the scope of [texts] (the
+/// component that shows the notice).
+SnackBarAction tomSecretsCopyAction(String message, TomTexts texts) =>
+    TomSnackBarAction(
+      tomId: 'selectable.copyButton',
+      scope: texts.scope,
+      onPressed: () => Clipboard.setData(ClipboardData(text: message)),
+    );

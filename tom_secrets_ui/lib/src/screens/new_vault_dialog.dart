@@ -108,9 +108,10 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
   List<TomSecretsKnownRepositoryKey> _known = const [];
   bool _running = false;
 
-  /// What went wrong: a message of the service or the session (data), or a
-  /// text of the dialog ([_problem]).
-  String? _error;
+  /// What went wrong: the service's refusal, the session's text, or a
+  /// message of another package (a literal runtime text); or a text of the
+  /// dialog ([_problem]).
+  TomSecretsTextRef? _error;
   TomSecretsTextRef? _problem;
   TomSecretsVaultCreated? _done;
   final Set<String> _saved = {};
@@ -164,8 +165,10 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
   );
 
   /// The new vault's locator, or why it cannot be named yet: a text of the
-  /// dialog ([problem]) or the locator's own refusal ([refusal], data).
-  ({String? location, TomSecretsTextRef? problem, String? refusal}) get _where {
+  /// dialog ([problem]) or the refusal of the name or place ([refusal]: the
+  /// state's text, or the locator's own message, a literal).
+  ({String? location, TomSecretsTextRef? problem, TomSecretsTextRef? refusal})
+  get _where {
     final primary = _session.vaults.firstOrNull;
     if (primary == null) {
       return (
@@ -188,7 +191,11 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
         refusal: null,
       );
     } on ArgumentError catch (e) {
-      return (location: null, problem: null, refusal: '${e.message}');
+      return (
+        location: null,
+        problem: null,
+        refusal: tomSecretsNewVaultRefusal(e),
+      );
     }
   }
 
@@ -223,9 +230,9 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
     } on TomSecretsAdminException catch (e) {
       if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
     } on ArgumentError catch (e) {
-      if (mounted) setState(() => _error = '${e.message}');
+      if (mounted) setState(() => _error = tomSecretsNewVaultRefusal(e));
     } on StateError catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => _error = tomSecretsStateRefusal(e));
     } finally {
       if (mounted) setState(() => _running = false);
     }
@@ -322,8 +329,8 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
   /// The error under the form (call it in [buildContent]): the service's
   /// message as it words it, else the dialog's text; null when none.
   String? get _errorText {
-    final problem = _problem;
-    return _error ?? (problem == null ? null : tomSecretsText(problem));
+    final shown = _error ?? _problem;
+    return shown == null ? null : tomSecretsText(shown);
   }
 
   /// The error under the form, when there is one.
@@ -332,8 +339,8 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
     return [
       if (error != null) ...[
         SizedBox(height: TomSecretsSpacing.s),
-        // A message of the service or the session (data, tsm_i18n9), or a
-        // text of the dialog.
+        // The service's refusal, the session's or the dialog's text, or a
+        // message of another package (a literal).
         TomSecretsErrorText(error, textKey: const Key('tsm-newvault-error')),
       ],
     ];
@@ -775,11 +782,13 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
           ),
         SizedBox(height: TomSecretsSpacing.s),
         Text(
-          // The location and the locator's refusal are data.
+          // The location is data; a refusal the state's text or the
+          // locator's own message (a literal).
           location ??
-              (problem == null ? null : tomSecretsText(problem)) ??
-              where.refusal ??
-              '',
+              switch (problem ?? where.refusal) {
+                final why? => tomSecretsText(why),
+                null => '',
+              },
           key: const Key('tsm-newvault-location'),
           style: location == null
               ? TextStyle(color: theme.colorScheme.error)

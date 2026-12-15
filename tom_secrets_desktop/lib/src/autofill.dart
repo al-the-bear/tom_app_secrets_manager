@@ -12,6 +12,7 @@ library;
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_secrets_core/tom_secrets_core.dart' show TomSecretsPasskey;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
@@ -35,15 +36,18 @@ final class TomSecretsMacAutofill implements TomSecretsAutofillPort {
 
   final MethodChannel _channel;
 
+  // Its texts, read under the scope it was constructed in (`autofill.*`).
+  final TomTexts _texts = TomTexts();
+
   @override
   Future<TomSecretsAutofillState> state() async {
     final Map<Object?, Object?>? answer;
     try {
       answer = await _channel.invokeMapMethod<Object?, Object?>('state');
     } on MissingPluginException {
-      return const TomSecretsAutofillState(
+      return TomSecretsAutofillState(
         available: false,
-        unavailableReason: 'This build has no AutoFill support.',
+        unavailableReason: _texts.text('autofill.noSupportMessage.text'),
       );
     }
     return TomSecretsAutofillState(
@@ -127,6 +131,6 @@ final class TomSecretsMacAutofill implements TomSecretsAutofillPort {
       });
       if (replaced == true) return;
     }
-    throw StateError('the pending passkeys kept changing');
+    throw StateError(_texts.text('autofill.pendingChangingMessage.text'));
   }
 }

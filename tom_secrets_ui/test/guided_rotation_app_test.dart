@@ -193,11 +193,11 @@ void main() {
           const TomSecretsKeyChanges(password: 'other-pw'),
         );
         return 'rotated';
-      } on TomSecretsRotationException catch (e) {
-        return e.message;
+      } on TomSecretsRotationRefused catch (e) {
+        return inPackageText(e.text);
       }
     });
-    expect(byHand, contains('guided rotation'));
+    expect(byHand, 'a guided rotation of team runs: finish or cancel it first');
 
     await bomberTakes(tester, session);
     expect(

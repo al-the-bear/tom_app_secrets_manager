@@ -228,11 +228,13 @@ void main() {
 
   test('the editor names a refused token', () {
     expect(
-      tomSecretsWaitingSaveMessage('token_expired'),
+      inPackage(
+        () => tomSecretsText(tomSecretsWaitingSaveMessage('token_expired')),
+      ),
       contains('GitHub refused the token'),
     );
     expect(
-      tomSecretsWaitingSaveMessage('offline'),
+      inPackage(() => tomSecretsText(tomSecretsWaitingSaveMessage('offline'))),
       contains('GitHub cannot be reached'),
     );
   });

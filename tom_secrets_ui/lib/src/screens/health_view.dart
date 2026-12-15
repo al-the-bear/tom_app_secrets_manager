@@ -17,6 +17,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../state/health.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import '../widgets/style.dart' show TomSecretsSpacing;
 
@@ -223,8 +224,8 @@ class _BreachCard extends TomStatelessWidget {
             params: {'date': last.toLocal().toString().substring(0, 16)},
             style: style,
           ),
-        // What the last run found, as the state words it (tsm_i18n9).
-        if (run != null) Text(run.summary, style: style),
+        // What the last run found (`health.breachRun.summaryMessage`).
+        if (run != null) Text(tomSecretsText(run.summary), style: style),
         if (health.lastError case final error?)
           TomText(
             tomId: 'health.breach.failedText',

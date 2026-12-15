@@ -15,6 +15,7 @@ import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../state/service_connection.dart';
+import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import '../widgets/password_input.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
@@ -179,7 +180,7 @@ class TomSecretsPinStepScreen extends TomStatefulWidget {
 class _PinStepState extends TomState<TomSecretsPinStepScreen> {
   late final _actions = TomSecretsActions(widget.constructionScope);
   bool _busy = false;
-  String? _error;
+  TomSecretsTextRef? _error;
 
   Future<void> _save(String pin) async {
     final c = context.read<TomSecretsServiceConnection>();
@@ -220,7 +221,7 @@ class _PinStepState extends TomState<TomSecretsPinStepScreen> {
           Padding(
             padding: EdgeInsets.only(top: TomSecretsSpacing.s),
             child: TomSecretsErrorText(
-              _error!,
+              tomSecretsText(_error!),
               textKey: const Key('tsm-pin-step-error'),
             ),
           ),
@@ -259,7 +260,7 @@ class _SetPinDialog extends TomStatefulWidget {
 class _SetPinDialogState extends TomState<_SetPinDialog> {
   late final _actions = TomSecretsActions(widget.constructionScope);
   bool _busy = false;
-  String? _error;
+  TomSecretsTextRef? _error;
 
   Future<void> _save(String pin) async {
     setState(() {
@@ -299,7 +300,7 @@ class _SetPinDialogState extends TomState<_SetPinDialog> {
             Padding(
               padding: EdgeInsets.only(top: TomSecretsSpacing.s),
               child: TomSecretsErrorText(
-                _error!,
+                tomSecretsText(_error!),
                 textKey: const Key('tsm-pin-dialog-error'),
               ),
             ),

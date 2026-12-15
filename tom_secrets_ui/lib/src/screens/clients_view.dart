@@ -208,7 +208,7 @@ class _ApprovalsTab extends TomStatelessWidget {
                 icon: Icons.computer_rounded,
               ),
               title: Text(
-                p.who,
+                tomSecretsText(p.who),
                 style: const TextStyle(fontWeight: FontWeight.w500),
               ),
               subtitle: Text(p.refs.join(', ')),
@@ -241,6 +241,8 @@ class _WatchTab extends TomStatefulWidget {
 
 class _WatchTabState extends TomState<_WatchTab> {
   late final _actions = TomSecretsActions(widget.constructionScope);
+  // The notices' texts, under the scope the tab was constructed in.
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
 
   @override
   Widget buildContent(BuildContext context) {
@@ -289,13 +291,14 @@ class _WatchTabState extends TomState<_WatchTab> {
             child: Center(child: TomText(tomId: 'clients.watch.emptyText')),
           ),
         for (final MapEntry(key: host, value: list) in requests.entries)
-          for (final MapEntry(key: program, value: items) in {
+          // One card per program: its executable and the command it runs.
+          for (final items in {
             for (final r in list)
-              r.program: [
+              (r.executable, r.command): [
                 for (final o in list)
-                  if (o.program == r.program) o,
+                  if (o.executable == r.executable && o.command == r.command) o,
               ],
-          }.entries)
+          }.values)
             Card(
               child: Padding(
                 padding: EdgeInsets.all(TomSecretsSpacing.s),
@@ -312,7 +315,7 @@ class _WatchTabState extends TomState<_WatchTab> {
                         SizedBox(width: TomSecretsSpacing.s),
                         Expanded(
                           child: Text(
-                            program,
+                            tomSecretsText(items.first.programText),
                             style: const TextStyle(fontWeight: FontWeight.w500),
                           ),
                         ),
@@ -398,7 +401,11 @@ class _WatchTabState extends TomState<_WatchTab> {
     } on TomSecretsAdminException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          TomSnackBar(content: Text(tomSecretsDescribeAdminError(e))),
+          TomSnackBar(
+            content: Text(
+              tomSecretsText(tomSecretsDescribeAdminError(e), _texts),
+            ),
+          ),
         );
       }
     }
@@ -455,7 +462,7 @@ class _WatchAnswerDialogState extends TomState<_WatchAnswerDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              r.program,
+              tomSecretsText(r.programText),
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
             if (r.parent != null)
@@ -808,7 +815,7 @@ class _PreApproveState extends TomState<_PreApproveTab> {
   Widget buildContent(BuildContext context) {
     final failure = _failure;
     final message = failure != null
-        ? tomSecretsDescribeAdminError(failure)
+        ? tomSecretsText(tomSecretsDescribeAdminError(failure))
         : _message == null
         ? null
         : tomSecretsText(_message!);
@@ -1028,7 +1035,7 @@ class _ApprovalCodeState extends TomState<_ApprovalCodeTab> {
   Widget buildContent(BuildContext context) {
     final failure = _failure;
     final message = failure != null
-        ? tomSecretsDescribeAdminError(failure)
+        ? tomSecretsText(tomSecretsDescribeAdminError(failure))
         : _message == null
         ? null
         : tomSecretsText(_message!);
@@ -1287,9 +1294,13 @@ class _AuditState extends TomState<_AuditTab> {
   }
 
   /// The parameters of [r]'s line: what it asked for (the ssh-agent's text
-  /// or the references), its outcome and grant.
+  /// or the references), its outcome and grant. Called in `buildContent`
+  /// (the ssh-agent's text is read under its scope).
   static Map<String, Object?> _recordParams(TomSecretsAuditLine r) => {
-    'ssh': r.sshText,
+    'ssh': switch (r.sshText) {
+      final ssh? => tomSecretsText(ssh),
+      null => null,
+    },
     'refs': r.refs,
     'outcome': r.outcome,
     'grant': r.grantId,
@@ -1322,7 +1333,7 @@ class _AuditState extends TomState<_AuditTab> {
     }.toList()..sort();
     final verifyFailure = _verifyFailure;
     final verified = verifyFailure != null
-        ? tomSecretsDescribeAdminError(verifyFailure)
+        ? tomSecretsText(tomSecretsDescribeAdminError(verifyFailure))
         : _verified == null
         ? null
         : tomSecretsText(_verified!);
@@ -1554,7 +1565,7 @@ class _AuditState extends TomState<_AuditTab> {
           child: _error != null
               ? Center(
                   child: TomSecretsErrorText(
-                    tomSecretsDescribeAdminError(_error!),
+                    tomSecretsText(tomSecretsDescribeAdminError(_error!)),
                   ),
                 )
               : records == null

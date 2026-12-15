@@ -30,6 +30,8 @@ import 'package:tom_secrets_service/tom_secrets_service.dart'
         TomSecretsServiceConfig;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
+import 'support/scope.dart';
+
 const _password = 'primary-demo-pw';
 
 const _argon2 = KdbxArgon2(
@@ -110,7 +112,9 @@ void main() {
       'TSM_INSTALL_DIR': '${dir.path}/no-install',
     };
     keychain = TomInMemorySecretStore();
-    host = TomSecretsDesktopServiceHost(environment: env, keychain: keychain);
+    host = inPackage(
+      () => TomSecretsDesktopServiceHost(environment: env, keychain: keychain),
+    );
     // The tests' own admin connections check the service they started.
     TomSecretsServiceTrust.fallbackIdentity = TomSecretsIdentityTrust(
       pins: TomSecretsMemoryPins(),

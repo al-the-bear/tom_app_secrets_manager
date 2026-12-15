@@ -27,6 +27,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../state/auto_type.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 
 /// Shows the quick-access popup for [request] until it is closed.
@@ -203,7 +204,7 @@ class _QuickAccessState extends TomState<TomSecretsQuickAccessDialog> {
                     horizontal: TomSecretsSpacing.m,
                   ),
                   child: Text(
-                    message,
+                    tomSecretsText(message),
                     key: const Key('tsm-quick-access-message'),
                     style: theme.textTheme.bodySmall,
                   ),
@@ -216,7 +217,10 @@ class _QuickAccessState extends TomState<TomSecretsQuickAccessDialog> {
                     'canType': support.available,
                     'title': title,
                     'program': program,
-                    'reason': support.reason,
+                    'reason': switch (support.reason) {
+                      final reason? => tomSecretsText(reason),
+                      null => null,
+                    },
                   },
                   style: theme.textTheme.bodySmall,
                 ),
@@ -276,9 +280,11 @@ class _QuickAccessState extends TomState<TomSecretsQuickAccessDialog> {
                                   key: Key('tsm-quick-access-type-$i'),
                                   // Not available: why not, as the auto-type
                                   // support says it (tsm_i18n9).
-                                  tooltip: support.available
-                                      ? null
-                                      : support.reason,
+                                  tooltip: switch (support.reason) {
+                                    final reason? when !support.available =>
+                                      tomSecretsText(reason),
+                                    _ => null,
+                                  },
                                   icon: const Icon(Icons.keyboard),
                                   onPressed: support.available
                                       ? _actions.trigger(

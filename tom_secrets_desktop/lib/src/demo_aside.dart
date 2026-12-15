@@ -22,6 +22,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_core_storage/settings.dart' show TomSecretStore;
 import 'package:tom_secrets_client/admin.dart'
     show
@@ -39,6 +40,8 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
         tomSecretsSlotKeyHandle;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
+        TomSecretsTextRef,
+        tomSecretsText,
         tomSecretsDemoVaultOwner,
         tomSecretsDemoVaultRepository,
         tomSecretsIsDemoVault;
@@ -49,15 +52,24 @@ const List<String> tomSecretsAppOwnFiles = ['app-preferences.json', 'app.port'];
 
 /// Why the demo setup could not be moved aside.
 final class TomSecretsDemoAsideException implements Exception {
-  /// The failure [message].
-  const TomSecretsDemoAsideException(this.message);
+  /// The failure [text], with [message] its rendering under the scope of
+  /// the code that threw it (what [toString] shows: the app's screens take
+  /// it as text).
+  const TomSecretsDemoAsideException(this.text, this.message);
 
-  /// What went wrong, for the user.
+  /// What went wrong, for the user: a `demoAside.*Message`.
+  final TomSecretsTextRef text;
+
+  /// [text] rendered when it was thrown.
   final String message;
 
   @override
   String toString() => message;
 }
+
+/// The exception of [ref], rendered by [texts].
+TomSecretsDemoAsideException _failure(TomSecretsTextRef ref, TomTexts texts) =>
+    TomSecretsDemoAsideException(ref, tomSecretsText(ref, texts));
 
 /// The primary `bootstrap.yaml` in [dataDirectory] names, and its host, or
 /// nulls.
@@ -112,24 +124,26 @@ String _asideFolder(String dataDirectory, String kind, DateTime now) {
 /// [TomSecretsDemoAsideException] when the primary is not a demo vault (a
 /// real setup is never moved) or the folder cannot be moved. [now],
 /// [macOS] and [macKeychainPath] (a keychain file instead of the one
-/// `TSM_KEYCHAIN` names, else the login keychain) for tests.
+/// `TSM_KEYCHAIN` names, else the login keychain) for tests. Its failures
+/// are read by [texts] (default: under the scope current at the call).
 Future<String> tomSecretsSetDemoAside({
   required String dataDirectory,
   TomSecretStore? keychain,
+  TomTexts? texts,
   DateTime Function() now = DateTime.now,
   bool? macOS,
   String? macKeychainPath,
 }) async {
+  final read = texts ?? TomTexts();
   final bootstrap = tomSecretsBootstrapOf(dataDirectory);
   if (!tomSecretsIsDemoVault(bootstrap.primary)) {
-    throw const TomSecretsDemoAsideException(
-      'This machine\'s primary vault is not a demo vault: nothing was moved.',
-    );
+    throw _failure((id: 'demoAside.notDemoMessage', params: const {}), read);
   }
   return _setAside(
     dataDirectory: dataDirectory,
     folder: tomSecretsDemoAsideFolder(dataDirectory, now()),
-    what: 'demo setup',
+    demo: true,
+    texts: read,
     keychain: keychain,
     handles: {
       'tsm.device-settings.${bootstrap.host ?? tomSecretsDefaultHost()}',
@@ -201,10 +215,12 @@ Set<String> tomSecretsMachineKeychainHandles(
 /// went. The service is stopped first, by the caller. Unlike
 /// [tomSecretsSetDemoAside] it moves any setup, a real one too; a data
 /// directory with no setup is refused (nothing to move). Throws
-/// [TomSecretsDemoAsideException] when the folder cannot be moved.
+/// [TomSecretsDemoAsideException] when the folder cannot be moved, its
+/// text read by [texts] (default: under the scope current at the call).
 Future<String> tomSecretsSetMachineAside({
   required String dataDirectory,
   TomSecretStore? keychain,
+  TomTexts? texts,
   Iterable<String> relays = const [],
   DateTime Function() now = DateTime.now,
   bool? macOS,
@@ -213,15 +229,15 @@ Future<String> tomSecretsSetMachineAside({
   final bootstrap = File(
     '$dataDirectory${Platform.pathSeparator}bootstrap.yaml',
   );
+  final read = texts ?? TomTexts();
   if (!bootstrap.existsSync()) {
-    throw const TomSecretsDemoAsideException(
-      'This machine is not set up: there is nothing to move aside.',
-    );
+    throw _failure((id: 'demoAside.notSetUpMessage', params: const {}), read);
   }
   return _setAside(
     dataDirectory: dataDirectory,
     folder: tomSecretsMachineAsideFolder(dataDirectory, now()),
-    what: 'setup',
+    demo: false,
+    texts: read,
     keychain: keychain,
     handles: tomSecretsMachineKeychainHandles(dataDirectory, relays: relays),
     macOS: macOS,
@@ -255,12 +271,13 @@ String? _bootstrapValue(String dataDirectory, String key) {
 /// Moves the setup in [dataDirectory] to [folder] (see
 /// [tomSecretsSetMachineAside]): the keychain items [handles] (off macOS,
 /// with the data directory's own accounts) first, then the folder, then a
-/// fresh data directory with the app's own files. [what] names the setup
-/// in an error, [via] in the log.
+/// fresh data directory with the app's own files. [demo] says which setup
+/// an error names (read by [texts]), [via] which in the log.
 Future<String> _setAside({
   required String dataDirectory,
   required String folder,
-  required String what,
+  required bool demo,
+  required TomTexts texts,
   required TomSecretStore? keychain,
   required Set<String> handles,
   required bool? macOS,
@@ -293,8 +310,12 @@ Future<String> _setAside({
   try {
     await Directory(dataDirectory).rename(folder);
   } on FileSystemException catch (e) {
-    throw TomSecretsDemoAsideException(
-      'The $what could not be moved to $folder: ${e.message}.',
+    final params = {'folder': folder, 'error': e.message};
+    throw _failure(
+      demo
+          ? (id: 'demoAside.demoMoveFailedMessage', params: params)
+          : (id: 'demoAside.setupMoveFailedMessage', params: params),
+      texts,
     );
   }
   // A fresh data directory, the user's alone, with the app's own files.

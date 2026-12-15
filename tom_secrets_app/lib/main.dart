@@ -29,10 +29,16 @@ import 'src/app_version.dart';
 /// The app's name, in the window title, the tray and notifications.
 const String appName = 'Tom Secrets Manager';
 
+/// [body] run in the scope tom_secrets_desktop is mounted under
+/// (`tomSecretsDesktopScope`): what it constructs reads its texts there.
+T inDesktop<T>(T Function() body) => tomSecretsDesktopScope.runInScope(body);
+
 Future<void> main(List<String> args) async {
   // The self-check of the app's own service (`--check-service <data
   // directory>`): no window, its result written there.
-  if (await tomSecretsRunServiceCheck(args)) exit(0);
+  // The desktop's components read their texts in the scope tom_secrets_desktop
+  // is mounted under (`desktop`, buildkit.yaml).
+  if (await inDesktop(() => tomSecretsRunServiceCheck(args))) exit(0);
   WidgetsFlutterBinding.ensureInitialized();
   // The texts and the UI authorization, before the first widget (i18n.md
   // § 8, ui_authorization.md § 7): assembled by `buildkit :tom-resources`.
@@ -148,7 +154,7 @@ Future<void> main(List<String> args) async {
   shown = window;
   TomSecretsNotifier? notifier;
   try {
-    notifier = await TomSecretsPluginNotifier.create(appName);
+    notifier = await inDesktop(() => TomSecretsPluginNotifier.create(appName));
   } on Object {
     notifier = null;
   }
@@ -170,8 +176,11 @@ Future<void> main(List<String> args) async {
     }
     loginItem = null;
   }
-  const files = TomSecretsDesktopFiles();
-  final serviceHost = TomSecretsDesktopServiceHost();
+  final files = inDesktop(TomSecretsDesktopFiles.new);
+  final serviceHost = inDesktop(TomSecretsDesktopServiceHost.new);
+  // The texts of the desktop's functions called later (leaving the demo,
+  // setting the machine up again).
+  final desktopTexts = tomSecretsDesktopTexts();
   final preferences = await TomSecretsFilePreferences.open(
     File('$data${Platform.pathSeparator}app-preferences.json'),
   );
@@ -180,9 +189,11 @@ Future<void> main(List<String> args) async {
   // (part-app, "Which service").
   final serviceHosts = TomSecretsDesktopServiceHosts(
     serviceHost,
-    remotes: TomSecretsDesktopRemoteServices(
-      preferences: preferences,
-      keychain: serviceHost.keychainStore,
+    remotes: inDesktop(
+      () => TomSecretsDesktopRemoteServices(
+        preferences: preferences,
+        keychain: serviceHost.keychainStore,
+      ),
     ),
   );
   // The service installed on its own (tsm install): found first,
@@ -206,25 +217,27 @@ Future<void> main(List<String> args) async {
     // lock and sleep it senses for the service (part-os-unlock).
     osUnlock: tomSecretsDesktopOsUnlock(),
     sessionEvents: TomSecretsDesktopSessionEvents(),
-    autofill: tomSecretsDesktopAutofill(),
+    autofill: inDesktop(tomSecretsDesktopAutofill),
     // Windows 11: the passkey plugin in the app's MSIX package, its
     // passkeys' names listed in Windows' passkey dialog.
     // The plugin is the package's (Windows starts it from there), also
     // when the service runs installed on its own.
-    windowsPasskeys: tomSecretsDesktopWindowsPasskeys(
-      serviceExecutable: serviceHost.distributionServiceExecutable,
+    windowsPasskeys: inDesktop(
+      () => tomSecretsDesktopWindowsPasskeys(
+        serviceExecutable: serviceHost.distributionServiceExecutable,
+      ),
     ),
     // Auto-type (FFI into the OS; X11 only on Linux, DP-41) and the global
     // hotkeys of quick access and auto-type (part-app).
-    keyboard: tomSecretsDesktopKeyboard(),
-    hotkeys: tomSecretsDesktopHotkeys(),
+    keyboard: inDesktop(tomSecretsDesktopKeyboard),
+    hotkeys: inDesktop(tomSecretsDesktopHotkeys),
     macOS: Platform.isMacOS,
     preferences: preferences,
     keyFiles: files,
     files: files,
     // A TOTP's QR code from the clipboard's picture or the screen (an image
     // file goes through files).
-    qrSources: TomSecretsDesktopQrSources(),
+    qrSources: inDesktop(TomSecretsDesktopQrSources.new),
     printer: const TomSecretsDesktopPrinter(),
     openUrl: tomSecretsDesktopOpenUrl,
     clipboard: tomSecretsDesktopClipboard(),
@@ -253,6 +266,7 @@ Future<void> main(List<String> args) async {
     leaveDemo: () async => tomSecretsSetDemoAside(
       dataDirectory: data,
       keychain: Platform.isMacOS ? null : await serviceHost.keychainStore(),
+      texts: desktopTexts,
     ),
     // "Set this machine up again…" (tsm_ux16): any setup moved aside, its
     // keychain items removed, the First run next (the service is stopped
@@ -261,6 +275,7 @@ Future<void> main(List<String> args) async {
       dataDirectory: data,
       keychain: Platform.isMacOS ? null : await serviceHost.keychainStore(),
       relays: relays,
+      texts: desktopTexts,
     ),
     // The alerts on unusual use (protocol.md 7.8): the state beside the
     // pin file, shared with tsm alerts.

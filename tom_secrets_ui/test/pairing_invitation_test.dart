@@ -84,7 +84,10 @@ void main() {
     expect(found.typed, '[fd00::2]:47900');
     final none = await tomSecretsFindPairingWindow(lan, 18, const []);
     expect(none.typed, isNull);
-    expect(none.problem, contains('No machine on this network'));
+    expect(
+      inPackage(() => tomSecretsText(none.problem!)),
+      contains('No machine on this network'),
+    );
     lan.adverts.add(
       const TomSecretsPairingAdvert(
         device: 'bomber',
@@ -94,13 +97,16 @@ void main() {
       ),
     );
     final two = await tomSecretsFindPairingWindow(lan, 17, const []);
-    expect(two.problem, contains('More than one machine'));
+    expect(
+      inPackage(() => tomSecretsText(two.problem!)),
+      contains('More than one machine'),
+    );
   });
 
   testWidgets('the QR code is drawn, dark on white', (tester) async {
     await tester.pumpWidget(
       inPackage(
-        () => const Directionality(
+        () => Directionality(
           textDirection: TextDirection.ltr,
           child: Center(child: TomSecretsQrCode(data: 'tsm-pair:x', size: 120)),
         ),

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.67
+
+- The service's errors, the notices, the notifications, the tray menu and
+  the desktop package's texts come from resources (no visible change but
+  counts of one in the singular, e.g. "1 grant saved as JSON", "1 vault"
+  after a pairing); the desktop components are constructed in the
+  `desktop` scope.
+
 ## 0.1.66
 
 - Settings (its search finds settings by their translated titles and words),

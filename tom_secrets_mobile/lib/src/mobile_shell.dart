@@ -100,7 +100,9 @@ class _ShellState extends State<TomSecretsMobileShell> {
       SnackBar(
         key: const Key('tsm-mobile-breach-run'),
         duration: const Duration(seconds: 8),
-        content: Text('${run.title}. ${run.body}'),
+        content: Text(
+          '${tomSecretsUiText(run.title)}. ${tomSecretsUiText(run.body)}',
+        ),
         action: SnackBarAction(
           label: 'Turn off breach check',
           onPressed: () => unawaited(health.setBreachEnabled(false)),
@@ -210,7 +212,7 @@ class _ShellState extends State<TomSecretsMobileShell> {
             leading: const Icon(Icons.move_to_inbox_outlined),
             content: Text(
               inbox.length == 1
-                  ? inbox.single.title
+                  ? tomSecretsUiText(inbox.single.title)
                   : '${inbox.length} shares in your inbox',
             ),
             actions: [
@@ -482,7 +484,7 @@ class _VaultsPane extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.error_outline_rounded),
               title: Text(f.store),
-              subtitle: Text(f.message),
+              subtitle: Text(tomSecretsUiText(f.message)),
             ),
         ],
       ),
@@ -497,7 +499,8 @@ class _VaultsPane extends StatelessWidget {
     final parts = <String>[
       if (state?.rolledBack ?? false)
         'an older file was put back: choose how to go on',
-      ?session.readOnlyReason(vault.store),
+      if (session.readOnlyReason(vault.store) case final why?)
+        tomSecretsUiText(why),
       if (state?.state == 'token_expired')
         'GitHub refused this device\'s token: Settings › Set this device up '
             'again',

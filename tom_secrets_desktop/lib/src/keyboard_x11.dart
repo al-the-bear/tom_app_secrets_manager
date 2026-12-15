@@ -22,6 +22,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show
         TomSecretsAutoTypeKey,
@@ -29,16 +30,16 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
         TomSecretsAutoTypeModifier;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
-/// Why auto-type is not offered in this Linux session, or null on X11.
-String? tomSecretsX11Unavailable(Map<String, String> environment) {
+/// Why auto-type is not offered in this Linux session (a reference to an
+/// `autoType.*Message`, resolved by whoever shows it), or null on X11.
+TomSecretsTextRef? tomSecretsX11Unavailable(Map<String, String> environment) {
   final session = (environment['XDG_SESSION_TYPE'] ?? '').toLowerCase();
   if (session == 'wayland' ||
       (environment['WAYLAND_DISPLAY'] ?? '').isNotEmpty) {
-    return 'This desktop runs Wayland, which lets no program type into '
-        'another\'s window: use the browser extension or copy the values.';
+    return (id: 'autoType.waylandMessage', params: const {});
   }
   if ((environment['DISPLAY'] ?? '').isEmpty) {
-    return 'No X11 display: auto-type needs an X11 session.';
+    return (id: 'autoType.noDisplayMessage', params: const {});
   }
   return null;
 }
@@ -48,10 +49,12 @@ final class TomSecretsX11Keyboard implements TomSecretsKeyboard {
   TomSecretsX11Keyboard._(this._x11, this._xtst, this._display);
 
   /// Opens the display; a keyboard that only says why not when this is a
-  /// Wayland session, there is no display, or a library is missing.
+  /// Wayland session, there is no display, or a library is missing. Its
+  /// texts are read under the scope it is opened in (`autoType.*`).
   static TomSecretsKeyboard open({Map<String, String>? environment}) {
+    final texts = TomTexts();
     final why = tomSecretsX11Unavailable(environment ?? Platform.environment);
-    if (why != null) return _Unavailable(why);
+    if (why != null) return _Unavailable(why, texts);
     try {
       final x11 = DynamicLibrary.open('libX11.so.6');
       final xtst = DynamicLibrary.open('libXtst.so.6');
@@ -62,13 +65,17 @@ final class TomSecretsX11Keyboard implements TomSecretsKeyboard {
           >('XOpenDisplay');
       final display = openDisplay(nullptr);
       if (display == nullptr) {
-        return const _Unavailable('The X11 display cannot be opened.');
+        return _Unavailable((
+          id: 'autoType.displayClosedMessage',
+          params: const {},
+        ), texts);
       }
       return TomSecretsX11Keyboard._(x11, xtst, display);
     } on ArgumentError {
-      return const _Unavailable(
-        'Auto-type needs libX11 and libXtst (the package libxtst6).',
-      );
+      return _Unavailable((
+        id: 'autoType.librariesMessage',
+        params: const {},
+      ), texts);
     }
   }
 
@@ -186,7 +193,7 @@ final class TomSecretsX11Keyboard implements TomSecretsKeyboard {
   bool secureInputActive() => false;
 
   @override
-  String? takeRefusal() => null;
+  TomSecretsTextRef? takeRefusal() => null;
 
   int _atom(String name) {
     final n = name.toNativeUtf8();
@@ -434,15 +441,22 @@ final class TomSecretsX11Keyboard implements TomSecretsKeyboard {
   }
 }
 
-/// A keyboard that cannot type here, saying why.
+/// A keyboard that cannot type here, saying why ([reason], read by
+/// [texts] when it is asked).
 final class _Unavailable implements TomSecretsKeyboard {
-  const _Unavailable(this.reason);
+  const _Unavailable(this.reason, this.texts);
 
-  final String reason;
+  final TomSecretsTextRef reason;
+
+  final TomTexts texts;
 
   @override
-  TomSecretsAutoTypeSupport support() =>
-      TomSecretsAutoTypeSupport(available: false, reason: reason);
+  TomSecretsAutoTypeSupport support() => TomSecretsAutoTypeSupport(
+    available: false,
+    // This package's own text, resolved here: the screens of
+    // tom_secrets_ui render a reference under their own scope.
+    reason: tomSecretsLiteral(tomSecretsText(reason, texts)),
+  );
 
   @override
   Future<bool> requestPermission() async => false;
@@ -454,7 +468,7 @@ final class _Unavailable implements TomSecretsKeyboard {
   bool secureInputActive() => false;
 
   @override
-  String? takeRefusal() => null;
+  TomSecretsTextRef? takeRefusal() => null;
 
   @override
   void typeCharacter(String character) {}

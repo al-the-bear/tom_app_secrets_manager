@@ -57,6 +57,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import '../ports/desktop_ports.dart';
 import 'passkey_vault.dart';
 import 'session_state.dart';
+import 'text_ref.dart';
 
 /// What the host's AutoFill can do now.
 @immutable
@@ -70,16 +71,15 @@ final class TomSecretsAutofillState {
     this.providerEnabled = false,
   });
 
-  /// No AutoFill on this host.
-  static const none = TomSecretsAutofillState(
-    available: false,
-    unavailableReason: 'AutoFill is a macOS feature',
-  );
+  /// No AutoFill on this host: no reason of the platform's, so the screen
+  /// says it in its own words.
+  static const none = TomSecretsAutofillState(available: false);
 
   /// Whether this build has the provider.
   final bool available;
 
-  /// Why not, for the user.
+  /// Why not, as the platform layer says it (data, shown as it came), or
+  /// null for the screen's own words.
   final String? unavailableReason;
 
   /// Whether System Settings › Passwords › AutoFill has it turned on
@@ -452,7 +452,7 @@ class TomSecretsAutofill extends ChangeNotifier {
   String? _device;
   bool _unlocked = false;
   bool _disposed = false;
-  String? _error;
+  TomSecretsTextRef? _error;
 
   /// What the host can do, as last asked.
   TomSecretsAutofillState get state => _state;
@@ -468,8 +468,9 @@ class TomSecretsAutofill extends ChangeNotifier {
   DateTime? get lastWritten => _lastWritten;
   DateTime? _lastWritten;
 
-  /// The last failure, for the user, or null.
-  String? get error => _error;
+  /// The last failure, for the user (render it with `tomSecretsText`), or
+  /// null.
+  TomSecretsTextRef? get error => _error;
 
   /// **[C]** The passkeys the provider made whose site no vault holds,
   /// with more than one vault to choose (tsm_ux1): they stay in the pending
@@ -546,7 +547,7 @@ class TomSecretsAutofill extends ChangeNotifier {
 
   Future<void> _enqueue(Future<void> Function() work) {
     final next = _work.then((_) => work()).catchError((Object e) {
-      _error = '$e';
+      _error = tomSecretsLiteral('$e');
       _notify();
     });
     _work = next;
@@ -603,7 +604,10 @@ class TomSecretsAutofill extends ChangeNotifier {
           // No vault holds its site: it waits for the user's choice.
           waiting.add((id: p.id, passkey: p.passkey, vaults: e.vaults));
         } on Object catch (e) {
-          _error = 'A passkey for ${p.passkey.relyingParty} was not saved: $e';
+          _error = (
+            id: 'autofill.passkeyNotSavedMessage',
+            params: {'site': p.passkey.relyingParty, 'error': '$e'},
+          );
         }
       }
       if (saved.isNotEmpty) await port.clearPendingPasskeys(saved);

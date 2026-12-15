@@ -13,17 +13,21 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_secrets_client/admin.dart';
 
 import '../ports/desktop_ports.dart';
 import 'service_connection.dart';
+import 'text_ref.dart';
 
 /// The alerts of this device's hosts over [connection], told through
-/// [notifier].
+/// [notifier]. Its notifications read their texts (the section `alerts`)
+/// with [texts] (i18n.md § 5).
 final class TomSecretsUsageAlerts extends ChangeNotifier {
   /// The alerts; [state] is the file shared with `tsm` (`alerts.json`
   /// beside the pin file by default); [interval] between polls (30
-  /// seconds).
+  /// seconds); [texts] reads the notifications' texts, by default a
+  /// [TomTexts] of the scope it is constructed in (the app's).
   TomSecretsUsageAlerts({
     required this.connection,
     this.notifier,
@@ -31,8 +35,10 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
     TomSecretsAlertState? state,
     this.interval = const Duration(seconds: 30),
     DateTime Function()? now,
+    TomTexts? texts,
   }) : _state = state ?? TomSecretsAlertState.forUser(),
-       _now = now;
+       _now = now,
+       texts = texts ?? TomTexts();
 
   /// The connection to this device's service.
   final TomSecretsServiceConnection connection;
@@ -46,6 +52,9 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
   /// The time between polls.
   final Duration interval;
 
+  /// The texts of its notifications.
+  final TomTexts texts;
+
   final TomSecretsAlertState _state;
   final DateTime Function()? _now;
   TomSecretsUsageWatch? _watch;
@@ -54,7 +63,8 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
   bool _polling = false;
   bool _disposed = false;
   final Set<String> _unseen = {};
-  Map<String, String> _grantLabels = const {};
+  // Per grant id, what it covers: `all`, `store` or `reference`.
+  Map<String, String> _grantKinds = const {};
   String? _error;
 
   /// Follows the connection: polls while the service is unlocked.
@@ -94,15 +104,68 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
   /// How many alerts came since the list was last looked at.
   int get unseen => _unseen.length;
 
-  /// What the last poll could not do, or null.
+  /// What the last poll could not do, or null: the service's message or the
+  /// failure as it came (data, i18n.md § 9).
   String? get error => _error;
 
   /// The answer given to [alert], or null.
   TomSecretsAlertDecision? decisionOf(TomSecretsUsageAlert alert) =>
       _watch?.decisionOf(alert);
 
-  /// What a grant is (`store grant`, ...), when this device reads it.
-  String? grantLabel(String grantId) => _grantLabels[grantId];
+  /// What a grant is (`alerts.grant.<kind>Message`: `store grant`, ...),
+  /// when this device reads it.
+  TomSecretsTextRef? grantLabel(String grantId) =>
+      switch (_grantKinds[grantId]) {
+        'all' => (id: 'alerts.grant.allMessage', params: const {}),
+        'store' => (id: 'alerts.grant.storeMessage', params: const {}),
+        'reference' => (id: 'alerts.grant.referenceMessage', params: const {}),
+        _ => null,
+      };
+
+  /// [alert] in one sentence (`alerts.alert.<kind>Message`): each grant
+  /// named by what it covers when this device reads it, else by its id.
+  TomSecretsTextRef messageOf(TomSecretsUsageAlert alert) => (
+    id: switch (alert.kind) {
+      TomSecretsUsageAlertKind.firstUse => 'alerts.alert.firstUseMessage',
+      TomSecretsUsageAlertKind.volume => 'alerts.alert.volumeMessage',
+      TomSecretsUsageAlertKind.refusals => 'alerts.alert.refusalsMessage',
+    },
+    params: _messageParams(alert),
+  );
+
+  /// The parameters of [alert]'s sentence; a grant's words are imported
+  /// from `alerts.grant.<grantKind>Message` (`none`, `all`, `store`,
+  /// `reference`, or `id`: named by its id).
+  Map<String, Object?> _messageParams(TomSecretsUsageAlert alert) {
+    final minutes = switch (alert.kind) {
+      TomSecretsUsageAlertKind.volume => alert.window?.inMinutes ?? 10,
+      _ => (alert.window ?? TomSecretsAlertRules.window).inMinutes,
+    };
+    return {
+      'kind': alert.kind.name,
+      'host': alert.host,
+      'program': alert.program,
+      'count': alert.kind == TomSecretsUsageAlertKind.firstUse
+          ? alert.items.length
+          : alert.count,
+      'threshold': alert.threshold,
+      'minutes': minutes,
+      'hour': minutes >= 60,
+      'development': alert.development,
+      'items': [
+        for (final i in alert.items.take(5))
+          {
+            'ref': i.ref,
+            'program': i.program,
+            'grantId': i.grantId,
+            'grantKind': i.grantId == null
+                ? 'none'
+                : _grantKinds[i.grantId] ?? 'id',
+          },
+      ],
+      'more': alert.items.length > 5 ? alert.items.length - 5 : null,
+    };
+  }
 
   /// The user looked at the list.
   void markSeen() {
@@ -145,7 +208,7 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
   }
 
   Future<void> _readGrantLabels(List<TomSecretsUsageAlert> alerts) async {
-    final labels = Map.of(_grantLabels);
+    final kinds = Map.of(_grantKinds);
     for (final host in {for (final a in alerts) a.host}) {
       try {
         final answer = await connection.request('grants.list', {'host': host});
@@ -153,17 +216,17 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
           final id = g['id'];
           if (id is! String) continue;
           final secret = '${g['secret'] ?? ''}';
-          labels[id] = secret == 'all'
-              ? 'grant for every secret'
+          kinds[id] = secret == 'all'
+              ? 'all'
               : secret.startsWith('store ')
-              ? 'store grant'
-              : 'reference grant';
+              ? 'store'
+              : 'reference';
         }
       } on TomSecretsAdminException {
         // A host whose grants this device does not hold: ids are named.
       }
     }
-    _grantLabels = labels;
+    _grantKinds = kinds;
   }
 
   Future<void> _notify(TomSecretsUsageAlert alert) async {
@@ -171,14 +234,18 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
     if (n == null) return;
     final w = window;
     await n.notify(
-      title: switch (alert.kind) {
+      title: texts.text(switch (alert.kind) {
         TomSecretsUsageAlertKind.firstUse =>
-          'A secret served for the first time',
-        TomSecretsUsageAlertKind.volume => 'Unusually many secrets read',
+          'alerts.notification.firstUseMessage.text',
+        TomSecretsUsageAlertKind.volume =>
+          'alerts.notification.volumeMessage.text',
         TomSecretsUsageAlertKind.refusals =>
-          'A program refused again and again',
-      },
-      body: '${alert.message(grantLabel: grantLabel)} Clients › Alerts.',
+          'alerts.notification.refusalsMessage.text',
+      }),
+      body: texts.text(
+        'alerts.notification.bodyMessage.text',
+        params: _messageParams(alert),
+      ),
       onClick: w == null ? null : () => unawaited(w.show()),
     );
   }

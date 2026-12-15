@@ -619,12 +619,20 @@ The screens are moving onto Tom Core's text resources and UI authorization
   vaults stay as they are. The other screens move
   in the following steps; until then a moved widget they construct is wrapped
   in `tomSecretsInScopeOf(context, ...)`, which finds the nearest Tom scope.
-- **Texts built in the state layer** (a grant's group, the `tsm get` chain,
-  a paired host's state and hardening warnings, an age such as "5 min
-  ago", `tomSecretsAge`)
-  are `TomSecretsTextRef`s (`lib/src/state/text_ref.dart`): a `Message`
-  element and its parameters, rendered with `tomSecretsText` where they are
-  shown.
+- **Texts outside widgets** (i18n.md § 5) are `TomSecretsTextRef`s
+  (`lib/src/state/text_ref.dart`): a `Message` element and its parameters,
+  rendered with `tomSecretsText` where they are shown; a parameter that is
+  a reference itself is rendered too, and a runtime text shown as it came
+  (a message of the service or another package) is a literal
+  (`tomSecretsLiteral`). So are the service's errors
+  (`tomSecretsDescribeAdminError`, `adminErrors.*`) and every text the
+  state layer builds (a grant's group, a host's state, an age, the First
+  run's errors, the read-only reasons, the setting names). Notices are
+  resolved when they are shown, with a `TomTexts` of the screen's scope;
+  the notifications and the tray menu with the `TomTexts` the app hands
+  the host bridge, which checks the tray items' and the notification
+  action's grades. The apps' own code renders a reference under the
+  package's mount with `tomSecretsUiText`.
 - **A screen's root** extends `TomStatelessWidget` or `TomStatefulWidget` and
   builds in `buildContent`, so the widgets it constructs read under its
   scope; a builder closure (a `LayoutBuilder`, a dialog's builder) captures

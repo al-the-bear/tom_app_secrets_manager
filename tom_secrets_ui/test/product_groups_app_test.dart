@@ -246,7 +246,10 @@ void main() {
     await tester.tap(row);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('tsm-read-only')), findsOneWidget);
-    expect(find.text(tomSecretsProductReadOnly), findsOneWidget);
+    expect(
+      find.text(inPackage(() => tomSecretsText(tomSecretsProductReadOnly))),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<TextField>(

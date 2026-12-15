@@ -11,12 +11,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
@@ -47,11 +49,14 @@ class _RemoveVaultDialog extends TomStatefulWidget {
 
 class _RemoveVaultState extends TomState<_RemoveVaultDialog> {
   late final _actions = TomSecretsActions(widget.constructionScope);
+
+  /// The dialog's notice, read under its scope when it is shown.
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
   bool _deleteFile = false;
   bool _cutHistory = false;
   bool _forgetKeys = false;
   bool _busy = false;
-  String? _error;
+  TomSecretsTextRef? _error;
 
   TomSecretsVaultLocator get _locator =>
       TomSecretsVaultLocator.parse(widget.vault.location);
@@ -72,14 +77,16 @@ class _RemoveVaultState extends TomState<_RemoveVaultDialog> {
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);
-      final note = [
-        '$store is removed.',
-        if (_deleteFile) 'Its file is deleted.',
-        if (_cutHistory && done.historyCut) 'The repository\'s history is cut.',
-        if (done.historyError != null)
-          'The history was not cut: ${done.historyError}',
-        if (!_forgetKeys) 'Its keys are kept for adding it again.',
-      ].join(' ');
+      final note = _texts.text(
+        'removeVault.removedMessage.text',
+        params: {
+          'store': store,
+          'fileDeleted': _deleteFile,
+          'historyCut': _cutHistory && done.historyCut,
+          'historyError': done.historyError,
+          'keysKept': !_forgetKeys,
+        },
+      );
       if (messenger != null) {
         tomShowNotice(messenger, kind: 'vault-removed', message: note);
       }
@@ -174,7 +181,7 @@ class _RemoveVaultState extends TomState<_RemoveVaultDialog> {
             if (_error != null) ...[
               SizedBox(height: TomSecretsSpacing.s),
               TomSecretsErrorText(
-                _error!,
+                tomSecretsText(_error!),
                 textKey: const Key('tsm-remove-error'),
               ),
             ],

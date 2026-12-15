@@ -82,9 +82,11 @@ class TomSecretsGrantsView extends TomStatefulWidget {
 
 class _GrantsState extends TomState<TomSecretsGrantsView> {
   late final _actions = TomSecretsActions(widget.constructionScope);
+  // The notices' texts, under the scope the view was constructed in.
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
   List<TomSecretsGrant>? _grants;
   Map<String, TomSecretsGrantDevice> _devices = const {};
-  String? _error;
+  TomSecretsTextRef? _error;
   late TomSecretsGrantFilter _filter = widget.initialFilter;
   final TextEditingController _search = TextEditingController();
   TomSecretsGrantGrouping _grouping = TomSecretsGrantGrouping.program;
@@ -235,7 +237,10 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
       tomShowNotice(
         ScaffoldMessenger.maybeOf(context),
         kind: 'grants-range',
-        message: '"$range" is no address range.',
+        message: _texts.text(
+          'grants.range.noRangeMessage.text',
+          params: {'range': range},
+        ),
       );
     } else {
       _set(_with(hostsIn: [range]));
@@ -543,45 +548,53 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
     await _run(() async {
       final r = await _api.revokeMany(picked);
       final later = r.revoked - r.delivered;
-      return '${r.revoked} grant${r.revoked == 1 ? '' : 's'} revoked'
-          '${later == 0 ? '' : '; $later take${later == 1 ? 's' : ''} effect at the next refresh of ${later == 1 ? 'its host' : 'their hosts'}'}.';
+      return (
+        id: 'grants.revoke.doneMessage',
+        params: {'count': r.revoked, 'later': later == 0 ? null : later},
+      );
     });
   }
 
-  Future<void> _update({bool confirm = false, DateTime? expires}) => _run(
-    () async {
-      final r = await _api.updateGrants(
-        _picked,
-        confirm: confirm,
-        expires: expires,
-      );
-      final notApprover = r.refused.where((x) => x == 'not_approver').length;
-      final never = r.refused.where((x) => x == 'never').length;
-      return [
-        '${r.updated} grant${r.updated == 1 ? '' : 's'} changed.',
-        if (never > 0) '$never never grant${never == 1 ? '' : 's'} left as is.',
-        if (notApprover > 0)
-          '$notApprover left as is: this device does not approve for '
-              'their host.',
-      ].join(' ');
-    },
-  );
+  Future<void> _update({bool confirm = false, DateTime? expires}) =>
+      _run(() async {
+        final r = await _api.updateGrants(
+          _picked,
+          confirm: confirm,
+          expires: expires,
+        );
+        final notApprover = r.refused.where((x) => x == 'not_approver').length;
+        final never = r.refused.where((x) => x == 'never').length;
+        return (
+          id: 'grants.update.doneMessage',
+          params: {
+            'count': r.updated,
+            'never': never == 0 ? null : never,
+            'notApprover': notApprover == 0 ? null : notApprover,
+          },
+        );
+      });
 
-  Future<void> _run(Future<String> Function() action) async {
+  /// Runs [action]; its answer (what was done) and a failure are notices.
+  Future<void> _run(Future<TomSecretsTextRef> Function() action) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     setState(() => _busy = true);
     try {
-      final message = await action();
+      final done = await action();
       _selected.clear();
       await _load();
-      tomShowNotice(messenger, kind: 'grants-changed', message: message);
+      tomShowNotice(
+        messenger,
+        kind: 'grants-changed',
+        message: tomSecretsText(done, _texts),
+      );
     } on TomSecretsAdminException catch (e) {
+      final message = tomSecretsText(tomSecretsDescribeAdminError(e), _texts);
       tomShowNotice(
         messenger,
         kind: 'grants-failed',
-        message: tomSecretsDescribeAdminError(e),
+        message: message,
         // An error can be copied (tsm_ux15).
-        action: tomSecretsCopyAction(tomSecretsDescribeAdminError(e)),
+        action: tomSecretsCopyAction(message, _texts),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -603,7 +616,7 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
         tomShowNotice(
           messenger,
           kind: 'grants-exported',
-          message: '${_picked.length} grants saved as JSON.',
+          message: _texts.count('grants.export.savedMessage', _picked.length),
         );
       }
       return;
@@ -612,7 +625,7 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
     tomShowNotice(
       messenger,
       kind: 'grants-exported',
-      message: '${_picked.length} grants on the clipboard as JSON.',
+      message: _texts.count('grants.export.copiedMessage', _picked.length),
     );
   }
 
@@ -627,7 +640,9 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
   @override
   Widget buildContent(BuildContext context) {
     final grants = _grants;
-    if (_error != null) return Center(child: TomSecretsErrorText(_error!));
+    if (_error case final error?) {
+      return Center(child: TomSecretsErrorText(tomSecretsText(error)));
+    }
     if (grants == null) return const Center(child: CircularProgressIndicator());
     final theme = Theme.of(context);
     final shown = _shown;

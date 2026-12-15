@@ -12,6 +12,8 @@ import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/widgets.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart'
+    show TomAuthState, TomAuthorization, TomTexts;
 import 'package:tom_credentials_ui/tom_credentials_ui.dart'
     show TomKeyFile, TomKeyFilePicker;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
@@ -63,8 +65,11 @@ final class TomSecretsFilePreferences implements TomSecretsPreferences {
 /// The platform file dialogs for key files and attachments.
 final class TomSecretsDesktopFiles
     implements TomSecretsFiles, TomKeyFilePicker {
-  /// The dialogs.
-  const TomSecretsDesktopFiles();
+  /// The dialogs; their texts are read under the scope current now (the app
+  /// constructs them in `tomSecretsDesktopScope`), or by [texts].
+  TomSecretsDesktopFiles({TomTexts? texts}) : _texts = texts ?? TomTexts();
+
+  final TomTexts _texts;
 
   @override
   Future<({String name, Uint8List bytes})?> pick() async {
@@ -104,7 +109,15 @@ final class TomSecretsDesktopFiles
 
   @override
   Future<TomKeyFile?> pickKeyFile(BuildContext context) async {
-    final file = await openFile(confirmButtonText: 'Use as key file');
+    // The picker's confirm button is the element: below `full` the picker
+    // does not open (ui_authorization.md § 4).
+    final grade = TomAuthorization.resolveAuth(
+      _texts.path('files.useKeyFileButton'),
+    );
+    if (grade != TomAuthState.full) return null;
+    final file = await openFile(
+      confirmButtonText: _texts.text('files.useKeyFileButton.label'),
+    );
     if (file == null) return null;
     return TomKeyFile(locator: file.path, bytes: await file.readAsBytes());
   }

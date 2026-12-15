@@ -13,6 +13,8 @@ import 'dart:ui' as ui;
 
 import 'package:zxing2/qrcode.dart';
 
+import 'text_ref.dart';
+
 /// An image a QR code is read from: [TomSecretsQrImage.encoded] (a PNG,
 /// JPEG, TIFF or BMP file's bytes) or [TomSecretsQrImage.rgba] (pixels).
 sealed class TomSecretsQrImage {
@@ -79,11 +81,17 @@ final class _RgbaImage extends TomSecretsQrImage {
 
 /// Why no QR code was read.
 final class TomSecretsQrException implements Exception {
-  /// Not read for [message].
-  const TomSecretsQrException(this.message);
+  /// Not read for [message]; [text] says it to the user (default: [message]
+  /// as it is, a runtime text such as the OS's own).
+  const TomSecretsQrException(this.message, [this._text]);
+
+  /// What went wrong: the developer message, or the OS's.
+  final String message;
+
+  final TomSecretsTextRef? _text;
 
   /// What went wrong, for the user.
-  final String message;
+  TomSecretsTextRef get text => _text ?? tomSecretsLiteral(message);
 
   @override
   String toString() => message;
@@ -121,7 +129,10 @@ Future<({int width, int height, Uint8List pixels})> _decode(
   try {
     codec = await ui.instantiateImageCodec(bytes);
   } on Exception {
-    throw const TomSecretsQrException('the file is not an image it can read');
+    throw const TomSecretsQrException('the file is not an image it can read', (
+      id: 'qrReader.notImageMessage',
+      params: <String, Object?>{},
+    ));
   }
   try {
     final frame = await codec.getNextFrame();
@@ -129,7 +140,10 @@ Future<({int width, int height, Uint8List pixels})> _decode(
     try {
       final data = await image.toByteData();
       if (data == null) {
-        throw const TomSecretsQrException('the image could not be read');
+        throw const TomSecretsQrException('the image could not be read', (
+          id: 'qrReader.unreadableMessage',
+          params: <String, Object?>{},
+        ));
       }
       return (
         width: image.width,

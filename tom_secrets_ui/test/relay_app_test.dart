@@ -22,6 +22,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/scope.dart';
 
 /// The repository's files as a relay folder (the joining machine reaching
 /// them directly).
@@ -315,8 +316,14 @@ void main() {
         await m.open();
         expect(m.stage, TomSecretsPairingStage.waiting);
         expect(m.relay, isNull);
-        expect(m.relayProblem, contains('github:someone/else'));
-        expect(m.relayProblem, contains('serves no vault'));
+        expect(
+          inPackage(() => tomSecretsText(m.relayProblem!)),
+          contains('github:someone/else'),
+        );
+        expect(
+          inPackage(() => tomSecretsText(m.relayProblem!)),
+          contains('serves no vault'),
+        );
         expect(m.listening, isNotEmpty);
         expect(m.invitation!.relay, isNull);
 
@@ -328,8 +335,14 @@ void main() {
         addTearDown(wormhole.dispose);
         await wormhole.open();
         expect(wormhole.stage, TomSecretsPairingStage.waiting);
-        expect(wormhole.relayProblem, contains(silent));
-        expect(wormhole.relayProblem, contains('not reachable'));
+        expect(
+          inPackage(() => tomSecretsText(wormhole.relayProblem!)),
+          contains(silent),
+        );
+        expect(
+          inPackage(() => tomSecretsText(wormhole.relayProblem!)),
+          contains('not reachable'),
+        );
       },
     );
 
@@ -339,7 +352,10 @@ void main() {
       addTearDown(m.dispose);
       await m.open();
       expect(m.stage, TomSecretsPairingStage.failed);
-      expect(m.message, contains('github:someone/else'));
+      expect(
+        inPackage(() => tomSecretsText(m.message!)),
+        contains('github:someone/else'),
+      );
     });
   });
 
@@ -470,7 +486,10 @@ void main() {
         ..pairRelay = 'tsm:https://relay.example';
       await m.receive();
       expect(m.receipt, isNull);
-      expect(m.error, contains('no GitHub token for this machine'));
+      expect(
+        inPackageText(m.error),
+        contains('no GitHub token for this machine'),
+      );
       // The giving side hears the refusal too.
       await expectLater(
         window.result,
@@ -485,17 +504,20 @@ void main() {
         ..pairCode = '42-guitar-orbit'
         ..pairRelay = 'github:al-the-bear/demo-vaults';
       await m.receive();
-      expect(m.error, contains('token'));
+      expect(inPackageText(m.error), contains('token'));
       final silent = 'wormhole:ws://127.0.0.1:${await _closedPort()}/v1';
       m.pairRelay = silent;
       await m.receive();
-      expect(m.error, contains(silent));
+      expect(inPackageText(m.error), contains(silent));
       expect(m.receipt, isNull);
       m
         ..pairRelay = 'github:al-the-bear/demo-vaults'
         ..pairRelayToken = 'github_pat_demo_own';
       await m.receive();
-      expect(m.error, contains('github:al-the-bear/demo-vaults'));
+      expect(
+        inPackageText(m.error),
+        contains('github:al-the-bear/demo-vaults'),
+      );
       expect(m.receipt, isNull);
     });
   });

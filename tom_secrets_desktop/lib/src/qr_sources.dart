@@ -19,6 +19,7 @@ import 'dart:io';
 
 import 'package:dbus/dbus.dart';
 import 'package:flutter/services.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 /// The channel of the clipboard's picture and the screen capture.
@@ -29,23 +30,28 @@ const MethodChannel tomSecretsQrChannel = MethodChannel(
 /// [TomSecretsQrSources] of this desktop.
 final class TomSecretsDesktopQrSources implements TomSecretsQrSources {
   /// The sources of this platform; [channel], [run] and [portal] for tests.
+  /// Their refusals are read under the scope current now (the app
+  /// constructs them in `tomSecretsDesktopScope`), or by [texts].
   TomSecretsDesktopQrSources({
     MethodChannel channel = tomSecretsQrChannel,
     String? platform,
     String? osVersion,
     Future<ProcessResult> Function(String executable, List<String> args)? run,
     Future<Uint8List?> Function()? portal,
+    TomTexts? texts,
   }) : _channel = channel,
        _platform = platform ?? Platform.operatingSystem,
        _osVersion = osVersion ?? Platform.operatingSystemVersion,
        _run = run ?? _runBytes,
-       _portal = portal ?? tomSecretsPortalScreenshot;
+       _texts = texts ?? TomTexts(),
+       _portal = portal;
 
+  final TomTexts _texts;
   final MethodChannel _channel;
   final String _platform;
   final String _osVersion;
   final Future<ProcessResult> Function(String, List<String>) _run;
-  final Future<Uint8List?> Function() _portal;
+  final Future<Uint8List?> Function()? _portal;
 
   static Future<ProcessResult> _runBytes(
     String executable,
@@ -70,7 +76,10 @@ final class TomSecretsDesktopQrSources implements TomSecretsQrSources {
   @override
   Future<TomSecretsQrImage?> captureScreen() async {
     if (_platform == 'linux') {
-      final png = await _portal();
+      final portal = _portal;
+      final png = portal != null
+          ? await portal()
+          : await tomSecretsPortalScreenshot(texts: _texts);
       return png == null ? null : TomSecretsQrImage.encoded(png);
     }
     return _image(await _invoke('captureScreen'));
@@ -82,7 +91,9 @@ final class TomSecretsDesktopQrSources implements TomSecretsQrSources {
     } on PlatformException catch (e) {
       throw TomSecretsQrException(e.message ?? e.code);
     } on MissingPluginException {
-      throw const TomSecretsQrException('not available on this system');
+      throw TomSecretsQrException(
+        _texts.text('qrSources.notAvailableMessage.text'),
+      );
     }
   }
 
@@ -135,9 +146,8 @@ final class TomSecretsDesktopQrSources implements TomSecretsQrSources {
     if (!found) {
       throw TomSecretsQrException(
         wayland
-            ? 'reading a picture from the clipboard needs wl-clipboard '
-                  '(wl-paste) installed'
-            : 'reading a picture from the clipboard needs xclip installed',
+            ? _texts.text('qrSources.wlClipboardMessage.text')
+            : _texts.text('qrSources.xclipMessage.text'),
       );
     }
     return null;
@@ -153,8 +163,9 @@ final class TomSecretsDesktopQrSources implements TomSecretsQrSources {
 /// An interactive screenshot through the XDG desktop portal
 /// (`org.freedesktop.portal.Screenshot`): the desktop's own picker; the
 /// PNG's bytes, or null when the user cancelled. The file the portal wrote
-/// is deleted once read.
-Future<Uint8List?> tomSecretsPortalScreenshot() async {
+/// is deleted once read. Its refusal is read by [texts] (default: under
+/// the scope current at the call).
+Future<Uint8List?> tomSecretsPortalScreenshot({TomTexts? texts}) async {
   final client = DBusClient.session();
   try {
     // Why: the unique name the request path is built from exists only once
@@ -194,7 +205,10 @@ Future<Uint8List?> tomSecretsPortalScreenshot() async {
       );
     } on DBusMethodResponseException catch (e) {
       throw TomSecretsQrException(
-        'the screenshot portal is not available (${e.errorName})',
+        (texts ?? TomTexts()).text(
+          'qrSources.portalMessage.text',
+          params: {'error': e.errorName},
+        ),
       );
     }
     // An older portal names its own request path.

@@ -11,6 +11,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 /// The plugin's file name.
@@ -60,9 +61,17 @@ Future<({int exitCode, String stdout, String stderr})> _run(
 
 /// [TomSecretsWindowsPasskeysPort] over the plugin [executable].
 final class TomSecretsPluginPasskeys implements TomSecretsWindowsPasskeysPort {
-  /// The port; [run] for a test.
-  TomSecretsPluginPasskeys(this.executable, {TomSecretsPluginRunner? run})
-    : _runner = run ?? _run;
+  /// The port; [run] for a test. Its texts are read under the scope current
+  /// now (the app constructs it in `tomSecretsDesktopScope`), or by
+  /// [texts].
+  TomSecretsPluginPasskeys(
+    this.executable, {
+    TomSecretsPluginRunner? run,
+    TomTexts? texts,
+  }) : _runner = run ?? _run,
+       _texts = texts ?? TomTexts();
+
+  final TomTexts _texts;
 
   /// The plugin executable.
   final String executable;
@@ -77,7 +86,12 @@ final class TomSecretsPluginPasskeys implements TomSecretsWindowsPasskeysPort {
         '',
       );
       throw TomSecretsWindowsPasskeysException(
-        said.isEmpty ? 'The passkey plugin failed (${r.exitCode}).' : said,
+        said.isEmpty
+            ? _texts.text(
+                'windowsPasskeys.pluginFailedMessage.text',
+                params: {'code': r.exitCode},
+              )
+            : said,
       );
     }
     return r.stdout.trim();

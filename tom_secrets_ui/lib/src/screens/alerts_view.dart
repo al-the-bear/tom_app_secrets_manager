@@ -11,6 +11,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart';
 
@@ -38,7 +39,8 @@ class TomSecretsAlertsView extends TomStatefulWidget {
 
 class _AlertsViewState extends TomState<TomSecretsAlertsView> {
   late final _actions = TomSecretsActions(widget.constructionScope);
-  String? _error;
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
+  TomSecretsTextRef? _error;
   TomSecretsTextRef? _pending;
   bool _showAnswered = false;
 
@@ -50,11 +52,13 @@ class _AlertsViewState extends TomState<TomSecretsAlertsView> {
       WidgetsBinding.instance.addPostFrameCallback((_) => alerts.markSeen());
     }
     final shown = _showAnswered ? alerts.alerts : alerts.open;
-    final pending = _pending;
-    final error =
+    final pollError = alerts.error;
+    // The poll's failure is the service's message (data, § 9).
+    final errorRef =
         _error ??
-        (pending == null ? null : tomSecretsText(pending)) ??
-        alerts.error;
+        _pending ??
+        (pollError == null ? null : tomSecretsLiteral(pollError));
+    final error = errorRef == null ? null : tomSecretsText(errorRef);
     return ListView(
       key: const Key('tsm-alerts-list'),
       padding: EdgeInsets.all(TomSecretsSpacing.m),
@@ -166,9 +170,9 @@ class _AlertsViewState extends TomState<TomSecretsAlertsView> {
               ),
               Padding(
                 padding: EdgeInsets.symmetric(vertical: TomSecretsSpacing.sm),
-                // The alert's sentence, built in the state (tsm_i18n9).
+                // The alert's sentence (`alerts.alert.<kind>Message`).
                 child: SelectableText(
-                  a.message(grantLabel: alerts.grantLabel),
+                  tomSecretsText(alerts.messageOf(a)),
                   key: Key('tsm-alert-message-${a.id}'),
                 ),
               ),
@@ -190,11 +194,14 @@ class _AlertsViewState extends TomState<TomSecretsAlertsView> {
                         'time': _time(i.time),
                         'outcome': i.outcome,
                         'grantId': i.grantId,
-                        // The grant's kind as the state words it
-                        // (tsm_i18n9).
-                        'grantLabel': i.grantId == null
-                            ? null
-                            : alerts.grantLabel(i.grantId!),
+                        // What the grant covers (`alerts.grant.*Message`).
+                        'grantLabel': switch (i.grantId) {
+                          final id? => switch (alerts.grantLabel(id)) {
+                            final label? => tomSecretsText(label),
+                            null => null,
+                          },
+                          null => null,
+                        },
                       },
                       dense: true,
                     ),
@@ -259,7 +266,13 @@ class _AlertsViewState extends TomState<TomSecretsAlertsView> {
   Future<void> _revoke(TomSecretsUsageAlert a) async {
     final grants = [
       for (final id in a.grantIds)
-        {'id': id, 'label': widget.alerts.grantLabel(id)},
+        {
+          'id': id,
+          'label': switch (widget.alerts.grantLabel(id)) {
+            final label? => tomSecretsText(label, _texts),
+            null => null,
+          },
+        },
     ];
     final go = await TomDialogs.showDialog<bool>(
       context: context,

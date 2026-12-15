@@ -14,6 +14,7 @@ import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../state/service_connection.dart';
+import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
@@ -45,7 +46,7 @@ class _RewrittenDialog extends TomStatefulWidget {
 class _RewrittenDialogState extends TomState<_RewrittenDialog> {
   late final _actions = TomSecretsActions(widget.constructionScope);
   bool _sending = false;
-  String? _error;
+  TomSecretsTextRef? _error;
 
   Future<void> _answer({required bool takeRemote}) async {
     setState(() {
@@ -123,7 +124,7 @@ class _RewrittenDialogState extends TomState<_RewrittenDialog> {
             if (_error != null)
               Padding(
                 padding: EdgeInsets.only(top: TomSecretsSpacing.s),
-                child: TomSecretsErrorText(_error!),
+                child: TomSecretsErrorText(tomSecretsText(_error!)),
               ),
           ],
         ),
@@ -194,7 +195,7 @@ class _RolledBackDialogState extends TomState<_RolledBackDialog> {
 
   /// The service refused to keep this machine's copy: it holds no newer one.
   bool _noNewer = false;
-  String? _error;
+  TomSecretsTextRef? _error;
 
   Future<void> _answer({required bool keepLocal}) async {
     setState(() {
@@ -254,7 +255,9 @@ class _RolledBackDialogState extends TomState<_RolledBackDialog> {
             'text',
             {'store': widget.store},
           )
-        : _error;
+        : _error == null
+        ? null
+        : tomSecretsText(_error!);
     return TomAlertDialog(
       tomId: 'rewritten.rolledBack.questionDialog',
       params: {'store': widget.store},

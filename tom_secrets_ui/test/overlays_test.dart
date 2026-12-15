@@ -165,10 +165,15 @@ void main() {
       );
       expect(mbp.source, TomSecretsValueSource.shared);
       final dropped = mbp.steps.where((s) => !s.kept).toList();
-      expect(dropped.map(mbp.dropReasonOf), [
-        'bound host:bomber, the request has mbp',
-        'bound env:prod, the request has dev',
-      ]);
+      expect(
+        inPackage(
+          () => [for (final s in dropped) tomSecretsText(mbp.dropReasonOf(s)!)],
+        ),
+        [
+          'bound host:bomber, the request has mbp',
+          'bound env:prod, the request has dev',
+        ],
+      );
     });
 
     test('an undeclared dimension is refused; bad qualifiers do not parse', () {
@@ -232,20 +237,24 @@ void main() {
     test('vault-aware: a system entry shows key, bindings and readers; '
         'uniform adds the login', () {
       expect(session.vaultAware, isTrue);
-      // The readers' age is a text: rendered in the package's scope.
-      final stripe = inPackage(
-        () => tomSecretsEntryDetails(session, view('Stripe')),
+      // The details are texts: rendered in the package's scope.
+      List<String> details(TomSecretsEntryView v) => inPackage(
+        () => [
+          for (final d in tomSecretsEntryDetails(session, v))
+            tomSecretsText(d),
+        ],
       );
+      final stripe = details(view('Stripe'));
       expect(stripe.first, 'stripe.key');
       expect(stripe.last, startsWith('1 client, last '));
-      expect(tomSecretsEntryDetails(session, view('Twin')), ['(no key)']);
-      expect(tomSecretsEntryDetails(session, view('Stripe', store: 'prod')), [
+      expect(details(view('Twin')), ['(no key)']);
+      expect(details(view('Stripe', store: 'prod')), [
         'stripe.key',
         'bound env:prod',
       ]);
       session.vaultAware = false;
       expect(prefs.read(TomSecretsPreferenceKeys.vaults), 'uniform');
-      expect(tomSecretsEntryDetails(session, view('Twin')), isEmpty);
+      expect(details(view('Twin')), isEmpty);
       final again = TomSecretsSession(connection, prefs);
       addTearDown(again.dispose);
       expect(again.vaultAware, isFalse);
@@ -262,7 +271,7 @@ void main() {
       expect(pw.kept!.text, 'pw-newer');
       expect(pw.kept!.isProtected, isTrue);
       expect(pw.replaced!.text, 'pw-older');
-      expect(pw.headline, 'Box · Password');
+      expect(inPackage(() => pw.headline), 'Box · Password');
       expect(pw.resultEditable, isTrue);
     });
 

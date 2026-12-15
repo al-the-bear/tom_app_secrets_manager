@@ -2,6 +2,16 @@
 
 ## 0.1.0
 
+- Texts from resources (tsm_i18n9): every user-visible text of the package
+  (the notifications' buttons, auto-type, AutoFill, the file dialogs, the QR
+  sources, the demo and machine asides, the service host and the remote
+  services, the Windows passkey plugin) comes from
+  `tom_secrets_desktop_en.json`, read under the scope a component is
+  constructed in (`tomSecretsDesktopScope`, `tomSecretsDesktopTexts()`); the
+  key file picker checks its confirm button's grade. API: the components
+  take an optional `texts:`; `tomSecretsX11Unavailable` and the keyboards'
+  refusals answer `TomSecretsTextRef`; `TomSecretsDesktopFiles` is no longer
+  `const`.
 - The theme overrides file (tsm_i18n3): `tomSecretsThemeOverridesFile`
   (`theme.json` beside the service pins) and `tomSecretsReadThemeOverrides`.
 

@@ -91,7 +91,10 @@ void main() {
     });
     await wait(tester);
     expect(refused?.details['reason'], 'history_rewritten');
-    expect(tomSecretsDescribeAdminError(refused!), contains('rewritten'));
+    expect(
+      inPackage(() => tomSecretsText(tomSecretsDescribeAdminError(refused!))),
+      contains('rewritten'),
+    );
     return session;
   }
 

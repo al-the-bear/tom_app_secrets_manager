@@ -21,6 +21,8 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_desktop/tom_secrets_desktop.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
+import 'support/scope.dart';
+
 const _demo =
     'github:$tomSecretsDemoVaultOwner/$tomSecretsDemoVaultRepository/'
     'demos/demo-0a1b2c3d.kdbx';
@@ -46,8 +48,16 @@ void main() {
   test('a real setup is never moved', () async {
     bootstrap('file:/Users/demo/vaults/primary.kdbx');
     await expectLater(
-      tomSecretsSetDemoAside(dataDirectory: data, macOS: false),
-      throwsA(isA<TomSecretsDemoAsideException>()),
+      inPackage(
+        () => tomSecretsSetDemoAside(dataDirectory: data, macOS: false),
+      ),
+      throwsA(
+        isA<TomSecretsDemoAsideException>().having(
+          (e) => e.message,
+          'message',
+          contains('not a demo vault'),
+        ),
+      ),
     );
     expect(File('$data/bootstrap.yaml').existsSync(), isTrue);
     expect(root.listSync(), hasLength(1));
