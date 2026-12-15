@@ -387,6 +387,10 @@ final class TomSecretsKeyInfo {
         'keyInfo.gitHubTokenMessage',
         params: {'subject': subject},
       ),
+      'server_token' => tomSecretsRef(
+        'keyInfo.serverTokenMessage',
+        params: {'subject': subject},
+      ),
       'vault_keys' => tomSecretsRef(
         'keyInfo.vaultKeysMessage',
         params: {'subject': subject},

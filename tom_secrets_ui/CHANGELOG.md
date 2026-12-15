@@ -2,6 +2,13 @@
 
 ## 0.1.0
 
+- A server's own token (tsm_next0d, protocol.md 6.14): the guide dialog
+  (`showTomSecretsServerTokenDialog`) names the token `tsm-<host>`, the
+  repositories, the permissions and the expiry, opens GitHub's prefilled
+  new-token page and has the pasted token checked and kept
+  (`host.token.set`), with "Use it anyway" for a writing token on a
+  read-only server; the Pairing screen, a server's "Renew its token…" and
+  the Keys screen open it, and the reminders name the server's token.
 - Read-only servers (tsm_next0c, protocol.md 6.14): Pairing › a server ›
   "Read-only…" switches it and ticks the relays it sends its waiting
   requests and audit through (the tsm: relays this device keeps an

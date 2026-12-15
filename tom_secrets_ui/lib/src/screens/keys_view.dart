@@ -29,6 +29,7 @@ import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../state/clients.dart';
 import '../state/rotation.dart';
+import '../state/server_token.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
 import '../state/text_ref.dart';
@@ -37,6 +38,7 @@ import '../widgets/style.dart';
 import 'github_sign_in.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'renew_token_dialog.dart';
+import 'server_token_dialog.dart';
 import 'device_keys_dialog.dart';
 import 'rotate_dialog.dart';
 import 'vault_browser.dart' show tomSecretsGuarded;
@@ -467,6 +469,33 @@ class _KeysState extends TomState<TomSecretsKeysView> {
     return null;
   }
 
+  /// Renews the own GitHub token of the server [host] (protocol.md 6.14):
+  /// the guide, the check and the key file, as Pairing's "Renew its
+  /// token…".
+  Future<void> _renewServerToken(String host) async {
+    final connection = context.read<TomSecretsServiceConnection>();
+    final ({List<String> repositories, bool readOnly}) target;
+    try {
+      target = await tomSecretsServerTokenTarget(connection, host);
+    } on TomSecretsAdminException {
+      return;
+    }
+    if (!mounted) return;
+    final chosen = await showTomSecretsServerTokenDialog(
+      context,
+      host: host,
+      repositories: target.repositories,
+      readOnly: target.readOnly,
+      keep: (token, allowWrite) => tomSecretsKeepServerToken(
+        connection,
+        host,
+        token,
+        allowWrite: allowWrite,
+      ),
+    );
+    if (chosen != null) await connection.refreshStatus();
+  }
+
   Widget _keyRow(BuildContext context, TomSecretsKeyInfo k) {
     final theme = Theme.of(context);
     final colour = k.expired
@@ -479,7 +508,7 @@ class _KeysState extends TomState<TomSecretsKeysView> {
       dense: true,
       contentPadding: EdgeInsets.zero,
       leading: Icon(switch (k.kind) {
-        'github_token' => Icons.vpn_key_outlined,
+        'github_token' || 'server_token' => Icons.vpn_key_outlined,
         'vault_keys' => Icons.lock_outline,
         'member_key' => Icons.badge_outlined,
         'certificate' => Icons.verified_outlined,
@@ -522,6 +551,15 @@ class _KeysState extends TomState<TomSecretsKeysView> {
               onPressed: _actions.trigger(
                 'keys.list.rotatePairsButton',
                 _rotatePairs,
+              ),
+            )
+          else if (k.kind == 'server_token')
+            TomTextButton(
+              tomId: 'keys.list.renewServerTokenButton',
+              key: Key('tsm-key-renew-${k.key}'),
+              onPressed: _actions.trigger(
+                'keys.list.renewServerTokenButton',
+                () => _renewServerToken(k.subject),
               ),
             )
           else if (k.kind == 'github_token')

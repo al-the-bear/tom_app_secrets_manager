@@ -66,6 +66,10 @@ final class TomSecretsDueKey {
         'reminders.gitHubTokenMessage',
         params: {'subject': subject, 'when': when},
       ),
+      'server-token' => tomSecretsRef(
+        'reminders.serverTokenMessage',
+        params: {'subject': subject, 'when': when},
+      ),
       'vault-keys' => tomSecretsRef(
         'reminders.vaultKeysMessage',
         params: {'subject': subject, 'when': when},

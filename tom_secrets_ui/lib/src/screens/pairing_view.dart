@@ -27,7 +27,9 @@ import '../state/relay_settings.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
 import '../state/text_ref.dart';
+import '../state/server_token.dart';
 import '../widgets/control_location_dialog.dart';
+import 'server_token_dialog.dart';
 import '../widgets/actions.dart';
 import '../widgets/password_input.dart';
 import '../widgets/qr_code.dart';
@@ -480,7 +482,26 @@ class _PairingState extends TomState<TomSecretsPairingView> {
             value: m.includeConfig,
             onChanged: (v) => setState(() => m.includeConfig = v ?? false),
           ),
-        if (m.repositories.isNotEmpty) ...[
+        // A server's own token, one per machine (protocol.md 6.14), checked
+        // before the bundle is sent.
+        if (m.receiverIsServer && m.serverTokenRepositories.isNotEmpty) ...[
+          SizedBox(height: TomSecretsSpacing.s),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TomOutlinedButton(
+              tomId: 'pairing.choosing.serverTokenButton',
+              params: {'chosen': m.serverToken != null},
+              key: const Key('tsm-pair-server-token'),
+              onPressed: m.serverControl == null
+                  ? null
+                  : _actions.trigger(
+                      'pairing.choosing.serverTokenButton',
+                      () => unawaited(_chooseServerToken()),
+                    ),
+            ),
+          ),
+        ],
+        if (m.repositories.isNotEmpty && !m.receiverIsServer) ...[
           SizedBox(height: TomSecretsSpacing.s),
           TomText(
             tomId: 'pairing.choosing.tokenText',
@@ -510,7 +531,11 @@ class _PairingState extends TomState<TomSecretsPairingView> {
               tomId: 'pairing.choosing.pairButton',
               params: {'receiver': m.receiver},
               key: const Key('tsm-pair-confirm'),
-              onPressed: m.receiverIsServer && m.serverKeyFile == null
+              onPressed:
+                  m.receiverIsServer &&
+                      (m.serverKeyFile == null ||
+                          (m.serverTokenRepositories.isNotEmpty &&
+                              m.serverToken == null))
                   ? null
                   : _actions.trigger('pairing.choosing.pairButton', m.confirm),
             ),
@@ -687,6 +712,16 @@ class _PairingState extends TomState<TomSecretsPairingView> {
                           d.serverMode &&
                           (_model.serversVaults[d.device]?.readOnly ?? false),
                       'relays': _model.serversVaults[d.device]?.relays,
+                      // Its own token (protocol.md 6.14), never the token.
+                      'serverToken':
+                          d.serverMode &&
+                              (_model.serversVaults[d.device]?.hasToken ??
+                                  false)
+                          ? 'tsm-${d.device}'
+                          : null,
+                      'serverTokenUntil': date(
+                        _model.serversVaults[d.device]?.tokenExpires,
+                      ),
                       // Moved into server mode while it held the primary:
                       // its keys are to be rotated once it switched.
                       'heldPrimary': d.isRevoked ? null : date(d.heldPrimary),
@@ -775,6 +810,22 @@ class _PairingState extends TomState<TomSecretsPairingView> {
                             () => _securityProfile(d),
                           ),
                         ),
+                        if (d.serverMode &&
+                            d.control != null &&
+                            _model.serversVaults.containsKey(d.device))
+                          TomTextButton(
+                            tomId: 'pairing.devices.tokenButton',
+                            params: {
+                              'has':
+                                  _model.serversVaults[d.device]?.hasToken ??
+                                  false,
+                            },
+                            key: Key('tsm-paired-token-${d.device}'),
+                            onPressed: _actions.trigger(
+                              'pairing.devices.tokenButton',
+                              () => _serverToken(d.device),
+                            ),
+                          ),
                         if (d.serverMode &&
                             _model.serversVaults.containsKey(d.device))
                           TomTextButton(
@@ -1040,6 +1091,8 @@ class _PairingState extends TomState<TomSecretsPairingView> {
       _say(error: tomSecretsDescribeAdminError(e));
       return;
     }
+    // Its own token (protocol.md 6.14): one per server machine.
+    if (mounted) await _serverToken(d.device);
     if (!mounted) return;
     await TomDialogs.showDialog<void>(
       context: context,
@@ -1068,6 +1121,60 @@ class _PairingState extends TomState<TomSecretsPairingView> {
         );
       },
     );
+  }
+
+  /// The server being paired gets its own token: checked by the service
+  /// (`host.token.set` with `check`), sent in the bundle, kept in its key
+  /// file once it paired (protocol.md 6.14).
+  Future<void> _chooseServerToken() async {
+    final receiver = _model.receiver;
+    if (receiver == null) return;
+    final repositories = _model.serverTokenRepositories;
+    final chosen = await showTomSecretsServerTokenDialog(
+      context,
+      host: receiver,
+      repositories: repositories,
+      readOnly: true,
+      keep: (token, allowWrite) => tomSecretsKeepServerToken(
+        _model.connection,
+        receiver,
+        token,
+        allowWrite: allowWrite,
+        check: true,
+        repositories: repositories,
+        readOnly: true,
+      ),
+    );
+    if (chosen != null) {
+      _model.chooseServerToken(chosen.token, allowWrite: chosen.allowWrite);
+    }
+  }
+
+  /// "Renew its token…" on a server (and after "Make it a server…"): the
+  /// guide to its own token, checked and kept in its key file
+  /// (`host.token.set`, protocol.md 6.14).
+  Future<void> _serverToken(String host) async {
+    final ({List<String> repositories, bool readOnly}) target;
+    try {
+      target = await tomSecretsServerTokenTarget(_model.connection, host);
+    } on TomSecretsAdminException catch (e) {
+      _say(error: tomSecretsDescribeAdminError(e));
+      return;
+    }
+    if (!mounted) return;
+    final chosen = await showTomSecretsServerTokenDialog(
+      context,
+      host: host,
+      repositories: target.repositories,
+      readOnly: target.readOnly,
+      keep: (token, allowWrite) => tomSecretsKeepServerToken(
+        _model.connection,
+        host,
+        token,
+        allowWrite: allowWrite,
+      ),
+    );
+    if (chosen != null) await _model.loadDevices();
   }
 
   /// Chooses the control location of the server being paired (protocol.md
@@ -1357,7 +1464,13 @@ class _PairingState extends TomState<TomSecretsPairingView> {
               params: {
                 'keys': d.keyIds,
                 'advice': tomSecretsText(
-                  tomSecretsLostDeviceGitHubAdvice(d.githubAuth),
+                  tomSecretsLostDeviceGitHubAdvice(
+                    d.githubAuth,
+                    serverToken:
+                        _model.serversVaults[d.device]?.hasToken ?? false
+                        ? 'tsm-${d.device}'
+                        : null,
+                  ),
                 ),
               },
               key: const Key('tsm-paired-revoke-text'),
@@ -1581,11 +1694,15 @@ class _PairingState extends TomState<TomSecretsPairingView> {
 /// What cuts a lost device off GitHub, by how it reaches it
 /// (part-key-rotation §3, DP-83): the advice, empty for a device that
 /// reaches GitHub neither way.
+///
+/// A server with a token of its own ([serverToken], `tsm-<host>`,
+/// protocol.md 6.14) names that token to delete.
 TomSecretsTextRef tomSecretsLostDeviceGitHubAdvice(
-  TomSecretsGitHubAuth? auth,
-) => tomSecretsRef(
+  TomSecretsGitHubAuth? auth, {
+  String? serverToken,
+}) => tomSecretsRef(
   'pairing.revoke.gitHubAdviceMessage',
-  params: {'auth': auth?.name ?? 'none'},
+  params: {'auth': auth?.name ?? 'none', 'serverToken': serverToken},
 );
 
 /// A host's key file and store [state] (`hosts.state`, protocol.md 9.7) as

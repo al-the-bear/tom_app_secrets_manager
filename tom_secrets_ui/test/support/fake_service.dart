@@ -2042,6 +2042,10 @@ final class FakeService implements TomSecretsAdminChannel {
   /// The vaults each server in server mode is given (`host.keys.set`).
   final Map<String, List<String>> serverVaults = {};
 
+  /// The servers' own tokens set or checked (`host.token.set`).
+  final List<({String host, String token, bool check, bool allowWrite})>
+  serverTokens = [];
+
   /// The `host.keys.set` requests, as sent.
   final List<Map<String, Object?>> hostKeysSets = [];
 
@@ -2090,6 +2094,24 @@ final class FakeService implements TomSecretsAdminChannel {
           details: {'reason': reason, 'attemptsLeft': ?left},
         );
     switch (op) {
+      // A server's own token (protocol.md 6.14): checked, kept unless only
+      // checked.
+      case 'host.token.set':
+        _unlocked();
+        final token = utf8.decode(sealed['token']!);
+        serverTokens.add((
+          host: '${fields['host']}',
+          token: token,
+          check: fields['check'] == true,
+          allowWrite: fields['allowWrite'] == true,
+        ));
+        return {
+          'op': 'ok',
+          if (fields['check'] != true) 'version': 9,
+          'repositories': fields['repositories'] ?? const ['demo/vaults'],
+          'readOnly': true,
+          'expires': '2027-12-16T00:00:00.000Z',
+        };
       case 'quickUnlock.set':
         _unlocked();
         final pin = utf8.decode(sealed['pin']!);

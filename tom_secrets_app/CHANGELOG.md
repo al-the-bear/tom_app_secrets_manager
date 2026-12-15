@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.73
+
+- A server's own token (tsm_next0d, protocol.md 6.14): each server machine
+  gets a fine-grained GitHub token of its own, `tsm-<server>`. The Pairing
+  screen asks for it when a server pairs and after "Make it a server…";
+  "Renew its token…" and the Keys screen renew it. The guide names the
+  repositories and permissions and opens GitHub's new-token page filled
+  in; the service it carries (0.67.1) checks the token before keeping it.
+
 ## 0.1.72
 
 - Read-only servers (tsm_next0c, protocol.md 6.14): a server paired or made

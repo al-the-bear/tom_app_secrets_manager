@@ -2105,6 +2105,25 @@ goes into the audit log. With neither, a request waits with its approval
 code (Clients › Approval code). Your answers reach it through its key file
 as always.
 
+**A server's own token.** Each server machine reads its repositories with
+a fine-grained GitHub token of its own, `tsm-<server>`, which reaches only
+the repositories its layout gives it and never the primary vault's. The
+dialog that guides you names those repositories and the permissions
+(Contents Read-only for a read-only server, Read and write for one that
+writes its control files), lets you choose how long it lasts, and **"Open
+GitHub's page"** opens GitHub's new-token page with the name, description,
+expiry and permissions filled in; there you pick **Only select
+repositories** and exactly the repositories named, then generate the token
+and paste it. **"Check and keep"** has it checked: a repository it misses
+is named, one that reaches the primary's repository is refused, and for a
+read-only server a token that can write is refused unless you choose
+**"Use it anyway"** (a warning in the server's status). The Pairing screen
+asks for it when a server pairs (**"Its own token…"**, after its control
+location; "Pair" waits for it) and after "Make it a server…"; **"Renew its
+token…"** on the server's line and the Keys screen's reminder renew it. The
+server's line names the token and its expiry; revoking the server, or
+declaring it compromised, names the token to delete on GitHub.
+
 **Moving a server's control files.** A server paired before control
 locations keeps its files beside the primary; its line says "control files
 beside the primary (L0): move them". **"Control location…"** on its line

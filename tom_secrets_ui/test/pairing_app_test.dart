@@ -303,6 +303,28 @@ void main() {
     await until(tester, find.byKey(const Key('tsm-control-location')));
     await tester.tap(find.byKey(const Key('tsm-control-choose')));
     await until(tester, find.textContaining('hosts/srv1.tsmx'));
+    // Its own token (protocol.md 6.14): the pairing waits for it, checked
+    // for its repositories before the bundle goes.
+    expect(
+      tester
+          .widget<FilledButton>(
+            inner<FilledButton>(find.byKey(const Key('tsm-pair-confirm'))),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.byKey(const Key('tsm-pair-server-token')));
+    await until(tester, find.byKey(const Key('tsm-server-token')));
+    await tester.enterText(
+      inner<TextField>(find.byKey(const Key('tsm-server-token-field'))),
+      'github_pat_demo_srv1',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-server-token-check')));
+    await until(tester, find.byKey(const Key('tsm-server-token-done')));
+    await tester.tap(find.byKey(const Key('tsm-server-token-done')));
+    await tester.pumpAndSettle();
+    expect(service.serverTokens.single.check, isTrue);
     await tester.tap(find.byKey(const Key('tsm-pair-confirm')));
     await until(tester, find.textContaining('srv1 is paired as a server'));
 
@@ -322,6 +344,15 @@ void main() {
       containsPair('control', 'github:al-the-bear/demo-vaults'),
     );
     expect(record['record'], containsPair('layout', 'per_server'));
+    // The bundle carried its own token for its repository; once paired it
+    // was kept in its key file.
+    expect(got.bundle.tokens.single.token, 'github_pat_demo_srv1');
+    expect(service.serverTokens.last, (
+      host: 'srv1',
+      token: 'github_pat_demo_srv1',
+      check: false,
+      allowWrite: false,
+    ));
     expect((record['record']! as Map)['keyIds'], isEmpty);
     expect(service.serverVaults['srv1'], ['team']);
     await until(tester, find.textContaining('server mode, serves: team'));
@@ -1131,6 +1162,18 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('tsm-control-choose')));
     await wait(tester, 3);
+    // Its own token next (protocol.md 6.14).
+    expect(find.byKey(const Key('tsm-server-token')), findsOneWidget);
+    await tester.enterText(
+      inner<TextField>(find.byKey(const Key('tsm-server-token-field'))),
+      'github_pat_demo_srv',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-server-token-check')));
+    await wait(tester, 3);
+    await tester.tap(find.byKey(const Key('tsm-server-token-done')));
+    await wait(tester, 3);
+    expect(service.serverTokens.single.check, isFalse);
     expect(service.serverVaults['srv'], ['team']);
     expect(service.tokenRequests.last, {
       'repository': 'demo-owner/srv-control',

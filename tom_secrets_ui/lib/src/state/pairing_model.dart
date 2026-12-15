@@ -25,6 +25,7 @@ import '../ports/pairing_discovery.dart';
 import 'control_location.dart';
 import 'pairing_invitation.dart';
 import 'relay_settings.dart';
+import 'server_token.dart';
 import 'service_connection.dart';
 import 'relay_failure_text.dart';
 import 'text_ref.dart';
@@ -264,6 +265,26 @@ class TomSecretsPairingModel extends ChangeNotifier {
 
   TomSecretsControlChoice? _serverControl;
 
+  ({String token, bool allowWrite})? _serverToken;
+
+  /// The server's own token chosen and checked while it pairs (protocol.md
+  /// 6.14), or null.
+  ({String token, bool allowWrite})? get serverToken => _serverToken;
+
+  /// Keeps the checked [token] for the server being paired.
+  void chooseServerToken(String token, {required bool allowWrite}) {
+    _serverToken = (token: token, allowWrite: allowWrite);
+    notifyListeners();
+  }
+
+  /// The repositories the server being paired reads (its ticked vaults'
+  /// and its control location's): what its own token must reach.
+  List<String> get serverTokenRepositories =>
+      tomSecretsServerTokenRepositories([
+        for (final c in _choices)
+          if (c.chosen && !c.vault.primary) c.vault.locator,
+      ], control: _serverControl?.control);
+
   /// The control location chosen for a server being paired (protocol.md
   /// 6.14), or null before the user chose one: a server is paired only
   /// with one, never beside the primary (L0).
@@ -425,7 +446,15 @@ class TomSecretsPairingModel extends ChangeNotifier {
       for (final v in (list as List? ?? const []).cast<Map>()) '${v['name']}',
     ];
     final server = (answer['server'] as Map?) ?? const {};
+    final token = server['token'] as Map?;
     return TomSecretsServerVaults(
+      tokenRepositories: token == null
+          ? null
+          : [
+              for (final r in (token['repositories'] as List? ?? const []))
+                '$r',
+            ],
+      tokenExpires: DateTime.tryParse('${token?['expires']}'),
       served: names(answer['vaults']),
       available: names(answer['available']),
       version: answer['version'] as int?,
@@ -779,9 +808,14 @@ class TomSecretsPairingModel extends ChangeNotifier {
     if (decision == null || decision.isCompleted || identity == null) return;
     _stage = TomSecretsPairingStage.sending;
     notifyListeners();
+    // A server gets its own token for every repository it reads (protocol
+    // .md 6.14); another device the tokens pasted per repository.
+    final own = _receiverServer ? _serverToken?.token : null;
     final tokensGiven = [
       for (final r in repositories)
-        if ((tokens[r] ?? '').trim().isNotEmpty)
+        if (own != null)
+          TomSecretsPairingToken(repository: r, token: own)
+        else if ((tokens[r] ?? '').trim().isNotEmpty)
           TomSecretsPairingToken(repository: r, token: tokens[r]!.trim()),
     ];
     // A server's bundle: no vault, no key; its key file is written once it
@@ -930,10 +964,30 @@ class TomSecretsPairingModel extends ChangeNotifier {
         'host': given.receiver,
         'vaults': names,
       });
+      // Its own token, checked before it was sent, kept in its key file.
+      TomSecretsTextRef? tokenProblem;
+      final own = _serverToken;
+      if (own != null) {
+        try {
+          await tomSecretsKeepServerToken(
+            connection,
+            given.receiver,
+            own.token,
+            allowWrite: own.allowWrite,
+          );
+        } on TomSecretsAdminException catch (e) {
+          tokenProblem =
+              tomSecretsServerTokenProblem(e) ?? tomSecretsLiteral(e.message);
+        }
+      }
       _stage = TomSecretsPairingStage.paired;
       _message = tomSecretsRef(
         'pairing.outcome.serverPairedMessage',
-        params: {'receiver': given.receiver, 'count': names.length},
+        params: {
+          'receiver': given.receiver,
+          'count': names.length,
+          'tokenProblem': tokenProblem,
+        },
       );
       notifyListeners();
       await loadDevices();
@@ -1013,6 +1067,8 @@ final class TomSecretsServerVaults {
     this.version,
     this.readOnly = false,
     this.relays = const [],
+    this.tokenRepositories,
+    this.tokenExpires,
   });
 
   /// The vaults the server serves.
@@ -1030,6 +1086,16 @@ final class TomSecretsServerVaults {
 
   /// The relay servers it sends its waiting requests and audit through.
   final List<String> relays;
+
+  /// The repositories its own GitHub token reached when it was checked, or
+  /// null when it has none (protocol.md 6.14).
+  final List<String>? tokenRepositories;
+
+  /// When its own token expires, or null.
+  final DateTime? tokenExpires;
+
+  /// Whether it has a token of its own.
+  bool get hasToken => tokenRepositories != null;
 }
 
 /// The state a host this device approves for sent over its approval link
