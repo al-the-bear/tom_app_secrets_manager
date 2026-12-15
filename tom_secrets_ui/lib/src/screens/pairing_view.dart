@@ -8,59 +8,70 @@
 /// shell goes), closes the window and aborts a pairing in progress.
 library;
 
-import '../widgets/password_input.dart';
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show ScopeCapture;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart'
     show TomSecretsAdminException, tomSecretsIdentityWords;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../ports/desktop_ports.dart';
+import '../state/clients.dart';
 import '../state/pairing_model.dart';
 import '../state/relay_settings.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
+import '../widgets/actions.dart';
+import '../widgets/password_input.dart';
 import '../widgets/qr_code.dart';
+import '../widgets/selectable.dart';
 import '../widgets/style.dart';
-import '../state/clients.dart';
-import 'rotate_dialog.dart' show tomSecretsShowRotateDialog;
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'grants_view.dart';
 import 'host_settings_dialog.dart';
 import 'main_shell.dart' show tomSecretsClockTime;
+import 'rotate_dialog.dart' show tomSecretsShowRotateDialog;
 import 'vault_browser.dart' show tomSecretsAge;
-import '../widgets/selectable.dart';
-import '../widgets/actions.dart' show tomSecretsInScopeOf;
 
 /// Opens the Pairing screen on its own page: the First run wizard's offer
 /// to pair another desktop (`TomSecretsFirstRunActions.pair`).
 Future<void> tomSecretsShowPairing(BuildContext context) =>
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      TomPageRoute<void>(
+        scope: tomSecretsScopeOf(context),
         builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('Pairing')),
-          body: const TomSecretsPairingView(),
+          appBar: AppBar(title: TomText(tomId: 'pairing.page.titleText')),
+          body: TomSecretsPairingView(),
         ),
       ),
     );
 
 /// The Pairing screen.
-class TomSecretsPairingView extends StatefulWidget {
+class TomSecretsPairingView extends TomStatefulWidget {
   /// The screen.
-  const TomSecretsPairingView({super.key});
+  TomSecretsPairingView({super.key});
 
   @override
   State<TomSecretsPairingView> createState() => _PairingState();
 }
 
-class _PairingState extends State<TomSecretsPairingView> {
+class _PairingState extends TomState<TomSecretsPairingView> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   late final TomSecretsPairingModel _model;
   late final TomSecretsRelaySettings _relays;
+
+  /// The service's refusal, as `tomSecretsDescribeAdminError` says it.
   String? _error;
+
+  /// What the screen says instead (a pairing window that cannot open, a
+  /// change waiting for an approval), shown where [_error] is.
+  TomSecretsTextRef? _notice;
 
   /// The relay chosen for the next window ('' none), null: the default.
   String? _relayChoice;
@@ -86,6 +97,16 @@ class _PairingState extends State<TomSecretsPairingView> {
   final Set<String> _doneSeen = {};
   final Set<String> _compromiseSeen = {};
 
+  /// [error] (a refusal described) or [notice] shown, the other cleared;
+  /// neither: both cleared.
+  void _say({String? error, TomSecretsTextRef? notice}) {
+    if (!mounted) return;
+    setState(() {
+      _error = error;
+      _notice = notice;
+    });
+  }
+
   /// A device change carried out (`device_change` `done`): the records are
   /// read again, and the waiting message goes.
   void _outcomes() {
@@ -93,17 +114,19 @@ class _PairingState extends State<TomSecretsPairingView> {
         in _connection.deviceChangeOutcomes.entries) {
       final id = '${value['changeId']}';
       if (value['state'] != 'done' || !_doneSeen.add(id)) continue;
-      if (mounted) setState(() => _error = null);
+      _say();
       unawaited(_loadDevices());
       if (mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(
-              '${value['action'] == 'revoke' ? '$key is revoked' : '$key: ${value['action']} done'} '
-              '(approved by ${value['approver']}); '
-              '${(value['rewritten'] as List? ?? const []).length} vault(s) '
-              'written again without its slot.',
-            ),
+          TomSnackBar(
+            tomId: 'pairing.devices.changeDoneMessage',
+            scope: widget.constructionScope,
+            params: {
+              'device': key,
+              'action': '${value['action']}',
+              'approver': '${value['approver']}',
+              'count': (value['rewritten'] as List? ?? const []).length,
+            },
           ),
         );
       }
@@ -121,7 +144,7 @@ class _PairingState extends State<TomSecretsPairingView> {
       }
       unawaited(_loadDevices());
       if (mounted) {
-        setState(() => _error = null);
+        _say();
         unawaited(
           _showCompromiseReport(
             context,
@@ -141,12 +164,12 @@ class _PairingState extends State<TomSecretsPairingView> {
     try {
       await _model.loadDevices();
     } on TomSecretsAdminException catch (e) {
-      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+      _say(error: tomSecretsDescribeAdminError(e));
     }
   }
 
   Future<void> _open() async {
-    setState(() => _error = null);
+    _say();
     _model.configYaml = null;
     final choice = _relayChoice;
     _model.pairingRelay = choice == null
@@ -159,11 +182,14 @@ class _PairingState extends State<TomSecretsPairingView> {
       await _model.open();
       _model.configYaml = config;
     } on TomSecretsAdminException catch (e) {
-      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+      _say(error: tomSecretsDescribeAdminError(e));
     } on Object catch (e) {
-      if (mounted) {
-        setState(() => _error = 'The pairing window cannot open: $e');
-      }
+      _say(
+        notice: (
+          id: 'pairing.window.openFailedMessage',
+          params: {'error': '$e'},
+        ),
+      );
     }
   }
 
@@ -179,7 +205,7 @@ class _PairingState extends State<TomSecretsPairingView> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
+  Widget buildContent(BuildContext context) => ListView(
     key: const Key('tsm-pairing'),
     padding: EdgeInsets.all(TomSecretsSpacing.m),
     children: [
@@ -200,15 +226,14 @@ class _PairingState extends State<TomSecretsPairingView> {
     final theme = Theme.of(context);
     final m = _model;
     return TomSecretsSection(
-      title: 'Pair a device',
+      title: TomCtr.text(
+        TomCtr.resolvePath('pairing.window.pairSection', TomScope.current),
+        'title',
+      ),
       icon: Icons.devices_other_rounded,
       children: [
-        Text(
-          'Brings another of your machines into your fleet: it gets the '
-          'vaults you choose with their keys, and the two approve for each '
-          'other. The other machine connects over the same network or the '
-          'VPN and types the code; you then choose what it gets. A relay '
-          'carries the pairing to a machine that reaches neither.',
+        TomText(
+          tomId: 'pairing.window.explanationText',
           style: theme.textTheme.bodySmall,
         ),
         SizedBox(height: TomSecretsSpacing.s),
@@ -221,11 +246,11 @@ class _PairingState extends State<TomSecretsPairingView> {
             m.stage == TomSecretsPairingStage.failed)
           Align(
             alignment: Alignment.centerLeft,
-            child: FilledButton.icon(
+            child: TomFilledButton(
+              tomId: 'pairing.window.openButton',
               key: const Key('tsm-pair-open'),
               icon: const Icon(Icons.wifi_tethering),
-              label: const Text('Pair a device'),
-              onPressed: () => unawaited(_open()),
+              onPressed: _actions.trigger('pairing.window.openButton', _open),
             ),
           ),
         if (m.stage == TomSecretsPairingStage.waiting) _waiting(context),
@@ -233,7 +258,7 @@ class _PairingState extends State<TomSecretsPairingView> {
         if (m.stage == TomSecretsPairingStage.sending)
           Padding(
             padding: EdgeInsets.all(TomSecretsSpacing.s),
-            child: Text('Sending…'),
+            child: TomText(tomId: 'pairing.window.sendingText'),
           ),
         if (m.message != null)
           Padding(
@@ -248,8 +273,11 @@ class _PairingState extends State<TomSecretsPairingView> {
               ),
             ),
           ),
-        if (_error != null)
-          TomSecretsErrorText(_error!, textKey: const Key('tsm-pair-error')),
+        if (_error != null || _notice != null)
+          TomSecretsErrorText(
+            _error ?? tomSecretsText(_notice!),
+            textKey: const Key('tsm-pair-error'),
+          ),
       ],
     );
   }
@@ -263,23 +291,26 @@ class _PairingState extends State<TomSecretsPairingView> {
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: 8,
         children: [
-          const Text('Also through a relay: '),
-          DropdownButton<String>(
+          TomText(tomId: 'pairing.window.relayText'),
+          TomDropdownButton<String>(
+            tomId: 'pairing.window.relaySelect',
             key: const Key('tsm-pair-relay'),
             value: relays.any((r) => r.text == current) ? current : '',
             items: [
-              const DropdownMenuItem(
+              TomDropdownMenuItem(
+                tomId: 'pairing.window.noRelayOption',
                 value: '',
-                child: Text('None (the LAN and the VPN)'),
+                child: TomText(tomId: 'pairing.window.noRelayOption'),
               ),
+              // The relays by their names (data).
               for (final r in relays)
                 DropdownMenuItem(value: r.text, child: Text(r.text)),
             ],
             onChanged: (v) => setState(() => _relayChoice = v ?? ''),
           ),
           if (relays.isEmpty)
-            Text(
-              'Add relays on the Sharing screen.',
+            TomText(
+              tomId: 'pairing.window.addRelaysText',
               style: Theme.of(context).textTheme.bodySmall,
             ),
         ],
@@ -294,8 +325,8 @@ class _PairingState extends State<TomSecretsPairingView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'On the other machine, type this code:',
+        TomText(
+          tomId: 'pairing.waiting.typeCodeText',
           style: theme.textTheme.bodyMedium,
         ),
         Padding(
@@ -310,22 +341,21 @@ class _PairingState extends State<TomSecretsPairingView> {
           ),
         ),
         if (m.listening.isNotEmpty)
-          Text(
-            'and connect to ${m.listening.join(' or ')}.',
+          TomText(
+            tomId: 'pairing.waiting.addressesText',
+            params: {'addresses': m.listening},
             key: const Key('tsm-pair-addresses'),
           ),
         if (m.relay != null && m.relayProblem == null)
-          Text(
-            m.listening.isEmpty
-                ? 'and pair through the relay ${m.relay!.text}.'
-                : 'Or, where it reaches neither, through the relay '
-                      '${m.relay!.text}.',
+          TomText(
+            tomId: 'pairing.waiting.relayText',
+            params: {'relay': m.relay!.text, 'lan': m.listening.isNotEmpty},
             key: const Key('tsm-pair-relay-line'),
           ),
         if (m.relayProblem != null)
-          Text(
-            '${m.relayProblem!}. '
-            '${m.listening.isEmpty ? '' : 'The pairing waits on the LAN and the VPN only.'}',
+          TomText(
+            tomId: 'pairing.waiting.relayProblemText',
+            params: {'problem': m.relayProblem, 'lan': m.listening.isNotEmpty},
             key: const Key('tsm-pair-relay-problem'),
             style: TextStyle(color: theme.colorScheme.error),
           ),
@@ -342,10 +372,8 @@ class _PairingState extends State<TomSecretsPairingView> {
                 ),
                 SizedBox(width: TomSecretsSpacing.m),
                 Expanded(
-                  child: Text(
-                    'A phone or tablet scans this code instead: its setup '
-                    'screen › "Scan the desktop\'s code". It holds the '
-                    'addresses, the code and the relay.',
+                  child: TomText(
+                    tomId: 'pairing.waiting.scanText',
                     style: theme.textTheme.bodySmall,
                   ),
                 ),
@@ -353,33 +381,34 @@ class _PairingState extends State<TomSecretsPairingView> {
             ),
           ),
         if (m.announced)
-          Text(
-            'Announced on this network: on the same network the other '
-            'machine finds this one by the code alone. Over the VPN it '
-            'needs the address.',
+          TomText(
+            tomId: 'pairing.waiting.announcedText',
             key: const Key('tsm-pair-announced'),
             style: theme.textTheme.bodySmall,
           ),
-        Text(
-          'Open for ${left.inMinutes}:'
-          '${(left.inSeconds % 60).toString().padLeft(2, '0')} more; the '
-          'code works once.',
+        TomText(
+          tomId: 'pairing.waiting.countdownText',
+          params: {
+            'minutes': left.inMinutes,
+            'seconds': (left.inSeconds % 60).toString().padLeft(2, '0'),
+          },
           key: const Key('tsm-pair-countdown'),
           style: theme.textTheme.bodySmall,
         ),
         SizedBox(height: TomSecretsSpacing.xs),
-        Text(
-          'macOS and Windows Defender Firewall ask once whether this app may '
-          'accept connections: allow it, or the other machine cannot reach '
-          'this one.',
+        TomText(
+          tomId: 'pairing.waiting.firewallText',
           style: theme.textTheme.bodySmall,
         ),
         Align(
           alignment: Alignment.centerLeft,
-          child: TextButton(
+          child: TomTextButton(
+            tomId: 'pairing.waiting.closeButton',
             key: const Key('tsm-pair-cancel'),
-            onPressed: () => unawaited(_model.close()),
-            child: const Text('Close the pairing window'),
+            onPressed: _actions.trigger(
+              'pairing.waiting.closeButton',
+              _model.close,
+            ),
           ),
         ),
       ],
@@ -393,24 +422,29 @@ class _PairingState extends State<TomSecretsPairingView> {
       key: const Key('tsm-pair-choosing'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          m.receiverIsServer
-              ? '${m.receiver} proved the code. This is a server: choose the '
-                    'vaults it serves.'
-              : '${m.receiver} proved the code. Choose what it gets:',
+        TomText(
+          tomId: 'pairing.choosing.receiverText',
+          params: {'receiver': m.receiver, 'server': m.receiverIsServer},
           key: const Key('tsm-pair-receiver'),
           style: theme.textTheme.titleSmall,
         ),
         if (m.receiverIsServer)
-          Text(
-            'It holds only these vaults\' keys, in its key file '
-            '${m.serverKeyFile ?? ''}, which this device writes; it never '
-            'gets the primary vault or the master password.',
+          TomText(
+            tomId: 'pairing.choosing.serverText',
+            params: {'keyFile': m.serverKeyFile ?? ''},
             key: const Key('tsm-pair-server'),
             style: theme.textTheme.bodySmall,
           ),
         for (final c in m.choices)
-          CheckboxListTile(
+          TomCheckboxListTile(
+            tomId: 'pairing.choosing.vaultCheckbox',
+            params: {
+              'name': c.vault.name,
+              'primary': c.vault.primary,
+              'locator': c.vault.locator,
+              'keyFile': c.vault.keyFile != null,
+              'repositoryKey': c.vault.repositoryKey != null,
+            },
             key: Key('tsm-pair-vault-${c.vault.name}'),
             dense: true,
             contentPadding: EdgeInsets.zero,
@@ -418,56 +452,59 @@ class _PairingState extends State<TomSecretsPairingView> {
             onChanged: m.receiverIsServer && c.vault.primary
                 ? null
                 : (v) => m.toggle(c, v ?? false),
-            title: Text(
-              c.vault.primary ? '${c.vault.name} (primary)' : c.vault.name,
-            ),
-            subtitle: Text(
-              [
-                c.vault.locator,
-                if (c.vault.keyFile != null) 'with its key file',
-                if (c.vault.repositoryKey != null) 'with its repository key',
-              ].join(' · '),
-            ),
           ),
         if (m.configYaml != null && !m.receiverIsServer)
-          CheckboxListTile(
+          TomCheckboxListTile(
+            tomId: 'pairing.choosing.configCheckbox',
             key: const Key('tsm-pair-config'),
             dense: true,
             contentPadding: EdgeInsets.zero,
             value: m.includeConfig,
             onChanged: (v) => setState(() => m.includeConfig = v ?? false),
-            title: const Text('The shared configuration (dimensions)'),
           ),
         if (m.repositories.isNotEmpty) ...[
           SizedBox(height: TomSecretsSpacing.s),
-          Text(
-            'A GitHub token for this device (optional): paste a fine-grained '
-            'token made for it. This machine\'s own token is never sent.',
+          TomText(
+            tomId: 'pairing.choosing.tokenText',
             style: theme.textTheme.bodySmall,
           ),
           for (final r in m.repositories)
-            tomSecretsInScopeOf(
-              context,
-              () => TomSecretsPasswordInput(
-                fieldKey: Key('tsm-pair-token-$r'),
-                decoration: InputDecoration(labelText: 'Token for $r'),
-                onChanged: (v) => m.tokens[r] = v,
+            TomSecretsPasswordInput(
+              tomId: 'pairing.choosing.tokenField',
+              fieldKey: Key('tsm-pair-token-$r'),
+              decoration: InputDecoration(
+                labelText: TomCtr.text(
+                  TomCtr.resolvePath(
+                    'pairing.choosing.tokenField',
+                    TomScope.current,
+                  ),
+                  'label',
+                  {'repository': r},
+                ),
               ),
+              onChanged: (v) => m.tokens[r] = v,
             ),
         ],
         SizedBox(height: TomSecretsSpacing.m),
         Row(
           children: [
-            FilledButton(
+            TomFilledButton(
+              tomId: 'pairing.choosing.pairButton',
+              params: {'receiver': m.receiver},
               key: const Key('tsm-pair-confirm'),
-              onPressed: m.confirm,
-              child: Text('Pair ${m.receiver}'),
+              onPressed: _actions.trigger(
+                'pairing.choosing.pairButton',
+                m.confirm,
+              ),
             ),
             SizedBox(width: TomSecretsSpacing.s),
-            TextButton(
+            TomTextButton(
+              tomId: 'pairing.choosing.declineButton',
               key: const Key('tsm-pair-decline'),
-              onPressed: m.decline,
-              child: const Text('Decline'),
+              onPressed: _actions.trigger(
+                'pairing.choosing.declineButton',
+                m.decline,
+              ),
             ),
           ],
         ),
@@ -488,22 +525,29 @@ class _PairingState extends State<TomSecretsPairingView> {
       for (final l in (report['links'] as List? ?? const []))
         if (l is Map && l['role'] == 'host') '${l['device']}',
     };
-    String date(DateTime? at) =>
-        at == null ? '—' : at.toLocal().toIso8601String().substring(0, 10);
+    // A date as the device line gives it (data); null: none.
+    String? date(DateTime? at) =>
+        at?.toLocal().toIso8601String().substring(0, 10);
     return TomSecretsSection(
-      title: 'Paired devices',
+      title: TomCtr.text(
+        TomCtr.resolvePath('pairing.devices.devicesSection', TomScope.current),
+        'title',
+      ),
       icon: Icons.devices_rounded,
-      trailing: IconButton(
-        tooltip: 'Read again',
+      trailing: TomIconButton(
+        tomId: 'pairing.devices.reloadIconButton',
         iconSize: 18,
         icon: const Icon(Icons.refresh),
-        onPressed: () => unawaited(_loadDevices()),
+        onPressed: _actions.trigger(
+          'pairing.devices.reloadIconButton',
+          _loadDevices,
+        ),
       ),
       children: [
         if (devices.isEmpty)
           Padding(
             padding: EdgeInsets.symmetric(vertical: TomSecretsSpacing.m),
-            child: Text('No device is paired yet.'),
+            child: TomText(tomId: 'pairing.devices.emptyText'),
           ),
         for (final d in devices)
           // "Copy details" copies the device's lines (tsm_ux15).
@@ -522,15 +566,19 @@ class _PairingState extends State<TomSecretsPairingView> {
                     ? theme.colorScheme.error
                     : null,
               ),
-              title: Text(
-                [
-                  d.device,
-                  if (d.platform case final platform?)
-                    tomSecretsPlatformLabel(platform),
-                ].join(' · '),
+              title: TomText(
+                tomId: 'pairing.devices.deviceText',
+                params: {
+                  'device': d.device,
+                  'platform': switch (d.platform) {
+                    final platform? => tomSecretsPlatformLabel(platform),
+                    null => null,
+                  },
+                },
                 style: const TextStyle(fontWeight: FontWeight.w500),
               ),
-              // A development profile shows (protocol.md 6.12).
+              // A development profile shows (protocol.md 6.12): its name
+              // (data).
               trailing:
                   _model.profileOf(d.device) == 'production' || d.isRevoked
                   ? null
@@ -561,7 +609,7 @@ class _PairingState extends State<TomSecretsPairingView> {
                   if (_model.hostStates[d.device] case final state?
                       when !d.isRevoked)
                     Text(
-                      tomSecretsHostStateText(state),
+                      tomSecretsText(tomSecretsHostStateText(state)),
                       key: Key('tsm-paired-state-${d.device}'),
                       style: state.degraded
                           ? TextStyle(
@@ -573,138 +621,174 @@ class _PairingState extends State<TomSecretsPairingView> {
                   // What the server lacks (tsm_vuln28): warnings only.
                   if (_model.hardeningWarnings[d.device] case final warnings?)
                     Text(
-                      tomSecretsHardeningWarningText(warnings),
+                      tomSecretsText(tomSecretsHardeningWarningText(warnings)),
                       key: Key('tsm-paired-hardening-${d.device}'),
                       style: TextStyle(color: theme.colorScheme.tertiary),
                     ),
-                  Text(
-                    [
-                      'paired ${date(d.paired)}'
-                          '${d.pairedBy == null ? '' : ' by ${d.pairedBy}'}',
-                      'keys received: '
-                          '${d.keyIds.isEmpty ? 'none' : d.keyIds.join(', ')}',
-                      if (d.approverKeyId != null)
-                        'approver key since ${date(d.approverKeySince)}',
-                      if (d.linkKeySince != null)
-                        'link key since ${date(d.linkKeySince)}',
-                      if (d.githubAuth == TomSecretsGitHubAuth.app)
-                        'GitHub: signed in with the App'
-                      else if (d.githubAuth == TomSecretsGitHubAuth.token)
-                        'GitHub: a pasted token'
-                            '${d.githubTokenExpires == null ? '' : ' until ${date(d.githubTokenExpires)}'}',
-                      if (d.isRevoked)
-                        'revoked ${date(d.revoked)}'
-                            '${d.revocation?['approver'] == null ? '' : ', approved by ${d.revocation!['approver']}'}'
-                            '${d.compromised == null ? '' : ', declared compromised'}',
-                      if (!d.isRevoked && d.outerKey == null)
-                        'no device key yet: per-device vaults have no slot for it',
-                      if (_deviceKeyId(d) case final id?) 'device key $id',
-                      if (outcomes[d.device] case final o?
-                          when o['state'] == 'pending')
-                        '${_changeName(o['action'])} waiting for approval',
-                      if (outcomes[d.device] case final o?
-                          when o['state'] == 'refused')
-                        '${_changeName(o['action'])} refused',
+                  TomText(
+                    tomId: 'pairing.devices.detailsText',
+                    params: {
+                      'paired': date(d.paired),
+                      'pairedBy': d.pairedBy,
+                      'keys': d.keyIds,
+                      'approverKey': d.approverKeyId != null,
+                      'approverKeySince': date(d.approverKeySince),
+                      'linkKeySince': date(d.linkKeySince),
+                      'gitHub': d.githubAuth?.name ?? 'none',
+                      'tokenUntil': date(d.githubTokenExpires),
+                      'isRevoked': d.isRevoked,
+                      'revoked': date(d.revoked),
+                      'revokedBy': d.revocation?['approver'],
+                      'compromised': d.compromised != null,
+                      'noDeviceKey': !d.isRevoked && d.outerKey == null,
+                      'deviceKey': _deviceKeyId(d),
+                      'pending': switch (outcomes[d.device]) {
+                        final o? when o['state'] == 'pending' =>
+                          '${o['action']}',
+                        _ => null,
+                      },
+                      'refused': switch (outcomes[d.device]) {
+                        final o? when o['state'] == 'refused' =>
+                          '${o['action']}',
+                        _ => null,
+                      },
                       // What that machine's `tsm status` and Status show.
-                      if (_serviceWords(d) case final words?)
-                        'service identity: $words',
-                      if (d.addresses.isNotEmpty)
-                        'addresses: ${d.addresses.join(', ')}',
-                      if (d.labels.isNotEmpty) 'labels: ${d.labels.join(', ')}',
+                      'words': _serviceWords(d),
+                      'addresses': d.addresses,
+                      'labels': d.labels,
                       // A server in server mode: what its key file gives it.
-                      if (d.serverMode && !d.isRevoked)
-                        switch (_model.serversVaults[d.device]) {
-                          null => 'server mode',
-                          final v when v.version == null =>
-                            'server mode: no key file yet',
-                          final v =>
-                            'server mode, serves: '
-                                '${v.served.isEmpty ? 'nothing' : v.served.join(', ')}',
-                        },
-                      // Moved into server mode while it held the primary: its
-                      // keys are to be rotated once it switched.
-                      if (d.heldPrimary != null && !d.isRevoked)
-                        'held the primary\'s keys until ${date(d.heldPrimary)}: '
-                            'rotate them once it switched',
-                    ].join(' · '),
+                      'serverMode': !d.serverMode || d.isRevoked
+                          ? 'none'
+                          : switch (_model.serversVaults[d.device]) {
+                              null => 'unknown',
+                              final v when v.version == null => 'noKeyFile',
+                              _ => 'serves',
+                            },
+                      'served': _model.serversVaults[d.device]?.served,
+                      // Moved into server mode while it held the primary:
+                      // its keys are to be rotated once it switched.
+                      'heldPrimary': d.isRevoked ? null : date(d.heldPrimary),
+                    },
                   ),
                   // Its actions under the line: they never crowd it out.
                   Wrap(
                     children: [
-                      TomSecretsCopyButton(
-                        key: Key('tsm-paired-copy-${d.device}'),
+                      tomSecretsGraded(
+                        context,
+                        'pairing.devices.copyIconButton',
+                        () => TomSecretsCopyButton(
+                          key: Key('tsm-paired-copy-${d.device}'),
+                          tooltip: TomCtr.text(
+                            TomCtr.resolvePath(
+                              'pairing.devices.copyIconButton',
+                              TomScope.current,
+                            ),
+                            'tooltip',
+                          ),
+                        ),
                       ),
                       if (d.isRevoked)
-                        TextButton(
+                        TomTextButton(
+                          tomId: 'pairing.devices.forgetButton',
                           key: Key('tsm-paired-forget-${d.device}'),
-                          onPressed: () => unawaited(_forget(d)),
-                          child: const Text('Forget'),
+                          onPressed: _actions.trigger(
+                            'pairing.devices.forgetButton',
+                            () => _forget(d),
+                          ),
                         ),
                       if (d.compromised == null)
-                        TextButton(
+                        TomTextButton(
+                          tomId: 'pairing.devices.compromisedButton',
                           key: Key('tsm-paired-compromised-${d.device}'),
                           style: TextButton.styleFrom(
                             foregroundColor: theme.colorScheme.error,
                           ),
-                          onPressed: () => unawaited(_compromised(d)),
-                          child: const Text('This device was compromised…'),
+                          onPressed: _actions.trigger(
+                            'pairing.devices.compromisedButton',
+                            () => _compromised(d),
+                          ),
                         ),
                       if (!d.isRevoked) ...[
-                        TextButton(
+                        TomTextButton(
+                          tomId: 'pairing.devices.grantsButton',
                           key: Key('tsm-paired-grants-${d.device}'),
-                          onPressed: () => unawaited(_grants(d)),
-                          child: const Text('Grants'),
+                          onPressed: _actions.trigger(
+                            'pairing.devices.grantsButton',
+                            () => _grants(d),
+                          ),
                         ),
-                        TextButton(
+                        TomTextButton(
+                          tomId: 'pairing.devices.labelsButton',
                           key: Key('tsm-paired-labels-${d.device}'),
-                          onPressed: () => unawaited(_labels(d)),
-                          child: const Text('Labels…'),
+                          onPressed: _actions.trigger(
+                            'pairing.devices.labelsButton',
+                            () => _labels(d),
+                          ),
                         ),
                         if (_model.serversVaults.containsKey(d.device))
-                          TextButton(
+                          TomTextButton(
+                            tomId: 'pairing.devices.vaultsButton',
                             key: Key('tsm-paired-vaults-${d.device}'),
-                            onPressed: () => unawaited(_serverVaults(d)),
-                            child: const Text('Change…'),
+                            onPressed: _actions.trigger(
+                              'pairing.devices.vaultsButton',
+                              () => _serverVaults(d),
+                            ),
                           ),
-                        TextButton(
+                        TomTextButton(
+                          tomId: 'pairing.devices.securityProfileButton',
                           key: Key('tsm-paired-security-${d.device}'),
-                          onPressed: () => unawaited(_securityProfile(d)),
-                          child: const Text('Security profile…'),
+                          onPressed: _actions.trigger(
+                            'pairing.devices.securityProfileButton',
+                            () => _securityProfile(d),
+                          ),
                         ),
                         if (!d.serverMode && d.outerKey != null)
-                          TextButton(
+                          TomTextButton(
+                            tomId: 'pairing.devices.makeServerButton',
                             key: Key('tsm-paired-make-server-${d.device}'),
-                            onPressed: () => unawaited(_makeServer(d)),
-                            child: const Text('Make it a server…'),
+                            onPressed: _actions.trigger(
+                              'pairing.devices.makeServerButton',
+                              () => _makeServer(d),
+                            ),
                           ),
                         if (d.heldPrimary != null)
-                          TextButton(
+                          TomTextButton(
+                            tomId: 'pairing.devices.rotatePrimaryButton',
                             key: Key('tsm-paired-rotate-primary-${d.device}'),
-                            onPressed: () => unawaited(_rotatePrimary()),
-                            child: const Text('Rotate the primary\'s keys…'),
+                            onPressed: _actions.trigger(
+                              'pairing.devices.rotatePrimaryButton',
+                              _rotatePrimary,
+                            ),
                           ),
                         if (approvedFor.contains(d.device))
-                          TextButton(
+                          TomTextButton(
+                            tomId: 'pairing.devices.settingsButton',
                             key: Key('tsm-paired-settings-${d.device}'),
-                            onPressed: () => unawaited(
-                              tomSecretsHostSettingsDialog(
+                            onPressed: _actions.trigger(
+                              'pairing.devices.settingsButton',
+                              () => tomSecretsHostSettingsDialog(
                                 context,
                                 _model.connection,
                                 d.device,
                               ),
                             ),
-                            child: const Text('Settings…'),
                           ),
                         if (d.outerKey == null)
-                          TextButton(
+                          TomTextButton(
+                            tomId: 'pairing.devices.deviceKeyButton',
                             key: Key('tsm-paired-slot-${d.device}'),
-                            onPressed: () => unawaited(_setDeviceKey(d)),
-                            child: const Text('Set its device key…'),
+                            onPressed: _actions.trigger(
+                              'pairing.devices.deviceKeyButton',
+                              () => _setDeviceKey(d),
+                            ),
                           ),
-                        TextButton(
+                        TomTextButton(
+                          tomId: 'pairing.devices.revokeButton',
                           key: Key('tsm-paired-revoke-${d.device}'),
-                          onPressed: () => unawaited(_revoke(d)),
-                          child: const Text('Revoke'),
+                          onPressed: _actions.trigger(
+                            'pairing.devices.revokeButton',
+                            () => _revoke(d),
+                          ),
                         ),
                       ],
                     ],
@@ -719,18 +803,20 @@ class _PairingState extends State<TomSecretsPairingView> {
 
   /// A device's page of grants (protocol.md 7.3): the Grants view of its
   /// host alone.
-  Future<void> _grants(TomSecretsDeviceRecord d) => showDialog<void>(
+  Future<void> _grants(TomSecretsDeviceRecord d) => TomDialogs.showDialog<void>(
     context: context,
     builder: (context) => Dialog.fullscreen(
       key: Key('tsm-device-grants-${d.device}'),
       child: Scaffold(
-        appBar: AppBar(title: Text('Grants of ${d.device}')),
+        appBar: AppBar(
+          title: TomText(
+            tomId: 'pairing.grants.titleText',
+            params: {'device': d.device},
+          ),
+        ),
         body: ChangeNotifierProvider.value(
           value: _model.connection,
-          child: tomSecretsInScopeOf(
-            context,
-            () => TomSecretsGrantsView(host: d.device),
-          ),
+          child: TomSecretsGrantsView(host: d.device),
         ),
       ),
     ),
@@ -742,62 +828,73 @@ class _PairingState extends State<TomSecretsPairingView> {
     final current = _model.serversVaults[d.device];
     if (current == null) return;
     final chosen = {...current.served};
-    final names = await showDialog<List<String>>(
+    final names = await TomDialogs.showDialog<List<String>>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialog) => AlertDialog(
-          key: const Key('tsm-server-vaults'),
-          title: Text('Vaults of ${d.device}'),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'The server holds the keys of these vaults only, in its '
-                  'key file; it never opens the primary vault.',
+      builder: (context) {
+        final scope = ScopeCapture();
+        return StatefulBuilder(
+          builder: scope.wrap2((BuildContext context, StateSetter setDialog) {
+            final actions = TomSecretsActions();
+            return TomAlertDialog(
+              tomId: 'pairing.serverVaults.vaultsDialog',
+              params: {'device': d.device},
+              key: const Key('tsm-server-vaults'),
+              content: SizedBox(
+                width: 420,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TomText(tomId: 'pairing.serverVaults.explanationText'),
+                    SizedBox(height: TomSecretsSpacing.s),
+                    for (final name in current.available)
+                      TomCheckboxListTile(
+                        tomId: 'pairing.serverVaults.vaultCheckbox',
+                        params: {'name': name},
+                        key: Key('tsm-server-vault-$name'),
+                        dense: true,
+                        value: chosen.contains(name),
+                        onChanged: (on) => setDialog(() {
+                          if (on ?? false) {
+                            chosen.add(name);
+                          } else {
+                            chosen.remove(name);
+                          }
+                        }),
+                      ),
+                  ],
                 ),
-                SizedBox(height: TomSecretsSpacing.s),
-                for (final name in current.available)
-                  CheckboxListTile(
-                    key: Key('tsm-server-vault-$name'),
-                    dense: true,
-                    value: chosen.contains(name),
-                    title: Text(name),
-                    onChanged: (on) => setDialog(() {
-                      if (on ?? false) {
-                        chosen.add(name);
-                      } else {
-                        chosen.remove(name);
-                      }
-                    }),
+              ),
+              actions: [
+                TomTextButton(
+                  tomId: 'common.cancelButton',
+                  onPressed: actions.trigger(
+                    'common.cancelButton',
+                    () => Navigator.of(context).pop(),
                   ),
+                ),
+                TomFilledButton(
+                  tomId: 'common.saveButton',
+                  key: const Key('tsm-server-vaults-save'),
+                  onPressed: actions.trigger(
+                    'common.saveButton',
+                    () => Navigator.of(context).pop([
+                      for (final n in current.available)
+                        if (chosen.contains(n)) n,
+                    ]),
+                  ),
+                ),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              key: const Key('tsm-server-vaults-save'),
-              onPressed: () => Navigator.of(context).pop([
-                for (final n in current.available)
-                  if (chosen.contains(n)) n,
-              ]),
-              child: const Text('Save'),
-            ),
-          ],
-        ),
-      ),
+            );
+          }),
+        );
+      },
     );
     if (names == null) return;
     try {
       await _model.setServerVaults(d.device, names);
     } on TomSecretsAdminException catch (e) {
-      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+      _say(error: tomSecretsDescribeAdminError(e));
     }
   }
 
@@ -809,93 +906,107 @@ class _PairingState extends State<TomSecretsPairingView> {
   Future<void> _makeServer(TomSecretsDeviceRecord d) async {
     final available = context.read<TomSecretsSession>().listedVaultNames;
     final chosen = <String>{};
-    final names = await showDialog<List<String>>(
+    final names = await TomDialogs.showDialog<List<String>>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialog) => AlertDialog(
-          key: const Key('tsm-make-server'),
-          title: Text('Make ${d.device} a server?'),
-          content: SizedBox(
-            width: 520,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${d.device} then holds the keys of the vaults ticked '
-                  'only, in its key file, which this device writes; its '
-                  'grants move there too. It no longer opens the primary '
-                  'once it switched: run tsm server switch on it. It held '
-                  'the primary\'s keys until then, so rotate them after.',
+      builder: (context) {
+        final scope = ScopeCapture();
+        return StatefulBuilder(
+          builder: scope.wrap2((BuildContext context, StateSetter setDialog) {
+            final actions = TomSecretsActions();
+            return TomAlertDialog(
+              tomId: 'pairing.makeServer.makeServerDialog',
+              params: {'device': d.device},
+              key: const Key('tsm-make-server'),
+              content: SizedBox(
+                width: 520,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TomText(
+                      tomId: 'pairing.makeServer.explanationText',
+                      params: {'device': d.device},
+                    ),
+                    SizedBox(height: TomSecretsSpacing.s),
+                    if (available.isEmpty)
+                      TomText(tomId: 'pairing.makeServer.noVaultText'),
+                    for (final name in available)
+                      TomCheckboxListTile(
+                        tomId: 'pairing.makeServer.vaultCheckbox',
+                        params: {'name': name},
+                        key: Key('tsm-make-server-vault-$name'),
+                        dense: true,
+                        value: chosen.contains(name),
+                        onChanged: (on) => setDialog(() {
+                          if (on ?? false) {
+                            chosen.add(name);
+                          } else {
+                            chosen.remove(name);
+                          }
+                        }),
+                      ),
+                  ],
                 ),
-                SizedBox(height: TomSecretsSpacing.s),
-                if (available.isEmpty)
-                  const Text('The primary lists no vault to give it.'),
-                for (final name in available)
-                  CheckboxListTile(
-                    key: Key('tsm-make-server-vault-$name'),
-                    dense: true,
-                    value: chosen.contains(name),
-                    title: Text(name),
-                    onChanged: (on) => setDialog(() {
-                      if (on ?? false) {
-                        chosen.add(name);
-                      } else {
-                        chosen.remove(name);
-                      }
-                    }),
+              ),
+              actions: [
+                TomTextButton(
+                  tomId: 'common.cancelButton',
+                  onPressed: actions.trigger(
+                    'common.cancelButton',
+                    () => Navigator.of(context).pop(),
                   ),
+                ),
+                TomFilledButton(
+                  tomId: 'pairing.makeServer.makeButton',
+                  key: const Key('tsm-make-server-go'),
+                  onPressed: actions.trigger(
+                    'pairing.makeServer.makeButton',
+                    () => Navigator.of(context).pop([
+                      for (final n in available)
+                        if (chosen.contains(n)) n,
+                    ]),
+                  ),
+                ),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              key: const Key('tsm-make-server-go'),
-              onPressed: () => Navigator.of(context).pop([
-                for (final n in available)
-                  if (chosen.contains(n)) n,
-              ]),
-              child: const Text('Make it a server'),
-            ),
-          ],
-        ),
-      ),
+            );
+          }),
+        );
+      },
     );
     if (names == null) return;
     try {
       await _model.makeServer(d.device, names);
     } on TomSecretsAdminException catch (e) {
-      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+      _say(error: tomSecretsDescribeAdminError(e));
       return;
     }
     if (!mounted) return;
-    await showDialog<void>(
+    await TomDialogs.showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        key: const Key('tsm-server-made'),
-        title: Text('${d.device} is a server now'),
-        content: SizedBox(
-          width: 520,
-          child: SelectableText(
-            'Its key file gives it '
-            '${names.isEmpty ? 'no vault yet' : names.join(', ')}. On '
-            '${d.device}, run:\n\n  tsm server switch\n\nIt asks for the '
-            'master password once more, forgets the primary\'s keys and '
-            'starts again in server mode, without a password. Then rotate '
-            'the primary\'s keys: Rotate the primary\'s keys… on its line.',
+      builder: (context) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'pairing.serverMade.madeDialog',
+          params: {'device': d.device},
+          key: const Key('tsm-server-made'),
+          content: SizedBox(
+            width: 520,
+            child: TomSelectableText(
+              tomId: 'pairing.serverMade.switchText',
+              params: {'device': d.device, 'vaults': names},
+            ),
           ),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
+          actions: [
+            TomFilledButton(
+              tomId: 'common.okButton',
+              onPressed: actions.trigger(
+                'common.okButton',
+                () => Navigator.of(context).pop(),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -913,13 +1024,14 @@ class _PairingState extends State<TomSecretsPairingView> {
   /// `dev-workstation` for [d]; a development profile with the master
   /// password typed again, `production` at once.
   Future<void> _securityProfile(TomSecretsDeviceRecord d) async {
-    final answer = await showDialog<({String profile, String password})>(
-      context: context,
-      builder: (_) => _SecurityProfileDialog(
-        device: d.device,
-        profile: _model.profileOf(d.device),
-      ),
-    );
+    final answer =
+        await TomDialogs.showDialog<({String profile, String password})>(
+          context: context,
+          builder: (_) => _SecurityProfileDialog(
+            device: d.device,
+            profile: _model.profileOf(d.device),
+          ),
+        );
     if (answer == null) return;
     try {
       await _model.setProfile(
@@ -928,7 +1040,7 @@ class _PairingState extends State<TomSecretsPairingView> {
         password: answer.profile == 'production' ? null : answer.password,
       );
     } on TomSecretsAdminException catch (e) {
-      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+      _say(error: tomSecretsDescribeAdminError(e));
     }
   }
 
@@ -954,43 +1066,51 @@ class _PairingState extends State<TomSecretsPairingView> {
       ]);
       await _model.loadDevices();
     } on TomSecretsAdminException catch (e) {
-      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+      _say(error: tomSecretsDescribeAdminError(e));
     }
   }
 
   Future<void> _revoke(TomSecretsDeviceRecord d) async {
-    final go = await showDialog<bool>(
+    final go = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        key: const Key('tsm-paired-revoke'),
-        title: Text('Revoke ${d.device}?'),
-        content: SizedBox(
-          width: 520,
-          child: Text(
-            'It no longer approves for this machine, and this machine no '
-            'longer approves for it. Every vault with per-device keys is '
-            'written again without its slot, so it cannot open what is '
-            'written from then on. Another of your devices approves the '
-            'revocation (or, with no other, your master password). It keeps '
-            'the keys it received and what it already read: rotate '
-            '${d.keyIds.isEmpty ? 'nothing it was given' : 'the keys ${d.keyIds.join(', ')}'} '
-            'on the Keys screen if it is lost or no longer trusted.'
-            '${tomSecretsLostDeviceGitHubAdvice(d.githubAuth)}',
-            key: const Key('tsm-paired-revoke-text'),
+      builder: (context) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'pairing.revoke.revokeDialog',
+          params: {'device': d.device},
+          key: const Key('tsm-paired-revoke'),
+          content: SizedBox(
+            width: 520,
+            child: TomText(
+              tomId: 'pairing.revoke.revokeText',
+              params: {
+                'keys': d.keyIds,
+                'advice': tomSecretsText(
+                  tomSecretsLostDeviceGitHubAdvice(d.githubAuth),
+                ),
+              },
+              key: const Key('tsm-paired-revoke-text'),
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('tsm-paired-revoke-go'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Revoke'),
-          ),
-        ],
-      ),
+          actions: [
+            TomTextButton(
+              tomId: 'common.cancelButton',
+              onPressed: actions.trigger(
+                'common.cancelButton',
+                () => Navigator.pop(context, false),
+              ),
+            ),
+            TomFilledButton(
+              tomId: 'pairing.revoke.revokeButton',
+              key: const Key('tsm-paired-revoke-go'),
+              onPressed: actions.trigger(
+                'pairing.revoke.revokeButton',
+                () => Navigator.pop(context, true),
+              ),
+            ),
+          ],
+        );
+      },
     );
     if (go != true) return;
     await _change(d, 'revoke');
@@ -1006,9 +1126,9 @@ class _PairingState extends State<TomSecretsPairingView> {
         _model,
         d.device,
       );
-      if (mounted && outcome != null) setState(() => _error = outcome.pending);
+      if (outcome != null) _say(notice: outcome.pending);
     } on TomSecretsAdminException catch (e) {
-      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+      _say(error: tomSecretsDescribeAdminError(e));
     }
   }
 
@@ -1018,7 +1138,7 @@ class _PairingState extends State<TomSecretsPairingView> {
   /// approver compares the id too), after which every vault with
   /// per-device keys is written again with its slot.
   Future<void> _setDeviceKey(TomSecretsDeviceRecord d) async {
-    final key = await showDialog<String>(
+    final key = await TomDialogs.showDialog<String>(
       context: context,
       builder: (context) => _DeviceKeyDialog(device: d.device),
     );
@@ -1029,32 +1149,37 @@ class _PairingState extends State<TomSecretsPairingView> {
   /// "Forget" on a revoked device: its record and pairing removed, a device
   /// change approved like a revocation.
   Future<void> _forget(TomSecretsDeviceRecord d) async {
-    final go = await showDialog<bool>(
+    final go = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        key: const Key('tsm-paired-forget'),
-        title: Text('Forget ${d.device}?'),
-        content: SizedBox(
-          width: 480,
-          child: Text(
-            'Its record goes from the primary vault. It is revoked already: '
-            'it has no slot in the vaults with per-device keys. Another of '
-            'your devices approves it (or, with no other, your master '
-            'password).',
+      builder: (context) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'pairing.forget.forgetDialog',
+          params: {'device': d.device},
+          key: const Key('tsm-paired-forget'),
+          content: SizedBox(
+            width: 480,
+            child: TomText(tomId: 'pairing.forget.explanationText'),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('tsm-paired-forget-go'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Forget'),
-          ),
-        ],
-      ),
+          actions: [
+            TomTextButton(
+              tomId: 'common.cancelButton',
+              onPressed: actions.trigger(
+                'common.cancelButton',
+                () => Navigator.pop(context, false),
+              ),
+            ),
+            TomFilledButton(
+              tomId: 'pairing.forget.forgetButton',
+              key: const Key('tsm-paired-forget-go'),
+              onPressed: actions.trigger(
+                'pairing.forget.forgetButton',
+                () => Navigator.pop(context, true),
+              ),
+            ),
+          ],
+        );
+      },
     );
     if (go != true) return;
     await _change(d, 'forget');
@@ -1067,18 +1192,22 @@ class _PairingState extends State<TomSecretsPairingView> {
     String action, {
     String? outerKey,
   }) async {
-    final what = _changeName(action);
     try {
       final started = await _model.changeDevice(
         action,
         d.device,
         outerKey: outerKey,
       );
-      if (mounted && started.state == 'pending') {
-        setState(
-          () => _error =
-              'Waiting for ${started.approvers.join(' or ')} to approve '
-              'the $what of ${d.device}.',
+      if (started.state == 'pending') {
+        _say(
+          notice: (
+            id: 'pairing.devices.waitingMessage',
+            params: {
+              'approvers': started.approvers,
+              'action': action,
+              'device': d.device,
+            },
+          ),
         );
       }
     } on TomSecretsAdminException catch (e) {
@@ -1086,7 +1215,7 @@ class _PairingState extends State<TomSecretsPairingView> {
         await _changeWithPassword(d, action, outerKey: outerKey);
         return;
       }
-      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+      _say(error: tomSecretsDescribeAdminError(e));
     }
   }
 
@@ -1097,64 +1226,69 @@ class _PairingState extends State<TomSecretsPairingView> {
     String action, {
     String? outerKey,
   }) async {
-    final (verb, title) = switch (action) {
-      'revoke' => ('Revoke', 'Revoke ${d.device}'),
-      'slot' => ('Set', 'Set the device key of ${d.device}'),
-      _ => ('Forget', 'Forget ${d.device}'),
-    };
     final password = TextEditingController();
-    final go = await showDialog<bool>(
+    final go = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        key: const Key('tsm-paired-revoke-password'),
-        title: Text('$title with the master password'),
-        content: SizedBox(
-          width: 480,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'No other trusted device can approve it, so the master '
-                'password does.',
-              ),
-              if (action == 'slot')
-                if (tomSecretsDeviceKeyIdOf(outerKey) case final id?) ...[
-                  SizedBox(height: TomSecretsSpacing.s),
-                  Text(
-                    'Device key id $id: compare it with the id under Status '
-                    '› Device key on ${d.device} (or `tsm status` there) '
-                    'before you set it.',
-                    key: const Key('tsm-paired-revoke-password-key-id'),
-                  ),
-                ],
-              tomSecretsInScopeOf(
-                context,
-                () => TomSecretsPasswordInput(
+      builder: (context) {
+        final actions = TomSecretsActions();
+        // The button that carries the change out, by what it does.
+        final goId = switch (action) {
+          'revoke' => 'pairing.password.revokeButton',
+          'slot' => 'pairing.password.setButton',
+          _ => 'pairing.password.forgetButton',
+        };
+        return TomAlertDialog(
+          tomId: 'pairing.password.passwordDialog',
+          params: {'device': d.device, 'action': action},
+          key: const Key('tsm-paired-revoke-password'),
+          content: SizedBox(
+            width: 480,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TomText(tomId: 'pairing.password.explanationText'),
+                if (action == 'slot')
+                  if (tomSecretsDeviceKeyIdOf(outerKey) case final id?) ...[
+                    SizedBox(height: TomSecretsSpacing.s),
+                    TomText(
+                      tomId: 'pairing.password.keyIdText',
+                      params: {'id': id, 'device': d.device},
+                      key: const Key('tsm-paired-revoke-password-key-id'),
+                    ),
+                  ],
+                TomSecretsPasswordInput(
+                  tomId: 'pairing.password.passwordField',
                   fieldKey: const Key('tsm-paired-revoke-password-field'),
                   controller: password,
                   autofocus: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Master password',
-                  ),
-                  onSubmitted: (_) => Navigator.pop(context, true),
+                  onSubmitted: (_) => actions.trigger(
+                    goId,
+                    () => Navigator.pop(context, true),
+                  )(),
                 ),
+              ],
+            ),
+          ),
+          actions: [
+            TomTextButton(
+              tomId: 'common.cancelButton',
+              onPressed: actions.trigger(
+                'common.cancelButton',
+                () => Navigator.pop(context, false),
               ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('tsm-paired-revoke-password-go'),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(verb),
-          ),
-        ],
-      ),
+            ),
+            TomFilledButton(
+              tomId: goId,
+              key: const Key('tsm-paired-revoke-password-go'),
+              onPressed: actions.trigger(
+                goId,
+                () => Navigator.pop(context, true),
+              ),
+            ),
+          ],
+        );
+      },
     );
     final text = password.text;
     password.dispose();
@@ -1166,85 +1300,73 @@ class _PairingState extends State<TomSecretsPairingView> {
         password: text,
         outerKey: outerKey,
       );
-      if (mounted) setState(() => _error = null);
+      _say();
     } on TomSecretsAdminException catch (e) {
-      if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
+      _say(error: tomSecretsDescribeAdminError(e));
     }
   }
 }
 
 /// What cuts a lost device off GitHub, by how it reaches it
-/// (part-key-rotation §3, DP-83): a leading space and the advice, or empty.
-String tomSecretsLostDeviceGitHubAdvice(TomSecretsGitHubAuth? auth) =>
-    switch (auth) {
-      TomSecretsGitHubAuth.token =>
-        ' On GitHub, delete this device\'s token (Settings › Developer '
-            'settings › Personal access tokens).',
-      TomSecretsGitHubAuth.app =>
-        ' It is signed in with the GitHub App: revoke the App\'s '
-            'authorization on GitHub (Settings › Applications › Authorized '
-            'GitHub Apps); every signed-in device must sign in again.',
-      null => '',
-    };
+/// (part-key-rotation §3, DP-83): the advice, empty for a device that
+/// reaches GitHub neither way.
+TomSecretsTextRef tomSecretsLostDeviceGitHubAdvice(
+  TomSecretsGitHubAuth? auth,
+) => (
+  id: 'pairing.revoke.gitHubAdviceMessage',
+  params: {'auth': auth?.name ?? 'none'},
+);
 
 /// A host's key file and store [state] (`hosts.state`, protocol.md 9.7) as
 /// the device list says it: the key file (server mode) and each vault not
 /// current with why and, served from a copy, that copy's time and age; the
 /// vaults that are current counted; as of when it came when its link is
 /// closed. [now] is the clock (tests).
-String tomSecretsHostStateText(TomSecretsHostState state, {DateTime? now}) {
-  String copy(Object? fetchedAt) {
-    final at = DateTime.tryParse('${fetchedAt ?? ''}')?.toLocal();
-    return at == null
-        ? ''
-        : ', the cached copy from ${tomSecretsClockTime(at)} '
-              '(${tomSecretsAge(at, now: now)})';
-  }
-
-  String said(Map<String, Object?> s) {
-    final reason = s['reason'];
-    return switch (s['state']) {
-      'current' => 'current',
-      'offline' => 'offline${copy(s['fetchedAt'])}',
-      'token_expired' => 'GitHub refused its token${copy(s['fetchedAt'])}',
-      'needs_unlock' => 'waits for its own password',
-      'rolled_back' => 'an older file was found',
-      'refused' => 'refused${reason == null ? '' : ' ($reason)'}',
-      final other => '$other${reason == null ? '' : ' ($reason)'}',
+TomSecretsTextRef tomSecretsHostStateText(
+  TomSecretsHostState state, {
+  DateTime? now,
+}) {
+  // What one key file or vault said, the parameters of the text: its
+  // state, the reason, and the cached copy it is served from.
+  Map<String, Object?> said(Map<String, Object?> s) {
+    final at = DateTime.tryParse('${s['fetchedAt'] ?? ''}')?.toLocal();
+    return {
+      'name': s['name'],
+      'state': '${s['state']}',
+      'reason': s['reason'],
+      'copy': at == null
+          ? null
+          : {
+              'time': tomSecretsClockTime(at),
+              'age': tomSecretsAge(at, now: now),
+            },
     };
   }
 
-  final parts = <String>[
-    if (state.hostKeys case final keys?) 'Key file ${said(keys)}',
-    for (final s in state.stores)
-      if (s['state'] != 'current') '${s['name']} ${said(s)}',
-  ];
   final current = state.stores.where((s) => s['state'] == 'current').length;
-  if (current > 0) {
-    final all = current == state.stores.length;
-    parts.add(
-      '${all && current > 1 ? 'all $current' : '$current'} '
-      '${current == 1 ? 'vault' : 'vaults'} current',
-    );
-  } else if (state.stores.isEmpty && state.hostKeys == null) {
-    parts.add('no vaults open');
-  }
-  final asOf = state.connected
-      ? ''
-      : ' (as of ${tomSecretsClockTime(state.received)}, the link is closed)';
-  return '${parts.join('; ')}$asOf';
+  return (
+    id: 'pairing.devices.hostStateMessage',
+    params: {
+      'keys': switch (state.hostKeys) {
+        final keys? => said(keys),
+        null => null,
+      },
+      'stores': [
+        for (final s in state.stores)
+          if (s['state'] != 'current') said(s),
+      ],
+      'current': current > 0 ? current : null,
+      'all': current > 1 && current == state.stores.length,
+      'noVaults': state.stores.isEmpty && state.hostKeys == null,
+      'asOf': state.connected ? null : tomSecretsClockTime(state.received),
+    },
+  );
 }
 
 /// A server's hardening [warnings] (tsm_vuln28, the kinds of its audit's
 /// `hardening` record) as the device list says them.
-String tomSecretsHardeningWarningText(List<String> warnings) =>
-    'Hardening: ${[for (final w in warnings) switch (w) {
-        'memory_lock' => 'memory not locked (LimitMEMLOCK=infinity)',
-        'swap' => 'unencrypted swap',
-        'core_dumps' => 'core dumps on',
-        'attach' => 'other processes may attach',
-        _ => w,
-      }].join(', ')}';
+TomSecretsTextRef tomSecretsHardeningWarningText(List<String> warnings) =>
+    (id: 'pairing.devices.hardeningMessage', params: {'warnings': warnings});
 
 /// How a device's platform (`macos`, `ios`, ...) is shown; another name
 /// is shown as it is.
@@ -1260,8 +1382,8 @@ String tomSecretsPlatformLabel(String platform) => switch (platform) {
 
 /// The dialog of "Set its device key…": the key of [device] pasted,
 /// answered (without white space) once it reads as a device key.
-class _DeviceKeyDialog extends StatefulWidget {
-  const _DeviceKeyDialog({required this.device});
+class _DeviceKeyDialog extends TomStatefulWidget {
+  _DeviceKeyDialog({required this.device});
 
   final String device;
 
@@ -1269,9 +1391,12 @@ class _DeviceKeyDialog extends StatefulWidget {
   State<_DeviceKeyDialog> createState() => _DeviceKeyDialogState();
 }
 
-class _DeviceKeyDialogState extends State<_DeviceKeyDialog> {
+class _DeviceKeyDialogState extends TomState<_DeviceKeyDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final TextEditingController _field = TextEditingController();
-  String? _problem;
+
+  /// What was pasted is no device key.
+  bool _notAKey = false;
 
   /// The id of the key pasted so far, or null.
   String? get _keyId =>
@@ -1288,23 +1413,19 @@ class _DeviceKeyDialogState extends State<_DeviceKeyDialog> {
     try {
       TomSecretsSlotPublicKey.fromBase64(text);
     } on Object {
-      setState(
-        () => _problem =
-            'That is not a device key: copy it whole from that device\'s '
-            'Status (Device key, Copy) or from `tsm status --device-key` '
-            'there.',
-      );
+      setState(() => _notAKey = true);
       return;
     }
     Navigator.pop(context, text);
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final device = widget.device;
-    return AlertDialog(
+    return TomAlertDialog(
+      tomId: 'pairing.deviceKey.deviceKeyDialog',
+      params: {'device': device},
       key: const Key('tsm-paired-slot'),
-      title: Text('Set the device key of $device'),
       content: SizedBox(
         width: 520,
         child: SingleChildScrollView(
@@ -1312,35 +1433,37 @@ class _DeviceKeyDialogState extends State<_DeviceKeyDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                '$device has no device key in its record yet, so the vaults '
-                'with per-device keys have no slot for it. On $device, copy '
-                'its key from Status (Device key) or run `tsm status '
-                '--device-key`, and paste it here. Every vault with '
-                'per-device keys is then written again with its slot. '
-                'Another of your devices approves it (or, with no other, '
-                'your master password).',
+              TomText(
+                tomId: 'pairing.deviceKey.explanationText',
+                params: {'device': device},
               ),
               SizedBox(height: TomSecretsSpacing.s),
-              TextField(
+              TomTextField(
+                tomId: 'pairing.deviceKey.keyField',
                 key: const Key('tsm-paired-slot-field'),
                 controller: _field,
                 autofocus: true,
                 minLines: 3,
                 maxLines: 6,
                 decoration: InputDecoration(
-                  labelText: 'Its device key',
-                  errorText: _problem,
+                  errorText: _notAKey
+                      ? TomCtr.text(
+                          TomCtr.resolvePath(
+                            'pairing.deviceKey.keyField',
+                            TomScope.current,
+                          ),
+                          'error.notAKey',
+                        )
+                      : null,
                   errorMaxLines: 3,
                 ),
-                onChanged: (_) => setState(() => _problem = null),
+                onChanged: (_) => setState(() => _notAKey = false),
               ),
               if (_keyId case final id?) ...[
                 SizedBox(height: TomSecretsSpacing.s),
-                Text(
-                  'Device key id $id: compare it with the id under Status › '
-                  'Device key on $device. The device that approves the '
-                  'change is shown the same id.',
+                TomText(
+                  tomId: 'pairing.deviceKey.keyIdText',
+                  params: {'id': id, 'device': device},
                   key: const Key('tsm-paired-slot-key-id'),
                 ),
               ],
@@ -1349,27 +1472,22 @@ class _DeviceKeyDialogState extends State<_DeviceKeyDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+        TomTextButton(
+          tomId: 'common.cancelButton',
+          onPressed: _actions.trigger(
+            'common.cancelButton',
+            () => Navigator.pop(context),
+          ),
         ),
-        FilledButton(
+        TomFilledButton(
+          tomId: 'pairing.deviceKey.setButton',
           key: const Key('tsm-paired-slot-go'),
-          onPressed: _submit,
-          child: const Text('Set'),
+          onPressed: _actions.trigger('pairing.deviceKey.setButton', _submit),
         ),
       ],
     );
   }
 }
-
-/// What a device change [action] is called in a sentence.
-String _changeName(Object? action) => switch (action) {
-  'revoke' => 'revocation',
-  'slot' => 'device key',
-  'forget' => 'removal',
-  _ => 'change',
-};
 
 /// The short id of [d]'s device key (its slot public key), or null when it
 /// has none or it cannot be read.
@@ -1391,8 +1509,8 @@ String? _serviceWords(TomSecretsDeviceRecord d) {
 /// The security profile dialog of one device (protocol.md 6.12): answers
 /// the profile chosen and the master password typed (for a development
 /// profile), or null when cancelled.
-class _SecurityProfileDialog extends StatefulWidget {
-  const _SecurityProfileDialog({required this.device, required this.profile});
+class _SecurityProfileDialog extends TomStatefulWidget {
+  _SecurityProfileDialog({required this.device, required this.profile});
 
   final String device;
   final String profile;
@@ -1401,7 +1519,8 @@ class _SecurityProfileDialog extends StatefulWidget {
   State<_SecurityProfileDialog> createState() => _SecurityProfileDialogState();
 }
 
-class _SecurityProfileDialogState extends State<_SecurityProfileDialog> {
+class _SecurityProfileDialogState extends TomState<_SecurityProfileDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   late String _chosen = widget.profile;
   final _password = TextEditingController();
 
@@ -1412,9 +1531,10 @@ class _SecurityProfileDialogState extends State<_SecurityProfileDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget buildContent(BuildContext context) => TomAlertDialog(
+    tomId: 'pairing.securityProfile.profileDialog',
+    params: {'device': widget.device},
     key: const Key('tsm-security-profile'),
-    title: Text('Security profile of ${widget.device}'),
     content: SizedBox(
       width: 540,
       child: Column(
@@ -1427,64 +1547,55 @@ class _SecurityProfileDialogState extends State<_SecurityProfileDialog> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                for (final (id, text) in const [
-                  (
-                    'production',
-                    'Every vault, every check. For servers and desktops '
-                        'with real secrets.',
-                  ),
-                  (
-                    'dev-server',
-                    'Development vaults only, with the checks they relax. '
-                        'For development and test servers.',
-                  ),
+                // The profiles by their names (data), each with its
+                // description.
+                for (final (id, tomId) in const [
+                  ('production', 'pairing.securityProfile.productionRadio'),
+                  ('dev-server', 'pairing.securityProfile.devServerRadio'),
                   (
                     'dev-workstation',
-                    'Development vaults with their relaxed checks; personal '
-                        'and shared vaults with every check; no system '
-                        'vault. For a developer\'s desktop or laptop.',
+                    'pairing.securityProfile.devWorkstationRadio',
                   ),
                 ])
-                  RadioListTile<String>(
+                  TomRadioListTile<String>(
+                    tomId: tomId,
+                    params: {'profile': id},
                     key: Key('tsm-security-profile-$id'),
                     value: id,
                     dense: true,
-                    title: Text(id),
-                    subtitle: Text(text),
                   ),
               ],
             ),
           ),
           if (_chosen != 'production') ...[
             SizedBox(height: TomSecretsSpacing.s),
-            const Text(
-              'A development profile relaxes checks for development '
-              'secrets on that device. Type the master password to '
-              'confirm.',
-            ),
-            tomSecretsInScopeOf(
-              context,
-              () => TomSecretsPasswordInput(
-                fieldKey: const Key('tsm-security-profile-password'),
-                controller: _password,
-                decoration: const InputDecoration(labelText: 'Master password'),
-              ),
+            TomText(tomId: 'pairing.securityProfile.developmentText'),
+            TomSecretsPasswordInput(
+              tomId: 'pairing.securityProfile.passwordField',
+              fieldKey: const Key('tsm-security-profile-password'),
+              controller: _password,
             ),
           ],
         ],
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+      TomTextButton(
+        tomId: 'common.cancelButton',
+        onPressed: _actions.trigger(
+          'common.cancelButton',
+          () => Navigator.of(context).pop(),
+        ),
       ),
-      FilledButton(
+      TomFilledButton(
+        tomId: 'pairing.securityProfile.setButton',
         key: const Key('tsm-security-profile-go'),
-        onPressed: () => Navigator.of(
-          context,
-        ).pop((profile: _chosen, password: _password.text)),
-        child: const Text('Set'),
+        onPressed: _actions.trigger(
+          'pairing.securityProfile.setButton',
+          () => Navigator.of(
+            context,
+          ).pop((profile: _chosen, password: _password.text)),
+        ),
       ),
     ],
   );
@@ -1495,8 +1606,8 @@ typedef _CompromiseAsk = ({String password, bool rotate, bool mark});
 
 /// The dialog of "This device was compromised…": what happens, the two
 /// rotations (both preselected), the master password typed again.
-class _CompromiseDialog extends StatefulWidget {
-  const _CompromiseDialog({required this.device});
+class _CompromiseDialog extends TomStatefulWidget {
+  _CompromiseDialog({required this.device});
 
   final String device;
 
@@ -1504,7 +1615,8 @@ class _CompromiseDialog extends StatefulWidget {
   State<_CompromiseDialog> createState() => _CompromiseDialogState();
 }
 
-class _CompromiseDialogState extends State<_CompromiseDialog> {
+class _CompromiseDialogState extends TomState<_CompromiseDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final TextEditingController _password = TextEditingController();
   bool _rotate = true;
   bool _mark = true;
@@ -1525,70 +1637,60 @@ class _CompromiseDialogState extends State<_CompromiseDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget buildContent(BuildContext context) => TomAlertDialog(
+    tomId: 'pairing.compromise.compromiseDialog',
+    params: {'device': widget.device},
     key: const Key('tsm-compromise'),
-    title: Text('${widget.device} was compromised?'),
     content: SizedBox(
       width: 560,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'At once: ${widget.device} is revoked, its grants are revoked, '
-            'its approval links and waiting requests go, and every vault with '
-            'per-device keys is written again without its slot. Another of '
-            'your devices approves the revocation where one approves for '
-            'this machine. Then a report: what its audit shows it was served '
-            '(certain) and every vault it held keys for (the worst case).',
+          TomText(
+            tomId: 'pairing.compromise.explanationText',
+            params: {'device': widget.device},
           ),
-          CheckboxListTile(
+          TomCheckboxListTile(
+            tomId: 'pairing.compromise.rotateCheckbox',
             key: const Key('tsm-compromise-rotate'),
             contentPadding: EdgeInsets.zero,
             value: _rotate,
             onChanged: (v) => setState(() => _rotate = v ?? true),
-            title: const Text('Rotate the vault keys'),
-            subtitle: const Text(
-              'A guided rotation of every vault it could reach, started '
-              'now; finish it on the Keys screen ("Finish now").',
-            ),
           ),
-          CheckboxListTile(
+          TomCheckboxListTile(
+            tomId: 'pairing.compromise.markCheckbox',
             key: const Key('tsm-compromise-mark'),
             contentPadding: EdgeInsets.zero,
             value: _mark,
             onChanged: (v) => setState(() => _mark = v ?? true),
-            title: const Text('Mark the served secrets for rotation'),
-            subtitle: const Text(
-              'Tagged "rotate", expiring today; derivation sources are named '
-              'to rotate at their provider.',
-            ),
           ),
-          tomSecretsInScopeOf(
-            context,
-            () => TomSecretsPasswordInput(
-              fieldKey: const Key('tsm-compromise-password'),
-              controller: _password,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Master password'),
-              onSubmitted: (_) => _go(),
-            ),
+          TomSecretsPasswordInput(
+            tomId: 'pairing.compromise.passwordField',
+            fieldKey: const Key('tsm-compromise-password'),
+            controller: _password,
+            autofocus: true,
+            onSubmitted: (_) =>
+                _actions.trigger('pairing.compromise.goButton', _go)(),
           ),
         ],
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+      TomTextButton(
+        tomId: 'common.cancelButton',
+        onPressed: _actions.trigger(
+          'common.cancelButton',
+          () => Navigator.pop(context),
+        ),
       ),
-      FilledButton(
+      TomFilledButton(
+        tomId: 'pairing.compromise.goButton',
         key: const Key('tsm-compromise-go'),
         style: FilledButton.styleFrom(
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
-        onPressed: _go,
-        child: const Text('Revoke and report'),
+        onPressed: _actions.trigger('pairing.compromise.goButton', _go),
       ),
     ],
   );
@@ -1599,13 +1701,14 @@ class _CompromiseDialogState extends State<_CompromiseDialog> {
 /// (what it does, the two rotations preselected, the master password), then
 /// [model]'s `device.compromised` and the report. Answers null when it was
 /// cancelled, else whether it is done or waits for another device's
-/// approval (`pending` says so). Throws `TomSecretsAdminException`.
-Future<({bool done, String? pending})?> tomSecretsDeclareCompromised(
+/// approval (`pending` says so, a text the caller shows). Throws
+/// `TomSecretsAdminException`.
+Future<({bool done, TomSecretsTextRef? pending})?> tomSecretsDeclareCompromised(
   BuildContext context,
   TomSecretsPairingModel model,
   String device,
 ) async {
-  final asked = await showDialog<_CompromiseAsk>(
+  final asked = await TomDialogs.showDialog<_CompromiseAsk>(
     context: context,
     builder: (context) => _CompromiseDialog(device: device),
   );
@@ -1619,10 +1722,10 @@ Future<({bool done, String? pending})?> tomSecretsDeclareCompromised(
   if (result.report.state == 'pending') {
     return (
       done: false,
-      pending:
-          '$device is cut off: its links are closed. Waiting for '
-          '${result.report.approvers.join(' or ')} to approve its '
-          'revocation; the report follows.',
+      pending: (
+        id: 'pairing.compromise.pendingMessage',
+        params: {'device': device, 'approvers': result.report.approvers},
+      ),
     );
   }
   if (context.mounted) {
@@ -1639,46 +1742,57 @@ Future<void> _showCompromiseReport(
   String markdown,
 ) async {
   final files = context.read<TomSecretsHost>().files;
-  await showDialog<void>(
+  await TomDialogs.showDialog<void>(
     context: context,
-    builder: (context) => AlertDialog(
-      key: const Key('tsm-compromise-report'),
-      title: Text('${report.device} was declared compromised'),
-      content: SizedBox(
-        width: 640,
-        height: 480,
-        child: SingleChildScrollView(
-          child: SelectableText(
-            markdown,
-            key: const Key('tsm-compromise-report-text'),
-            style: tomSecretsMonospace(fontSize: 12),
+    builder: (context) {
+      final actions = TomSecretsActions();
+      return TomAlertDialog(
+        tomId: 'pairing.report.reportDialog',
+        params: {'device': report.device},
+        key: const Key('tsm-compromise-report'),
+        content: SizedBox(
+          width: 640,
+          height: 480,
+          child: SingleChildScrollView(
+            // The report the service wrote (data).
+            child: SelectableText(
+              markdown,
+              key: const Key('tsm-compromise-report-text'),
+              style: tomSecretsMonospace(fontSize: 12),
+            ),
           ),
         ),
-      ),
-      actions: [
-        TextButton(
-          key: const Key('tsm-compromise-report-copy'),
-          onPressed: () =>
-              unawaited(Clipboard.setData(ClipboardData(text: markdown))),
-          child: const Text('Copy'),
-        ),
-        if (files != null)
-          TextButton(
-            key: const Key('tsm-compromise-report-save'),
-            onPressed: () => unawaited(
-              files.save(
-                'compromised-${report.device}-'
-                '${report.at.toIso8601String().substring(0, 10)}.md',
-                Uint8List.fromList(utf8.encode(markdown)),
+        actions: [
+          TomTextButton(
+            tomId: 'pairing.report.copyButton',
+            key: const Key('tsm-compromise-report-copy'),
+            onPressed: actions.trigger(
+              'pairing.report.copyButton',
+              () => Clipboard.setData(ClipboardData(text: markdown)),
+            ),
+          ),
+          if (files != null)
+            TomTextButton(
+              tomId: 'pairing.report.saveButton',
+              key: const Key('tsm-compromise-report-save'),
+              onPressed: actions.trigger(
+                'pairing.report.saveButton',
+                () => files.save(
+                  'compromised-${report.device}-'
+                  '${report.at.toIso8601String().substring(0, 10)}.md',
+                  Uint8List.fromList(utf8.encode(markdown)),
+                ),
               ),
             ),
-            child: const Text('Save as Markdown…'),
+          TomFilledButton(
+            tomId: 'common.closeButton',
+            onPressed: actions.trigger(
+              'common.closeButton',
+              () => Navigator.pop(context),
+            ),
           ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-      ],
-    ),
+        ],
+      );
+    },
   );
 }

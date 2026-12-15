@@ -13,6 +13,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
@@ -20,10 +21,11 @@ import '../ports/desktop_ports.dart';
 import '../state/new_vault.dart';
 import '../state/relay_settings.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
-import '../widgets/actions.dart' show tomSecretsInScopeOf;
+import '../widgets/actions.dart';
 
 String _describe(Object e) => switch (e) {
   TomSecretsAdminException(details: final d)
@@ -40,19 +42,25 @@ String _describe(Object e) => switch (e) {
 };
 
 /// The shared vaults section.
-class TomSecretsSharedVaultsSection extends StatefulWidget {
+class TomSecretsSharedVaultsSection extends TomStatefulWidget {
   /// The section.
-  const TomSecretsSharedVaultsSection({super.key});
+  TomSecretsSharedVaultsSection({super.key});
 
   @override
   State<TomSecretsSharedVaultsSection> createState() => _SharedVaultsState();
 }
 
-class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
+class _SharedVaultsState extends TomState<TomSecretsSharedVaultsSection> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
+
   /// Each vault's recipients file as read, by store (read when expanded).
   final Map<String, TomSecretsSharedVaultRead> _read = {};
   final Map<String, String> _problems = {};
-  String? _error;
+
+  /// The message under the buttons: a text of the section, or why an
+  /// action failed ([_failure], as [_describe] words it).
+  TomSecretsTextRef? _message;
+  String? _failure;
   bool _busy = false;
 
   @override
@@ -85,12 +93,18 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
   Future<void> _run(Future<void> Function() f) async {
     setState(() {
       _busy = true;
-      _error = null;
+      _message = null;
+      _failure = null;
     });
     try {
       await f();
     } on Object catch (e) {
-      if (mounted) setState(() => _error = _describe(e));
+      if (mounted) {
+        setState(() {
+          _message = null;
+          _failure = _describe(e);
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -98,7 +112,7 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
 
   Future<void> _create() async {
     final session = context.read<TomSecretsSession>();
-    final made = await showDialog<_NewShared>(
+    final made = await TomDialogs.showDialog<_NewShared>(
       context: context,
       builder: (_) => _NewSharedVaultDialog(
         members: [
@@ -113,9 +127,9 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
 
   Future<void> _join() async {
     final session = context.read<TomSecretsSession>();
-    final join = await showDialog<_Join>(
+    final join = await TomDialogs.showDialog<_Join>(
       context: context,
-      builder: (_) => const _JoinDialog(),
+      builder: (_) => _JoinDialog(),
     );
     if (join == null || !mounted) return;
     await _run(
@@ -135,32 +149,40 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
       for (final m in session.members)
         if (m.canJoinSharedVaults && !read.keys.hasMember(m.recipient)) m,
     ];
-    final chosen = await showDialog<TomSecretsMember>(
+    final chosen = await TomDialogs.showDialog<TomSecretsMember>(
       context: context,
-      builder: (context) => SimpleDialog(
-        title: Text('Add a member to $store'),
-        children: [
-          if (candidates.isEmpty)
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                TomSecretsSpacing.xl,
-                TomSecretsSpacing.s,
-                TomSecretsSpacing.xl,
-                TomSecretsSpacing.l,
+      builder: (context) {
+        final actions = TomSecretsActions();
+        return TomSimpleDialog(
+          tomId: 'sharedVaults.addMember.addMemberDialog',
+          params: {'store': store},
+          children: [
+            if (candidates.isEmpty)
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  TomSecretsSpacing.xl,
+                  TomSecretsSpacing.s,
+                  TomSecretsSpacing.xl,
+                  TomSecretsSpacing.l,
+                ),
+                child: TomText(tomId: 'sharedVaults.addMember.everyoneInText'),
               ),
-              child: Text(
-                'Every member with a hybrid key is in the vault already. Add '
-                'the person\'s public key under Members first.',
+            for (final m in candidates)
+              TomSimpleDialogOption(
+                tomId: 'sharedVaults.addMember.memberOption',
+                key: Key('tsm-shared-add-${m.recipient.fingerprint}'),
+                onPressed: actions.trigger(
+                  'sharedVaults.addMember.memberOption',
+                  () => Navigator.pop(context, m),
+                ),
+                child: TomText(
+                  tomId: 'sharedVaults.addMember.memberOption',
+                  params: {'name': m.name, 'fingerprint': m.shortFingerprint},
+                ),
               ),
-            ),
-          for (final m in candidates)
-            SimpleDialogOption(
-              key: Key('tsm-shared-add-${m.recipient.fingerprint}'),
-              onPressed: () => Navigator.pop(context, m),
-              child: Text('${m.name}  ·  ${m.shortFingerprint}'),
-            ),
-        ],
-      ),
+          ],
+        );
+      },
     );
     if (chosen == null || !mounted) return;
     await _run(() async {
@@ -174,32 +196,36 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
     TomSecretsSharedVaultMember member,
   ) async {
     final session = context.read<TomSecretsSession>();
-    final go = await showDialog<bool>(
+    final go = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Remove ${member.name} from $store?'),
-        content: const SizedBox(
-          width: 460,
-          child: Text(
-            'The vault gets a new key, which the members left receive '
-            'through its recipients file. The removed member keeps every '
-            'value they have seen, and the older versions of the vault in '
-            'its history stay readable to them, never the new ones. Take '
-            'their access to the repository away on GitHub yourself.',
+      builder: (context) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'sharedVaults.removeMember.removeDialog',
+          params: {'name': member.name, 'store': store},
+          content: SizedBox(
+            width: 460,
+            child: TomText(tomId: 'sharedVaults.removeMember.explanationText'),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('tsm-shared-remove-go'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove and re-key'),
-          ),
-        ],
-      ),
+          actions: [
+            TomTextButton(
+              tomId: 'common.cancelButton',
+              onPressed: actions.trigger(
+                'common.cancelButton',
+                () => Navigator.pop(context, false),
+              ),
+            ),
+            TomFilledButton(
+              tomId: 'sharedVaults.removeMember.removeButton',
+              key: const Key('tsm-shared-remove-go'),
+              onPressed: actions.trigger(
+                'sharedVaults.removeMember.removeButton',
+                () => Navigator.pop(context, true),
+              ),
+            ),
+          ],
+        );
+      },
     );
     if (go != true || !mounted) return;
     List<TomSecretsEntryRef>? entries;
@@ -208,7 +234,7 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
       await _load(store);
     });
     if (entries == null || entries!.isEmpty || !mounted) return;
-    final chosen = await showDialog<List<TomSecretsEntryRef>>(
+    final chosen = await TomDialogs.showDialog<List<TomSecretsEntryRef>>(
       context: context,
       builder: (_) => ChangeNotifierProvider.value(
         value: session,
@@ -221,32 +247,36 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
 
   Future<void> _rotate(String store) async {
     final session = context.read<TomSecretsSession>();
-    final go = await showDialog<bool>(
+    final go = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Rotate the key of $store?'),
-        content: const SizedBox(
-          width: 460,
-          child: Text(
-            'The vault gets a new key; its members take it up from the '
-            'recipients file at their next start. A device that has not yet '
-            'keeps reading its copy under the old key, read-only, during the '
-            '14-day migration period. The finish compacts the vault\'s '
-            'history, so no older version under the old key stays.',
+      builder: (context) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'sharedVaults.rotateDialog.rotateDialog',
+          params: {'store': store},
+          content: SizedBox(
+            width: 460,
+            child: TomText(tomId: 'sharedVaults.rotateDialog.explanationText'),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('tsm-shared-rotate-go'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Rotate'),
-          ),
-        ],
-      ),
+          actions: [
+            TomTextButton(
+              tomId: 'common.cancelButton',
+              onPressed: actions.trigger(
+                'common.cancelButton',
+                () => Navigator.pop(context, false),
+              ),
+            ),
+            TomFilledButton(
+              tomId: 'sharedVaults.rotateDialog.rotateButton',
+              key: const Key('tsm-shared-rotate-go'),
+              onPressed: actions.trigger(
+                'sharedVaults.rotateDialog.rotateButton',
+                () => Navigator.pop(context, true),
+              ),
+            ),
+          ],
+        );
+      },
     );
     if (go != true || !mounted) return;
     await _run(() async {
@@ -263,11 +293,14 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
         early: early,
       );
       if (failed != null && mounted) {
-        setState(
-          () => _error =
-              'The rotation is finished; the history could not be compacted '
-              'now ($failed): compact it on the Keys screen later.',
-        );
+        setState(() {
+          _message = (
+            id: 'sharedVaults.problems.compactFailedMessage',
+            // Why the compaction failed, as the session words it (data).
+            params: {'error': failed},
+          );
+          _failure = null;
+        });
       }
     });
   }
@@ -286,28 +319,39 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Its key was rotated on ${day(r.started)} by ${r.by}; the '
-            'migration period '
-            '${due ? 'is over' : 'ends on ${day(r.endsAt)}'}.',
+          TomText(
+            tomId: 'sharedVaults.rotation.rotatedText',
+            params: {
+              'started': day(r.started),
+              'by': r.by,
+              'due': due,
+              'endsAt': day(r.endsAt),
+            },
             style: Theme.of(context).textTheme.bodySmall,
           ),
           Wrap(
             spacing: 8,
             children: [
-              FilledButton.tonal(
+              TomFilledButton(
+                tomId: 'sharedVaults.rotation.finishButton',
+                tonal: true,
                 key: Key('tsm-shared-finish-$store'),
                 onPressed: writable && due
-                    ? () => _finishRotation(store, early: false)
+                    ? _actions.trigger(
+                        'sharedVaults.rotation.finishButton',
+                        () => _finishRotation(store, early: false),
+                      )
                     : null,
-                child: const Text('Finish'),
               ),
-              TextButton(
+              TomTextButton(
+                tomId: 'sharedVaults.rotation.finishNowButton',
                 key: Key('tsm-shared-finish-now-$store'),
                 onPressed: writable && !due
-                    ? () => _finishRotation(store, early: true)
+                    ? _actions.trigger(
+                        'sharedVaults.rotation.finishNowButton',
+                        () => _finishRotation(store, early: true),
+                      )
                     : null,
-                child: const Text('Finish now'),
               ),
             ],
           ),
@@ -317,23 +361,27 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
     final theme = Theme.of(context);
     final ready =
         !_busy &&
         session.memberKeyRecipient != null &&
         session.sharingReadOnlyReason == null;
+    final error =
+        _failure ?? (_message == null ? null : tomSecretsText(_message!));
     return TomSecretsSection(
-      title: 'Shared vaults',
+      title: TomCtr.text(
+        TomCtr.resolvePath(
+          'sharedVaults.overview.sharedVaultsSection',
+          TomScope.current,
+        ),
+        'title',
+      ),
       icon: Icons.folder_shared_rounded,
       children: [
-        Text(
-          'A shared vault is opened by a key file alone. Its keys sit beside '
-          'it in a recipients file encrypted to every member\'s hybrid key, '
-          'so each member\'s app opens it with their member key. Members '
-          'also need write access to its repository, which you grant on '
-          'GitHub.',
+        TomText(
+          tomId: 'sharedVaults.overview.explanationText',
           style: theme.textTheme.bodySmall,
         ),
         SizedBox(height: TomSecretsSpacing.s),
@@ -341,17 +389,21 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            FilledButton.icon(
+            TomFilledButton(
+              tomId: 'sharedVaults.overview.newButton',
               key: const Key('tsm-shared-new'),
               icon: const Icon(Icons.create_new_folder_rounded),
-              label: const Text('New shared vault…'),
-              onPressed: ready ? _create : null,
+              onPressed: ready
+                  ? _actions.trigger('sharedVaults.overview.newButton', _create)
+                  : null,
             ),
-            OutlinedButton.icon(
+            TomOutlinedButton(
+              tomId: 'sharedVaults.overview.openButton',
               key: const Key('tsm-shared-join'),
               icon: const Icon(Icons.login_rounded),
-              label: const Text('Open a shared vault…'),
-              onPressed: ready ? _join : null,
+              onPressed: ready
+                  ? _actions.trigger('sharedVaults.overview.openButton', _join)
+                  : null,
             ),
           ],
         ),
@@ -360,28 +412,29 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
             padding: EdgeInsets.symmetric(vertical: TomSecretsSpacing.s),
             child: LinearProgressIndicator(),
           ),
-        if (_error != null)
+        if (error != null)
           Padding(
             padding: EdgeInsets.only(top: TomSecretsSpacing.s),
             child: TomSecretsErrorText(
-              _error!,
+              error,
               textKey: const Key('tsm-shared-error'),
             ),
           ),
         if (session.sharedKeysTakenUp.isNotEmpty)
           Padding(
             padding: EdgeInsets.only(top: TomSecretsSpacing.s),
-            child: Text(
-              'New keys taken up from the recipients file: '
-              '${session.sharedKeysTakenUp.join(', ')}.',
+            child: TomText(
+              tomId: 'sharedVaults.overview.takenUpText',
               key: const Key('tsm-shared-taken-up'),
+              // The vaults (data).
+              params: {'stores': session.sharedKeysTakenUp},
             ),
           ),
         if (session.sharedVaults.isEmpty)
           Padding(
             padding: EdgeInsets.only(top: TomSecretsSpacing.s),
-            child: Text(
-              'No shared vaults yet.',
+            child: TomText(
+              tomId: 'sharedVaults.overview.noneText',
               style: theme.textTheme.bodySmall,
             ),
           ),
@@ -396,11 +449,16 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
     final read = _read[store];
     final own = session.memberKeyRecipient;
     final writable = session.readOnlyReason(store) == null && !_busy;
-    return ExpansionTile(
+    return TomExpansionTile(
+      tomId: 'sharedVaults.vault.vaultTile',
+      // The vault's name (data).
+      params: {'store': store},
+      // The theme's dense list tiles, as ExpansionTile took them.
+      dense: true,
       key: Key('tsm-shared-$store'),
       tilePadding: EdgeInsets.zero,
       leading: const Icon(Icons.folder_shared_outlined),
-      title: Text(store),
+      // Where the vault is (data).
       subtitle: read == null ? null : Text(read.location),
       onExpansionChanged: (open) {
         if (open && read == null) _load(store);
@@ -420,34 +478,53 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
                     ? Icons.person_rounded
                     : Icons.person_outline_rounded,
               ),
-              title: Text(m.recipient == own ? '${m.name} (you)' : m.name),
+              // The member's name and fingerprint (data).
+              title: m.recipient == own
+                  ? TomText(
+                      tomId: 'sharedVaults.vault.youText',
+                      params: {'name': m.name},
+                    )
+                  : Text(m.name),
               subtitle: Text(m.recipient.shortFingerprint),
               trailing: m.recipient == own || !writable
                   ? null
-                  : IconButton(
+                  : TomIconButton(
+                      tomId: 'sharedVaults.vault.removeIconButton',
                       key: Key(
                         'tsm-shared-remove-$store-${m.recipient.fingerprint}',
                       ),
-                      tooltip: 'Remove from the vault',
                       icon: const Icon(Icons.person_remove_outlined),
-                      onPressed: () => _removeMember(store, m),
+                      onPressed: _actions.trigger(
+                        'sharedVaults.vault.removeIconButton',
+                        () => _removeMember(store, m),
+                      ),
                     ),
             ),
           Wrap(
             spacing: 8,
             children: [
-              TextButton.icon(
+              TomTextButton(
+                tomId: 'sharedVaults.vault.addMemberButton',
                 key: Key('tsm-shared-add-member-$store'),
                 icon: const Icon(Icons.person_add_alt_1_rounded),
-                label: const Text('Add a member…'),
-                onPressed: writable ? () => _addMember(store) : null,
+                onPressed: writable
+                    ? _actions.trigger(
+                        'sharedVaults.vault.addMemberButton',
+                        () => _addMember(store),
+                      )
+                    : null,
               ),
               if (session.sharedVaultRotation(store) == null)
-                TextButton.icon(
+                TomTextButton(
+                  tomId: 'sharedVaults.vault.rotateButton',
                   key: Key('tsm-shared-rotate-$store'),
                   icon: const Icon(Icons.autorenew_rounded),
-                  label: const Text('Rotate the vault\'s key…'),
-                  onPressed: writable ? () => _rotate(store) : null,
+                  onPressed: writable
+                      ? _actions.trigger(
+                          'sharedVaults.vault.rotateButton',
+                          () => _rotate(store),
+                        )
+                      : null,
                 ),
             ],
           ),
@@ -488,15 +565,20 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             children: [
-              const Text('Mailbox: '),
-              DropdownButton<String>(
+              TomText(tomId: 'sharedVaults.mailbox.mailboxText'),
+              TomDropdownButton<String>(
+                tomId: 'sharedVaults.mailbox.mailboxSelect',
                 key: Key('tsm-shared-mailbox-$store'),
                 value: current?.text ?? '',
                 items: [
-                  const DropdownMenuItem(
+                  TomDropdownMenuItem(
+                    tomId: 'sharedVaults.mailbox.repositoryOption',
                     value: '',
-                    child: Text('This vault\'s repository'),
+                    child: TomText(
+                      tomId: 'sharedVaults.mailbox.repositoryOption',
+                    ),
                   ),
+                  // The relays (data).
                   for (final o in options)
                     DropdownMenuItem(value: o, child: Text(o)),
                 ],
@@ -515,17 +597,20 @@ class _SharedVaultsState extends State<TomSecretsSharedVaultsSection> {
               ),
             ],
           ),
-          Text(
-            current == null
-                ? 'Shares to its members wait in the inbox folders beside '
-                      'the vault.'
-                : 'Recorded for every member: shares to its members go to '
-                      'their mailboxes on ${current.text} (with the relay\'s '
-                      'instance token, Relays above), read there with each '
-                      'member key.',
-            key: Key('tsm-shared-mailbox-note-$store'),
-            style: theme.textTheme.bodySmall,
-          ),
+          if (current == null)
+            TomText(
+              tomId: 'sharedVaults.mailbox.inboxNoteText',
+              key: Key('tsm-shared-mailbox-note-$store'),
+              style: theme.textTheme.bodySmall,
+            )
+          else
+            TomText(
+              tomId: 'sharedVaults.mailbox.relayNoteText',
+              key: Key('tsm-shared-mailbox-note-$store'),
+              // The relay (data).
+              params: {'relay': current.text},
+              style: theme.textTheme.bodySmall,
+            ),
         ],
       ),
     );
@@ -537,8 +622,8 @@ typedef _NewShared = ({
   List<TomSecretsMember> members,
 });
 
-class _NewSharedVaultDialog extends StatefulWidget {
-  const _NewSharedVaultDialog({required this.members});
+class _NewSharedVaultDialog extends TomStatefulWidget {
+  _NewSharedVaultDialog({required this.members});
 
   final List<TomSecretsMember> members;
 
@@ -546,7 +631,8 @@ class _NewSharedVaultDialog extends StatefulWidget {
   State<_NewSharedVaultDialog> createState() => _NewSharedState();
 }
 
-class _NewSharedState extends State<_NewSharedVaultDialog> {
+class _NewSharedState extends TomState<_NewSharedVaultDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final _name = TextEditingController();
   final _repository = TextEditingController();
   final _folder = TextEditingController();
@@ -571,8 +657,8 @@ class _NewSharedState extends State<_NewSharedVaultDialog> {
           _folder.text.trim().isNotEmpty);
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('New shared vault'),
+  Widget buildContent(BuildContext context) => TomAlertDialog(
+    tomId: 'sharedVaults.newVault.newVaultDialog',
     content: SizedBox(
       width: 520,
       child: SingleChildScrollView(
@@ -580,122 +666,123 @@ class _NewSharedState extends State<_NewSharedVaultDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
+            TomTextField(
+              tomId: 'sharedVaults.newVault.nameField',
               key: const Key('tsm-shared-new-name'),
               controller: _name,
-              decoration: const InputDecoration(
-                labelText: 'Name (lower-case letters, digits, - and _)',
-              ),
+              decoration: const InputDecoration(),
               onChanged: (_) => setState(() {}),
             ),
             SizedBox(height: TomSecretsSpacing.s),
-            DropdownButtonFormField<TomSecretsNewVaultPlace>(
+            TomDropdownButtonFormField<TomSecretsNewVaultPlace>(
+              tomId: 'sharedVaults.newVault.placeSelect',
               key: const Key('tsm-shared-new-place'),
-              initialValue: _place,
-              decoration: const InputDecoration(labelText: 'Where it lives'),
-              items: const [
-                DropdownMenuItem(
+              value: _place,
+              items: [
+                TomDropdownMenuItem(
+                  tomId: 'sharedVaults.newVault.githubOption',
                   value: TomSecretsNewVaultPlace.github,
-                  child: Text('A shared GitHub repository'),
+                  child: TomText(tomId: 'sharedVaults.newVault.githubOption'),
                 ),
-                DropdownMenuItem(
+                TomDropdownMenuItem(
+                  tomId: 'sharedVaults.newVault.besidePrimaryOption',
                   value: TomSecretsNewVaultPlace.besidePrimary,
-                  child: Text('Beside my primary vault'),
+                  child: TomText(
+                    tomId: 'sharedVaults.newVault.besidePrimaryOption',
+                  ),
                 ),
-                DropdownMenuItem(
+                TomDropdownMenuItem(
+                  tomId: 'sharedVaults.newVault.folderOption',
                   value: TomSecretsNewVaultPlace.file,
-                  child: Text('A folder on this machine'),
+                  child: TomText(tomId: 'sharedVaults.newVault.folderOption'),
                 ),
               ],
               onChanged: (v) => setState(() => _place = v ?? _place),
             ),
             if (_place == TomSecretsNewVaultPlace.github) ...[
-              TextField(
+              TomTextField(
+                tomId: 'sharedVaults.newVault.repositoryField',
                 key: const Key('tsm-shared-new-repository'),
                 controller: _repository,
-                decoration: const InputDecoration(
-                  labelText: 'Repository (owner/name)',
-                ),
+                decoration: const InputDecoration(),
                 onChanged: (_) => setState(() {}),
               ),
-              tomSecretsInScopeOf(
-                context,
-                () => TomSecretsPasswordInput(
-                  fieldKey: const Key('tsm-shared-new-token'),
-                  controller: _token,
-                  decoration: const InputDecoration(
-                    labelText: 'GitHub token for that repository (optional)',
-                  ),
-                ),
+              TomSecretsPasswordInput(
+                tomId: 'sharedVaults.newVault.tokenField',
+                fieldKey: const Key('tsm-shared-new-token'),
+                controller: _token,
               ),
             ],
             if (_place != TomSecretsNewVaultPlace.besidePrimary)
-              TextField(
+              TomTextField(
+                tomId: _place == TomSecretsNewVaultPlace.file
+                    ? 'sharedVaults.newVault.folderField'
+                    : 'sharedVaults.newVault.repositoryFolderField',
                 key: const Key('tsm-shared-new-folder'),
                 controller: _folder,
-                decoration: InputDecoration(
-                  labelText: _place == TomSecretsNewVaultPlace.file
-                      ? 'Folder'
-                      : 'Folder in the repository (optional)',
-                ),
+                decoration: const InputDecoration(),
                 onChanged: (_) => setState(() {}),
               ),
-            CheckboxListTile(
+            TomCheckboxListTile(
+              tomId: 'sharedVaults.newVault.outerCheckbox',
               contentPadding: EdgeInsets.zero,
               value: _outer,
               onChanged: (v) => setState(() => _outer = v ?? false),
-              title: const Text('Outer encryption (a repository key)'),
             ),
             SizedBox(height: TomSecretsSpacing.s),
-            Text(
-              'Members (you are always one):',
+            TomText(
+              tomId: 'sharedVaults.newVault.membersText',
               style: Theme.of(context).textTheme.labelLarge,
             ),
             if (widget.members.isEmpty)
-              const Text(
-                'No member with a hybrid key yet: add them later, once their '
-                'public keys are under Members.',
-              ),
+              TomText(tomId: 'sharedVaults.newVault.noMembersText'),
             for (final m in widget.members)
-              CheckboxListTile(
+              TomCheckboxListTile(
+                tomId: 'sharedVaults.newVault.memberCheckbox',
                 key: Key('tsm-shared-new-member-${m.recipient.fingerprint}'),
+                // The member's name and fingerprint (data).
+                params: {'name': m.name, 'fingerprint': m.shortFingerprint},
                 contentPadding: EdgeInsets.zero,
                 value: _chosen.contains(m),
                 onChanged: (v) => setState(
                   () => v == true ? _chosen.add(m) : _chosen.remove(m),
                 ),
-                title: Text(m.name),
-                subtitle: Text(m.shortFingerprint),
               ),
           ],
         ),
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+      TomTextButton(
+        tomId: 'common.cancelButton',
+        onPressed: _actions.trigger(
+          'common.cancelButton',
+          () => Navigator.pop(context),
+        ),
       ),
-      FilledButton(
+      TomFilledButton(
+        tomId: 'sharedVaults.newVault.createButton',
         key: const Key('tsm-shared-new-go'),
         onPressed: !_ok
             ? null
-            : () => Navigator.pop(context, (
-                spec: TomSecretsNewVaultSpec(
-                  name: _name.text.trim(),
-                  kind: TomSecretsVaultKind.shared,
-                  place: _place,
-                  repository: _repository.text.trim(),
-                  folder: _folder.text.trim(),
-                  outer: _outer,
-                  githubToken: _token.text.trim(),
-                ),
-                members: [
-                  for (final m in widget.members)
-                    if (_chosen.contains(m)) m,
-                ],
-              )),
-        child: const Text('Create'),
+            : _actions.trigger(
+                'sharedVaults.newVault.createButton',
+                () => Navigator.pop(context, (
+                  spec: TomSecretsNewVaultSpec(
+                    name: _name.text.trim(),
+                    kind: TomSecretsVaultKind.shared,
+                    place: _place,
+                    repository: _repository.text.trim(),
+                    folder: _folder.text.trim(),
+                    outer: _outer,
+                    githubToken: _token.text.trim(),
+                  ),
+                  members: [
+                    for (final m in widget.members)
+                      if (_chosen.contains(m)) m,
+                  ],
+                )),
+              ),
       ),
     ],
   );
@@ -703,14 +790,15 @@ class _NewSharedState extends State<_NewSharedVaultDialog> {
 
 typedef _Join = ({String location, String? name, String? token});
 
-class _JoinDialog extends StatefulWidget {
-  const _JoinDialog();
+class _JoinDialog extends TomStatefulWidget {
+  _JoinDialog();
 
   @override
   State<_JoinDialog> createState() => _JoinState();
 }
 
-class _JoinState extends State<_JoinDialog> {
+class _JoinState extends TomState<_JoinDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final _location = TextEditingController();
   final _name = TextEditingController();
   final _token = TextEditingController();
@@ -724,61 +812,57 @@ class _JoinState extends State<_JoinDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Open a shared vault'),
+  Widget buildContent(BuildContext context) => TomAlertDialog(
+    tomId: 'sharedVaults.join.joinDialog',
     content: SizedBox(
       width: 520,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'The vault someone shared with your member key: its location, '
-            'as they give it to you.',
-          ),
-          TextField(
+          TomText(tomId: 'sharedVaults.join.explanationText'),
+          TomTextField(
+            tomId: 'sharedVaults.join.locationField',
             key: const Key('tsm-shared-join-location'),
             controller: _location,
-            decoration: const InputDecoration(
-              labelText: 'Location (github:owner/repository/team.kdbx)',
-            ),
+            decoration: const InputDecoration(),
             onChanged: (_) => setState(() {}),
           ),
-          tomSecretsInScopeOf(
-            context,
-            () => TomSecretsPasswordInput(
-              fieldKey: const Key('tsm-shared-join-token'),
-              controller: _token,
-              decoration: const InputDecoration(
-                labelText: 'GitHub token for that repository (optional)',
-              ),
-            ),
+          TomSecretsPasswordInput(
+            tomId: 'sharedVaults.join.tokenField',
+            fieldKey: const Key('tsm-shared-join-token'),
+            controller: _token,
           ),
-          TextField(
+          TomTextField(
+            tomId: 'sharedVaults.join.nameField',
             key: const Key('tsm-shared-join-name'),
             controller: _name,
-            decoration: const InputDecoration(
-              labelText: 'Name here (optional: the vault\'s own)',
-            ),
+            decoration: const InputDecoration(),
           ),
         ],
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+      TomTextButton(
+        tomId: 'common.cancelButton',
+        onPressed: _actions.trigger(
+          'common.cancelButton',
+          () => Navigator.pop(context),
+        ),
       ),
-      FilledButton(
+      TomFilledButton(
+        tomId: 'sharedVaults.join.openButton',
         key: const Key('tsm-shared-join-go'),
         onPressed: _location.text.trim().isEmpty
             ? null
-            : () => Navigator.pop(context, (
-                location: _location.text.trim(),
-                name: _name.text.trim().isEmpty ? null : _name.text.trim(),
-                token: _token.text.trim().isEmpty ? null : _token.text.trim(),
-              )),
-        child: const Text('Open'),
+            : _actions.trigger(
+                'sharedVaults.join.openButton',
+                () => Navigator.pop(context, (
+                  location: _location.text.trim(),
+                  name: _name.text.trim().isEmpty ? null : _name.text.trim(),
+                  token: _token.text.trim().isEmpty ? null : _token.text.trim(),
+                )),
+              ),
       ),
     ],
   );
@@ -786,8 +870,8 @@ class _JoinState extends State<_JoinDialog> {
 
 /// After a member was removed: the vault's entries, the important ones to
 /// mark for rotation.
-class _RotationOffer extends StatefulWidget {
-  const _RotationOffer({required this.store, required this.entries});
+class _RotationOffer extends TomStatefulWidget {
+  _RotationOffer({required this.store, required this.entries});
 
   final String store;
   final List<TomSecretsEntryRef> entries;
@@ -796,40 +880,39 @@ class _RotationOffer extends StatefulWidget {
   State<_RotationOffer> createState() => _RotationOfferState();
 }
 
-class _RotationOfferState extends State<_RotationOffer> {
+class _RotationOfferState extends TomState<_RotationOffer> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final Set<TomSecretsEntryRef> _chosen = {};
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.read<TomSecretsSession>();
-    return AlertDialog(
-      title: Text('Rotate the secrets of ${widget.store}?'),
+    return TomAlertDialog(
+      tomId: 'sharedVaults.rotationOffer.rotationOfferDialog',
+      params: {'store': widget.store},
       content: SizedBox(
         width: 480,
         height: 360,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'The removed member may have seen these values. Mark the '
-              'important ones: they get the tag "rotate" and expire today, '
-              'so Health lists them until you change them, at their '
-              'service too.',
-            ),
+            TomText(tomId: 'sharedVaults.rotationOffer.explanationText'),
             SizedBox(height: TomSecretsSpacing.s),
             Expanded(
               child: ListView(
                 children: [
                   for (final ref in widget.entries)
-                    CheckboxListTile(
+                    TomCheckboxListTile(
+                      tomId: 'sharedVaults.rotationOffer.entryCheckbox',
                       key: Key('tsm-rotate-${tomSecretsUuidHex(ref.uuid)}'),
+                      // The entry's title (data).
+                      params: {'label': session.entryOf(ref)?.label ?? ''},
                       dense: true,
                       value: _chosen.contains(ref),
                       onChanged: (v) => setState(
                         () =>
                             v == true ? _chosen.add(ref) : _chosen.remove(ref),
                       ),
-                      title: Text(session.entryOf(ref)?.label ?? ''),
                     ),
                 ],
               ),
@@ -838,16 +921,22 @@ class _RotationOfferState extends State<_RotationOffer> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, const <TomSecretsEntryRef>[]),
-          child: const Text('Not now'),
+        TomTextButton(
+          tomId: 'sharedVaults.rotationOffer.notNowButton',
+          onPressed: _actions.trigger(
+            'sharedVaults.rotationOffer.notNowButton',
+            () => Navigator.pop(context, const <TomSecretsEntryRef>[]),
+          ),
         ),
-        FilledButton(
+        TomFilledButton(
+          tomId: 'sharedVaults.rotationOffer.markButton',
           key: const Key('tsm-rotate-go'),
           onPressed: _chosen.isEmpty
               ? null
-              : () => Navigator.pop(context, _chosen.toList()),
-          child: const Text('Mark for rotation'),
+              : _actions.trigger(
+                  'sharedVaults.rotationOffer.markButton',
+                  () => Navigator.pop(context, _chosen.toList()),
+                ),
         ),
       ],
     );

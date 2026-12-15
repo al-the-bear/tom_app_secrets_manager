@@ -8,12 +8,12 @@
 library;
 
 import '../widgets/password_input.dart';
-import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../ports/desktop_ports.dart';
@@ -22,7 +22,7 @@ import '../state/token_renewal.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
-import '../widgets/actions.dart' show tomSecretsInScopeOf;
+import '../widgets/actions.dart';
 
 /// Shows the renewal of [repository]'s token (`owner/name`); answers the
 /// result, or null when cancelled.
@@ -30,7 +30,7 @@ Future<TomSecretsTokenRenewed?> tomSecretsShowRenewTokenDialog(
   BuildContext context,
   String repository, {
   String? device,
-}) => showDialog<TomSecretsTokenRenewed>(
+}) => TomDialogs.showDialog<TomSecretsTokenRenewed>(
   context: context,
   barrierDismissible: false,
   builder: (_) => TomSecretsRenewTokenDialog(
@@ -40,9 +40,9 @@ Future<TomSecretsTokenRenewed?> tomSecretsShowRenewTokenDialog(
 );
 
 /// The renewal dialog of one repository's token.
-class TomSecretsRenewTokenDialog extends StatefulWidget {
+class TomSecretsRenewTokenDialog extends TomStatefulWidget {
   /// The dialog for [repository] on [device].
-  const TomSecretsRenewTokenDialog({
+  TomSecretsRenewTokenDialog({
     required this.repository,
     required this.device,
     super.key,
@@ -58,12 +58,18 @@ class TomSecretsRenewTokenDialog extends StatefulWidget {
   State<TomSecretsRenewTokenDialog> createState() => _RenewState();
 }
 
-class _RenewState extends State<TomSecretsRenewTokenDialog> {
+class _RenewState extends TomState<TomSecretsRenewTokenDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final _token = TextEditingController();
   int _days = 90;
   bool _opened = false;
   bool _running = false;
+
+  /// Why the last check failed (a message of the service).
   String? _error;
+
+  /// A page could not be opened here (its address went to the clipboard).
+  bool _notOpened = false;
   TomSecretsTokenRenewed? _done;
 
   @override
@@ -83,11 +89,10 @@ class _RenewState extends State<TomSecretsRenewTokenDialog> {
     if (open == null || !await open(url)) {
       await Clipboard.setData(ClipboardData(text: '$url'));
       if (mounted) {
-        setState(
-          () => _error =
-              'The page could not be opened here; its address is on the '
-              'clipboard.',
-        );
+        setState(() {
+          _error = null;
+          _notOpened = true;
+        });
       }
     }
     if (mounted) setState(() => _opened = true);
@@ -97,6 +102,7 @@ class _RenewState extends State<TomSecretsRenewTokenDialog> {
     setState(() {
       _running = true;
       _error = null;
+      _notOpened = false;
     });
     final c = context.read<TomSecretsServiceConnection>();
     try {
@@ -116,12 +122,13 @@ class _RenewState extends State<TomSecretsRenewTokenDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final done = _done;
     final theme = Theme.of(context);
-    return AlertDialog(
+    return TomAlertDialog(
+      tomId: 'renewToken.renewDialog',
+      params: {'repository': widget.repository},
       key: const Key('tsm-renew'),
-      title: Text('Renew the GitHub token for ${widget.repository}'),
       content: SizedBox(
         width: 560,
         child: SingleChildScrollView(
@@ -130,23 +137,32 @@ class _RenewState extends State<TomSecretsRenewTokenDialog> {
       ),
       actions: done == null
           ? [
-              TextButton(
-                onPressed: _running ? null : () => Navigator.pop(context),
-                child: const Text('Cancel'),
+              TomTextButton(
+                tomId: 'common.cancelButton',
+                onPressed: _running
+                    ? null
+                    : _actions.trigger(
+                        'common.cancelButton',
+                        () => Navigator.pop(context),
+                      ),
               ),
-              FilledButton(
+              TomFilledButton(
+                tomId: 'renewToken.form.sendButton',
                 key: const Key('tsm-renew-send'),
+                params: {'running': _running},
                 onPressed: _running || _token.text.trim().isEmpty
                     ? null
-                    : () => unawaited(_send()),
-                child: Text(_running ? 'Checking…' : 'Check and save'),
+                    : _actions.trigger('renewToken.form.sendButton', _send),
               ),
             ]
           : [
-              FilledButton(
+              TomFilledButton(
+                tomId: 'renewToken.result.doneButton',
                 key: const Key('tsm-renew-done'),
-                onPressed: () => Navigator.pop(context, done),
-                child: const Text('Done'),
+                onPressed: _actions.trigger(
+                  'renewToken.result.doneButton',
+                  () => Navigator.pop(context, done),
+                ),
               ),
             ],
     );
@@ -156,64 +172,75 @@ class _RenewState extends State<TomSecretsRenewTokenDialog> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     mainAxisSize: MainAxisSize.min,
     children: [
-      const Text(
-        '1. Make a new fine-grained token on GitHub. The page opens filled '
-        'in: name, description, owner, expiry, and the permissions the vaults '
-        'need (Contents: Read and write).',
-      ),
+      TomText(tomId: 'renewToken.form.makeTokenText'),
       SizedBox(height: TomSecretsSpacing.s),
       Row(
         children: [
           Expanded(
-            child: DropdownButtonFormField<int>(
+            child: TomDropdownButtonFormField<int>(
+              tomId: 'renewToken.form.expirySelect',
               key: const Key('tsm-renew-days'),
-              initialValue: _days,
-              decoration: const InputDecoration(labelText: 'Expires in'),
+              value: _days,
               items: [
                 for (final d in tomSecretsTokenExpiryDays)
-                  DropdownMenuItem(value: d, child: Text('$d days')),
+                  TomDropdownMenuItem(
+                    tomId: 'renewToken.form.daysOption',
+                    params: {'days': d},
+                    value: d,
+                    child: TomText(
+                      tomId: 'renewToken.form.daysOption',
+                      params: {'days': d},
+                    ),
+                  ),
               ],
               onChanged: (v) => setState(() => _days = v!),
             ),
           ),
           SizedBox(width: TomSecretsSpacing.m),
-          OutlinedButton.icon(
+          TomOutlinedButton(
+            tomId: 'renewToken.form.openButton',
             key: const Key('tsm-renew-open'),
             icon: const Icon(Icons.open_in_new),
-            label: const Text('Open GitHub\'s new-token page'),
-            onPressed: () => unawaited(_open(_newTokenUrl)),
+            onPressed: _actions.trigger(
+              'renewToken.form.openButton',
+              () => _open(_newTokenUrl),
+            ),
           ),
         ],
       ),
       SizedBox(height: TomSecretsSpacing.s),
-      Text(
-        'GitHub cannot preselect the repository: under Repository access '
-        'choose "Only select repositories" and select '
-        '${widget.repository.split('/').last}.',
+      TomText(
+        tomId: 'renewToken.form.selectRepositoryText',
+        params: {'name': widget.repository.split('/').last},
         style: theme.textTheme.bodySmall,
       ),
       SizedBox(height: TomSecretsSpacing.m),
-      const Text(
-        '2. Paste the new token. The service checks that it sees the '
-        'repository and may write to it, then keeps it where the old one '
-        'was.',
-      ),
+      TomText(tomId: 'renewToken.form.pasteTokenText'),
       SizedBox(height: TomSecretsSpacing.s),
-      tomSecretsInScopeOf(
-        context,
-        () => TomSecretsPasswordInput(
-          fieldKey: const Key('tsm-renew-token'),
-          controller: _token,
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(
-            labelText: 'The new token',
-            helperText: _opened ? null : 'github_pat_…',
-          ),
+      TomSecretsPasswordInput(
+        tomId: 'renewToken.form.tokenField',
+        fieldKey: const Key('tsm-renew-token'),
+        controller: _token,
+        onChanged: (_) => setState(() {}),
+        // GitHub's token prefix (data), until its page was opened.
+        decoration: InputDecoration(
+          helperText: _opened ? null : 'github_pat_…',
         ),
       ),
-      if (_error != null) ...[
+      if (_error != null || _notOpened) ...[
         SizedBox(height: TomSecretsSpacing.s),
-        TomSecretsErrorText(_error!, textKey: const Key('tsm-renew-error')),
+        TomSecretsErrorText(
+          // A message of the service (data, tsm_i18n9), or this dialog's.
+          _error ??
+              TomCtr.text(
+                TomCtr.resolvePath(
+                  'renewToken.form.notOpenedMessage',
+                  TomScope.current,
+                ),
+                'text',
+              ),
+          textKey: const Key('tsm-renew-error'),
+        ),
       ],
     ],
   );
@@ -223,18 +250,20 @@ class _RenewState extends State<TomSecretsRenewTokenDialog> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     mainAxisSize: MainAxisSize.min,
     children: [
+      // The state layer's description of the new token (tsm_i18n9).
       Text(done.description),
       SizedBox(height: TomSecretsSpacing.m),
-      const Text(
-        '3. Delete the old token on GitHub, so it can no longer be used.',
-      ),
+      TomText(tomId: 'renewToken.result.deleteOldText'),
       Align(
         alignment: Alignment.centerLeft,
-        child: TextButton.icon(
+        child: TomTextButton(
+          tomId: 'renewToken.result.tokenListButton',
           key: const Key('tsm-renew-delete-old'),
           icon: const Icon(Icons.open_in_new),
-          label: const Text('Open GitHub\'s token list'),
-          onPressed: () => unawaited(_open(Uri.parse(tomSecretsTokenListPage))),
+          onPressed: _actions.trigger(
+            'renewToken.result.tokenListButton',
+            () => _open(Uri.parse(tomSecretsTokenListPage)),
+          ),
         ),
       ),
     ],

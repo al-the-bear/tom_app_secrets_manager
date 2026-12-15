@@ -2,6 +2,21 @@
 
 ## 0.1.0
 
+- Texts from resources, Keys, Pairing and Sharing (tsm_i18n7): Keys and its
+  rotation, token-renewal and device-key dialogs, Pairing and a paired
+  host's settings, Sharing, the shared vaults, the share dialogs, the relays
+  and the emergency sheet (text and PDF) read every text from the
+  resources; every interactive element is declared, buttons and menu items
+  run as Tom actions. A paired host's settings show one element per setting
+  key (`hostSettings.<key>Field`, `tomSecretsHostSettingFieldId`). API:
+  `tomSecretsHostStateText`, `tomSecretsHardeningWarningText`,
+  `tomSecretsLostDeviceGitHubAdvice` answer `TomSecretsTextRef`s,
+  `tomSecretsDeclareCompromised`'s `pending` is a text reference;
+  `TomSecretsEmergencySheet` keeps the scope it was made in (`scope`,
+  `keyTitle`, `keyRestore`, `vaultCipher`), `TomSecretsSheetKey.title` /
+  `restore` became `titleIn` / `restoreIn`, `TomSecretsSheetVault.cipherName`
+  became `cipherNameIn`; the Keys, Pairing, Sharing, shared-vaults, shares and
+  relays widgets are no longer `const`.
 - Texts from resources, approvals and Clients (tsm_i18n6): the approval and
   device-change prompts, Clients, Grants, Alerts, Proposals, Health and the
   development checks read every text from the resources; every interactive

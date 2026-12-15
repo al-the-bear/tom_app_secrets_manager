@@ -17,6 +17,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
@@ -29,7 +30,7 @@ import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'vault_browser.dart' show tomSecretsPickGroup, tomSecretsTypeName;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
-import '../widgets/actions.dart' show tomSecretsInScopeOf;
+import '../widgets/actions.dart';
 
 String _describe(Object e) => switch (e) {
   TomSecretsAdminException() => tomSecretsDescribeAdminError(e),
@@ -48,13 +49,13 @@ enum _Protection { members, passphrase, classical }
 Future<void> tomSecretsShowShareDialog(
   BuildContext context,
   List<TomSecretsEntryRef> refs,
-) => showDialog<void>(
+) => TomDialogs.showDialog<void>(
   context: context,
   builder: (_) => _ShareDialog(refs: refs),
 );
 
-class _ShareDialog extends StatefulWidget {
-  const _ShareDialog({required this.refs});
+class _ShareDialog extends TomStatefulWidget {
+  _ShareDialog({required this.refs});
 
   final List<TomSecretsEntryRef> refs;
 
@@ -62,7 +63,8 @@ class _ShareDialog extends StatefulWidget {
   State<_ShareDialog> createState() => _ShareDialogState();
 }
 
-class _ShareDialogState extends State<_ShareDialog> {
+class _ShareDialogState extends TomState<_ShareDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   var _protection = _Protection.members;
   final Set<String> _chosen = {};
   String? _classical;
@@ -193,7 +195,7 @@ class _ShareDialogState extends State<_ShareDialog> {
   };
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
     final host = context.read<TomSecretsHost>();
     final members = session.members;
@@ -207,9 +209,10 @@ class _ShareDialogState extends State<_ShareDialog> {
     ];
     final n = widget.refs.length;
     final file = _file;
-    return AlertDialog(
+    return TomAlertDialog(
+      tomId: 'shareDialogs.share.shareDialog',
+      params: {'count': n},
       key: const Key('tsm-share-dialog'),
-      title: Text(n == 1 ? 'Share an entry' : 'Share $n entries'),
       content: SizedBox(
         width: 560,
         child: SingleChildScrollView(
@@ -219,18 +222,34 @@ class _ShareDialogState extends State<_ShareDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          key: const Key('tsm-share-close'),
-          onPressed: () => Navigator.pop(context),
-          child: Text(file == null ? 'Cancel' : 'Close'),
-        ),
         if (file == null)
-          FilledButton(
+          TomTextButton(
+            tomId: 'common.cancelButton',
+            key: const Key('tsm-share-close'),
+            onPressed: _actions.trigger(
+              'common.cancelButton',
+              () => Navigator.pop(context),
+            ),
+          )
+        else
+          TomTextButton(
+            tomId: 'common.closeButton',
+            key: const Key('tsm-share-close'),
+            onPressed: _actions.trigger(
+              'common.closeButton',
+              () => Navigator.pop(context),
+            ),
+          ),
+        if (file == null)
+          TomFilledButton(
+            tomId: 'shareDialogs.share.makeButton',
             key: const Key('tsm-share-make'),
             onPressed: _busy || !_ready(members)
                 ? null
-                : () => unawaited(_make(members)),
-            child: const Text('Make the share'),
+                : _actions.trigger(
+                    'shareDialogs.share.makeButton',
+                    () => _make(members),
+                  ),
           ),
       ],
     );
@@ -245,28 +264,26 @@ class _ShareDialogState extends State<_ShareDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(
-          'The entries are written as one encrypted package: their fields, '
-          'attachments and tags, never the vault\'s history.',
-        ),
+        TomText(tomId: 'shareDialogs.share.introText'),
         SizedBox(height: TomSecretsSpacing.m),
-        SegmentedButton<_Protection>(
+        TomSegmentedButton<_Protection>(
+          tomId: 'shareDialogs.share.protectionSelect',
           key: const Key('tsm-share-protection'),
-          segments: const [
+          segments: [
             ButtonSegment(
               value: _Protection.members,
-              label: Text('Members'),
-              icon: Icon(Icons.group_outlined),
+              label: TomText(tomId: 'shareDialogs.share.membersOption'),
+              icon: const Icon(Icons.group_outlined),
             ),
             ButtonSegment(
               value: _Protection.passphrase,
-              label: Text('A passphrase'),
-              icon: Icon(Icons.password_rounded),
+              label: TomText(tomId: 'shareDialogs.share.passphraseOption'),
+              icon: const Icon(Icons.password_rounded),
             ),
             ButtonSegment(
               value: _Protection.classical,
-              label: Text('A classical key'),
-              icon: Icon(Icons.key_outlined),
+              label: TomText(tomId: 'shareDialogs.share.classicalOption'),
+              icon: const Icon(Icons.key_outlined),
             ),
           ],
           selected: {_protection},
@@ -276,21 +293,21 @@ class _ShareDialogState extends State<_ShareDialog> {
         switch (_protection) {
           _Protection.members =>
             hybrid.isEmpty
-                ? const Text(
-                    'No member with a hybrid key yet: add one under Members '
-                    'on the Sharing screen.',
-                  )
+                ? TomText(tomId: 'shareDialogs.share.noHybridText')
                 : Column(
                     children: [
                       for (final m in hybrid)
-                        CheckboxListTile(
+                        TomCheckboxListTile(
+                          tomId: 'shareDialogs.share.memberCheckbox',
+                          params: {
+                            'name': m.name,
+                            'fingerprint': m.shortFingerprint,
+                          },
                           key: Key(
                             'tsm-share-member-${m.recipient.fingerprint}',
                           ),
                           dense: true,
                           value: _chosen.contains(m.recipient.fingerprint),
-                          title: Text(m.name),
-                          subtitle: Text(m.shortFingerprint),
                           onChanged: (on) => setState(
                             () => on == true
                                 ? _chosen.add(m.recipient.fingerprint)
@@ -302,22 +319,15 @@ class _ShareDialogState extends State<_ShareDialog> {
           _Protection.passphrase => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              tomSecretsInScopeOf(
-                context,
-                () => TomSecretsPasswordInput(
-                  fieldKey: const Key('tsm-share-passphrase'),
-                  controller: _passphrase,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'Passphrase (at least 8 characters)',
-                  ),
-                ),
+              TomSecretsPasswordInput(
+                tomId: 'shareDialogs.share.passphraseField',
+                fieldKey: const Key('tsm-share-passphrase'),
+                controller: _passphrase,
+                onChanged: (_) => setState(() {}),
               ),
               SizedBox(height: TomSecretsSpacing.s),
-              Text(
-                'Give the passphrase to the recipient another way than the '
-                'share: by phone or in person. A passphrase is not weakened '
-                'by a quantum computer.',
+              TomText(
+                tomId: 'shareDialogs.share.passphraseText',
                 style: theme.textTheme.bodySmall,
               ),
             ],
@@ -325,14 +335,13 @@ class _ShareDialogState extends State<_ShareDialog> {
           _Protection.classical => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Not protected against a future quantum computer: use it only '
-                'for a person who has no hybrid key.',
+              TomText(
+                tomId: 'shareDialogs.share.classicalWarningText',
                 key: const Key('tsm-share-classical-warning'),
                 style: TextStyle(color: theme.colorScheme.error),
               ),
               if (classical.isEmpty)
-                const Text('No member with a classical key.')
+                TomText(tomId: 'shareDialogs.share.noClassicalText')
               else
                 RadioGroup<String>(
                   groupValue: _classical,
@@ -340,14 +349,17 @@ class _ShareDialogState extends State<_ShareDialog> {
                   child: Column(
                     children: [
                       for (final m in classical)
-                        RadioListTile<String>(
+                        TomRadioListTile<String>(
+                          tomId: 'shareDialogs.share.classicalRadio',
+                          params: {
+                            'name': m.name,
+                            'fingerprint': m.shortFingerprint,
+                          },
                           key: Key(
                             'tsm-share-classical-${m.recipient.fingerprint}',
                           ),
                           dense: true,
                           value: m.recipient.fingerprint,
-                          title: Text(m.name),
-                          subtitle: Text(m.shortFingerprint),
                         ),
                     ],
                   ),
@@ -374,11 +386,13 @@ class _ShareDialogState extends State<_ShareDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          _protection == _Protection.passphrase
-              ? 'The share, under your passphrase:'
-              : 'The share, for ${_recipients.length == 1 ? 'one key' : '${_recipients.length} keys'}:',
-        ),
+        if (_protection == _Protection.passphrase)
+          TomText(tomId: 'shareDialogs.share.underPassphraseText')
+        else
+          TomText(
+            tomId: 'shareDialogs.share.forKeysText',
+            params: {'count': _recipients.length},
+          ),
         SizedBox(height: TomSecretsSpacing.s),
         Container(
           constraints: const BoxConstraints(maxHeight: 160),
@@ -397,51 +411,55 @@ class _ShareDialogState extends State<_ShareDialog> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            FilledButton.tonalIcon(
+            TomFilledButton(
+              tomId: 'shareDialogs.share.copyButton',
+              tonal: true,
               key: const Key('tsm-share-copy'),
               icon: const Icon(Icons.copy),
-              label: const Text('Copy'),
-              onPressed: () => unawaited(_copy(text)),
+              onPressed: _actions.trigger(
+                'shareDialogs.share.copyButton',
+                () => _copy(text),
+              ),
             ),
             if (files != null)
-              OutlinedButton.icon(
+              TomOutlinedButton(
+                tomId: 'shareDialogs.share.saveButton',
                 key: const Key('tsm-share-save'),
                 icon: const Icon(Icons.save_alt),
-                label: const Text('Save as file…'),
-                onPressed: () => unawaited(_save(files)),
+                onPressed: _actions.trigger(
+                  'shareDialogs.share.saveButton',
+                  () => _save(files),
+                ),
               ),
             for (final store in _inboxVaults)
-              OutlinedButton.icon(
+              TomOutlinedButton(
+                tomId: 'shareDialogs.share.inboxButton',
+                params: {'vault': store, 'relay': _relayOf(store)?.text},
                 key: Key('tsm-share-inbox-$store'),
                 icon: const Icon(Icons.move_to_inbox_outlined),
-                label: Text(
-                  _relayOf(store) == null
-                      ? 'Put into the inbox of $store'
-                      : 'Put into the mailboxes of $store '
-                            '(${_relayOf(store)!.text})',
-                ),
                 onPressed: _busy || _sentTo != null
                     ? null
-                    : () => unawaited(_toInbox(store)),
+                    : _actions.trigger(
+                        'shareDialogs.share.inboxButton',
+                        () => _toInbox(store),
+                      ),
               ),
           ],
         ),
         if (_sentTo != null)
           Padding(
             padding: EdgeInsets.only(top: TomSecretsSpacing.s),
-            child: Text(
-              'In the ${_relayOf(_sentTo!) == null ? 'inbox' : 'mailboxes'} of $_sentTo: the recipients\' apps find it at '
-              'their next sync.',
+            child: TomText(
+              tomId: 'shareDialogs.share.sentText',
+              params: {'vault': _sentTo, 'relay': _relayOf(_sentTo!) != null},
               key: const Key('tsm-share-sent'),
             ),
           ),
         SizedBox(height: TomSecretsSpacing.m),
         if (fits) ...[
           if (!identical(qrFile, file))
-            Text(
-              'A signed share is too long for a QR code, so this code '
-              'carries it without your signature: show it to them in '
-              'person. Their app says it is not signed.',
+            TomText(
+              tomId: 'shareDialogs.share.qrUnsignedText',
               key: const Key('tsm-share-qr-unsigned'),
               style: theme.textTheme.bodySmall,
             ),
@@ -454,8 +472,8 @@ class _ShareDialogState extends State<_ShareDialog> {
             ),
           ),
         ] else
-          Text(
-            'Too long for a QR code: send the text or the file.',
+          TomText(
+            tomId: 'shareDialogs.share.noQrText',
             key: const Key('tsm-share-no-qr'),
             style: theme.textTheme.bodySmall,
           ),
@@ -471,13 +489,16 @@ class _ShareDialogState extends State<_ShareDialog> {
 Future<int?> tomSecretsShowImportShareDialog(
   BuildContext context, {
   TomSecretsInboxPackage? package,
-}) => showDialog<int>(
+}) => TomDialogs.showDialog<int>(
   context: context,
   builder: (_) => _ImportShareDialog(package: package),
 );
 
-class _ImportShareDialog extends StatefulWidget {
-  const _ImportShareDialog({this.package});
+/// The text a pasted share begins with (data: the format's armour line).
+const _armour = '-----BEGIN AGE ENCRYPTED FILE-----';
+
+class _ImportShareDialog extends TomStatefulWidget {
+  _ImportShareDialog({this.package});
 
   final TomSecretsInboxPackage? package;
 
@@ -485,13 +506,17 @@ class _ImportShareDialog extends StatefulWidget {
   State<_ImportShareDialog> createState() => _ImportShareDialogState();
 }
 
-class _ImportShareDialogState extends State<_ImportShareDialog> {
+class _ImportShareDialogState extends TomState<_ImportShareDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final _text = TextEditingController();
   final _passphrase = TextEditingController();
   Uint8List? _bytes;
   TomSecretsShare? _share;
   bool _busy = false;
   String? _error;
+
+  /// Whether the pasted text was no share (said in [buildContent]).
+  bool _notAShare = false;
 
   @override
   void initState() {
@@ -519,6 +544,7 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
       _bytes = bytes;
       _share = null;
       _error = null;
+      _notAShare = false;
     });
     if (!tomSecretsAgeIsPassphrase(bytes)) unawaited(_read());
   }
@@ -527,11 +553,10 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
     if (!tomSecretsLooksLikeShare(trimmed)) {
-      setState(
-        () => _error =
-            'that is not a share (it begins with '
-            '-----BEGIN AGE ENCRYPTED FILE-----)',
-      );
+      setState(() {
+        _error = null;
+        _notAShare = true;
+      });
       return;
     }
     _take(Uint8List.fromList(utf8.encode(trimmed)));
@@ -543,7 +568,16 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
   }
 
   Future<void> _scan(TomSecretsCodeScanner scanner) async {
-    final text = await scanner.scan(context, title: 'Scan the share');
+    final text = await scanner.scan(
+      context,
+      title: TomCtr.text(
+        TomCtr.resolvePath(
+          'shareDialogs.importShare.scanMessage',
+          widget.constructionScope,
+        ),
+        'text',
+      ),
+    );
     if (text != null) _takeText(text);
   }
 
@@ -607,42 +641,25 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
     }
   }
 
-  /// Who sent [share], in words, from its signature checked against the
-  /// user's record of the member it names.
-  String _sender(TomSecretsSession session, TomSecretsShare share) {
-    final from = share.from;
-    final (:trust, :member) = session.shareTrust(share);
-    final named = member?.name ?? from?.name ?? '';
-    return switch (trust) {
-      TomSecretsShareTrust.verified =>
-        'From $named, signed with the key you have for them.',
-      TomSecretsShareTrust.forwarded =>
-        'Signed by $named, but written to someone else: another person '
-            'passed it on to you. Import it only if you expected it.',
-      TomSecretsShareTrust.unsigned =>
-        'It says it is from $named, but it is not signed (a QR code, or an '
-            'older version of the app): anyone who has your public key could '
-            'have written it. Import it only if $named handed it to you '
-            'themselves.',
-      TomSecretsShareTrust.noSigningKeyOnRecord =>
-        'It says it is from $named and is signed, but the key you have for '
-            '$named is from before shares were signed, so the signature '
-            'cannot be checked. Ask $named for their member key again and '
-            'add it under Members.',
-      TomSecretsShareTrust.wrongSigningKey =>
-        'Refused: it says it is from $named, but it is signed by another '
-            'key. Someone else wrote it.',
-      TomSecretsShareTrust.badSignature =>
-        'Refused: its signature does not verify. It was changed or forged.',
-      TomSecretsShareTrust.unknownSender =>
-        'It says it is from ${from?.name}; that key is not among your '
-            'members.',
-      TomSecretsShareTrust.anonymous => 'It does not say who sent it.',
-    };
-  }
+  /// The `Text` element saying who sent a share of [trust], from its
+  /// signature checked against the user's record of the member it names.
+  static String _senderId(TomSecretsShareTrust trust) => switch (trust) {
+    TomSecretsShareTrust.verified => 'shareDialogs.importShare.verifiedText',
+    TomSecretsShareTrust.forwarded => 'shareDialogs.importShare.forwardedText',
+    TomSecretsShareTrust.unsigned => 'shareDialogs.importShare.unsignedText',
+    TomSecretsShareTrust.noSigningKeyOnRecord =>
+      'shareDialogs.importShare.noSigningKeyText',
+    TomSecretsShareTrust.wrongSigningKey =>
+      'shareDialogs.importShare.wrongSigningKeyText',
+    TomSecretsShareTrust.badSignature =>
+      'shareDialogs.importShare.badSignatureText',
+    TomSecretsShareTrust.unknownSender =>
+      'shareDialogs.importShare.unknownSenderText',
+    TomSecretsShareTrust.anonymous => 'shareDialogs.importShare.anonymousText',
+  };
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
     final host = context.read<TomSecretsHost>();
     final theme = Theme.of(context);
@@ -653,9 +670,12 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
     final trusted =
         trust == TomSecretsShareTrust.verified ||
         trust == TomSecretsShareTrust.forwarded;
-    return AlertDialog(
+    final from = share?.from;
+    final member = share == null ? null : session.shareTrust(share).member;
+    return TomAlertDialog(
+      tomId: 'shareDialogs.importShare.importDialog',
+      params: {'title': inbox?.title},
       key: const Key('tsm-import-share-dialog'),
-      title: Text(inbox == null ? 'Import a share' : inbox.title),
       content: SizedBox(
         width: 520,
         child: SingleChildScrollView(
@@ -664,52 +684,67 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (inbox == null && _bytes == null) ...[
-                const Text(
-                  'Paste the share someone sent you, open its file, or scan '
-                  'its QR code.',
-                ),
+                TomText(tomId: 'shareDialogs.importShare.pasteText'),
                 SizedBox(height: TomSecretsSpacing.s),
-                TextField(
-                  key: const Key('tsm-import-share-text'),
-                  controller: _text,
-                  minLines: 4,
-                  maxLines: 8,
-                  style: tomSecretsMonospace(fontSize: 11),
-                  decoration: const InputDecoration(
-                    hintText: '-----BEGIN AGE ENCRYPTED FILE-----',
-                    border: OutlineInputBorder(),
+                // A hint and no label: the armour line is data, no Tom
+                // text field draws a field without a label.
+                tomSecretsGraded(
+                  context,
+                  'shareDialogs.importShare.shareField',
+                  () => TextField(
+                    key: const Key('tsm-import-share-text'),
+                    controller: _text,
+                    minLines: 4,
+                    maxLines: 8,
+                    style: tomSecretsMonospace(fontSize: 11),
+                    decoration: const InputDecoration(
+                      hintText: _armour,
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                 ),
                 SizedBox(height: TomSecretsSpacing.s),
                 Wrap(
                   spacing: 8,
                   children: [
-                    FilledButton.tonal(
+                    TomFilledButton(
+                      tomId: 'shareDialogs.importShare.readButton',
+                      tonal: true,
                       key: const Key('tsm-import-share-paste'),
-                      onPressed: () => _takeText(_text.text),
-                      child: const Text('Read it'),
+                      onPressed: _actions.trigger(
+                        'shareDialogs.importShare.readButton',
+                        () => _takeText(_text.text),
+                      ),
                     ),
                     if (host.files != null)
-                      OutlinedButton.icon(
+                      TomOutlinedButton(
+                        tomId: 'shareDialogs.importShare.openFileButton',
                         key: const Key('tsm-import-share-open'),
                         icon: const Icon(Icons.folder_open),
-                        label: const Text('Open file…'),
-                        onPressed: () => unawaited(_open(host.files!)),
+                        onPressed: _actions.trigger(
+                          'shareDialogs.importShare.openFileButton',
+                          () => _open(host.files!),
+                        ),
                       ),
                     if (host.scanner != null)
-                      OutlinedButton.icon(
+                      TomOutlinedButton(
+                        tomId: 'shareDialogs.importShare.scanButton',
                         key: const Key('tsm-import-share-scan'),
                         icon: const Icon(Icons.qr_code_scanner),
-                        label: const Text('Scan QR code'),
-                        onPressed: () => unawaited(_scan(host.scanner!)),
+                        onPressed: _actions.trigger(
+                          'shareDialogs.importShare.scanButton',
+                          () => _scan(host.scanner!),
+                        ),
                       ),
                   ],
                 ),
               ],
               if (_needsPassphrase) ...[
-                const Text('This share is under a passphrase: type it.'),
-                tomSecretsInScopeOf(
+                TomText(tomId: 'shareDialogs.importShare.passphraseText'),
+                // No label: the line above says what to type.
+                tomSecretsGraded(
                   context,
+                  'shareDialogs.importShare.passphraseField',
                   () => TomSecretsPasswordInput(
                     fieldKey: const Key('tsm-import-share-passphrase'),
                     controller: _passphrase,
@@ -718,15 +753,25 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
                   ),
                 ),
                 SizedBox(height: TomSecretsSpacing.s),
-                FilledButton.tonal(
+                TomFilledButton(
+                  tomId: 'shareDialogs.importShare.openButton',
+                  tonal: true,
                   key: const Key('tsm-import-share-unlock'),
-                  onPressed: _busy ? null : () => unawaited(_read()),
-                  child: const Text('Open'),
+                  onPressed: _busy
+                      ? null
+                      : _actions.trigger(
+                          'shareDialogs.importShare.openButton',
+                          _read,
+                        ),
                 ),
               ],
-              if (share != null) ...[
-                Text(
-                  _sender(session, share),
+              if (share != null && trust != null) ...[
+                TomText(
+                  tomId: _senderId(trust),
+                  params: {
+                    'name': member?.name ?? from?.name ?? '',
+                    'claimed': from?.name,
+                  },
                   key: const Key('tsm-import-share-from'),
                   style: refused || !trusted
                       ? TextStyle(
@@ -741,24 +786,32 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
                   ListTile(
                     dense: true,
                     leading: const Icon(Icons.description_outlined),
-                    title: Text(e.title.isEmpty ? '(no title)' : e.title),
-                    subtitle: Text(
-                      [
-                        // The type's name under the app's scope (tsm_i18n5).
-                        tomSecretsInScopeOf(
-                          context,
-                          () => tomSecretsTypeName(e.type),
-                        ),
-                        if (e.attachments.isNotEmpty)
-                          '${e.attachments.length} attachment(s)',
-                      ].join(' · '),
+                    title: e.title.isEmpty
+                        ? TomText(tomId: 'shareDialogs.importShare.noTitleText')
+                        : Text(e.title),
+                    subtitle: TomText(
+                      tomId: 'shareDialogs.importShare.entryText',
+                      params: {
+                        'type': tomSecretsTypeName(e.type),
+                        'attachments': e.attachments.isEmpty
+                            ? null
+                            : e.attachments.length,
+                      },
                     ),
                   ),
               ],
-              if (_error != null) ...[
+              if (_error != null || _notAShare) ...[
                 SizedBox(height: TomSecretsSpacing.s),
                 TomSecretsErrorText(
-                  _error!,
+                  _error ??
+                      TomCtr.text(
+                        TomCtr.resolvePath(
+                          'shareDialogs.importShare.notAShareMessage',
+                          TomScope.current,
+                        ),
+                        'text',
+                        {'armour': _armour},
+                      ),
                   textKey: const Key('tsm-import-share-error'),
                 ),
               ],
@@ -769,21 +822,32 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
       ),
       actions: [
         if (inbox != null)
-          TextButton(
+          TomTextButton(
+            tomId: 'shareDialogs.importShare.declineButton',
             key: const Key('tsm-import-share-decline'),
-            onPressed: _busy ? null : () => unawaited(_decline()),
-            child: const Text('Decline'),
+            onPressed: _busy
+                ? null
+                : _actions.trigger(
+                    'shareDialogs.importShare.declineButton',
+                    _decline,
+                  ),
           ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+        TomTextButton(
+          tomId: 'common.cancelButton',
+          onPressed: _actions.trigger(
+            'common.cancelButton',
+            () => Navigator.pop(context),
+          ),
         ),
-        FilledButton(
+        TomFilledButton(
+          tomId: 'shareDialogs.importShare.importButton',
           key: const Key('tsm-import-share-go'),
           onPressed: share == null || refused || _busy
               ? null
-              : () => unawaited(_import()),
-          child: const Text('Import into…'),
+              : _actions.trigger(
+                  'shareDialogs.importShare.importButton',
+                  _import,
+                ),
         ),
       ],
     );
@@ -794,9 +858,9 @@ class _ImportShareDialogState extends State<_ImportShareDialog> {
 /// packages in the user's inbox folders ("1 entry from Bob"), each opened
 /// in the Import a share dialog. On the desktop's Sharing screen and the
 /// phone's Shares page.
-class TomSecretsSharesSection extends StatelessWidget {
+class TomSecretsSharesSection extends TomStatelessWidget {
   /// The section.
-  const TomSecretsSharesSection({super.key});
+  TomSecretsSharesSection({super.key});
 
   Future<void> _import(
     BuildContext context, [
@@ -813,32 +877,32 @@ class TomSecretsSharesSection extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
     final inbox = session.inbox;
+    final actions = TomSecretsActions();
     return TomSecretsSection(
       key: const Key('tsm-shares'),
-      title: inbox.isEmpty
-          ? 'Shares'
-          : 'Shares — ${inbox.length} in your inbox',
+      title: TomCtr.text(
+        TomCtr.resolvePath('shareDialogs.sharesSection', TomScope.current),
+        'title',
+        {'count': inbox.isEmpty ? null : inbox.length},
+      ),
       icon: Icons.move_to_inbox_outlined,
-      trailing: TextButton.icon(
+      trailing: TomTextButton(
+        tomId: 'shareDialogs.shares.importButton',
         key: const Key('tsm-import-share'),
         icon: const Icon(Icons.download_rounded),
-        label: const Text('Import a share…'),
-        onPressed: () => unawaited(_import(context)),
+        onPressed: actions.trigger(
+          'shareDialogs.shares.importButton',
+          () => _import(context),
+        ),
       ),
       children: [
         if (inbox.isEmpty)
-          Text(
-            context.read<TomSecretsHost>().sendsShares
-                ? 'Entries someone shares with you arrive as text, a QR code '
-                      'or a file, or in your inbox in a shared vault. To share '
-                      'entries, mark them in the vault browser and choose '
-                      'Share.'
-                : 'Entries someone shares with you arrive as text, a QR code '
-                      'or a file, or in your inbox in a shared vault. Shares '
-                      'are sent from the desktop app.',
+          TomText(
+            tomId: 'shareDialogs.shares.emptyText',
+            params: {'sends': context.read<TomSecretsHost>().sendsShares},
             style: Theme.of(context).textTheme.bodySmall,
           )
         else
@@ -855,19 +919,22 @@ class TomSecretsSharesSection extends StatelessWidget {
                     : Icons.mail_outline,
               ),
               title: Text(p.title),
-              subtitle: Text(
-                [
-                  'in ${p.store}',
-                  if (p.day != null)
-                    'since ${p.day!.toIso8601String().substring(0, 10)}',
-                  if (p.passphrase) 'under a passphrase',
-                  ?p.problem,
-                ].join(' · '),
+              subtitle: TomText(
+                tomId: 'shareDialogs.shares.packageText',
+                params: {
+                  'vault': p.store,
+                  'day': p.day?.toIso8601String().substring(0, 10),
+                  'passphrase': p.passphrase,
+                  'problem': p.problem,
+                },
               ),
-              trailing: TextButton(
+              trailing: TomTextButton(
+                tomId: 'shareDialogs.shares.openButton',
                 key: Key('tsm-inbox-open-${p.name}'),
-                onPressed: () => unawaited(_import(context, p)),
-                child: const Text('Open…'),
+                onPressed: actions.trigger(
+                  'shareDialogs.shares.openButton',
+                  () => _import(context, p),
+                ),
               ),
             ),
       ],

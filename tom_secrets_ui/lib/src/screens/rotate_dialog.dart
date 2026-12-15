@@ -9,12 +9,12 @@
 /// new key file and repository key and the new emergency sheet (BP-37).
 library;
 
-import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
@@ -27,23 +27,23 @@ import '../widgets/password_input.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
-import '../widgets/actions.dart' show tomSecretsInScopeOf;
+import '../widgets/actions.dart';
 
 /// Shows the rotation of [store]'s keys; answers what it did, or null when
 /// cancelled.
 Future<TomSecretsRotated?> tomSecretsShowRotateDialog(
   BuildContext context,
   String store,
-) => showDialog<TomSecretsRotated>(
+) => TomDialogs.showDialog<TomSecretsRotated>(
   context: context,
   barrierDismissible: false,
   builder: (_) => TomSecretsRotateDialog(store: store),
 );
 
 /// The rotation dialog of one vault.
-class TomSecretsRotateDialog extends StatefulWidget {
+class TomSecretsRotateDialog extends TomStatefulWidget {
   /// The dialog for [store].
-  const TomSecretsRotateDialog({required this.store, super.key});
+  TomSecretsRotateDialog({required this.store, super.key});
 
   /// The vault whose keys are rotated.
   final String store;
@@ -52,7 +52,8 @@ class TomSecretsRotateDialog extends StatefulWidget {
   State<TomSecretsRotateDialog> createState() => _RotateState();
 }
 
-class _RotateState extends State<TomSecretsRotateDialog> {
+class _RotateState extends TomState<TomSecretsRotateDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final _password = TextEditingController();
   bool _newPassword = false;
   TomSecretsKeyFileChange _keyFile = TomSecretsKeyFileChange.keep;
@@ -169,17 +170,15 @@ class _RotateState extends State<TomSecretsRotateDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final done = _done;
     final moved = _moved;
     if (moved != null || _outerMode != null) {
-      return AlertDialog(
+      final add = _outerMode == 'add';
+      return TomAlertDialog(
+        tomId: add ? 'rotate.outer.addDialog' : 'rotate.outer.removeDialog',
+        params: {'store': widget.store},
         key: const Key('tsm-rotate'),
-        title: Text(
-          _outerMode == 'add'
-              ? 'Add outer encryption to ${widget.store}'
-              : 'Remove the outer encryption of ${widget.store}',
-        ),
         content: SizedBox(
           width: 560,
           child: SingleChildScrollView(
@@ -190,36 +189,56 @@ class _RotateState extends State<TomSecretsRotateDialog> {
         ),
         actions: moved == null
             ? [
-                TextButton(
+                TomTextButton(
+                  tomId: 'rotate.outer.backButton',
                   onPressed: _running
                       ? null
-                      : () => setState(() => _outerMode = null),
-                  child: const Text('Back'),
+                      : _actions.trigger(
+                          'rotate.outer.backButton',
+                          () => setState(() => _outerMode = null),
+                        ),
                 ),
-                FilledButton(
-                  key: const Key('tsm-outer-go'),
-                  onPressed: _running ? null : () => unawaited(_moveOuter()),
-                  child: Text(
-                    _running
-                        ? 'Moving…'
-                        : _outerMode == 'add'
-                        ? 'Add outer encryption'
-                        : 'Remove outer encryption',
+                if (add)
+                  TomFilledButton(
+                    tomId: 'rotate.outer.addButton',
+                    key: const Key('tsm-outer-go'),
+                    params: {'running': _running},
+                    onPressed: _running
+                        ? null
+                        : _actions.trigger(
+                            'rotate.outer.addButton',
+                            _moveOuter,
+                          ),
+                  )
+                else
+                  TomFilledButton(
+                    tomId: 'rotate.outer.removeButton',
+                    key: const Key('tsm-outer-go'),
+                    params: {'running': _running},
+                    onPressed: _running
+                        ? null
+                        : _actions.trigger(
+                            'rotate.outer.removeButton',
+                            _moveOuter,
+                          ),
                   ),
-                ),
               ]
             : [
-                FilledButton(
+                TomFilledButton(
+                  tomId: 'rotate.result.doneButton',
                   key: const Key('tsm-rotate-done'),
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Done'),
+                  onPressed: _actions.trigger(
+                    'rotate.result.doneButton',
+                    () => Navigator.pop(context),
+                  ),
                 ),
               ],
       );
     }
-    return AlertDialog(
+    return TomAlertDialog(
+      tomId: 'rotate.keys.rotateDialog',
+      params: {'store': widget.store},
       key: const Key('tsm-rotate'),
-      title: Text('Rotate the keys of ${widget.store}'),
       content: SizedBox(
         width: 560,
         child: SingleChildScrollView(
@@ -228,23 +247,32 @@ class _RotateState extends State<TomSecretsRotateDialog> {
       ),
       actions: done == null
           ? [
-              TextButton(
-                onPressed: _running ? null : () => Navigator.pop(context),
-                child: const Text('Cancel'),
+              TomTextButton(
+                tomId: 'common.cancelButton',
+                onPressed: _running
+                    ? null
+                    : _actions.trigger(
+                        'common.cancelButton',
+                        () => Navigator.pop(context),
+                      ),
               ),
-              FilledButton(
+              TomFilledButton(
+                tomId: 'rotate.keys.rotateButton',
                 key: const Key('tsm-rotate-go'),
+                params: {'running': _running},
                 onPressed: _running || !_ready
                     ? null
-                    : () => unawaited(_rotate()),
-                child: Text(_running ? 'Rotating…' : 'Rotate'),
+                    : _actions.trigger('rotate.keys.rotateButton', _rotate),
               ),
             ]
           : [
-              FilledButton(
+              TomFilledButton(
+                tomId: 'rotate.result.doneButton',
                 key: const Key('tsm-rotate-done'),
-                onPressed: () => Navigator.pop(context, done),
-                child: const Text('Done'),
+                onPressed: _actions.trigger(
+                  'rotate.result.doneButton',
+                  () => Navigator.pop(context, done),
+                ),
               ),
             ],
     );
@@ -257,32 +285,33 @@ class _RotateState extends State<TomSecretsRotateDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        // The vault's location (data).
         Text(_location, style: theme.textTheme.bodySmall),
         SizedBox(height: TomSecretsSpacing.s),
-        SwitchListTile(
+        TomSwitchListTile(
+          tomId: 'rotate.keys.newPasswordSwitch',
           key: const Key('tsm-rotate-password-on'),
           contentPadding: EdgeInsets.zero,
-          title: const Text('New master password'),
           value: _newPassword,
           onChanged: _running ? null : (v) => setState(() => _newPassword = v),
         ),
         if (_newPassword)
-          tomSecretsInScopeOf(
-            context,
-            () => TomSecretsPasswordInput(
-              fieldKey: const Key('tsm-rotate-password'),
-              controller: _password,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                labelText: 'The new master password',
-                suffixIcon: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      key: const Key('tsm-rotate-generate'),
-                      tooltip: 'Generate a password',
-                      icon: const Icon(Icons.casino_outlined),
-                      onPressed: () async {
+          TomSecretsPasswordInput(
+            tomId: 'rotate.keys.passwordField',
+            fieldKey: const Key('tsm-rotate-password'),
+            controller: _password,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TomIconButton(
+                    tomId: 'rotate.keys.generateIconButton',
+                    key: const Key('tsm-rotate-generate'),
+                    icon: const Icon(Icons.casino_outlined),
+                    onPressed: _actions.trigger(
+                      'rotate.keys.generateIconButton',
+                      () async {
                         final generated = await tomSecretsShowGenerator(
                           context,
                         );
@@ -291,75 +320,76 @@ class _RotateState extends State<TomSecretsRotateDialog> {
                         }
                       },
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
         SizedBox(height: TomSecretsSpacing.m),
-        Text('Key file', style: theme.textTheme.titleSmall),
+        TomText(
+          tomId: 'rotate.keys.keyFileText',
+          style: theme.textTheme.titleSmall,
+        ),
         RadioGroup<TomSecretsKeyFileChange>(
           groupValue: _keyFile,
           onChanged: (v) {
             if (!_running && v != null) setState(() => _keyFile = v);
           },
-          child: const Column(
+          child: Column(
             children: [
-              RadioListTile(
-                key: Key('tsm-rotate-keyfile-keep'),
+              TomRadioListTile<TomSecretsKeyFileChange>(
+                tomId: 'rotate.keys.keepKeyFileRadio',
+                key: const Key('tsm-rotate-keyfile-keep'),
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 value: TomSecretsKeyFileChange.keep,
-                title: Text('Keep it as it is'),
               ),
-              RadioListTile(
-                key: Key('tsm-rotate-keyfile-renew'),
+              TomRadioListTile<TomSecretsKeyFileChange>(
+                tomId: 'rotate.keys.renewKeyFileRadio',
+                key: const Key('tsm-rotate-keyfile-renew'),
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 value: TomSecretsKeyFileChange.renew,
-                title: Text(
-                  'A new key file (replaces the old one, or adds '
-                  'one)',
-                ),
               ),
-              RadioListTile(
-                key: Key('tsm-rotate-keyfile-remove'),
+              TomRadioListTile<TomSecretsKeyFileChange>(
+                tomId: 'rotate.keys.removeKeyFileRadio',
+                key: const Key('tsm-rotate-keyfile-remove'),
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 value: TomSecretsKeyFileChange.remove,
-                title: Text('Remove the key file'),
               ),
             ],
           ),
         ),
         if (outer) ...[
           SizedBox(height: TomSecretsSpacing.s),
-          SwitchListTile(
+          TomSwitchListTile(
+            tomId: 'rotate.keys.newRepositoryKeySwitch',
             key: const Key('tsm-rotate-repokey'),
             contentPadding: EdgeInsets.zero,
-            title: const Text('New repository key'),
-            subtitle: const Text(
-              'Every vault of this repository under the same key is '
-              're-encrypted under the new one.',
-            ),
             value: _newRepositoryKey,
             onChanged: _running
                 ? null
                 : (v) => setState(() => _newRepositoryKey = v),
           ),
-          DropdownButtonFormField<TomSecretsOuterCipher?>(
+          TomDropdownButtonFormField<TomSecretsOuterCipher?>(
+            tomId: 'rotate.keys.cipherSelect',
             key: const Key('tsm-rotate-cipher'),
-            initialValue: _cipher,
-            decoration: const InputDecoration(labelText: 'Outer cipher'),
-            items: const [
-              DropdownMenuItem(child: Text('Keep each file\'s')),
-              DropdownMenuItem(
-                value: TomSecretsOuterCipher.xchacha20Poly1305,
-                child: Text('XChaCha20-Poly1305'),
+            value: _cipher,
+            items: [
+              TomDropdownMenuItem<TomSecretsOuterCipher?>(
+                tomId: 'rotate.keys.keepCipherOption',
+                child: TomText(tomId: 'rotate.keys.keepCipherOption'),
               ),
-              DropdownMenuItem(
+              TomDropdownMenuItem<TomSecretsOuterCipher?>(
+                tomId: 'rotate.ciphers.xchachaOption',
+                value: TomSecretsOuterCipher.xchacha20Poly1305,
+                child: TomText(tomId: 'rotate.ciphers.xchachaOption'),
+              ),
+              TomDropdownMenuItem<TomSecretsOuterCipher?>(
+                tomId: 'rotate.ciphers.aesOption',
                 value: TomSecretsOuterCipher.aes256Gcm,
-                child: Text('AES-256-GCM'),
+                child: TomText(tomId: 'rotate.ciphers.aesOption'),
               ),
             ],
             onChanged: _running ? null : (v) => setState(() => _cipher = v),
@@ -369,44 +399,48 @@ class _RotateState extends State<TomSecretsRotateDialog> {
         Row(
           children: [
             Expanded(
-              child: Text(
-                outer
-                    ? 'Outer encryption is on (.kdbx.tsmx).'
-                    : 'Outer encryption is off (.kdbx).',
-              ),
+              child: outer
+                  ? TomText(tomId: 'rotate.keys.outerOnText')
+                  : TomText(tomId: 'rotate.keys.outerOffText'),
             ),
-            TextButton(
-              key: Key(
-                outer ? 'tsm-rotate-outer-remove' : 'tsm-rotate-outer-add',
+            if (outer)
+              TomTextButton(
+                tomId: 'rotate.keys.removeOuterButton',
+                key: const Key('tsm-rotate-outer-remove'),
+                onPressed: _running || _session.vault(widget.store) == null
+                    ? null
+                    : _actions.trigger(
+                        'rotate.keys.removeOuterButton',
+                        () => _startOuter('remove'),
+                      ),
+              )
+            else
+              TomTextButton(
+                tomId: 'rotate.keys.addOuterButton',
+                key: const Key('tsm-rotate-outer-add'),
+                onPressed: _running || _session.vault(widget.store) == null
+                    ? null
+                    : _actions.trigger(
+                        'rotate.keys.addOuterButton',
+                        () => _startOuter('add'),
+                      ),
               ),
-              onPressed: _running || _session.vault(widget.store) == null
-                  ? null
-                  : () => unawaited(_startOuter(outer ? 'remove' : 'add')),
-              child: Text(
-                outer ? 'Remove outer encryption…' : 'Add outer encryption…',
-              ),
-            ),
           ],
         ),
         if (_session.vault(widget.store) == null)
-          Text(
-            'Only a machine that serves this vault adds or removes its outer '
-            'encryption.',
+          TomText(
+            tomId: 'rotate.keys.notServedText',
             style: theme.textTheme.bodySmall,
           ),
         SizedBox(height: TomSecretsSpacing.m),
-        Text(
-          'The new keys are written into the primary first, then the vault is '
-          'saved under them; a vault on GitHub then has its repository\'s '
-          'history cut, so no commit keeps a file under the old keys.'
-          '${_isPrimary ? ' The primary\'s new key file and repository key '
-                    'reach your other devices by pairing or by hand; '
-                    'until then they serve the copy they hold, '
-                    'read-only.' : ''}',
+        TomText(
+          tomId: 'rotate.keys.explanationText',
+          params: {'primary': _isPrimary},
           style: theme.textTheme.bodySmall,
         ),
         if (_error != null) ...[
           SizedBox(height: TomSecretsSpacing.s),
+          // A message of the service or the session (data, tsm_i18n9).
           TomSecretsErrorText(_error!, textKey: const Key('tsm-rotate-error')),
         ],
       ],
@@ -424,10 +458,16 @@ class _RotateState extends State<TomSecretsRotateDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('The vault moves from $location to $to.'),
+        TomText(
+          tomId: 'rotate.outer.movesText',
+          params: {'from': location, 'to': to},
+        ),
         SizedBox(height: TomSecretsSpacing.s),
         if (add) ...[
-          Text('Repository key', style: theme.textTheme.titleSmall),
+          TomText(
+            tomId: 'rotate.outer.repositoryKeyText',
+            style: theme.textTheme.titleSmall,
+          ),
           RadioGroup<String?>(
             groupValue: _outerKey,
             onChanged: (v) {
@@ -435,38 +475,39 @@ class _RotateState extends State<TomSecretsRotateDialog> {
             },
             child: Column(
               children: [
-                const RadioListTile<String?>(
-                  key: Key('tsm-outer-key-new'),
+                TomRadioListTile<String?>(
+                  tomId: 'rotate.outer.newKeyRadio',
+                  key: const Key('tsm-outer-key-new'),
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   value: null,
-                  title: Text('A new repository key'),
                 ),
                 for (final k in _known)
-                  RadioListTile<String?>(
+                  TomRadioListTile<String?>(
+                    tomId: 'rotate.outer.knownKeyRadio',
+                    params: {'vaults': k.vaults, 'keyId': k.keyId},
                     key: Key('tsm-outer-key-${k.keyId}'),
                     contentPadding: EdgeInsets.zero,
                     dense: true,
                     value: k.key,
-                    title: Text(
-                      'The key of ${k.vaults.join(', ')} (${k.keyId})',
-                    ),
                   ),
               ],
             ),
           ),
-          DropdownButtonFormField<TomSecretsOuterCipher>(
+          TomDropdownButtonFormField<TomSecretsOuterCipher>(
+            tomId: 'rotate.outer.cipherSelect',
             key: const Key('tsm-outer-cipher'),
-            initialValue: _outerCipher,
-            decoration: const InputDecoration(labelText: 'Outer cipher'),
-            items: const [
-              DropdownMenuItem(
+            value: _outerCipher,
+            items: [
+              TomDropdownMenuItem(
+                tomId: 'rotate.ciphers.xchachaOption',
                 value: TomSecretsOuterCipher.xchacha20Poly1305,
-                child: Text('XChaCha20-Poly1305'),
+                child: TomText(tomId: 'rotate.ciphers.xchachaOption'),
               ),
-              DropdownMenuItem(
+              TomDropdownMenuItem(
+                tomId: 'rotate.ciphers.aesOption',
                 value: TomSecretsOuterCipher.aes256Gcm,
-                child: Text('AES-256-GCM'),
+                child: TomText(tomId: 'rotate.ciphers.aesOption'),
               ),
             ],
             onChanged: _running
@@ -474,23 +515,16 @@ class _RotateState extends State<TomSecretsRotateDialog> {
                 : (v) => setState(() => _outerCipher = v!),
           ),
         ] else
-          const Text(
-            'Without the outer layer the file is a plain KDBX vault: anyone '
-            'who can read the repository sees its structure and can try its '
-            'master password.',
-          ),
+          TomText(tomId: 'rotate.outer.plainWarningText'),
         SizedBox(height: TomSecretsSpacing.m),
-        Text(
-          'The new file is written before the old one is removed (on GitHub '
-          'in one commit); then the repository\'s history is cut, so no '
-          'commit keeps the file ${add ? 'without' : 'with'} the outer layer.'
-          '${_isPrimary ? ' Your other devices name the primary in their '
-                    'own settings: tell them its new place by pairing or by '
-                    'hand.' : ''}',
+        TomText(
+          tomId: 'rotate.outer.explanationText',
+          params: {'add': add, 'primary': _isPrimary},
           style: theme.textTheme.bodySmall,
         ),
         if (_error != null) ...[
           SizedBox(height: TomSecretsSpacing.s),
+          // A message of the service or the session (data, tsm_i18n9).
           TomSecretsErrorText(_error!, textKey: const Key('tsm-rotate-error')),
         ],
       ],
@@ -506,28 +540,39 @@ class _RotateState extends State<TomSecretsRotateDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('${moved.store} is at ${moved.to} now.'),
+        TomText(
+          tomId: 'rotate.moved.atText',
+          params: {'store': moved.store, 'to': moved.to},
+        ),
         if (moved.reusedKeyId != null)
-          Text('It uses the repository key ${moved.reusedKeyId}.'),
+          TomText(
+            tomId: 'rotate.moved.reusedKeyText',
+            params: {'keyId': moved.reusedKeyId},
+          ),
         if (moved.compacted.isNotEmpty)
-          Text('History cut: ${moved.compacted.join(', ')}.'),
+          TomText(
+            tomId: 'rotate.result.historyCutText',
+            params: {'repositories': moved.compacted},
+          ),
         for (final MapEntry(key: repo, :value) in moved.compactFailures.entries)
-          Text(
-            'The history of $repo was not cut ($value); run `tsm compact '
-            '$repo` later.',
+          TomText(
+            tomId: 'rotate.result.notCutText',
+            // The reason is a message of the service (data).
+            params: {'repository': repo, 'reason': value},
             style: TextStyle(color: theme.colorScheme.error),
           ),
         if (key != null && files != null)
           Align(
             alignment: Alignment.centerLeft,
-            child: TextButton.icon(
+            child: TomTextButton(
+              tomId: 'rotate.result.saveRepositoryKeyButton',
               key: const Key('tsm-outer-save-repokey'),
               icon: Icon(
                 _saved.contains('repositoryKey') ? Icons.check : Icons.save_alt,
               ),
-              label: const Text('Save a copy of the new repository key…'),
-              onPressed: () => unawaited(
-                _saveCopy(
+              onPressed: _actions.trigger(
+                'rotate.result.saveRepositoryKeyButton',
+                () => _saveCopy(
                   'repositoryKey',
                   '${moved.store}.repository-key.txt',
                   Uint8List.fromList(utf8.encode('$key\n')),
@@ -536,14 +581,11 @@ class _RotateState extends State<TomSecretsRotateDialog> {
             ),
           ),
         SizedBox(height: TomSecretsSpacing.m),
-        Text(
-          'Your emergency sheet names the old place and keys: replace it.',
+        TomText(
+          tomId: 'rotate.moved.replaceSheetText',
           style: theme.textTheme.bodySmall,
         ),
-        tomSecretsInScopeOf(
-          context,
-          () => TomSecretsEmergencySheetOffer(sheet: _session.emergencySheet),
-        ),
+        TomSecretsEmergencySheetOffer(sheet: _session.emergencySheet),
       ],
     );
   }
@@ -558,49 +600,57 @@ class _RotateState extends State<TomSecretsRotateDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('Written under the new keys: ${done.rekeyed.join(', ')}.'),
+        TomText(
+          tomId: 'rotate.result.rekeyedText',
+          params: {'stores': done.rekeyed},
+        ),
         if (done.compacted.isNotEmpty)
-          Text('History cut: ${done.compacted.join(', ')}.'),
+          TomText(
+            tomId: 'rotate.result.historyCutText',
+            params: {'repositories': done.compacted},
+          ),
         for (final MapEntry(:key, :value) in done.compactFailures.entries)
-          Text(
-            'The history of $key was not cut ($value); run `tsm compact '
-            '$key` later.',
+          TomText(
+            tomId: 'rotate.result.notCutText',
+            // The reason is a message of the service (data).
+            params: {'repository': key, 'reason': value},
             style: TextStyle(color: theme.colorScheme.error),
           ),
         if (keyFile != null || repositoryKey != null) ...[
           SizedBox(height: TomSecretsSpacing.m),
-          Text(
-            'Keep a copy of the new key material with your recovery codes; '
-            'without it the vault cannot be opened once this machine is gone.',
+          TomText(
+            tomId: 'rotate.result.keepCopyText',
             style: theme.textTheme.bodySmall,
           ),
           if (files != null && keyFile != null)
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton.icon(
+              child: TomTextButton(
+                tomId: 'rotate.result.saveKeyFileButton',
                 key: const Key('tsm-rotate-save-keyfile'),
                 icon: Icon(
                   _saved.contains('keyFile') ? Icons.check : Icons.save_alt,
                 ),
-                label: const Text('Save a copy of the new key file…'),
-                onPressed: () => unawaited(
-                  _saveCopy('keyFile', '${done.store}.keyx', keyFile),
+                onPressed: _actions.trigger(
+                  'rotate.result.saveKeyFileButton',
+                  () => _saveCopy('keyFile', '${done.store}.keyx', keyFile),
                 ),
               ),
             ),
           if (files != null && repositoryKey != null)
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton.icon(
+              child: TomTextButton(
+                tomId: 'rotate.result.saveRepositoryKeyButton',
                 key: const Key('tsm-rotate-save-repokey'),
                 icon: Icon(
                   _saved.contains('repositoryKey')
                       ? Icons.check
                       : Icons.save_alt,
                 ),
-                label: const Text('Save a copy of the new repository key…'),
-                onPressed: () => unawaited(
-                  _saveCopy(
+                onPressed: _actions.trigger(
+                  'rotate.result.saveRepositoryKeyButton',
+                  () => _saveCopy(
                     'repositoryKey',
                     '${done.store}.repository-key.txt',
                     Uint8List.fromList(utf8.encode('$repositoryKey\n')),
@@ -612,22 +662,18 @@ class _RotateState extends State<TomSecretsRotateDialog> {
         if (done.primaryRekeyed && (keyFile != null || repositoryKey != null))
           Padding(
             padding: EdgeInsets.only(top: TomSecretsSpacing.s),
-            child: Text(
-              'Your other devices need the primary\'s new key file or '
-              'repository key: pair them again or copy it by hand.',
+            child: TomText(
+              tomId: 'rotate.result.otherDevicesText',
               style: theme.textTheme.bodySmall,
             ),
           ),
         SizedBox(height: TomSecretsSpacing.m),
         // BP-37: the sheet as the keys are now; the old one is outdated.
-        Text(
-          'Your emergency sheet names the old keys: replace it.',
+        TomText(
+          tomId: 'rotate.result.replaceSheetText',
           style: theme.textTheme.bodySmall,
         ),
-        tomSecretsInScopeOf(
-          context,
-          () => TomSecretsEmergencySheetOffer(sheet: _session.emergencySheet),
-        ),
+        TomSecretsEmergencySheetOffer(sheet: _session.emergencySheet),
       ],
     );
   }

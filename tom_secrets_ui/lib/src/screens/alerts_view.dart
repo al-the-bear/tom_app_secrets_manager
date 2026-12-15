@@ -15,6 +15,7 @@ import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart';
 
 import '../state/pairing_model.dart';
+import '../state/text_ref.dart';
 import '../state/service_connection.dart';
 import '../state/usage_alerts.dart';
 import '../widgets/actions.dart';
@@ -38,6 +39,7 @@ class TomSecretsAlertsView extends TomStatefulWidget {
 class _AlertsViewState extends TomState<TomSecretsAlertsView> {
   late final _actions = TomSecretsActions(widget.constructionScope);
   String? _error;
+  TomSecretsTextRef? _pending;
   bool _showAnswered = false;
 
   @override
@@ -48,7 +50,11 @@ class _AlertsViewState extends TomState<TomSecretsAlertsView> {
       WidgetsBinding.instance.addPostFrameCallback((_) => alerts.markSeen());
     }
     final shown = _showAnswered ? alerts.alerts : alerts.open;
-    final error = _error ?? alerts.error;
+    final pending = _pending;
+    final error =
+        _error ??
+        (pending == null ? null : tomSecretsText(pending)) ??
+        alerts.error;
     return ListView(
       key: const Key('tsm-alerts-list'),
       padding: EdgeInsets.all(TomSecretsSpacing.m),
@@ -290,7 +296,12 @@ class _AlertsViewState extends TomState<TomSecretsAlertsView> {
     if (go != true) return;
     try {
       await widget.alerts.revoke(a);
-      if (mounted) setState(() => _error = null);
+      if (mounted) {
+        setState(() {
+          _error = null;
+          _pending = null;
+        });
+      }
     } on TomSecretsAdminException catch (e) {
       if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
     }
@@ -308,7 +319,12 @@ class _AlertsViewState extends TomState<TomSecretsAlertsView> {
       );
       if (outcome == null) return;
       widget.alerts.compromised(a);
-      if (mounted) setState(() => _error = outcome.pending);
+      if (mounted) {
+        setState(() {
+          _error = null;
+          _pending = outcome.pending;
+        });
+      }
     } on TomSecretsAdminException catch (e) {
       if (mounted) setState(() => _error = tomSecretsDescribeAdminError(e));
     } finally {

@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- The shares section is constructed in tom_secrets_ui's mount
+  (tsm_i18n7).
 - Health and Proposals are constructed in tom_secrets_ui's mount
   (tsm_i18n6).
 - The vault browser, the entry editor and Conflicts are constructed in

@@ -49,7 +49,9 @@ class _OfferState extends TomState<TomSecretsEmergencySheetOffer> {
       _failure = null;
     });
     try {
-      final sheet = await widget.sheet();
+      // The sheet reads its texts under the scope it is made in: the
+      // offer's (this callback runs outside any zone).
+      final sheet = await widget.constructionScope.runInScope(widget.sheet);
       final pdf = await sheet.toPdf();
       if (await out(sheet.fileName, pdf) && mounted) {
         setState(() => _done = done);

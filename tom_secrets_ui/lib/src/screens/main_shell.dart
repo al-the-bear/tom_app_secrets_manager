@@ -834,9 +834,9 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                           },
                         ),
                         TomSecretsDestination.pairing =>
-                          const TomSecretsPairingView(),
+                          TomSecretsPairingView(),
                         TomSecretsDestination.sharing =>
-                          const TomSecretsSharingView(),
+                          TomSecretsSharingView(),
                         TomSecretsDestination.import =>
                           const TomSecretsImportView(),
                         TomSecretsDestination.settings =>

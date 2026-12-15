@@ -12,6 +12,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart'
     show
         TomSecretsAdminException,
@@ -26,8 +27,92 @@ import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 import '../state/clients.dart' show tomSecretsSettingName;
 import '../state/service_connection.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import '../widgets/actions.dart' show TomSecretsActions, tomSecretsGraded;
 import '../widgets/style.dart' show TomSecretsSpacing;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
+
+/// The `Field` element of the setting [key] (its `label` and `helper`; a
+/// text field's `hint`): the app's words for `tomSecretsSettingKeys`.
+@visibleForTesting
+String tomSecretsHostSettingFieldId(String key) => switch (key) {
+  'serviceLock.mode' => 'hostSettings.serviceLockModeField',
+  'serviceLock.idleSeconds' => 'hostSettings.serviceLockIdleSecondsField',
+  'serviceLock.maxUnlockedSeconds' =>
+    'hostSettings.serviceLockMaxUnlockedSecondsField',
+  'serviceLock.lockOnSleep' => 'hostSettings.serviceLockLockOnSleepField',
+  'appLock.mode' => 'hostSettings.appLockModeField',
+  'appLock.idleSeconds' => 'hostSettings.appLockIdleSecondsField',
+  'appLock.maxUnlockedSeconds' => 'hostSettings.appLockMaxUnlockedSecondsField',
+  'appLock.lockOnSleep' => 'hostSettings.appLockLockOnSleepField',
+  'defaultEnvironment' => 'hostSettings.defaultEnvironmentField',
+  'servedStores' => 'hostSettings.servedStoresField',
+  'servePrimary' => 'hostSettings.servePrimaryField',
+  'refreshMinutes' => 'hostSettings.refreshMinutesField',
+  'offlineCache' => 'hostSettings.offlineCacheField',
+  'keyExpiryWarningDays' => 'hostSettings.keyExpiryWarningDaysField',
+  'otherKeyWarningDays' => 'hostSettings.otherKeyWarningDaysField',
+  'secretMaxAgeDays' => 'hostSettings.secretMaxAgeDaysField',
+  'approvalTimeoutSeconds' => 'hostSettings.approvalTimeoutSecondsField',
+  'codeTimeoutSeconds' => 'hostSettings.codeTimeoutSecondsField',
+  'approvalLink' => 'hostSettings.approvalLinkField',
+  'remoteAdmin' => 'hostSettings.remoteAdminField',
+  'keyPairAgeMonths' => 'hostSettings.keyPairAgeMonthsField',
+  'primaryKeyAgeMonths' => 'hostSettings.primaryKeyAgeMonthsField',
+  'vaultKeyAgeMonths' => 'hostSettings.vaultKeyAgeMonthsField',
+  'memberKeyAgeMonths' => 'hostSettings.memberKeyAgeMonthsField',
+  'allowedInjectionVariables' => 'hostSettings.allowedInjectionVariablesField',
+  'browserDevelopmentExtension' =>
+    'hostSettings.browserDevelopmentExtensionField',
+  'security.injectionVariables' =>
+    'hostSettings.securityInjectionVariablesField',
+  'security.folderPin' => 'hostSettings.securityFolderPinField',
+  'security.pins' => 'hostSettings.securityPinsField',
+  'security.tsmRunCommand' => 'hostSettings.securityTsmRunCommandField',
+  'security.prompts' => 'hostSettings.securityPromptsField',
+  'security.folderDecision' => 'hostSettings.securityFolderDecisionField',
+  'security.serveDerivationSource' =>
+    'hostSettings.securityServeDerivationSourceField',
+  'security.quieterAlerts' => 'hostSettings.securityQuieterAlertsField',
+  'security.alerts.firstUse' => 'hostSettings.securityAlertsFirstUseField',
+  'security.alerts.volumeLimit' =>
+    'hostSettings.securityAlertsVolumeLimitField',
+  'security.alerts.volumeFactor' =>
+    'hostSettings.securityAlertsVolumeFactorField',
+  'security.alerts.volumeFloor' =>
+    'hostSettings.securityAlertsVolumeFloorField',
+  'security.alerts.developmentFactor' =>
+    'hostSettings.securityAlertsDevelopmentFactorField',
+  'security.alerts.refusals' => 'hostSettings.securityAlertsRefusalsField',
+  'security.ageReminders' => 'hostSettings.securityAgeRemindersField',
+  'security.auditShipDevelopment' =>
+    'hostSettings.securityAuditShipDevelopmentField',
+  _ => throw ArgumentError.value(key, 'key', 'no device setting'),
+};
+
+/// The `Select` element of the choice setting [key] (its `hint`).
+@visibleForTesting
+String tomSecretsHostSettingSelectId(String key) => switch (key) {
+  'serviceLock.mode' => 'hostSettings.serviceLockModeSelect',
+  'appLock.mode' => 'hostSettings.appLockModeSelect',
+  _ => throw ArgumentError.value(key, 'key', 'no choice setting'),
+};
+
+/// The `Option` element of [choice] of the choice setting [key] (its
+/// `label`).
+@visibleForTesting
+String tomSecretsHostSettingOptionId(String key, String choice) => switch ((
+  key,
+  choice,
+)) {
+  ('serviceLock.mode', 'never') => 'hostSettings.serviceLockMode.neverOption',
+  ('serviceLock.mode', 'idle') => 'hostSettings.serviceLockMode.idleOption',
+  ('serviceLock.mode', 'osUnlock') =>
+    'hostSettings.serviceLockMode.osUnlockOption',
+  ('appLock.mode', 'never') => 'hostSettings.appLockMode.neverOption',
+  ('appLock.mode', 'idle') => 'hostSettings.appLockMode.idleOption',
+  ('appLock.mode', 'osUnlock') => 'hostSettings.appLockMode.osUnlockOption',
+  _ => throw ArgumentError.value('$key=$choice', 'choice', 'no choice'),
+};
 
 /// Shows [host]'s device settings over its approval link and writes what
 /// the user changes; answers whether anything was written.
@@ -36,15 +121,15 @@ Future<bool> tomSecretsHostSettingsDialog(
   TomSecretsServiceConnection connection,
   String host,
 ) async {
-  final written = await showDialog<bool>(
+  final written = await TomDialogs.showDialog<bool>(
     context: context,
     builder: (_) => _HostSettingsDialog(connection: connection, host: host),
   );
   return written ?? false;
 }
 
-class _HostSettingsDialog extends StatefulWidget {
-  const _HostSettingsDialog({required this.connection, required this.host});
+class _HostSettingsDialog extends TomStatefulWidget {
+  _HostSettingsDialog({required this.connection, required this.host});
 
   final TomSecretsServiceConnection connection;
   final String host;
@@ -53,14 +138,22 @@ class _HostSettingsDialog extends StatefulWidget {
   State<_HostSettingsDialog> createState() => _HostSettingsState();
 }
 
-class _HostSettingsState extends State<_HostSettingsDialog> {
+class _HostSettingsState extends TomState<_HostSettingsDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   Map<String, Object?>? _device;
   List<String> _stores = const [];
   final Map<String, String> _values = {};
   final Map<String, String> _original = {};
   final Map<String, TextEditingController> _texts = {};
   bool _busy = true;
+
+  /// What the service or the client package answered against the change,
+  /// as they word it.
   String? _error;
+
+  /// The setting whose value is not one it takes (worded in
+  /// [buildContent]).
+  TomSecretsSettingKey? _refused;
 
   @override
   void initState() {
@@ -101,6 +194,7 @@ class _HostSettingsState extends State<_HostSettingsDialog> {
       if (mounted) {
         setState(() {
           _error = tomSecretsDescribeAdminError(e);
+          _refused = null;
           _busy = false;
         });
       }
@@ -132,7 +226,10 @@ class _HostSettingsState extends State<_HostSettingsDialog> {
       try {
         k.parse(_current(k));
       } on FormatException {
-        setState(() => _error = '${k.label}: takes ${_domain(k)}');
+        setState(() {
+          _error = null;
+          _refused = k;
+        });
         return;
       }
     }
@@ -140,12 +237,16 @@ class _HostSettingsState extends State<_HostSettingsDialog> {
     try {
       next = tomSecretsApplySettings(device, changes);
     } on FormatException catch (e) {
-      setState(() => _error = e.message);
+      setState(() {
+        _error = e.message;
+        _refused = null;
+      });
       return;
     }
     setState(() {
       _busy = true;
       _error = null;
+      _refused = null;
     });
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
@@ -172,42 +273,69 @@ class _HostSettingsState extends State<_HostSettingsDialog> {
       if (mounted) {
         setState(() {
           _error = tomSecretsDescribeAdminError(e);
+          _refused = null;
           _busy = false;
         });
       }
     }
   }
 
-  /// The values [k] takes, for a person: a range, the choices' labels,
-  /// names; a switch says nothing.
-  static String _domain(TomSecretsSettingKey k) => switch (k.type) {
-    TomSecretsSettingType.integer => '${k.min} to ${k.max}',
-    TomSecretsSettingType.choice => k.choices.map(k.choiceLabel).join(', '),
-    TomSecretsSettingType.list => 'names, comma-separated',
-    TomSecretsSettingType.boolean => 'on or off',
-    TomSecretsSettingType.text => 'a text',
-  };
+  /// A text of the element [id] under the current scope.
+  static String _text(String id, String key, [Map<String, Object?>? params]) =>
+      TomCtr.text(TomCtr.resolvePath(id, TomScope.current), key, params);
 
-  /// What [k] does, with the values it takes where they say something.
-  static String _help(TomSecretsSettingKey k) => switch (k.type) {
-    TomSecretsSettingType.integer ||
-    TomSecretsSettingType.list => '${k.description} (${_domain(k)})',
-    _ => k.description,
-  };
+  /// That [k] does not take the value typed, with the values it takes: a
+  /// range, the choices' labels, names; a switch says on or off.
+  static String _refusal(TomSecretsSettingKey k) {
+    final label = _text(tomSecretsHostSettingFieldId(k.key), 'label');
+    return switch (k.type) {
+      TomSecretsSettingType.integer => _text(
+        'hostSettings.takesRangeMessage',
+        'text',
+        {'label': label, 'min': k.min, 'max': k.max},
+      ),
+      TomSecretsSettingType.choice => _text(
+        'hostSettings.takesChoicesMessage',
+        'text',
+        {
+          'label': label,
+          'choices': [
+            for (final c in k.choices)
+              _text(tomSecretsHostSettingOptionId(k.key, c), 'label'),
+          ],
+        },
+      ),
+      TomSecretsSettingType.list => _text(
+        'hostSettings.takesNamesMessage',
+        'text',
+        {'label': label},
+      ),
+      TomSecretsSettingType.boolean => _text(
+        'hostSettings.takesOnOffMessage',
+        'text',
+        {'label': label},
+      ),
+      TomSecretsSettingType.text => _text(
+        'hostSettings.takesTextMessage',
+        'text',
+        {'label': label},
+      ),
+    };
+  }
 
   Widget _field(TomSecretsSettingKey k) {
-    final label = Text(k.label);
+    final id = tomSecretsHostSettingFieldId(k.key);
     final help = Text(
-      _help(k),
+      _text(id, 'helper'),
       style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12),
     );
     switch (k.type) {
       case TomSecretsSettingType.boolean:
-        return SwitchListTile(
+        return TomSwitchListTile(
+          tomId: id,
           key: Key('tsm-host-setting-${k.key}'),
           contentPadding: EdgeInsets.zero,
           dense: true,
-          title: label,
           subtitle: help,
           value: _values[k.key] == 'true',
           onChanged: _busy
@@ -218,85 +346,105 @@ class _HostSettingsState extends State<_HostSettingsDialog> {
         return ListTile(
           contentPadding: EdgeInsets.zero,
           dense: true,
-          title: label,
+          title: TomText(tomId: id),
           subtitle: help,
-          trailing: DropdownButton<String>(
-            key: Key('tsm-host-setting-${k.key}'),
-            value: k.choices.contains(_values[k.key]) ? _values[k.key] : null,
-            items: [
-              for (final c in k.choices)
-                DropdownMenuItem(value: c, child: Text(k.choiceLabel(c))),
-            ],
-            onChanged: _busy
-                ? null
-                : (v) => setState(() => _values[k.key] = v ?? ''),
+          // A plain button under the Select's grade: a Tom dropdown needs a
+          // hint, which a value the host sent outside the choices would show
+          // in a box taller than the dense tile's trailing slot.
+          trailing: tomSecretsGraded(
+            context,
+            tomSecretsHostSettingSelectId(k.key),
+            () => DropdownButton<String>(
+              key: Key('tsm-host-setting-${k.key}'),
+              value: k.choices.contains(_values[k.key]) ? _values[k.key] : null,
+              items: [
+                for (final c in k.choices)
+                  TomDropdownMenuItem(
+                    tomId: tomSecretsHostSettingOptionId(k.key, c),
+                    value: c,
+                    child: TomText(
+                      tomId: tomSecretsHostSettingOptionId(k.key, c),
+                    ),
+                  ),
+              ],
+              onChanged: _busy
+                  ? null
+                  : (v) => setState(() => _values[k.key] = v ?? ''),
+            ),
           ),
         );
       case _:
         return Padding(
           padding: EdgeInsets.only(bottom: TomSecretsSpacing.s),
-          child: TextField(
+          child: TomTextField(
+            tomId: id,
             key: Key('tsm-host-setting-${k.key}'),
             controller: _texts[k.key],
             enabled: !_busy,
-            decoration: InputDecoration(
-              labelText: k.label,
-              helperText: _help(k),
-              hintText: k.optional ? 'not set' : null,
-            ),
           ),
         );
     }
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    key: const Key('tsm-host-settings'),
-    title: Text('Settings of ${widget.host}'),
-    content: SizedBox(
-      width: 560,
-      height: 520,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Read over the approval link; what you change is written on '
-            '${widget.host}, which records it in its audit log.'
-            '${_stores.isEmpty ? '' : ' Its primary lists: ${_stores.join(', ')}.'}',
-          ),
-          SizedBox(height: TomSecretsSpacing.s),
-          if (_error != null)
-            TomSecretsErrorText(
-              _error!,
-              textKey: const Key('tsm-host-settings-error'),
+  Widget buildContent(BuildContext context) {
+    final refused = _refused;
+    final error = refused == null ? _error : _refusal(refused);
+    return TomAlertDialog(
+      tomId: 'hostSettings.settingsDialog',
+      params: {'host': widget.host},
+      key: const Key('tsm-host-settings'),
+      content: SizedBox(
+        width: 560,
+        height: 520,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TomText(
+              tomId: 'hostSettings.introText',
+              params: {'host': widget.host, 'stores': _stores},
             ),
-          if (_device == null && _busy)
-            Padding(
-              padding: EdgeInsets.all(TomSecretsSpacing.xl),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          if (_device != null)
-            Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [for (final k in tomSecretsSettingKeys) _field(k)],
+            SizedBox(height: TomSecretsSpacing.s),
+            if (error != null)
+              TomSecretsErrorText(
+                error,
+                textKey: const Key('tsm-host-settings-error'),
+              ),
+            if (_device == null && _busy)
+              Padding(
+                padding: EdgeInsets.all(TomSecretsSpacing.xl),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            if (_device != null)
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final k in tomSecretsSettingKeys) _field(k),
+                    ],
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(false),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        key: const Key('tsm-host-settings-save'),
-        onPressed: _busy || _device == null ? null : () => unawaited(_save()),
-        child: const Text('Write the settings'),
-      ),
-    ],
-  );
+      actions: [
+        TomTextButton(
+          tomId: 'common.cancelButton',
+          onPressed: _actions.trigger(
+            'common.cancelButton',
+            () => Navigator.of(context).pop(false),
+          ),
+        ),
+        TomFilledButton(
+          tomId: 'hostSettings.writeButton',
+          key: const Key('tsm-host-settings-save'),
+          onPressed: _busy || _device == null
+              ? null
+              : _actions.trigger('hostSettings.writeButton', _save),
+        ),
+      ],
+    );
+  }
 }

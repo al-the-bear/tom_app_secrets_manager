@@ -262,7 +262,9 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-sheet-save')));
     await wait(tester, 5);
     expect(files.saved['primary-emergency-sheet.pdf'], isNotNull);
-    final sheet = (await tester.runAsync(session.emergencySheet))!;
+    final sheet = (await tester.runAsync(
+      () => inPackage(session.emergencySheet),
+    ))!;
     final teamRow = sheet.vaults.firstWhere((v) => v.name == 'team');
     expect(
       teamRow.keyFileId,
@@ -276,11 +278,11 @@ void main() {
       'certs',
     ]);
     expect(
-      sheet.vaults.firstWhere((v) => v.name == 'secrets').cipherName,
+      sheet.vaultCipher(sheet.vaults.firstWhere((v) => v.name == 'secrets')),
       'XChaCha20-Poly1305',
     );
     expect(
-      sheet.vaults.firstWhere((v) => v.name == 'certs').cipherName,
+      sheet.vaultCipher(sheet.vaults.firstWhere((v) => v.name == 'certs')),
       'not read on this machine',
     );
     expect(sheet.lines.join('\n'), isNot(contains('team-demo-pw-2')));

@@ -22,7 +22,9 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/auth.dart';
 import 'support/scope.dart';
+import 'support/texts.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -103,7 +105,10 @@ void main() {
     }
   }
 
-  Future<TomSecretsSession> sharing(WidgetTester tester) async {
+  Future<TomSecretsSession> sharing(
+    WidgetTester tester, {
+    String scopePath = 'tom_secrets_ui',
+  }) async {
     tester.view.physicalSize = const Size(1700, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -116,7 +121,9 @@ void main() {
         return null;
       },
     );
-    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
+    await tester.pumpWidget(
+      inScopePath(scopePath, () => TomSecretsApp(host: host)),
+    );
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -374,5 +381,71 @@ void main() {
     expect(session.members.single.signingKey, bobSigning);
     expect(tomSecretsMembers(await stored()).single.signingKey, bobSigning);
     expect(marker, findsNothing);
+  });
+
+  group('texts and grades (tsm_i18n7)', () {
+    Future<void> addBob(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('tsm-member-add')));
+      await wait(tester, 2);
+      await tester.enterText(
+        find.byKey(const Key('tsm-add-member-key')),
+        tomSecretsMemberCard(
+          bob.recipient,
+          name: 'Bob',
+          signingKeyId: bobSigning,
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-add-member-go')));
+      await wait(tester, 5);
+    }
+
+    testWidgets('the Sharing screen mounted under another scope reads its '
+        'texts there', (tester) async {
+      installTexts(at: ['a.b']);
+      final session = await sharing(tester, scopePath: 'a.b');
+      expect(find.text('Your member key'), findsOneWidget);
+      expect(find.text('Members'), findsOneWidget);
+      expect(find.textContaining('No members yet.'), findsOneWidget);
+      await addBob(tester);
+      expect(session.members.single.name, 'Bob');
+      expect(
+        find.text(
+          '${session.members.single.shortFingerprint} · fingerprint not '
+          'checked yet',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.delete_outline_rounded), findsOneWidget);
+    });
+
+    testWidgets("a policy hides a member's remove button, makes the name "
+        'read-only and refuses finishing a rotation', (tester) async {
+      await installPolicy({
+        'tom_secrets_ui.sharing.members.removeIconButton': 'none',
+        'tom_secrets_ui.sharing.memberKey.nameField': 'read',
+        'tom_secrets_ui.sharing.rotation.finishButton': 'none',
+      });
+      final session = await sharing(tester);
+      await addBob(tester);
+      final fp = session.members.single.recipient.fingerprint;
+      expect(find.byKey(Key('tsm-member-$fp')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(Key('tsm-member-$fp')),
+          matching: find.byIcon(Icons.delete_outline_rounded),
+        ),
+        findsNothing,
+      );
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-member-name'))),
+        findsWidgets,
+      );
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('sharing.rotation.finishButton', () => ran = true)();
+      expect(ran, isFalse);
+    });
   });
 }

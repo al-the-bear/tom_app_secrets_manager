@@ -430,12 +430,12 @@ void main() {
             find.byType(TomSecretsFirstRunWizard),
           )
           .model;
-      final sheet = m.emergencySheet;
+      final sheet = inPackage(() => m.emergencySheet);
       final vault = sheet.vaults.single;
       expect(vault.locator, 'file:${dir.path}/primary.kdbx.tsmx');
       expect(vault.keyFileId, TomSecretsKeyFile.parse(m.newKeyFile!).hash);
       expect(vault.repositoryKeyId, m.newRepositoryKey!.keyIdHex);
-      expect(vault.cipherName, 'XChaCha20-Poly1305');
+      expect(sheet.vaultCipher(vault), 'XChaCha20-Poly1305');
       expect(sheet.keys, hasLength(2));
       final pdf = latin1.decode(
         await tester.runAsync(() => sheet.toPdf(compress: false)) as List<int>,

@@ -20,6 +20,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show ScopeCapture;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
@@ -37,13 +39,13 @@ import 'device_keys_dialog.dart';
 import 'rotate_dialog.dart';
 import 'vault_browser.dart' show tomSecretsGuarded;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
-import '../widgets/actions.dart' show tomSecretsInScopeOf;
+import '../widgets/actions.dart';
 
 /// The Keys screen.
-class TomSecretsKeysView extends StatefulWidget {
+class TomSecretsKeysView extends TomStatefulWidget {
   /// The screen; [onOpen] shows an entry (a certificate's or PGP key's;
   /// default: selects it).
-  const TomSecretsKeysView({super.key, this.onOpen});
+  TomSecretsKeysView({super.key, this.onOpen});
 
   /// Shows the entry of a certificate or PGP key row.
   final void Function(TomSecretsEntryRef ref)? onOpen;
@@ -52,7 +54,8 @@ class TomSecretsKeysView extends StatefulWidget {
   State<TomSecretsKeysView> createState() => _KeysState();
 }
 
-class _KeysState extends State<TomSecretsKeysView> {
+class _KeysState extends TomState<TomSecretsKeysView> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   List<TomSecretsKeyInfo>? _keys;
   TomSecretsSettingsReport? _settings;
   Map<String, Object?> _draft = const {};
@@ -60,9 +63,21 @@ class _KeysState extends State<TomSecretsKeysView> {
 
   /// Why the last guided rotation step failed, shown in its section.
   String? _guidedError;
-  String? _agesMessage;
+
+  /// The rotation ages were saved (until the next change).
+  bool _agesSaved = false;
+
+  /// Why saving the rotation ages failed (a message of the service).
+  String? _agesError;
   List<TomSecretsPendingRotation> _pending = const [];
-  String? _finishMessage;
+
+  /// The vaults the last Finish the rotation re-keyed.
+  List<String>? _rekeyed;
+
+  /// Why the last Finish the rotation failed (a message of the service).
+  String? _finishError;
+
+  /// What rotating the key pairs answered (the service's description).
   String? _pairsMessage;
 
   TomSecretsClientsApi get _api =>
@@ -102,12 +117,19 @@ class _KeysState extends State<TomSecretsKeysView> {
     final store = key.vault;
     if (store == null) return;
     final now = DateTime.now();
-    final picked = await showDatePicker(
+    final picked = await TomDialogs.showDatePicker(
       context: context,
       initialDate: key.expiresAt.isBefore(now) ? now : key.expiresAt.toLocal(),
       firstDate: now,
       lastDate: DateTime(now.year + 10),
-      helpText: 'Due date of the keys of $store',
+      helpText: TomCtr.text(
+        TomCtr.resolvePath(
+          'keys.dueDate.dueDatePickerDialog',
+          widget.constructionScope,
+        ),
+        'help',
+        {'store': store},
+      ),
     );
     if (picked == null || !mounted) return;
     final session = context.read<TomSecretsSession>();
@@ -139,27 +161,33 @@ class _KeysState extends State<TomSecretsKeysView> {
 
   Future<void> _rotateShared(String store) async {
     final session = context.read<TomSecretsSession>();
-    final go = await showDialog<bool>(
+    final go = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Rotate the key of the shared vault $store?'),
-        content: const Text(
-          'The members take up the new key from the recipients file; a '
-          'device that has not yet reads its copy under the old key, '
-          'read-only, for 14 days. Finish it on the Sharing screen.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('tsm-key-rotate-shared-go'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Rotate'),
-          ),
-        ],
-      ),
+      builder: (dialog) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'keys.rotateShared.rotateSharedDialog',
+          params: {'store': store},
+          content: TomText(tomId: 'keys.rotateShared.explanationText'),
+          actions: [
+            TomTextButton(
+              tomId: 'common.cancelButton',
+              onPressed: actions.trigger(
+                'common.cancelButton',
+                () => Navigator.pop(dialog, false),
+              ),
+            ),
+            TomFilledButton(
+              tomId: 'keys.rotateShared.rotateButton',
+              key: const Key('tsm-key-rotate-shared-go'),
+              onPressed: actions.trigger(
+                'keys.rotateShared.rotateButton',
+                () => Navigator.pop(dialog, true),
+              ),
+            ),
+          ],
+        );
+      },
     );
     if (go != true || !mounted) return;
     await tomSecretsGuarded(
@@ -179,28 +207,32 @@ class _KeysState extends State<TomSecretsKeysView> {
       );
       return;
     }
-    final go = await showDialog<bool>(
+    final go = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Rotate your member key?'),
-        content: const Text(
-          'A new member key is made beside the old one, and your shared '
-          'vaults are written for both until the rotation finishes (14 days, '
-          'or Finish on the Sharing screen). Give the new key to your '
-          'members.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('tsm-key-rotate-member-go'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Rotate'),
-          ),
-        ],
-      ),
+      builder: (dialog) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'keys.rotateMemberKey.rotateMemberKeyDialog',
+          content: TomText(tomId: 'keys.rotateMemberKey.explanationText'),
+          actions: [
+            TomTextButton(
+              tomId: 'common.cancelButton',
+              onPressed: actions.trigger(
+                'common.cancelButton',
+                () => Navigator.pop(dialog, false),
+              ),
+            ),
+            TomFilledButton(
+              tomId: 'keys.rotateMemberKey.rotateButton',
+              key: const Key('tsm-key-rotate-member-go'),
+              onPressed: actions.trigger(
+                'keys.rotateMemberKey.rotateButton',
+                () => Navigator.pop(dialog, true),
+              ),
+            ),
+          ],
+        );
+      },
     );
     if (go != true || !mounted) return;
     try {
@@ -224,36 +256,39 @@ class _KeysState extends State<TomSecretsKeysView> {
   Future<void> _rotatePairs() async {
     final c = context.read<TomSecretsServiceConnection>();
     final api = _api;
-    final go = await showDialog<bool>(
+    final go = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        key: const Key('tsm-pairs-rotate'),
-        title: const Text('Rotate this device\'s key pairs'),
-        content: const SizedBox(
-          width: 520,
-          child: Text(
-            'This device gets a new approver key pair and a new approval-link '
-            'key pair, together. What the old approver key signed (grants, '
-            'revocations, pre-approvals) is signed again, and every paired '
-            'host is told: over the approval link now, or from the vault at '
-            'its next refresh. The old link key keeps working for 14 days '
-            'for the hosts not reached yet.',
+      builder: (dialog) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'keys.rotatePairs.rotatePairsDialog',
+          key: const Key('tsm-pairs-rotate'),
+          content: SizedBox(
+            width: 520,
+            child: TomText(tomId: 'keys.rotatePairs.explanationText'),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('tsm-pairs-rotate-go'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Rotate'),
-          ),
-        ],
-      ),
+          actions: [
+            TomTextButton(
+              tomId: 'common.cancelButton',
+              onPressed: actions.trigger(
+                'common.cancelButton',
+                () => Navigator.pop(dialog, false),
+              ),
+            ),
+            TomFilledButton(
+              tomId: 'keys.rotatePairs.rotateButton',
+              key: const Key('tsm-pairs-rotate-go'),
+              onPressed: actions.trigger(
+                'keys.rotatePairs.rotateButton',
+                () => Navigator.pop(dialog, true),
+              ),
+            ),
+          ],
+        );
+      },
     );
     if (go != true || !mounted) return;
+    // The service's description of what it did, or its error (data).
     String message;
     try {
       message = (await api.rotateKeyPairs()).description;
@@ -270,11 +305,17 @@ class _KeysState extends State<TomSecretsKeysView> {
     try {
       final done = await session.finishRotations();
       if (mounted) {
-        setState(() => _finishMessage = 'Re-keyed: ${done.join(', ')}.');
+        setState(() {
+          _rekeyed = done;
+          _finishError = null;
+        });
       }
     } on TomSecretsAdminException catch (e) {
       if (mounted) {
-        setState(() => _finishMessage = tomSecretsDescribeAdminError(e));
+        setState(() {
+          _rekeyed = null;
+          _finishError = tomSecretsDescribeAdminError(e);
+        });
       }
     }
     await _load();
@@ -288,19 +329,33 @@ class _KeysState extends State<TomSecretsKeysView> {
       if (mounted) {
         await context.read<TomSecretsSession>().refreshAgeSettings();
       }
-      if (mounted) setState(() => _agesMessage = 'Saved.');
+      if (mounted) {
+        setState(() {
+          _agesSaved = true;
+          _agesError = null;
+        });
+      }
       await _load();
     } on TomSecretsAdminException catch (e) {
       if (mounted) {
-        setState(() => _agesMessage = tomSecretsDescribeAdminError(e));
+        setState(() {
+          _agesSaved = false;
+          _agesError = tomSecretsDescribeAdminError(e);
+        });
       }
     }
   }
 
+  /// The text [key] of the element [id] (a `Section`), read under the
+  /// current scope (call it in `buildContent`).
+  String _sectionText(String id, String key) =>
+      TomCtr.text(TomCtr.resolvePath(id, TomScope.current), key);
+
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final theme = Theme.of(context);
     final keys = _keys;
+    // A message of the service (data, tsm_i18n9).
     if (_error != null) return Center(child: TomSecretsErrorText(_error!));
     if (keys == null) return const Center(child: CircularProgressIndicator());
     return ListView(
@@ -314,36 +369,38 @@ class _KeysState extends State<TomSecretsKeysView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_pending.isNotEmpty || _finishMessage != null)
+                if (_pending.isNotEmpty ||
+                    _rekeyed != null ||
+                    _finishError != null)
                   _pendingBanner(context),
                 if (_pairsMessage != null)
                   Card(
                     child: Padding(
                       padding: EdgeInsets.all(TomSecretsSpacing.m),
+                      // What the service answered (data).
                       child: Text(
                         _pairsMessage!,
                         key: const Key('tsm-pairs-message'),
                       ),
                     ),
                   ),
-                tomSecretsInScopeOf(
-                  context,
-                  () => TomSecretsGitHubSignInSection(),
-                ),
+                TomSecretsGitHubSignInSection(),
                 TomSecretsSection(
-                  title: 'Keys and their dates',
+                  title: _sectionText('keys.list.keysSection', 'title'),
                   copyable: true,
                   icon: Icons.key_rounded,
-                  trailing: IconButton(
-                    tooltip: 'Read again',
+                  trailing: TomIconButton(
+                    tomId: 'keys.list.reloadIconButton',
                     iconSize: 18,
                     icon: const Icon(Icons.refresh),
-                    onPressed: () => unawaited(_load()),
+                    onPressed: _actions.trigger(
+                      'keys.list.reloadIconButton',
+                      _load,
+                    ),
                   ),
                   children: [
-                    Text(
-                      'The product only reminds; a key is never rotated by '
-                      'itself.',
+                    TomText(
+                      tomId: 'keys.list.remindOnlyText',
                       style: theme.textTheme.bodySmall,
                     ),
                     if (keys.isEmpty)
@@ -351,7 +408,7 @@ class _KeysState extends State<TomSecretsKeysView> {
                         padding: EdgeInsets.symmetric(
                           vertical: TomSecretsSpacing.m,
                         ),
-                        child: Text('No key has a date yet.'),
+                        child: TomText(tomId: 'keys.list.noneText'),
                       ),
                     for (final k in keys) _keyRow(context, k),
                   ],
@@ -402,16 +459,6 @@ class _KeysState extends State<TomSecretsKeysView> {
         : k.reminding
         ? theme.colorScheme.tertiary
         : theme.colorScheme.primary;
-    final left = k.expired
-        ? 'expired ${-k.daysLeft} days ago'
-        : k.daysLeft == 0
-        ? 'due today'
-        : '${k.daysLeft} days left';
-    final rotation = switch (k.kind) {
-      'github_token' => 'Renew…',
-      'certificate' || 'pgp_key' || 'secret_age' => 'Open the entry',
-      _ => 'Rotate…',
-    };
     return ListTile(
       key: Key('tsm-key-${k.key}'),
       dense: true,
@@ -425,64 +472,97 @@ class _KeysState extends State<TomSecretsKeysView> {
         'secret_age' => Icons.hourglass_bottom_rounded,
         _ => Icons.devices_other_outlined,
       }, color: colour),
+      // The key's title as the service names it (data).
       title: Text(k.title, style: const TextStyle(fontWeight: FontWeight.w500)),
-      subtitle: Text(
-        '${k.expiresAt.toLocal().toIso8601String().substring(0, 10)} · $left'
-        '${k.reminding && !k.expired ? ' · reminding' : ''}',
+      subtitle: TomText(
+        tomId: 'keys.list.dueText',
+        params: {
+          'date': k.expiresAt.toLocal().toIso8601String().substring(0, 10),
+          'expired': k.expired,
+          'daysAgo': -k.daysLeft,
+          'dueToday': k.daysLeft == 0,
+          'daysLeft': k.daysLeft,
+          'reminding': k.reminding && !k.expired,
+        },
         style: TextStyle(color: k.expired || k.reminding ? colour : null),
       ),
       trailing: Wrap(
         spacing: TomSecretsSpacing.s,
         children: [
           if (k.kind == 'vault_keys')
-            TextButton(
+            TomTextButton(
+              tomId: 'keys.list.dueDateButton',
               key: Key('tsm-key-due-${k.key}'),
-              onPressed: () => unawaited(_setDue(k)),
-              child: const Text('Due date…'),
+              onPressed: _actions.trigger(
+                'keys.list.dueDateButton',
+                () => _setDue(k),
+              ),
             ),
           if (k.own && (k.kind == 'approver_key' || k.kind == 'link_key'))
-            TextButton(
+            TomTextButton(
+              tomId: 'keys.list.rotatePairsButton',
               key: Key('tsm-key-rotate-${k.key}'),
-              onPressed: () => unawaited(_rotatePairs()),
-              child: Text(rotation),
+              onPressed: _actions.trigger(
+                'keys.list.rotatePairsButton',
+                _rotatePairs,
+              ),
             )
           else if (k.kind == 'github_token')
-            TextButton(
+            TomTextButton(
+              tomId: 'keys.list.renewButton',
               key: Key('tsm-key-renew-${k.key}'),
-              onPressed: () => unawaited(_renew(k.key)),
-              child: Text(rotation),
+              onPressed: _actions.trigger(
+                'keys.list.renewButton',
+                () => _renew(k.key),
+              ),
             )
           else if (k.kind == 'member_key' && k.own)
-            TextButton(
+            TomTextButton(
+              tomId: 'keys.list.rotateMemberKeyButton',
               key: Key('tsm-key-rotate-${k.key}'),
-              onPressed: () => unawaited(_rotateMemberKey()),
-              child: Text(rotation),
+              onPressed: _actions.trigger(
+                'keys.list.rotateMemberKeyButton',
+                _rotateMemberKey,
+              ),
             )
           else if ((k.kind == 'certificate' ||
                   k.kind == 'pgp_key' ||
                   k.kind == 'secret_age') &&
               _typedEntry(k) != null)
-            TextButton(
+            TomTextButton(
+              tomId: 'keys.list.openEntryButton',
               key: Key('tsm-key-open-${k.key}'),
-              onPressed: () {
+              onPressed: _actions.trigger('keys.list.openEntryButton', () {
                 final ref = _typedEntry(k)!;
                 (widget.onOpen ??
                     (r) => context.read<TomSecretsSession>().selectedEntry = r)(
                   ref,
                 );
-              },
-              child: Text(rotation),
+              }),
             )
           else if (k.kind == 'vault_keys' && k.vault != null)
-            TextButton(
+            TomTextButton(
+              tomId: 'keys.list.rotateVaultButton',
               key: Key('tsm-key-rotate-${k.key}'),
-              onPressed: () => unawaited(_rotate(k.vault!)),
-              child: Text(rotation),
+              onPressed: _actions.trigger(
+                'keys.list.rotateVaultButton',
+                () => _rotate(k.vault!),
+              ),
             )
           else
-            Tooltip(
-              message: 'Not available in this version yet',
-              child: TextButton(onPressed: null, child: Text(rotation)),
+            TomTooltip(
+              tomId: 'keys.list.notAvailableTooltip',
+              child: TomTextButton(
+                tomId: switch (k.kind) {
+                  'certificate' ||
+                  'pgp_key' ||
+                  'secret_age' => 'keys.list.openEntryButton',
+                  'approver_key' || 'link_key' => 'keys.list.rotatePairsButton',
+                  'member_key' => 'keys.list.rotateMemberKeyButton',
+                  _ => 'keys.list.rotateVaultButton',
+                },
+                onPressed: null,
+              ),
             ),
         ],
       ),
@@ -491,6 +571,7 @@ class _KeysState extends State<TomSecretsKeysView> {
 
   Widget _pendingBanner(BuildContext context) {
     final theme = Theme.of(context);
+    final rekeyed = _rekeyed;
     return Card(
       key: const Key('tsm-rotate-pending'),
       color: theme.colorScheme.tertiaryContainer,
@@ -501,19 +582,29 @@ class _KeysState extends State<TomSecretsKeysView> {
             const Icon(Icons.sync_problem_outlined),
             SizedBox(width: TomSecretsSpacing.m),
             Expanded(
-              child: Text(
-                _pending.isEmpty
-                    ? _finishMessage!
-                    : 'The rotation of ${_pending.map((p) => p.store).join(', ')} '
-                          'is not finished: the primary holds the new keys, the '
-                          'vault still has its old ones and is served with them.',
-              ),
+              child: _pending.isNotEmpty
+                  ? TomText(
+                      tomId: 'keys.pending.notFinishedText',
+                      params: {
+                        'stores': [for (final p in _pending) p.store],
+                      },
+                    )
+                  : rekeyed != null
+                  ? TomText(
+                      tomId: 'keys.pending.rekeyedText',
+                      params: {'stores': rekeyed},
+                    )
+                  // A message of the service (data, tsm_i18n9).
+                  : Text(_finishError!),
             ),
             if (_pending.isNotEmpty)
-              FilledButton(
+              TomFilledButton(
+                tomId: 'keys.pending.finishButton',
                 key: const Key('tsm-rotate-finish'),
-                onPressed: () => unawaited(_finish()),
-                child: const Text('Finish the rotation'),
+                onPressed: _actions.trigger(
+                  'keys.pending.finishButton',
+                  _finish,
+                ),
               ),
           ],
         ),
@@ -528,12 +619,11 @@ class _KeysState extends State<TomSecretsKeysView> {
     if (primary == null) return const SizedBox.shrink();
     final listed = TomSecretsPrimaryVaults(primary.file).list();
     return TomSecretsSection(
-      title: 'Rotate a vault\'s keys',
+      title: _sectionText('keys.vaults.vaultsSection', 'title'),
       icon: Icons.autorenew_rounded,
       children: [
-        Text(
-          'A new master password, key file or repository key, written into '
-          'the primary and then into the vault.',
+        TomText(
+          tomId: 'keys.vaults.explanationText',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         for (final (store, location) in [
@@ -549,10 +639,17 @@ class _KeysState extends State<TomSecretsKeysView> {
                   ? Icons.enhanced_encryption_outlined
                   : Icons.lock_outline,
             ),
-            title: Text(
-              store == primary.store ? '$store (primary)' : store,
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
+            title: store == primary.store
+                ? TomText(
+                    tomId: 'keys.vaults.primaryText',
+                    params: {'store': store},
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  )
+                // The vault's name (data).
+                : Text(
+                    store,
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  ),
             subtitle: _guidedOf(context, session, store, location),
             trailing: session.guidedRotationOf(store) != null
                 ? null
@@ -560,45 +657,54 @@ class _KeysState extends State<TomSecretsKeysView> {
                     spacing: TomSecretsSpacing.s,
                     children: [
                       if (session.kindOf(store) != TomSecretsVaultKind.shared)
-                        TextButton(
+                        TomTextButton(
+                          tomId: 'keys.vaults.guidedButton',
                           key: Key('tsm-guided-$store'),
-                          onPressed: () => unawaited(_prepareGuided(store)),
-                          child: const Text('Guided rotation…'),
+                          onPressed: _actions.trigger(
+                            'keys.vaults.guidedButton',
+                            () => _prepareGuided(store),
+                          ),
                         ),
-                      TextButton(
+                      TomTextButton(
+                        tomId: 'keys.vaults.rotateButton',
                         key: Key('tsm-rotate-$store'),
-                        onPressed: () => unawaited(_rotate(store)),
-                        child: const Text('Rotate…'),
+                        onPressed: _actions.trigger(
+                          'keys.vaults.rotateButton',
+                          () => _rotate(store),
+                        ),
                       ),
                       // [C] The outer formats.
                       if (session.outerFormatOf(store) == 1)
-                        TextButton(
+                        TomTextButton(
+                          tomId: 'keys.vaults.perDeviceButton',
                           key: Key('tsm-device-keys-$store'),
-                          onPressed: () => unawaited(
-                            tomSecretsShowDeviceKeysDialog(
+                          onPressed: _actions.trigger(
+                            'keys.vaults.perDeviceButton',
+                            () => tomSecretsShowDeviceKeysDialog(
                               context,
                               store,
                               perDevice: true,
                             ),
                           ),
-                          child: const Text('Use per-device keys…'),
                         ),
                       if (session.outerFormatOf(store) == 2)
-                        TextButton(
+                        TomTextButton(
+                          tomId: 'keys.vaults.sharedKeyButton',
                           key: Key('tsm-shared-key-$store'),
-                          onPressed: () => unawaited(
-                            tomSecretsShowDeviceKeysDialog(
+                          onPressed: _actions.trigger(
+                            'keys.vaults.sharedKeyButton',
+                            () => tomSecretsShowDeviceKeysDialog(
                               context,
                               store,
                               perDevice: false,
                             ),
                           ),
-                          child: const Text('Back to the shared key…'),
                         ),
                     ],
                   ),
           ),
         if (_guidedError != null)
+          // A message of the service or the session (data, tsm_i18n9).
           Text(
             _guidedError!,
             key: const Key('tsm-guided-error'),
@@ -617,60 +723,91 @@ class _KeysState extends State<TomSecretsKeysView> {
     String location,
   ) {
     final r = session.guidedRotationOf(store);
+    // The vault's location (data).
     if (r == null) return Text(location, overflow: TextOverflow.ellipsis);
     String day(DateTime d) => d.toLocal().toIso8601String().substring(0, 10);
     final missing = session.guidedRotationMissing(r);
     final due = r.isDueAt(DateTime.now());
-    final what = r.kind == TomSecretsRotationKind.repositoryKey
-        ? 'its repository key'
-        : 'its key file';
+    final repositoryKey = r.kind == TomSecretsRotationKind.repositoryKey;
     return Column(
       key: Key('tsm-guided-running-$store'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(location, overflow: TextOverflow.ellipsis),
-        Text(
-          r.switched == null
-              ? 'A guided rotation of $what, prepared on ${day(r.started)} by '
-                    '${r.by}: the devices take the new key at their next sync.'
-              : 'A guided rotation of $what, switched on ${day(r.switched!)}; '
-                    'the migration period ${due ? 'is over' : 'ends on ${day(r.endsAt)}'}.',
-        ),
-        Text(
-          missing.isEmpty
-              ? 'Every paired device holds the new key.'
-              : 'Still without the new key: '
-                    '${missing.map((m) => m.device).join(', ')}.',
-          key: Key('tsm-guided-missing-$store'),
-        ),
+        if (r.switched case final switched?)
+          TomText(
+            tomId: 'keys.vaults.guidedSwitchedText',
+            params: {
+              'repositoryKey': repositoryKey,
+              'switched': day(switched),
+              'over': due,
+              'ends': day(r.endsAt),
+            },
+          )
+        else
+          TomText(
+            tomId: 'keys.vaults.guidedPreparedText',
+            params: {
+              'repositoryKey': repositoryKey,
+              'started': day(r.started),
+              'by': r.by,
+            },
+          ),
+        if (missing.isEmpty)
+          TomText(
+            tomId: 'keys.vaults.allHoldText',
+            key: Key('tsm-guided-missing-$store'),
+          )
+        else
+          TomText(
+            tomId: 'keys.vaults.stillMissingText',
+            key: Key('tsm-guided-missing-$store'),
+            params: {
+              'devices': [for (final m in missing) m.device],
+            },
+          ),
         Wrap(
           spacing: 8,
           children: [
             if (r.switched == null) ...[
-              FilledButton.tonal(
+              TomFilledButton(
+                tomId: 'keys.vaults.switchButton',
                 key: Key('tsm-guided-switch-$store'),
-                onPressed: () => unawaited(_switchGuided(store)),
-                child: const Text('Switch'),
+                tonal: true,
+                onPressed: _actions.trigger(
+                  'keys.vaults.switchButton',
+                  () => _switchGuided(store),
+                ),
               ),
-              TextButton(
+              TomTextButton(
+                tomId: 'keys.vaults.cancelGuidedButton',
                 key: Key('tsm-guided-cancel-$store'),
-                onPressed: () => unawaited(_cancelGuided(store)),
-                child: const Text('Cancel'),
+                onPressed: _actions.trigger(
+                  'keys.vaults.cancelGuidedButton',
+                  () => _cancelGuided(store),
+                ),
               ),
             ] else ...[
-              FilledButton.tonal(
+              TomFilledButton(
+                tomId: 'keys.vaults.finishButton',
                 key: Key('tsm-guided-finish-$store'),
+                tonal: true,
                 onPressed: due
-                    ? () => unawaited(_finishGuided(store, early: false))
+                    ? _actions.trigger(
+                        'keys.vaults.finishButton',
+                        () => _finishGuided(store, early: false),
+                      )
                     : null,
-                child: const Text('Finish'),
               ),
-              TextButton(
+              TomTextButton(
+                tomId: 'keys.vaults.finishNowButton',
                 key: Key('tsm-guided-finish-now-$store'),
                 onPressed: due
                     ? null
-                    : () => unawaited(_finishGuided(store, early: true)),
-                child: const Text('Finish now'),
+                    : _actions.trigger(
+                        'keys.vaults.finishNowButton',
+                        () => _finishGuided(store, early: true),
+                      ),
               ),
             ],
           ],
@@ -708,62 +845,65 @@ class _KeysState extends State<TomSecretsKeysView> {
     final outer = location.endsWith(tomSecretsOuterSuffix);
     var keyFile = true;
     var repositoryKey = false;
-    final go = await showDialog<bool>(
+    final go = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialog) => AlertDialog(
-          key: const Key('tsm-guided-dialog'),
-          title: Text('A guided rotation of $store'),
-          content: SizedBox(
-            width: 480,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'The new key is written beside the old one into the '
-                  'primary; nothing is re-encrypted yet. Your devices take it '
-                  'at their next sync, and the Keys screen lists those that '
-                  'have not. Then Switch re-keys the vault; after 14 days, or '
-                  'with Finish now, the old key goes and the history is cut.',
-                ),
-                CheckboxListTile(
-                  key: const Key('tsm-guided-key-file'),
-                  value: keyFile,
-                  title: const Text('A new key file'),
-                  onChanged: (v) => setDialog(() => keyFile = v ?? false),
-                ),
-                if (outer)
-                  CheckboxListTile(
-                    key: const Key('tsm-guided-repository-key'),
-                    value: repositoryKey,
-                    title: const Text('A new repository key'),
-                    subtitle: const Text(
-                      'Alone, the file keeps the old key\'s slot until the '
-                      'finish, so a device without the new key still reads '
-                      'it.',
+      builder: (_) {
+        // The StatefulBuilder builds later, outside the dialog's scope.
+        final scope = ScopeCapture();
+        return StatefulBuilder(
+          builder: scope.wrap2((BuildContext context, StateSetter setDialog) {
+            final actions = TomSecretsActions();
+            return TomAlertDialog(
+              tomId: 'keys.guided.guidedDialog',
+              params: {'store': store},
+              key: const Key('tsm-guided-dialog'),
+              content: SizedBox(
+                width: 480,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TomText(tomId: 'keys.guided.explanationText'),
+                    TomCheckboxListTile(
+                      tomId: 'keys.guided.keyFileCheckbox',
+                      key: const Key('tsm-guided-key-file'),
+                      value: keyFile,
+                      onChanged: (v) => setDialog(() => keyFile = v ?? false),
                     ),
-                    onChanged: (v) =>
-                        setDialog(() => repositoryKey = v ?? false),
+                    if (outer)
+                      TomCheckboxListTile(
+                        tomId: 'keys.guided.repositoryKeyCheckbox',
+                        key: const Key('tsm-guided-repository-key'),
+                        value: repositoryKey,
+                        onChanged: (v) =>
+                            setDialog(() => repositoryKey = v ?? false),
+                      ),
+                  ],
+                ),
+              ),
+              actions: [
+                TomTextButton(
+                  tomId: 'common.cancelButton',
+                  onPressed: actions.trigger(
+                    'common.cancelButton',
+                    () => Navigator.pop(context, false),
                   ),
+                ),
+                TomFilledButton(
+                  tomId: 'keys.guided.prepareButton',
+                  key: const Key('tsm-guided-go'),
+                  onPressed: keyFile || repositoryKey
+                      ? actions.trigger(
+                          'keys.guided.prepareButton',
+                          () => Navigator.pop(context, true),
+                        )
+                      : null,
+                ),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              key: const Key('tsm-guided-go'),
-              onPressed: keyFile || repositoryKey
-                  ? () => Navigator.pop(context, true)
-                  : null,
-              child: const Text('Prepare'),
-            ),
-          ],
-        ),
-      ),
+            );
+          }),
+        );
+      },
     );
     if (go != true || !mounted) return;
     await _guidedStep(
@@ -779,31 +919,40 @@ class _KeysState extends State<TomSecretsKeysView> {
     final session = context.read<TomSecretsSession>();
     final r = session.guidedRotationOf(store);
     final missing = r == null ? const [] : session.guidedRotationMissing(r);
-    final go = await showDialog<bool>(
+    final go = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Switch $store to the new key?'),
-        content: Text(
-          missing.isEmpty
-              ? 'Every paired device holds the new key. The vault is re-keyed '
-                    'now.'
-              : 'Still without the new key: '
-                    '${missing.map((m) => m.device).join(', ')}. After the '
-                    'switch they read their copy under the old key (or the '
-                    'two-slot file) until they sync, and write nothing.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Not yet'),
-          ),
-          FilledButton(
-            key: const Key('tsm-guided-switch-go'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Switch'),
-          ),
-        ],
-      ),
+      builder: (dialog) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'keys.switchGuided.switchDialog',
+          params: {'store': store},
+          content: missing.isEmpty
+              ? TomText(tomId: 'keys.switchGuided.allHoldText')
+              : TomText(
+                  tomId: 'keys.switchGuided.stillMissingText',
+                  params: {
+                    'devices': [for (final m in missing) m.device],
+                  },
+                ),
+          actions: [
+            TomTextButton(
+              tomId: 'keys.switchGuided.notYetButton',
+              onPressed: actions.trigger(
+                'keys.switchGuided.notYetButton',
+                () => Navigator.pop(dialog, false),
+              ),
+            ),
+            TomFilledButton(
+              tomId: 'keys.switchGuided.switchButton',
+              key: const Key('tsm-guided-switch-go'),
+              onPressed: actions.trigger(
+                'keys.switchGuided.switchButton',
+                () => Navigator.pop(dialog, true),
+              ),
+            ),
+          ],
+        );
+      },
     );
     if (go != true || !mounted) return;
     await _guidedStep(() => session.switchGuidedRotation(store));
@@ -822,51 +971,56 @@ class _KeysState extends State<TomSecretsKeysView> {
     });
     final done = result;
     if (done == null || !mounted) return;
-    await showDialog<void>(
+    await TomDialogs.showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        key: const Key('tsm-guided-finished'),
-        title: Text('The rotation of $store is finished'),
-        content: SizedBox(
-          width: 480,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                done.missing.isEmpty
-                    ? 'Every paired device took the new key.'
-                    : 'These devices never took the new key and open no later '
-                          'version: ${done.missing.map((m) => m.device).join(', ')}. '
-                          'Pair them again.',
-                key: const Key('tsm-guided-finished-missing'),
-              ),
-              if (done.notCompacted.isNotEmpty)
-                Text(
-                  'The history could not be cut now in '
-                  '${done.notCompacted.keys.join(', ')}: compact it later.',
-                ),
-              SizedBox(height: TomSecretsSpacing.s),
-              const Text(
-                'Your emergency sheet names the old keys: replace it.',
-              ),
-              tomSecretsInScopeOf(
-                context,
-                () => TomSecretsEmergencySheetOffer(
-                  sheet: session.emergencySheet,
-                ),
-              ),
-            ],
+      builder: (dialog) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'keys.guidedFinished.finishedDialog',
+          params: {'store': store},
+          key: const Key('tsm-guided-finished'),
+          content: SizedBox(
+            width: 480,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (done.missing.isEmpty)
+                  TomText(
+                    tomId: 'keys.guidedFinished.allTookText',
+                    key: const Key('tsm-guided-finished-missing'),
+                  )
+                else
+                  TomText(
+                    tomId: 'keys.guidedFinished.neverTookText',
+                    key: const Key('tsm-guided-finished-missing'),
+                    params: {
+                      'devices': [for (final m in done.missing) m.device],
+                    },
+                  ),
+                if (done.notCompacted.isNotEmpty)
+                  TomText(
+                    tomId: 'keys.guidedFinished.notCutText',
+                    params: {'repositories': done.notCompacted.keys.toList()},
+                  ),
+                SizedBox(height: TomSecretsSpacing.s),
+                TomText(tomId: 'keys.guidedFinished.replaceSheetText'),
+                TomSecretsEmergencySheetOffer(sheet: session.emergencySheet),
+              ],
+            ),
           ),
-        ),
-        actions: [
-          FilledButton(
-            key: const Key('tsm-guided-finished-close'),
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
+          actions: [
+            TomFilledButton(
+              tomId: 'common.closeButton',
+              key: const Key('tsm-guided-finished-close'),
+              onPressed: actions.trigger(
+                'common.closeButton',
+                () => Navigator.pop(dialog),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -876,21 +1030,30 @@ class _KeysState extends State<TomSecretsKeysView> {
         _draft[key] is int ? _draft[key]! as int : fallback;
     void set(String key, int v) => setState(() {
       _draft = {..._draft, key: v};
-      _agesMessage = null;
+      _agesSaved = false;
+      _agesError = null;
     });
-    Widget number(String key, String label, int fallback, int min, int max) {
+    // [labelId]: the row's `Text` element.
+    Widget number(String key, String labelId, int fallback, int min, int max) {
       final v = value(key, fallback);
       return Row(
         children: [
-          Expanded(child: Text(label)),
-          IconButton(
+          Expanded(child: TomText(tomId: labelId)),
+          TomIconButton(
+            tomId: 'keys.ages.lessIconButton',
             iconSize: 18,
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.remove),
-            onPressed: v <= min ? null : () => set(key, v - 1),
+            onPressed: v <= min
+                ? null
+                : _actions.trigger(
+                    'keys.ages.lessIconButton',
+                    () => set(key, v - 1),
+                  ),
           ),
           SizedBox(
             width: 44,
+            // The number (data).
             child: Text(
               '$v',
               key: Key('tsm-ages-$key'),
@@ -898,108 +1061,94 @@ class _KeysState extends State<TomSecretsKeysView> {
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
-          IconButton(
+          TomIconButton(
+            tomId: 'keys.ages.moreIconButton',
             key: Key('tsm-ages-$key-more'),
             iconSize: 18,
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.add),
-            onPressed: v >= max ? null : () => set(key, v + 1),
+            onPressed: v >= max
+                ? null
+                : _actions.trigger(
+                    'keys.ages.moreIconButton',
+                    () => set(key, v + 1),
+                  ),
           ),
         ],
       );
     }
 
     return TomSecretsSection(
-      title: 'Rotation ages and reminders (this machine)',
+      title: _sectionText('keys.ages.agesSection', 'title'),
       copyable: true,
       icon: Icons.schedule_rounded,
       children: [
         number(
           'keyExpiryWarningDays',
-          'Days before a GitHub token expires that its reminders start',
+          'keys.ages.tokenWarningText',
           14,
           1,
           365,
         ),
-        number(
-          'otherKeyWarningDays',
-          'Days before any other key is due that its reminders start',
-          30,
-          1,
-          365,
-        ),
-        number(
-          'keyPairAgeMonths',
-          'Rotation age of the approver and approval-link key pairs, months',
-          24,
-          1,
-          120,
-        ),
-        number(
-          'memberKeyAgeMonths',
-          'Rotation age of your member key (shared vaults), months',
-          24,
-          1,
-          120,
-        ),
+        number('otherKeyWarningDays', 'keys.ages.otherWarningText', 30, 1, 365),
+        number('keyPairAgeMonths', 'keys.ages.keyPairAgeText', 24, 1, 120),
+        number('memberKeyAgeMonths', 'keys.ages.memberKeyAgeText', 24, 1, 120),
         number(
           'primaryKeyAgeMonths',
-          'Rotation age a new key of the primary vault gets, months',
+          'keys.ages.primaryKeyAgeText',
           24,
           1,
           120,
         ),
-        number(
-          'vaultKeyAgeMonths',
-          'Rotation age a new key of every other vault gets, months',
-          12,
-          1,
-          120,
-        ),
+        number('vaultKeyAgeMonths', 'keys.ages.vaultKeyAgeText', 12, 1, 120),
         // The secrets programs use (tsm_vuln28): shortens every system
         // vault's maximum age on this machine, never lengthens one.
         Row(
           children: [
-            const Expanded(
-              child: Text(
-                'Maximum age of a system secret on this machine, days '
-                '(empty: each vault\'s own, 365 by default)',
-              ),
-            ),
+            Expanded(child: TomText(tomId: 'keys.ages.secretMaxAgeText')),
             SizedBox(
               width: 96,
-              child: TextFormField(
-                key: const Key('tsm-keys-secret-max-age'),
-                initialValue: '${_draft['secretMaxAgeDays'] ?? ''}',
-                keyboardType: TextInputType.number,
-                onChanged: (text) => setState(() {
-                  final days = tomSecretsMaxAgeDaysOf(text);
-                  _draft = {..._draft}..remove('secretMaxAgeDays');
-                  if (days != null) {
-                    _draft['secretMaxAgeDays'] = days.clamp(1, 3650);
-                  }
-                }),
+              // A field without a label: the text beside it names it.
+              child: tomSecretsGraded(
+                context,
+                'keys.ages.secretMaxAgeField',
+                () => TextFormField(
+                  key: const Key('tsm-keys-secret-max-age'),
+                  initialValue: '${_draft['secretMaxAgeDays'] ?? ''}',
+                  keyboardType: TextInputType.number,
+                  onChanged: (text) => setState(() {
+                    final days = tomSecretsMaxAgeDaysOf(text);
+                    _draft = {..._draft}..remove('secretMaxAgeDays');
+                    if (days != null) {
+                      _draft['secretMaxAgeDays'] = days.clamp(1, 3650);
+                    }
+                  }),
+                ),
               ),
             ),
           ],
         ),
-        Text(
-          'Then 7 days and 1 day before, and once a day once a key is due; '
-          'a system secret\'s age from 30 days before, once a week. '
-          'A vault\'s keys have their own due date above.',
+        TomText(
+          tomId: 'keys.ages.remindersText',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         SizedBox(height: TomSecretsSpacing.s),
         Row(
           children: [
-            FilledButton(
+            TomFilledButton(
+              tomId: 'common.saveButton',
               key: const Key('tsm-ages-save'),
-              onPressed: () => unawaited(_saveAges()),
-              child: const Text('Save'),
+              onPressed: _actions.trigger('common.saveButton', _saveAges),
             ),
             SizedBox(width: TomSecretsSpacing.m),
-            if (_agesMessage != null)
-              Text(_agesMessage!, key: const Key('tsm-ages-message')),
+            if (_agesSaved)
+              TomText(
+                tomId: 'keys.ages.savedText',
+                key: const Key('tsm-ages-message'),
+              )
+            else if (_agesError != null)
+              // A message of the service (data, tsm_i18n9).
+              Text(_agesError!, key: const Key('tsm-ages-message')),
           ],
         ),
       ],

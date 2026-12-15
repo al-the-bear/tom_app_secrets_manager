@@ -154,13 +154,16 @@ void main() {
   });
 
   test('a server\'s hardening warnings in words', () {
+    String text(List<String> warnings) => inPackage(
+      () => tomSecretsText(tomSecretsHardeningWarningText(warnings)),
+    );
     expect(
-      tomSecretsHardeningWarningText(['memory_lock', 'swap']),
+      text(['memory_lock', 'swap']),
       'Hardening: memory not locked (LimitMEMLOCK=infinity), unencrypted '
       'swap',
     );
     expect(
-      tomSecretsHardeningWarningText(['core_dumps', 'attach', 'other']),
+      text(['core_dumps', 'attach', 'other']),
       'Hardening: core dumps on, other processes may attach, other',
     );
   });

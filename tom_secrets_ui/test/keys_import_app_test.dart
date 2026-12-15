@@ -17,7 +17,9 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/auth.dart';
 import 'support/scope.dart';
+import 'support/texts.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -121,11 +123,16 @@ void main() {
     }
   }
 
-  Future<void> unlocked(WidgetTester tester) async {
+  Future<void> unlocked(
+    WidgetTester tester, {
+    String scopePath = 'tom_secrets_ui',
+  }) async {
     tester.view.physicalSize = const Size(1700, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
+    await tester.pumpWidget(
+      inScopePath(scopePath, () => TomSecretsApp(host: host)),
+    );
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -302,7 +309,7 @@ void main() {
       await wait(tester);
       final titles = tester
           .widgetList<ListTile>(find.byType(ListTile))
-          .map((t) => (t.title as Text?)?.data)
+          .map((t) => t.title is Text ? (t.title! as Text).data : null)
           .where(
             (t) =>
                 t != null &&
@@ -372,6 +379,76 @@ void main() {
       await tester.pumpAndSettle();
       await wait(tester);
       expect(find.byKey(const Key('tsm-keys')), findsOneWidget);
+    });
+  });
+
+  group('texts and grades (tsm_i18n7)', () {
+    Finder absorbedAround(Finder finder) => find.ancestor(
+      of: finder,
+      matching: find.byWidgetPredicate(
+        (w) => w is AbsorbPointer && w.absorbing,
+      ),
+    );
+
+    Future<void> keysScreen(WidgetTester tester, {String? scopePath}) async {
+      if (scopePath == null) {
+        await unlocked(tester);
+      } else {
+        await unlocked(tester, scopePath: scopePath);
+      }
+      await tester.tap(find.text('Keys'));
+      await tester.pumpAndSettle();
+      await wait(tester);
+    }
+
+    testWidgets('the Keys screen mounted under another scope reads its '
+        'texts there', (tester) async {
+      installTexts(at: ['a.b']);
+      service.keys = [_key('vault_keys', 'vault-keys:team', 5, vault: 'team')];
+      await keysScreen(tester, scopePath: 'a.b');
+      expect(find.byKey(const Key('tsm-keys')), findsOneWidget);
+      expect(find.text('Keys and their dates'), findsOneWidget);
+      expect(find.text("Rotate a vault's keys"), findsOneWidget);
+      expect(find.textContaining('5 days left · reminding'), findsOneWidget);
+      expect(
+        absorbedAround(find.byKey(const Key('tsm-keys-secret-max-age'))),
+        findsNothing,
+      );
+    });
+
+    testWidgets("a policy hides a vault key's Rotate, makes the maximum age "
+        'read-only and refuses finishing a rotation', (tester) async {
+      await installPolicy({
+        'tom_secrets_ui.keys.list.rotateVaultButton': 'none',
+        'tom_secrets_ui.keys.ages.secretMaxAgeField': 'read',
+        'tom_secrets_ui.keys.pending.finishButton': 'none',
+      });
+      service.keys = [_key('vault_keys', 'vault-keys:team', 5, vault: 'team')];
+      await keysScreen(tester);
+      expect(find.byKey(const Key('tsm-key-vault-keys:team')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('tsm-key-vault-keys:team')),
+          matching: find.text('Due date…'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('tsm-key-vault-keys:team')),
+          matching: find.text('Rotate…'),
+        ),
+        findsNothing,
+      );
+      expect(
+        absorbedAround(find.byKey(const Key('tsm-keys-secret-max-age'))),
+        findsWidgets,
+      );
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('keys.pending.finishButton', () => ran = true)();
+      expect(ran, isFalse);
     });
   });
 

@@ -15,6 +15,7 @@ import 'dart:typed_data';
 
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomScope, TomTexts;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 /// What a key on the sheet is.
@@ -55,22 +56,37 @@ final class TomSecretsSheetKey {
   /// What the QR code holds: the `.keyx` file's text, or the key in base64.
   final String qrText;
 
-  /// Its title on the sheet.
-  String get title => switch (kind) {
-    TomSecretsSheetKeyKind.keyFile => 'Key file $keyId',
-    TomSecretsSheetKeyKind.repositoryKey => 'Repository key $keyId',
-    TomSecretsSheetKeyKind.recoveryKey => 'Recovery key $keyId',
+  /// Its title on the sheet, in [texts] (the sheet's,
+  /// [TomSecretsEmergencySheet.keyTitle]).
+  String titleIn(TomTexts texts) => switch (kind) {
+    TomSecretsSheetKeyKind.keyFile => texts.text(
+      'emergencySheet.keyFileTitleMessage.text',
+      params: {'keyId': keyId},
+    ),
+    TomSecretsSheetKeyKind.repositoryKey => texts.text(
+      'emergencySheet.repositoryKeyTitleMessage.text',
+      params: {'keyId': keyId},
+    ),
+    TomSecretsSheetKeyKind.recoveryKey => texts.text(
+      'emergencySheet.recoveryKeyTitleMessage.text',
+      params: {'keyId': keyId},
+    ),
   };
 
-  /// How to restore it from the code.
-  String get restore => switch (kind) {
-    TomSecretsSheetKeyKind.keyFile =>
-      'Scan the code and save its text as a .keyx file.',
-    TomSecretsSheetKeyKind.repositoryKey =>
-      'Scan the code: the text is the repository key (base64).',
-    TomSecretsSheetKeyKind.recoveryKey =>
-      'Scan the code: the text is the recovery key (base64); give it where '
-          'the repository key is asked for. It is printed only on this sheet.',
+  /// How to restore it from the code, in [texts] (the sheet's,
+  /// [TomSecretsEmergencySheet.keyRestore]).
+  String restoreIn(TomTexts texts) => switch (kind) {
+    TomSecretsSheetKeyKind.keyFile => texts.text(
+      'emergencySheet.keyFileRestoreMessage.text',
+    ),
+    TomSecretsSheetKeyKind.repositoryKey => texts.text(
+      'emergencySheet.repositoryKeyRestoreMessage.text',
+    ),
+    // Two sentences, one entry each.
+    TomSecretsSheetKeyKind.recoveryKey => [
+      texts.text('emergencySheet.recoveryKeyRestoreMessage.text'),
+      texts.text('emergencySheet.printedOnlyHereMessage.text'),
+    ].join(' '),
   };
 }
 
@@ -121,13 +137,14 @@ final class TomSecretsSheetVault {
   String get format =>
       outer ? '.kdbx.tsmx (KDBX 4 in the TSMX outer layer)' : '.kdbx (KDBX 4)';
 
-  /// Its outer cipher in words.
-  String get cipherName => !outer
+  /// Its outer cipher in words, as the sheet prints it in [texts] (a cipher
+  /// this machine did not read: a text).
+  String cipherNameIn(TomTexts texts) => !outer
       ? '-'
       : switch (cipher) {
           TomSecretsOuterCipher.xchacha20Poly1305 => 'XChaCha20-Poly1305',
           TomSecretsOuterCipher.aes256Gcm => 'AES-256-GCM',
-          null => 'not read on this machine',
+          null => texts.text('emergencySheet.cipherNotReadMessage.text'),
         };
 }
 
@@ -138,19 +155,22 @@ String _folderOf(String path) {
 
 /// The emergency sheet of a primary vault.
 final class TomSecretsEmergencySheet {
-  /// A sheet of [vaults] (the primary first) and [keys], made at [created].
-  const TomSecretsEmergencySheet({
+  /// A sheet of [vaults] (the primary first) and [keys], made at [created],
+  /// whose texts are read under [scope] (default: the scope current now).
+  TomSecretsEmergencySheet({
     required this.vaults,
     required this.keys,
     required this.created,
-  });
+    TomScope? scope,
+  }) : scope = scope ?? TomScope.current;
 
   /// The sheet of the primary [primaryName] at [primaryLocator] with its
   /// [primaryKeyFile] (the `.keyx` bytes), [primaryOuterKey] (base64) and
   /// [primaryCipher], and the further vaults it lists ([listed]: only their
   /// locators, key files and outer keys are read, never a password), with
   /// the outer cipher of each file this machine read ([ciphers], by store).
-  /// A repository key several vaults share is printed once.
+  /// A repository key several vaults share is printed once. Its texts are
+  /// read under [scope] (default: the scope current now).
   factory TomSecretsEmergencySheet.of({
     required String primaryName,
     required String primaryLocator,
@@ -161,6 +181,7 @@ final class TomSecretsEmergencySheet {
     Map<String, TomSecretsOuterCipher?> ciphers = const {},
     Map<String, TomSecretsSlotKeyPair> recoveryKeys = const {},
     DateTime? created,
+    TomScope? scope,
   }) {
     final keys = <String, TomSecretsSheetKey>{};
     String? keyFile(String vault, List<int>? bytes) {
@@ -232,6 +253,7 @@ final class TomSecretsEmergencySheet {
       vaults: vaults,
       keys: keys.values.toList(),
       created: (created ?? DateTime.now()).toUtc(),
+      scope: scope ?? TomScope.current,
     );
   }
 
@@ -261,61 +283,151 @@ final class TomSecretsEmergencySheet {
   /// When it was made (UTC).
   final DateTime created;
 
+  /// The scope its texts are read under: the one it was made in.
+  final TomScope scope;
+
   /// The primary's store name.
   String get primaryName => vaults.first.name;
 
   /// The file name it is saved under.
   String get fileName => '$primaryName-emergency-sheet.pdf';
 
+  /// The date it was made, as the sheet prints it.
+  String get _date => created.toIso8601String().substring(0, 10);
+
+  /// [vault]'s outer cipher in words, as the sheet prints it.
+  String vaultCipher(TomSecretsSheetVault vault) =>
+      scope.runInScope(() => vault.cipherNameIn(TomTexts()));
+
+  /// [key]'s title on the sheet.
+  String keyTitle(TomSecretsSheetKey key) =>
+      scope.runInScope(() => key.titleIn(TomTexts()));
+
+  /// How to restore [key] from its code, as the sheet says it.
+  String keyRestore(TomSecretsSheetKey key) =>
+      scope.runInScope(() => key.restoreIn(TomTexts()));
+
   /// The sheet's text, line by line, as the page prints it (without the
   /// QR codes' contents).
-  List<String> get lines => [
-    'Emergency sheet: $primaryName',
-    'Made ${created.toIso8601String().substring(0, 10)}',
-    'Master password: ______________________________ (write it by hand)',
-    for (final v in vaults) ...[
-      '${v.primary ? 'Primary vault' : 'Vault'} ${v.name}: ${v.locator}',
-      'Repository: ${v.repository}',
-      'Format: ${v.format}',
-      'Outer cipher: ${v.cipherName}',
-      'Key file: ${v.keyFileId ?? 'none'}',
-      'Repository key: ${v.repositoryKeyId ?? 'none'}',
-    ],
-    for (final k in keys) ...[
-      k.title,
-      'Opens: ${k.usedBy.join(', ')}',
-      k.restore,
-    ],
-  ];
+  List<String> get lines => scope.runInScope(() {
+    final t = TomTexts();
+    return [
+      t.text('emergencySheet.titleMessage.text', params: {'name': primaryName}),
+      t.text('emergencySheet.madeMessage.text', params: {'date': _date}),
+      t.text('emergencySheet.masterPasswordLineMessage.text'),
+      for (final v in vaults) ...[
+        t.text(
+          'emergencySheet.vaultLineMessage.text',
+          params: {'primary': v.primary, 'name': v.name, 'locator': v.locator},
+        ),
+        t.text(
+          'emergencySheet.repositoryLineMessage.text',
+          params: {'repository': v.repository},
+        ),
+        t.text(
+          'emergencySheet.formatLineMessage.text',
+          params: {'format': v.format},
+        ),
+        t.text(
+          'emergencySheet.cipherLineMessage.text',
+          params: {'cipher': v.cipherNameIn(t)},
+        ),
+        t.text(
+          'emergencySheet.keyFileLineMessage.text',
+          params: {'keyId': v.keyFileId},
+        ),
+        t.text(
+          'emergencySheet.repositoryKeyLineMessage.text',
+          params: {'keyId': v.repositoryKeyId},
+        ),
+      ],
+      for (final k in keys) ...[
+        k.titleIn(t),
+        t.text(
+          'emergencySheet.opensMessage.text',
+          params: {'vaults': k.usedBy},
+        ),
+        k.restoreIn(t),
+      ],
+    ];
+  });
 
   /// The sheet as a PDF (A4); [compress] off writes its text readable in
   /// the file, for tests.
-  Future<Uint8List> toPdf({bool compress = true}) async {
+  Future<Uint8List> toPdf({bool compress = true}) =>
+      scope.runInScope(() => _pdf(TomTexts(), compress: compress));
+
+  Future<Uint8List> _pdf(TomTexts t, {required bool compress}) async {
+    String text(String id, [Map<String, Object?>? params]) =>
+        t.text(id, params: params);
+    final title = text('emergencySheet.titleMessage.text', {
+      'name': primaryName,
+    });
+    final none = text('emergencySheet.noneMessage.text');
     final doc = pw.Document(
       compress: compress,
-      title: 'Emergency sheet: $primaryName',
+      title: title,
       author: 'Tom Secrets Manager',
     );
     final small = const pw.TextStyle(fontSize: 8);
     final bold = pw.TextStyle(fontWeight: pw.FontWeight.bold);
+    // Resolved here, in the sheet's scope: the page's build runs later.
+    final made = [
+      text('emergencySheet.madeByMessage.text', {'date': _date}),
+      text('emergencySheet.keepOfflineMessage.text'),
+      text('emergencySheet.opensEveryVaultMessage.text'),
+    ].join(' ');
+    final masterPassword = text('emergencySheet.masterPasswordMessage.text');
+    final byHand = text('emergencySheet.writeByHandMessage.text');
+    final vaultsHeading = text('emergencySheet.vaultsMessage.text');
+    final headers = [
+      text('emergencySheet.vaultColumnMessage.text'),
+      text('emergencySheet.locatorColumnMessage.text'),
+      text('emergencySheet.repositoryColumnMessage.text'),
+      text('emergencySheet.formatColumnMessage.text'),
+      text('emergencySheet.cipherColumnMessage.text'),
+      text('emergencySheet.keyFileColumnMessage.text'),
+      text('emergencySheet.repositoryKeyColumnMessage.text'),
+    ];
+    final rows = [
+      for (final v in vaults)
+        [
+          v.primary
+              ? text('emergencySheet.primaryVaultMessage.text', {
+                  'name': v.name,
+                })
+              : v.name,
+          v.locator,
+          v.repository,
+          v.outer ? '.kdbx.tsmx' : '.kdbx',
+          v.cipherNameIn(t),
+          v.keyFileId ?? none,
+          v.repositoryKeyId ?? none,
+        ],
+    ];
+    final formats = text('emergencySheet.formatsMessage.text');
+    final keysHeading = text('emergencySheet.keysMessage.text');
+    final keyTexts = [
+      for (final k in keys)
+        (
+          key: k,
+          title: k.titleIn(t),
+          opens: text('emergencySheet.opensMessage.text', {'vaults': k.usedBy}),
+          restore: k.restoreIn(t),
+        ),
+    ];
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(36),
         build: (context) => [
           pw.Text(
-            'Emergency sheet: $primaryName',
+            title,
             style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
           ),
-          pw.Text(
-            'Made ${created.toIso8601String().substring(0, 10)} by the Tom '
-            'Secrets Manager. Keep it offline, where you keep your recovery '
-            'codes. With the master password it opens every vault below on '
-            'a new machine.',
-            style: small,
-          ),
+          pw.Text(made, style: small),
           pw.SizedBox(height: 14),
-          pw.Text('Master password', style: bold),
+          pw.Text(masterPassword, style: bold),
           pw.SizedBox(height: 18),
           pw.Container(
             decoration: const pw.BoxDecoration(
@@ -323,9 +435,9 @@ final class TomSecretsEmergencySheet {
             ),
             height: 1,
           ),
-          pw.Text('Write it by hand; it is never printed.', style: small),
+          pw.Text(byHand, style: small),
           pw.SizedBox(height: 14),
-          pw.Text('Vaults', style: bold),
+          pw.Text(vaultsHeading, style: bold),
           pw.SizedBox(height: 4),
           pw.TableHelper.fromTextArray(
             cellStyle: small,
@@ -333,55 +445,31 @@ final class TomSecretsEmergencySheet {
               fontSize: 8,
               fontWeight: pw.FontWeight.bold,
             ),
-            headers: [
-              'Vault',
-              'Locator',
-              'Repository',
-              'Format',
-              'Outer cipher',
-              'Key file',
-              'Repository key',
-            ],
-            data: [
-              for (final v in vaults)
-                [
-                  v.primary ? '${v.name} (primary)' : v.name,
-                  v.locator,
-                  v.repository,
-                  v.outer ? '.kdbx.tsmx' : '.kdbx',
-                  v.cipherName,
-                  v.keyFileId ?? 'none',
-                  v.repositoryKeyId ?? 'none',
-                ],
-            ],
+            headers: headers,
+            data: rows,
           ),
           pw.SizedBox(height: 6),
-          pw.Text(
-            'A .kdbx.tsmx file is a KDBX 4 vault inside the TSMX outer layer, '
-            'encrypted under its repository key with the cipher named; a '
-            '.kdbx file is a plain KDBX 4 vault.',
-            style: small,
-          ),
+          pw.Text(formats, style: small),
           if (keys.isNotEmpty) ...[
             pw.SizedBox(height: 14),
-            pw.Text('Keys', style: bold),
+            pw.Text(keysHeading, style: bold),
             pw.SizedBox(height: 6),
             pw.Wrap(
               spacing: 18,
               runSpacing: 18,
               children: [
-                for (final k in keys)
+                for (final k in keyTexts)
                   pw.SizedBox(
                     width: 240,
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
                         pw.Text(k.title, style: bold),
-                        pw.Text('Opens: ${k.usedBy.join(', ')}', style: small),
+                        pw.Text(k.opens, style: small),
                         pw.SizedBox(height: 4),
                         pw.BarcodeWidget(
                           barcode: pw.Barcode.qrCode(),
-                          data: k.qrText,
+                          data: k.key.qrText,
                           width: 150,
                           height: 150,
                         ),

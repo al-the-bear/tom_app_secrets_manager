@@ -601,13 +601,19 @@ The screens are moving onto Tom Core's text resources and UI authorization
   Environments, Conflicts and the quick-access popup; the approval and
   device-change prompts, Clients (approvals, allow list, pre-approval,
   approval code, audit, waiting on a server), Grants, Alerts, Proposals,
-  Health and the development checks. The entry types' names
+  Health and the development checks; Keys with its rotation, token-renewal
+  and device-key dialogs, Pairing with a paired host's settings (one element
+  per setting key, `hostSettings.<key>Field`: `tsm` keeps the client
+  package's labels), Sharing with the shared vaults, the share dialogs and
+  the relays, and the emergency sheet's text and PDF (read under the scope
+  the sheet was made in, `TomSecretsEmergencySheet.scope`). The entry types' names
   and the standard field names are shared texts (`common.entryTypes`,
   `common.fields`; `tomSecretsTypeNameId`); the KDBX field keys written into
   vaults stay as they are. The other screens move
   in the following steps; until then a moved widget they construct is wrapped
   in `tomSecretsInScopeOf(context, ...)`, which finds the nearest Tom scope.
-- **Texts built in the state layer** (a grant's group, the `tsm get` chain)
+- **Texts built in the state layer** (a grant's group, the `tsm get` chain,
+  a paired host's state and hardening warnings)
   are `TomSecretsTextRef`s (`lib/src/state/text_ref.dart`): a `Message`
   element and its parameters, rendered with `tomSecretsText` where they are
   shown.

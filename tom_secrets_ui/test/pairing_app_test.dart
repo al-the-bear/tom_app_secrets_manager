@@ -26,7 +26,9 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
+import 'support/auth.dart';
 import 'support/scope.dart';
+import 'support/texts.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -91,11 +93,16 @@ void main() {
     }
   }
 
-  Future<void> pairingScreen(WidgetTester tester) async {
+  Future<void> pairingScreen(
+    WidgetTester tester, {
+    String scopePath = 'tom_secrets_ui',
+  }) async {
     tester.view.physicalSize = const Size(1700, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
+    await tester.pumpWidget(
+      inScopePath(scopePath, () => TomSecretsApp(host: host)),
+    );
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-unlock-passphrase')),
@@ -1213,18 +1220,18 @@ void main() {
           'hostKeys': keys,
           'stores': const [],
         });
+    String text(TomSecretsHostState s) =>
+        inPackage(() => tomSecretsText(tomSecretsHostStateText(s)));
     expect(
-      tomSecretsHostStateText(
-        state({'state': 'unavailable', 'reason': 'missing'}),
-      ),
+      text(state({'state': 'unavailable', 'reason': 'missing'})),
       'Key file unavailable (missing)',
     );
     expect(
-      tomSecretsHostStateText(state({'state': 'refused', 'reason': 'version'})),
+      text(state({'state': 'refused', 'reason': 'version'})),
       'Key file refused (version)',
     );
     expect(
-      tomSecretsHostStateText(
+      text(
         TomSecretsHostState.fromJson(const {
           'host': 'srv',
           'received': '2026-12-11T17:49:00Z',
@@ -1342,6 +1349,60 @@ void main() {
         Socket.connect('127.0.0.1', port),
         throwsA(isA<SocketException>()),
       );
+    });
+  });
+
+  group('texts and grades (tsm_i18n7)', () {
+    void laptop() => service.pairedDevices.add(
+      TomSecretsDeviceRecord(
+        device: 'laptop',
+        platform: 'linux',
+        paired: DateTime.utc(2026, 11, 2),
+        pairedBy: 'mbp',
+      ),
+    );
+
+    testWidgets('the Pairing screen mounted under another scope reads its '
+        'texts there', (tester) async {
+      installTexts(at: ['a.b']);
+      laptop();
+      await pairingScreen(tester, scopePath: 'a.b');
+      expect(find.text('Pair a device'), findsWidgets);
+      expect(find.text('Paired devices'), findsOneWidget);
+      expect(find.textContaining('laptop · Linux'), findsOneWidget);
+      expect(find.textContaining('paired 2026-11-02 by mbp'), findsOneWidget);
+      expect(find.text('This device was compromised…'), findsOneWidget);
+    });
+
+    testWidgets('a policy hides "This device was compromised…", makes the '
+        'labels read-only and refuses Revoke', (tester) async {
+      await installPolicy({
+        'tom_secrets_ui.pairing.devices.compromisedButton': 'none',
+        'tom_secrets_ui.pairing.labels.labelsField': 'read',
+        'tom_secrets_ui.pairing.devices.revokeButton': 'none',
+      });
+      laptop();
+      await pairingScreen(tester);
+      expect(find.textContaining('laptop · Linux'), findsOneWidget);
+      expect(find.text('This device was compromised…'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('tsm-paired-revoke-laptop')),
+          matching: find.text('Revoke'),
+        ),
+        findsNothing,
+      );
+      await tester.tap(find.byKey(const Key('tsm-paired-labels-laptop')));
+      await tester.pumpAndSettle();
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-paired-labels-field'))),
+        findsWidgets,
+      );
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('pairing.devices.revokeButton', () => ran = true)();
+      expect(ran, isFalse);
     });
   });
 }

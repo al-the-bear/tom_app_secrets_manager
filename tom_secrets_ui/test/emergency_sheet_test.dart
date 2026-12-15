@@ -15,6 +15,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
+import 'support/scope.dart';
+import 'support/texts.dart';
+
 void main() {
   const masterPassword = 'demo-master-password';
   final primaryKeyFile = TomSecretsKeyFile.generate();
@@ -22,7 +25,7 @@ void main() {
   final repoKey = TomSecretsRepositoryKey.generate();
   final otherKey = TomSecretsRepositoryKey.generate();
 
-  TomSecretsEmergencySheet sheet() => TomSecretsEmergencySheet.of(
+  TomSecretsEmergencySheet made() => TomSecretsEmergencySheet.of(
     primaryName: 'primary',
     primaryLocator: 'github:al-the-bear/demo-vaults/primary.kdbx.tsmx',
     primaryKeyFile: primaryKeyFile.toBytes(),
@@ -53,6 +56,8 @@ void main() {
     created: DateTime.utc(2026, 11, 15),
   );
 
+  TomSecretsEmergencySheet sheet() => inPackage(made);
+
   const secrets = [
     masterPassword,
     'team-demo-pw',
@@ -74,23 +79,23 @@ void main() {
     expect(primary.primary, isTrue);
     expect(primary.repository, 'github.com/al-the-bear/demo-vaults');
     expect(primary.outer, isTrue);
-    expect(primary.cipherName, 'XChaCha20-Poly1305');
+    expect(s.vaultCipher(primary), 'XChaCha20-Poly1305');
     expect(primary.keyFileId, primaryKeyFile.hash);
     expect(primary.repositoryKeyId, repoKey.keyIdHex);
     final team = s.vaults[1];
     expect(team.repository, '/demo/vaults');
     expect(team.outer, isFalse);
-    expect(team.cipherName, '-');
+    expect(s.vaultCipher(team), '-');
     expect(team.keyFileId, teamKeyFile.hash);
     expect(team.repositoryKeyId, isNull);
-    expect(s.vaults[2].cipherName, 'AES-256-GCM');
-    expect(s.vaults[3].cipherName, 'not read on this machine');
+    expect(s.vaultCipher(s.vaults[2]), 'AES-256-GCM');
+    expect(s.vaultCipher(s.vaults[3]), 'not read on this machine');
     expect(s.fileName, 'primary-emergency-sheet.pdf');
   });
 
   test('every key once, with its id and a QR text that gives it back', () {
     final s = sheet();
-    expect(s.keys.map((k) => k.title), [
+    expect(s.keys.map(s.keyTitle), [
       'Key file ${primaryKeyFile.hash}',
       'Repository key ${repoKey.keyIdHex}',
       'Key file ${teamKeyFile.hash}',
@@ -153,9 +158,11 @@ void main() {
   );
 
   test('a new primary without keys: the locator and the blank line', () {
-    final s = TomSecretsEmergencySheet.of(
-      primaryName: 'primary',
-      primaryLocator: 'file:/demo/primary.kdbx',
+    final s = inPackage(
+      () => TomSecretsEmergencySheet.of(
+        primaryName: 'primary',
+        primaryLocator: 'file:/demo/primary.kdbx',
+      ),
     );
     expect(s.keys, isEmpty);
     expect(s.vaults.single.keyFileId, isNull);
@@ -166,28 +173,41 @@ void main() {
       'recovery key just made printed once', () async {
     final repository = TomSecretsRepositoryKey.generate();
     final recovery = await TomSecretsSlotKeyPair.generate();
-    final s = TomSecretsEmergencySheet.of(
-      primaryName: 'primary',
-      primaryLocator: 'file:/demo/primary.kdbx',
-      listed: [
-        TomSecretsVaultKeys(
-          name: 'fleet',
-          locator: 'file:/demo/fleet.kdbx.tsmx',
-          outerKey: tomSecretsJoinOuterKeys([
-            repository.toBase64(),
-            TomSecretsOuterKeyText.recoveryItem(recovery.publicKey.toBase64()),
-          ]),
-        ),
-      ],
-      recoveryKeys: {'fleet': recovery},
+    final s = inPackage(
+      () => TomSecretsEmergencySheet.of(
+        primaryName: 'primary',
+        primaryLocator: 'file:/demo/primary.kdbx',
+        listed: [
+          TomSecretsVaultKeys(
+            name: 'fleet',
+            locator: 'file:/demo/fleet.kdbx.tsmx',
+            outerKey: tomSecretsJoinOuterKeys([
+              repository.toBase64(),
+              TomSecretsOuterKeyText.recoveryItem(
+                recovery.publicKey.toBase64(),
+              ),
+            ]),
+          ),
+        ],
+        recoveryKeys: {'fleet': recovery},
+      ),
     );
     expect(s.vaults.last.repositoryKeyId, repository.keyIdHex);
     final key = s.keys.singleWhere(
       (k) => k.kind == TomSecretsSheetKeyKind.recoveryKey,
     );
-    expect(key.title, 'Recovery key ${recovery.keyIdHex}');
+    expect(s.keyTitle(key), 'Recovery key ${recovery.keyIdHex}');
     expect(key.usedBy, ['fleet']);
     expect(key.qrText, recovery.secretBase64());
-    expect(key.restore, contains('printed only on this sheet'));
+    expect(s.keyRestore(key), contains('printed only on this sheet'));
+  });
+
+  test('a sheet made under another scope reads its texts there '
+      '(tsm_i18n7)', () {
+    final package = sheet().lines;
+    installTexts(at: ['a.b']);
+    final there = inScopePath('a.b', made).lines;
+    expect(there, contains(startsWith('Master password: ______')));
+    expect(there, package);
   });
 }

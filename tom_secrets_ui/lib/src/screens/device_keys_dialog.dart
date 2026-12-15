@@ -9,10 +9,9 @@
 /// history of its GitHub repository.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
@@ -21,7 +20,7 @@ import '../widgets/emergency_sheet_offer.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/style.dart' show TomSecretsSpacing;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
-import '../widgets/actions.dart' show tomSecretsInScopeOf;
+import '../widgets/actions.dart';
 
 /// Asks whether to move [store] to per-device keys ([perDevice]) or back
 /// to the shared key, and moves it; answers whether it did.
@@ -31,7 +30,7 @@ Future<bool> tomSecretsShowDeviceKeysDialog(
   required bool perDevice,
 }) async {
   final session = context.read<TomSecretsSession>();
-  final done = await showDialog<bool>(
+  final done = await TomDialogs.showDialog<bool>(
     context: context,
     barrierDismissible: false,
     builder: (_) => ChangeNotifierProvider.value(
@@ -42,8 +41,8 @@ Future<bool> tomSecretsShowDeviceKeysDialog(
   return done ?? false;
 }
 
-class _DeviceKeysDialog extends StatefulWidget {
-  const _DeviceKeysDialog({required this.store, required this.perDevice});
+class _DeviceKeysDialog extends TomStatefulWidget {
+  _DeviceKeysDialog({required this.store, required this.perDevice});
 
   final String store;
   final bool perDevice;
@@ -52,7 +51,8 @@ class _DeviceKeysDialog extends StatefulWidget {
   State<_DeviceKeysDialog> createState() => _DeviceKeysState();
 }
 
-class _DeviceKeysState extends State<_DeviceKeysDialog> {
+class _DeviceKeysState extends TomState<_DeviceKeysDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   bool _busy = false;
   bool _done = false;
   String? _error;
@@ -88,17 +88,17 @@ class _DeviceKeysState extends State<_DeviceKeysDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.read<TomSecretsSession>();
     final store = widget.store;
     final recovery = _recovery;
-    return AlertDialog(
+    final perDevice = widget.perDevice;
+    return TomAlertDialog(
+      tomId: perDevice
+          ? 'deviceKeys.move.perDeviceDialog'
+          : 'deviceKeys.move.sharedKeyDialog',
+      params: {'store': store},
       key: const Key('tsm-device-keys-dialog'),
-      title: Text(
-        widget.perDevice
-            ? 'Use per-device keys for $store?'
-            : 'Back to the shared key for $store?',
-      ),
       content: SizedBox(
         width: 560,
         child: Column(
@@ -106,46 +106,33 @@ class _DeviceKeysState extends State<_DeviceKeysDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (!_done)
-              Text(
-                widget.perDevice
-                    ? '$store is written again with a slot for each of your '
-                          'devices and one for a new recovery key. A device '
-                          'you revoke then opens nothing written afterwards, '
-                          'and the others need no new key. The recovery key '
-                          'is shown once, on the emergency sheet: print it '
-                          'now. A device that has no device key yet (one not '
-                          'updated) opens it once another device writes it '
-                          'after its update.'
-                    : '$store is written again under its repository key '
-                          'alone, which every device holds (a device revoked '
-                          'meanwhile holds it too: rotate the repository key '
-                          'afterwards if one was), and the history of its '
-                          'repository is cut.',
+              TomText(
+                tomId: perDevice
+                    ? 'deviceKeys.move.perDeviceText'
+                    : 'deviceKeys.move.sharedKeyText',
+                params: {'store': store},
                 key: const Key('tsm-device-keys-text'),
               ),
             if (_done && recovery != null) ...[
-              Text(
-                '$store uses per-device keys. Its recovery key '
-                '(${recovery.keyIdHex}) is on this emergency sheet only: '
-                'print it or save it now.',
+              TomText(
+                tomId: 'deviceKeys.move.perDeviceDoneText',
+                params: {'store': store, 'keyId': recovery.keyIdHex},
                 key: const Key('tsm-device-keys-done'),
               ),
-              tomSecretsInScopeOf(
-                context,
-                () => TomSecretsEmergencySheetOffer(
-                  sheet: () =>
-                      session.emergencySheet(recoveryKeys: {store: recovery}),
-                ),
+              TomSecretsEmergencySheetOffer(
+                sheet: () =>
+                    session.emergencySheet(recoveryKeys: {store: recovery}),
               ),
             ],
             if (_done && recovery == null)
-              Text(
-                '$store uses the shared repository key again.'
-                '${_cut.isEmpty ? '' : ' The history of ${_cut.join(', ')} is cut.'}',
+              TomText(
+                tomId: 'deviceKeys.move.sharedKeyDoneText',
+                params: {'store': store, 'repositories': _cut},
                 key: const Key('tsm-device-keys-done'),
               ),
             if (_error != null) ...[
               SizedBox(height: TomSecretsSpacing.s),
+              // A message of the service or the session (data, tsm_i18n9).
               TomSecretsErrorText(
                 _error!,
                 textKey: const Key('tsm-device-keys-error'),
@@ -156,28 +143,47 @@ class _DeviceKeysState extends State<_DeviceKeysDialog> {
       ),
       actions: _done
           ? [
-              FilledButton(
+              TomFilledButton(
+                tomId: 'common.closeButton',
                 key: const Key('tsm-device-keys-close'),
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Close'),
+                onPressed: _actions.trigger(
+                  'common.closeButton',
+                  () => Navigator.of(context).pop(true),
+                ),
               ),
             ]
           : [
-              TextButton(
+              TomTextButton(
+                tomId: 'common.cancelButton',
                 onPressed: _busy
                     ? null
-                    : () => Navigator.of(context).pop(false),
-                child: const Text('Cancel'),
+                    : _actions.trigger(
+                        'common.cancelButton',
+                        () => Navigator.of(context).pop(false),
+                      ),
               ),
-              FilledButton(
-                key: const Key('tsm-device-keys-go'),
-                onPressed: _busy ? null : () => unawaited(_move()),
-                child: Text(
-                  widget.perDevice
-                      ? 'Use per-device keys'
-                      : 'Back to the shared key',
+              if (perDevice)
+                TomFilledButton(
+                  tomId: 'deviceKeys.move.perDeviceButton',
+                  key: const Key('tsm-device-keys-go'),
+                  onPressed: _busy
+                      ? null
+                      : _actions.trigger(
+                          'deviceKeys.move.perDeviceButton',
+                          _move,
+                        ),
+                )
+              else
+                TomFilledButton(
+                  tomId: 'deviceKeys.move.sharedKeyButton',
+                  key: const Key('tsm-device-keys-go'),
+                  onPressed: _busy
+                      ? null
+                      : _actions.trigger(
+                          'deviceKeys.move.sharedKeyButton',
+                          _move,
+                        ),
                 ),
-              ),
             ],
     );
   }

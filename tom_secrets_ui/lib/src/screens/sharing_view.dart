@@ -16,12 +16,16 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../ports/desktop_ports.dart';
 import '../state/session_state.dart';
+import '../state/text_ref.dart';
+import '../widgets/actions.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
@@ -43,19 +47,39 @@ String _describe(Object e) => switch (e) {
 };
 
 /// The Sharing screen.
-class TomSecretsSharingView extends StatefulWidget {
+class TomSecretsSharingView extends TomStatefulWidget {
   /// The screen.
-  const TomSecretsSharingView({super.key});
+  TomSecretsSharingView({super.key});
 
   @override
   State<TomSecretsSharingView> createState() => _SharingState();
 }
 
-class _SharingState extends State<TomSecretsSharingView> {
+class _SharingState extends TomState<TomSecretsSharingView> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final TextEditingController _name = TextEditingController();
   bool _creating = false;
   bool _signing = false;
-  String? _error;
+
+  /// The message above the sections: a text of the screen, or why an
+  /// action failed ([_failure], as [_describe] words it).
+  TomSecretsTextRef? _message;
+  String? _failure;
+
+  void _say(TomSecretsTextRef message) => setState(() {
+    _message = message;
+    _failure = null;
+  });
+
+  void _fail(Object e) => setState(() {
+    _message = null;
+    _failure = _describe(e);
+  });
+
+  void _clear() {
+    _message = null;
+    _failure = null;
+  }
 
   @override
   void initState() {
@@ -79,11 +103,10 @@ class _SharingState extends State<TomSecretsSharingView> {
       await session.ensureMemberSigningKey();
     } on Object catch (e) {
       if (mounted) {
-        setState(
-          () => _error =
-              'The signing key of your member key could not be recorded: '
-              '${_describe(e)}',
-        );
+        _say((
+          id: 'sharing.problems.signingFailedMessage',
+          params: {'error': _describe(e)},
+        ));
       }
     } finally {
       _signing = false;
@@ -106,15 +129,16 @@ class _SharingState extends State<TomSecretsSharingView> {
     }
     setState(() {
       _creating = true;
-      _error = null;
+      _clear();
     });
     try {
       await session.createMemberKey(name: _name.text);
     } on Object catch (e) {
       if (mounted) {
-        setState(
-          () => _error = 'Your member key could not be made: ${_describe(e)}',
-        );
+        _say((
+          id: 'sharing.problems.createFailedMessage',
+          params: {'error': _describe(e)},
+        ));
       }
     } finally {
       if (mounted) setState(() => _creating = false);
@@ -127,7 +151,7 @@ class _SharingState extends State<TomSecretsSharingView> {
       await context.read<TomSecretsSession>().setMemberName(_name.text);
       tomShowNotice(messenger, kind: 'member-name', message: 'Name saved.');
     } on Object catch (e) {
-      if (mounted) setState(() => _error = _describe(e));
+      if (mounted) _fail(e);
     }
   }
 
@@ -152,50 +176,56 @@ class _SharingState extends State<TomSecretsSharingView> {
   }
 
   Future<void> _check(TomSecretsMember member) async {
-    final same = await showDialog<bool>(
+    final same = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Compare with ${member.name}'),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Read this fingerprint to them by phone or in person, or let '
-                'them read theirs to you. It must be the same, character for '
-                'character, before you trust the key.',
+      builder: (context) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'sharing.compare.compareDialog',
+          params: {'name': member.name},
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TomText(tomId: 'sharing.compare.explanationText'),
+                SizedBox(height: TomSecretsSpacing.m),
+                // The fingerprint (data).
+                SelectableText(
+                  member.shortFingerprint,
+                  key: const Key('tsm-check-fingerprint'),
+                  style: tomSecretsFingerprintStyle(context),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TomTextButton(
+              tomId: 'sharing.compare.differentButton',
+              onPressed: actions.trigger(
+                'sharing.compare.differentButton',
+                () => Navigator.pop(context, false),
               ),
-              SizedBox(height: TomSecretsSpacing.m),
-              SelectableText(
-                member.shortFingerprint,
-                key: const Key('tsm-check-fingerprint'),
-                style: tomSecretsFingerprintStyle(context),
+            ),
+            TomFilledButton(
+              tomId: 'sharing.compare.sameButton',
+              key: const Key('tsm-check-same'),
+              onPressed: actions.trigger(
+                'sharing.compare.sameButton',
+                () => Navigator.pop(context, true),
               ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Not the same'),
-          ),
-          FilledButton(
-            key: const Key('tsm-check-same'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('The same'),
-          ),
-        ],
-      ),
+            ),
+          ],
+        );
+      },
     );
     if (same == null || !mounted) return;
     if (!same) {
-      setState(
-        () => _error =
-            'The fingerprints of ${member.name} differ: do not use this key. '
-            'Ask them to send it again, another way.',
-      );
+      _say((
+        id: 'sharing.problems.fingerprintsDifferMessage',
+        params: {'name': member.name},
+      ));
       return;
     }
     await _run(
@@ -204,33 +234,40 @@ class _SharingState extends State<TomSecretsSharingView> {
   }
 
   Future<void> _remove(TomSecretsMember member) async {
-    final go = await showDialog<bool>(
+    final go = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Remove ${member.name}?'),
-        content: const Text(
-          'The key goes to the recycle bin of your primary vault. Shared '
-          'vaults are not changed by this.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('tsm-remove-member-go'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
+      builder: (context) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'sharing.removeMember.removeDialog',
+          params: {'name': member.name},
+          content: TomText(tomId: 'sharing.removeMember.explanationText'),
+          actions: [
+            TomTextButton(
+              tomId: 'common.cancelButton',
+              onPressed: actions.trigger(
+                'common.cancelButton',
+                () => Navigator.pop(context, false),
+              ),
+            ),
+            TomFilledButton(
+              tomId: 'sharing.removeMember.removeButton',
+              key: const Key('tsm-remove-member-go'),
+              onPressed: actions.trigger(
+                'sharing.removeMember.removeButton',
+                () => Navigator.pop(context, true),
+              ),
+            ),
+          ],
+        );
+      },
     );
     if (go != true || !mounted) return;
     await _run(() => context.read<TomSecretsSession>().removeMember(member));
   }
 
   Future<void> _add() async {
-    final added = await showDialog<int>(
+    final added = await TomDialogs.showDialog<int>(
       context: context,
       builder: (_) => MultiProvider(
         providers: [
@@ -239,7 +276,7 @@ class _SharingState extends State<TomSecretsSharingView> {
           ),
           Provider.value(value: context.read<TomSecretsHost>()),
         ],
-        child: const _AddMemberDialog(),
+        child: _AddMemberDialog(),
       ),
     );
     if (added != null && added > 0 && mounted) {
@@ -252,17 +289,19 @@ class _SharingState extends State<TomSecretsSharingView> {
   }
 
   Future<void> _run(Future<void> Function() f) async {
-    setState(() => _error = null);
+    setState(_clear);
     try {
       await f();
     } on Object catch (e) {
-      if (mounted) setState(() => _error = _describe(e));
+      if (mounted) _fail(e);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
+    final message =
+        _failure ?? (_message == null ? null : tomSecretsText(_message!));
     return ListView(
       key: const Key('tsm-sharing'),
       padding: EdgeInsets.all(TomSecretsSpacing.m),
@@ -274,19 +313,19 @@ class _SharingState extends State<TomSecretsSharingView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_error != null)
+                if (message != null)
                   Padding(
                     padding: EdgeInsets.only(bottom: TomSecretsSpacing.s),
                     child: TomSecretsErrorText(
-                      _error!,
+                      message,
                       textKey: const Key('tsm-sharing-error'),
                     ),
                   ),
                 _keySection(context, session),
-                const TomSecretsSharesSection(),
+                TomSecretsSharesSection(),
                 _membersSection(context, session),
-                const TomSecretsSharedVaultsSection(),
-                const TomSecretsRelaysSection(),
+                TomSecretsSharedVaultsSection(),
+                TomSecretsRelaysSection(),
               ],
             ),
           ),
@@ -300,9 +339,16 @@ class _SharingState extends State<TomSecretsSharingView> {
     final key = session.memberKeyRecipient;
     final readOnly = session.sharingReadOnlyReason;
     final files = context.read<TomSecretsHost>().files;
+    final title = TomCtr.text(
+      TomCtr.resolvePath(
+        'sharing.memberKey.memberKeySection',
+        TomScope.current,
+      ),
+      'title',
+    );
     if (key == null) {
       return TomSecretsSection(
-        title: 'Your member key',
+        title: title,
         icon: Icons.badge_rounded,
         children: [
           if (_creating)
@@ -314,22 +360,26 @@ class _SharingState extends State<TomSecretsSharingView> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
                 SizedBox(width: TomSecretsSpacing.s),
-                Text('Making your member key…'),
+                TomText(tomId: 'sharing.memberKey.makingText'),
               ],
             )
           else if (readOnly != null)
-            Text(
-              'Your member key is made in your primary vault, which is '
-              '$readOnly.',
+            TomText(
+              tomId: 'sharing.memberKey.readOnlyText',
+              // Why the primary vault is read-only, as the session words it.
+              params: {'reason': readOnly},
             )
           else
             Align(
               alignment: Alignment.centerLeft,
-              child: FilledButton.icon(
+              child: TomFilledButton(
+                tomId: 'sharing.memberKey.makeButton',
                 key: const Key('tsm-member-key-create'),
                 icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Make my member key'),
-                onPressed: _createIfMissing,
+                onPressed: _actions.trigger(
+                  'sharing.memberKey.makeButton',
+                  _createIfMissing,
+                ),
               ),
             ),
         ],
@@ -341,7 +391,7 @@ class _SharingState extends State<TomSecretsSharingView> {
     if (card == null || fingerprint == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _ensureSigningKey());
       return TomSecretsSection(
-        title: 'Your member key',
+        title: title,
         icon: Icons.badge_rounded,
         children: [
           Row(
@@ -352,25 +402,22 @@ class _SharingState extends State<TomSecretsSharingView> {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
               SizedBox(width: TomSecretsSpacing.s),
-              Text('Reading your member key…'),
+              TomText(tomId: 'sharing.memberKey.readingText'),
             ],
           ),
         ],
       );
     }
+    final saveName = _actions.trigger(
+      'sharing.memberKey.saveNameIconButton',
+      _saveName,
+    );
     return TomSecretsSection(
-      title: 'Your member key',
+      title: title,
       icon: Icons.badge_rounded,
       children: [
-        Text(
-          'Give this public key to the people you share vaults or entries '
-          'with: as a file, pasted into a message, or as the QR code. They '
-          'compare its fingerprint with you before they trust it. It is a '
-          'hybrid key (X25519 + ML-KEM-768), safe against a future quantum '
-          'computer, and works with the age command line from v1.3.0 on. '
-          'It names the key your shares are signed with, and the '
-          'fingerprint covers both. The private key stays in your primary '
-          'vault and reaches your other devices by pairing.',
+        TomText(
+          tomId: 'sharing.memberKey.explanationText',
           style: theme.textTheme.bodySmall,
         ),
         SizedBox(height: TomSecretsSpacing.m),
@@ -387,53 +434,65 @@ class _SharingState extends State<TomSecretsSharingView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Fingerprint', style: theme.textTheme.labelMedium),
+                  TomText(
+                    tomId: 'sharing.memberKey.fingerprintText',
+                    style: theme.textTheme.labelMedium,
+                  ),
+                  // The fingerprint (data).
                   SelectableText(
                     fingerprint,
                     key: const Key('tsm-member-key-fingerprint'),
                     style: tomSecretsFingerprintStyle(context),
                   ),
                   if (created != null)
-                    Text(
-                      'Made ${_day(created)}',
+                    TomText(
+                      tomId: 'sharing.memberKey.madeText',
+                      params: {'date': _day(created)},
                       style: theme.textTheme.bodySmall,
                     ),
                   SizedBox(height: TomSecretsSpacing.m),
-                  TextField(
+                  TomTextField(
+                    tomId: 'sharing.memberKey.nameField',
                     key: const Key('tsm-member-name'),
                     controller: _name,
                     readOnly: readOnly != null,
                     decoration: InputDecoration(
-                      labelText: 'Your name',
-                      helperText: 'Written into the key file',
                       suffixIcon: readOnly != null
                           ? null
-                          : IconButton(
+                          : TomIconButton(
+                              tomId: 'sharing.memberKey.saveNameIconButton',
                               key: const Key('tsm-member-name-save'),
-                              tooltip: 'Save the name',
                               icon: const Icon(Icons.check_rounded),
-                              onPressed: _saveName,
+                              onPressed: saveName,
                             ),
                     ),
-                    onSubmitted: readOnly != null ? null : (_) => _saveName(),
+                    onSubmitted: readOnly != null ? null : (_) => saveName(),
                   ),
                   SizedBox(height: TomSecretsSpacing.m),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      FilledButton.tonalIcon(
+                      TomFilledButton(
+                        tomId: 'sharing.memberKey.copyButton',
+                        tonal: true,
                         key: const Key('tsm-member-key-copy'),
                         icon: const Icon(Icons.copy_rounded),
-                        label: const Text('Copy'),
-                        onPressed: () => _copy(card),
+                        onPressed: _actions.trigger(
+                          'sharing.memberKey.copyButton',
+                          () => _copy(card),
+                        ),
                       ),
                       if (files != null)
-                        FilledButton.tonalIcon(
+                        TomFilledButton(
+                          tomId: 'sharing.memberKey.saveFileButton',
+                          tonal: true,
                           key: const Key('tsm-member-key-save'),
                           icon: const Icon(Icons.save_alt_rounded),
-                          label: const Text('Save as file…'),
-                          onPressed: () => _saveFile(card),
+                          onPressed: _actions.trigger(
+                            'sharing.memberKey.saveFileButton',
+                            () => _saveFile(card),
+                          ),
                         ),
                     ],
                   ),
@@ -451,6 +510,7 @@ class _SharingState extends State<TomSecretsSharingView> {
           ),
           constraints: const BoxConstraints(maxHeight: 120),
           child: SingleChildScrollView(
+            // The public member key (data).
             child: SelectableText(
               card,
               key: const Key('tsm-member-key-text'),
@@ -473,11 +533,13 @@ class _SharingState extends State<TomSecretsSharingView> {
     if (record == null) {
       return Align(
         alignment: Alignment.centerLeft,
-        child: OutlinedButton.icon(
+        child: TomOutlinedButton(
+          tomId: 'sharing.rotation.rotateButton',
           key: const Key('tsm-member-key-rotate'),
           icon: const Icon(Icons.autorenew_rounded),
-          label: const Text('Rotate my member key…'),
-          onPressed: readOnly == null ? _rotate : null,
+          onPressed: readOnly == null
+              ? _actions.trigger('sharing.rotation.rotateButton', _rotate)
+              : null,
         ),
       );
     }
@@ -486,28 +548,41 @@ class _SharingState extends State<TomSecretsSharingView> {
       key: const Key('tsm-member-key-rotation'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Your member key is rotating since ${_day(record.started)}: the key '
-          'above is the new one; give it to your members, who compare its '
-          'fingerprint. Your shared vaults open with the old and the new key '
-          'until the rotation finishes'
-          '${due ? ' — its migration period is over.' : ', at the earliest on ${_day(record.endsAt)}.'}'
-          '${record.pending.isEmpty ? '' : ' Still to write: ${record.pending.join(', ')}.'}',
+        TomText(
+          tomId: 'sharing.rotation.rotatingText',
+          params: {
+            'started': _day(record.started),
+            'due': due,
+            'endsAt': _day(record.endsAt),
+            // The vaults still to write (data).
+            'pending': record.pending,
+          },
           style: theme.textTheme.bodySmall,
         ),
         SizedBox(height: TomSecretsSpacing.s),
         Wrap(
           spacing: 8,
           children: [
-            FilledButton.tonal(
+            TomFilledButton(
+              tomId: 'sharing.rotation.finishButton',
+              tonal: true,
               key: const Key('tsm-member-key-finish'),
-              onPressed: readOnly == null && due ? () => _finish(false) : null,
-              child: const Text('Finish'),
+              onPressed: readOnly == null && due
+                  ? _actions.trigger(
+                      'sharing.rotation.finishButton',
+                      () => _finish(false),
+                    )
+                  : null,
             ),
-            TextButton(
+            TomTextButton(
+              tomId: 'sharing.rotation.finishNowButton',
               key: const Key('tsm-member-key-finish-now'),
-              onPressed: readOnly == null && !due ? () => _finish(true) : null,
-              child: const Text('Finish now'),
+              onPressed: readOnly == null && !due
+                  ? _actions.trigger(
+                      'sharing.rotation.finishNowButton',
+                      () => _finish(true),
+                    )
+                  : null,
             ),
           ],
         ),
@@ -516,32 +591,35 @@ class _SharingState extends State<TomSecretsSharingView> {
   }
 
   Future<void> _rotate() async {
-    final go = await showDialog<bool>(
+    final go = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Rotate your member key?'),
-        content: const SizedBox(
-          width: 460,
-          child: Text(
-            'A new member key is made beside the old one. Your shared vaults '
-            'are written for both, so nothing stops working while your '
-            'members take up the new key: give it to them as you gave the '
-            'old one, and they compare its fingerprint. After 14 days, or '
-            'when you finish, the old key is removed.',
+      builder: (context) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'sharing.rotateDialog.rotateDialog',
+          content: SizedBox(
+            width: 460,
+            child: TomText(tomId: 'sharing.rotateDialog.explanationText'),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('tsm-member-key-rotate-go'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Rotate'),
-          ),
-        ],
-      ),
+          actions: [
+            TomTextButton(
+              tomId: 'common.cancelButton',
+              onPressed: actions.trigger(
+                'common.cancelButton',
+                () => Navigator.pop(context, false),
+              ),
+            ),
+            TomFilledButton(
+              tomId: 'sharing.rotateDialog.rotateButton',
+              key: const Key('tsm-member-key-rotate-go'),
+              onPressed: actions.trigger(
+                'sharing.rotateDialog.rotateButton',
+                () => Navigator.pop(context, true),
+              ),
+            ),
+          ],
+        );
+      },
     );
     if (go != true || !mounted) return;
     await _run(
@@ -552,37 +630,43 @@ class _SharingState extends State<TomSecretsSharingView> {
   Future<void> _finish(bool early) async {
     final session = context.read<TomSecretsSession>();
     if (early) {
-      final go = await showDialog<bool>(
+      final go = await TomDialogs.showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Finish the rotation now?'),
-          content: const Text(
-            'Your old member key is removed at once. A member who has not '
-            'taken up your new key yet can no longer reach you through it.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              key: const Key('tsm-member-key-finish-now-go'),
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Finish now'),
-            ),
-          ],
-        ),
+        builder: (context) {
+          final actions = TomSecretsActions();
+          return TomAlertDialog(
+            tomId: 'sharing.finishNowDialog.finishNowDialog',
+            content: TomText(tomId: 'sharing.finishNowDialog.explanationText'),
+            actions: [
+              TomTextButton(
+                tomId: 'common.cancelButton',
+                onPressed: actions.trigger(
+                  'common.cancelButton',
+                  () => Navigator.pop(context, false),
+                ),
+              ),
+              TomFilledButton(
+                tomId: 'sharing.finishNowDialog.finishNowButton',
+                key: const Key('tsm-member-key-finish-now-go'),
+                onPressed: actions.trigger(
+                  'sharing.finishNowDialog.finishNowButton',
+                  () => Navigator.pop(context, true),
+                ),
+              ),
+            ],
+          );
+        },
       );
       if (go != true || !mounted) return;
     }
     await _run(() async {
       final left = await session.finishMemberKeyRotation(early: early);
       if (left.isNotEmpty && mounted) {
-        setState(
-          () => _error =
-              'Not finished: ${left.join(', ')} could not be written now; '
-              'the old key stays until they are.',
-        );
+        _say((
+          id: 'sharing.problems.notFinishedMessage',
+          // The vaults not written (data).
+          params: {'stores': left},
+        ));
       }
     });
   }
@@ -592,19 +676,23 @@ class _SharingState extends State<TomSecretsSharingView> {
     final members = session.members;
     final readOnly = session.sharingReadOnlyReason;
     return TomSecretsSection(
-      title: 'Members',
+      title: TomCtr.text(
+        TomCtr.resolvePath('sharing.members.membersSection', TomScope.current),
+        'title',
+      ),
       icon: Icons.group_rounded,
-      trailing: FilledButton.icon(
+      trailing: TomFilledButton(
+        tomId: 'sharing.members.addButton',
         key: const Key('tsm-member-add'),
         icon: const Icon(Icons.person_add_alt_rounded),
-        label: const Text('Add a member…'),
-        onPressed: readOnly == null ? _add : null,
+        onPressed: readOnly == null
+            ? _actions.trigger('sharing.members.addButton', _add)
+            : null,
       ),
       children: [
         if (members.isEmpty)
-          Text(
-            'No members yet. Add the public key someone gave you: pasted, '
-            'from a file or by its QR code.',
+          TomText(
+            tomId: 'sharing.members.noneText',
             style: theme.textTheme.bodySmall,
           ),
         for (final m in members)
@@ -615,31 +703,27 @@ class _SharingState extends State<TomSecretsSharingView> {
               colour: tomSecretsTypeColour(TomSecretsEntryType.member),
               icon: tomSecretsTypeIcon(TomSecretsEntryType.member),
             ),
+            // The member's name (data).
             title: Text(m.name),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  [
-                    m.shortFingerprint,
-                    if (m.checked case final c?)
-                      'checked ${_day(c)}'
-                    else
-                      'fingerprint not checked yet',
-                  ].join(' · '),
+                TomText(
+                  tomId: 'sharing.members.stateText',
+                  params: {
+                    'fingerprint': m.shortFingerprint,
+                    'checked': m.checked == null ? null : _day(m.checked!),
+                  },
                 ),
                 if (m.signingKey == null)
-                  Text(
-                    'No signing key: their shares cannot be checked. Ask '
-                    'them for their member key again and add it.',
+                  TomText(
+                    tomId: 'sharing.members.unsignedText',
                     key: Key('tsm-member-unsigned-${m.recipient.fingerprint}'),
                     style: TextStyle(color: theme.colorScheme.tertiary),
                   ),
                 if (!m.canJoinSharedVaults)
-                  Text(
-                    'A classical key: for exports to them only, not '
-                    'protected against a future quantum computer. They make '
-                    'a hybrid key (age-keygen -pq) to join shared vaults.',
+                  TomText(
+                    tomId: 'sharing.members.classicalText',
                     style: TextStyle(color: theme.colorScheme.tertiary),
                   ),
               ],
@@ -648,17 +732,23 @@ class _SharingState extends State<TomSecretsSharingView> {
               spacing: TomSecretsSpacing.s,
               children: [
                 if (m.checked == null && readOnly == null)
-                  TextButton(
+                  TomTextButton(
+                    tomId: 'sharing.members.compareButton',
                     key: Key('tsm-member-check-${m.recipient.fingerprint}'),
-                    onPressed: () => _check(m),
-                    child: const Text('Compare fingerprint'),
+                    onPressed: _actions.trigger(
+                      'sharing.members.compareButton',
+                      () => _check(m),
+                    ),
                   ),
                 if (readOnly == null)
-                  IconButton(
+                  TomIconButton(
+                    tomId: 'sharing.members.removeIconButton',
                     key: Key('tsm-member-remove-${m.recipient.fingerprint}'),
-                    tooltip: 'Remove',
                     icon: const Icon(Icons.delete_outline_rounded),
-                    onPressed: () => _remove(m),
+                    onPressed: _actions.trigger(
+                      'sharing.members.removeIconButton',
+                      () => _remove(m),
+                    ),
                   ),
               ],
             ),
@@ -678,18 +768,23 @@ TextStyle tomSecretsFingerprintStyle(BuildContext context) =>
 
 /// Adds the public keys of a pasted text, a file or a QR code; answers how
 /// many were added.
-class _AddMemberDialog extends StatefulWidget {
-  const _AddMemberDialog();
+class _AddMemberDialog extends TomStatefulWidget {
+  _AddMemberDialog();
 
   @override
   State<_AddMemberDialog> createState() => _AddMemberState();
 }
 
-class _AddMemberState extends State<_AddMemberDialog> {
+class _AddMemberState extends TomState<_AddMemberDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final TextEditingController _name = TextEditingController();
   final TextEditingController _text = TextEditingController();
   List<TomSecretsReceivedMemberCard> _keys = const [];
-  String? _problem;
+
+  /// What went wrong: a text of the dialog, or the message of the key
+  /// reader or of the failure ([_failure], data).
+  TomSecretsTextRef? _problem;
+  String? _failure;
   bool _checked = false;
   bool _adding = false;
 
@@ -706,6 +801,7 @@ class _AddMemberState extends State<_AddMemberDialog> {
       setState(() {
         _keys = const [];
         _problem = null;
+        _failure = null;
       });
       return;
     }
@@ -714,6 +810,7 @@ class _AddMemberState extends State<_AddMemberDialog> {
       setState(() {
         _keys = keys;
         _problem = null;
+        _failure = null;
         if (keys.length == 1 && _name.text.trim().isEmpty) {
           _name.text = keys.single.name ?? '';
         }
@@ -721,7 +818,8 @@ class _AddMemberState extends State<_AddMemberDialog> {
     } on TomSecretsMemberKeyException catch (e) {
       setState(() {
         _keys = const [];
-        _problem = e.message;
+        _problem = null;
+        _failure = e.message;
       });
     }
   }
@@ -732,14 +830,29 @@ class _AddMemberState extends State<_AddMemberDialog> {
     try {
       _text.text = utf8.decode(picked.bytes);
     } on FormatException {
-      setState(() => _problem = '${picked.name} is not a text file');
+      setState(() {
+        _problem = (
+          id: 'sharing.addMember.notTextMessage',
+          params: {'name': picked.name},
+        );
+        _failure = null;
+      });
       return;
     }
     _read();
   }
 
   Future<void> _scan(TomSecretsCodeScanner scanner) async {
-    final text = await scanner.scan(context, title: 'Scan the member key');
+    final text = await scanner.scan(
+      context,
+      title: TomCtr.text(
+        TomCtr.resolvePath(
+          'sharing.addMember.scanTitleText',
+          widget.constructionScope,
+        ),
+        'label',
+      ),
+    );
     if (text == null) return;
     _text.text = text;
     _read();
@@ -750,6 +863,7 @@ class _AddMemberState extends State<_AddMemberDialog> {
     setState(() {
       _adding = true;
       _problem = null;
+      _failure = null;
     });
     var added = 0;
     try {
@@ -772,16 +886,23 @@ class _AddMemberState extends State<_AddMemberDialog> {
       if (mounted) {
         setState(() {
           _adding = false;
-          _problem = added == 0
-              ? _describe(e)
-              : '$added added, then: ${_describe(e)}';
+          if (added == 0) {
+            _problem = null;
+            _failure = _describe(e);
+          } else {
+            _problem = (
+              id: 'sharing.addMember.partlyAddedMessage',
+              params: {'count': added, 'error': _describe(e)},
+            );
+            _failure = null;
+          }
         });
       }
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final host = context.read<TomSecretsHost>();
     final theme = Theme.of(context);
     final single = _keys.length == 1 ? _keys.single.recipient : null;
@@ -790,8 +911,10 @@ class _AddMemberState extends State<_AddMemberDialog> {
         !_adding &&
         _keys.isNotEmpty &&
         (_keys.length > 1 || _name.text.trim().isNotEmpty);
-    return AlertDialog(
-      title: const Text('Add a member'),
+    final problem =
+        _failure ?? (_problem == null ? null : tomSecretsText(_problem!));
+    return TomAlertDialog(
+      tomId: 'sharing.addMember.addMemberDialog',
       content: SizedBox(
         width: 560,
         child: SingleChildScrollView(
@@ -799,16 +922,14 @@ class _AddMemberState extends State<_AddMemberDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
+              TomTextField(
+                tomId: 'sharing.addMember.keyField',
                 key: const Key('tsm-add-member-key'),
                 controller: _text,
                 minLines: 3,
                 maxLines: 6,
                 style: tomSecretsMonospace(fontSize: 11),
-                decoration: const InputDecoration(
-                  labelText: 'Their public key (age1pq1… or age1…)',
-                  alignLabelWithHint: true,
-                ),
+                decoration: const InputDecoration(alignLabelWithHint: true),
                 onChanged: (_) => _read(),
               ),
               SizedBox(height: TomSecretsSpacing.s),
@@ -816,41 +937,52 @@ class _AddMemberState extends State<_AddMemberDialog> {
                 spacing: 8,
                 children: [
                   if (host.files != null)
-                    OutlinedButton.icon(
+                    TomOutlinedButton(
+                      tomId: 'sharing.addMember.openFileButton',
                       key: const Key('tsm-add-member-open'),
                       icon: const Icon(Icons.folder_open_rounded),
-                      label: const Text('Open file…'),
-                      onPressed: () => _open(host.files!),
+                      onPressed: _actions.trigger(
+                        'sharing.addMember.openFileButton',
+                        () => _open(host.files!),
+                      ),
                     ),
                   if (host.scanner != null)
-                    OutlinedButton.icon(
+                    TomOutlinedButton(
+                      tomId: 'sharing.addMember.scanButton',
                       key: const Key('tsm-add-member-scan'),
                       icon: const Icon(Icons.qr_code_scanner_rounded),
-                      label: const Text('Scan QR code'),
-                      onPressed: () => _scan(host.scanner!),
+                      onPressed: _actions.trigger(
+                        'sharing.addMember.scanButton',
+                        () => _scan(host.scanner!),
+                      ),
                     ),
                 ],
               ),
               SizedBox(height: TomSecretsSpacing.s),
               if (_keys.length > 1)
                 Text(
-                  '${_keys.length} keys: each is added under the name its '
-                  'file gives it.',
+                  TomTexts().count(
+                    'sharing.addMember.severalMessage',
+                    _keys.length,
+                  ),
                   key: const Key('tsm-add-member-several'),
                 ),
-              TextField(
+              TomTextField(
+                tomId: _keys.length > 1
+                    ? 'sharing.addMember.defaultNameField'
+                    : 'sharing.addMember.nameField',
                 key: const Key('tsm-add-member-name'),
                 controller: _name,
-                decoration: InputDecoration(
-                  labelText: _keys.length > 1
-                      ? 'Name for keys without one'
-                      : 'Their name',
-                ),
+                decoration: const InputDecoration(),
                 onChanged: (_) => setState(() {}),
               ),
               if (single != null) ...[
                 SizedBox(height: TomSecretsSpacing.m),
-                Text('Fingerprint', style: theme.textTheme.labelMedium),
+                TomText(
+                  tomId: 'sharing.addMember.fingerprintText',
+                  style: theme.textTheme.labelMedium,
+                ),
+                // The fingerprint (data).
                 SelectableText(
                   singleSigning == null
                       ? single.shortFingerprint
@@ -864,36 +996,29 @@ class _AddMemberState extends State<_AddMemberDialog> {
                   style: tomSecretsFingerprintStyle(context),
                 ),
                 if (singleSigning == null)
-                  Text(
-                    'This key names no signing key (a bare key or an older '
-                    'key file): their shares will show as not checked. Ask '
-                    'for the key file their app saves.',
+                  TomText(
+                    tomId: 'sharing.addMember.unsignedText',
                     key: const Key('tsm-add-member-unsigned'),
                     style: TextStyle(color: theme.colorScheme.tertiary),
                   ),
                 if (!single.isHybrid)
-                  Text(
-                    'A classical key: it can receive exports only, not '
-                    'protected against a future quantum computer, and '
-                    'cannot join shared vaults.',
+                  TomText(
+                    tomId: 'sharing.addMember.classicalText',
                     key: const Key('tsm-add-member-classical'),
                     style: TextStyle(color: theme.colorScheme.tertiary),
                   ),
               ],
               if (_keys.isNotEmpty)
-                CheckboxListTile(
+                TomCheckboxListTile(
+                  tomId: 'sharing.addMember.comparedCheckbox',
                   key: const Key('tsm-add-member-checked'),
                   contentPadding: EdgeInsets.zero,
                   value: _checked,
                   onChanged: (v) => setState(() => _checked = v ?? false),
-                  title: const Text(
-                    'I compared the fingerprint with them, by phone or in '
-                    'person',
-                  ),
                 ),
-              if (_problem != null)
+              if (problem != null)
                 TomSecretsErrorText(
-                  _problem!,
+                  problem,
                   textKey: const Key('tsm-add-member-problem'),
                 ),
             ],
@@ -901,14 +1026,21 @@ class _AddMemberState extends State<_AddMemberDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: _adding ? null : () => Navigator.pop(context, 0),
-          child: const Text('Cancel'),
+        TomTextButton(
+          tomId: 'common.cancelButton',
+          onPressed: _adding
+              ? null
+              : _actions.trigger(
+                  'common.cancelButton',
+                  () => Navigator.pop(context, 0),
+                ),
         ),
-        FilledButton(
+        TomFilledButton(
+          tomId: 'sharing.addMember.addButton',
           key: const Key('tsm-add-member-go'),
-          onPressed: canAdd ? _add : null,
-          child: const Text('Add'),
+          onPressed: canAdd
+              ? _actions.trigger('sharing.addMember.addButton', _add)
+              : null,
         ),
       ],
     );

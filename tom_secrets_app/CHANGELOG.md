@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.65
+
+- Keys, Pairing (with a paired host's settings), Sharing, the shared
+  vaults, the share dialogs, the relays and the emergency sheet read their
+  texts from resources and check every button and field against the UI
+  authorization (no visible change; the all-full policy allows
+  everything).
+
 ## 0.1.64
 
 - The approval prompts, Clients, Grants, Alerts, Proposals and Health read

@@ -15,6 +15,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
@@ -23,21 +25,27 @@ import '../state/relay_settings.dart';
 import '../state/service_connection.dart';
 import '../widgets/style.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
-import '../widgets/actions.dart' show tomSecretsInScopeOf;
+import '../state/text_ref.dart';
+import '../widgets/actions.dart';
 
 /// The Relays section.
-class TomSecretsRelaysSection extends StatefulWidget {
+class TomSecretsRelaysSection extends TomStatefulWidget {
   /// The section.
-  const TomSecretsRelaysSection({super.key});
+  TomSecretsRelaysSection({super.key});
 
   @override
   State<TomSecretsRelaysSection> createState() => _RelaysState();
 }
 
-class _RelaysState extends State<TomSecretsRelaysSection> {
+class _RelaysState extends TomState<TomSecretsRelaysSection> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   late final TomSecretsRelaySettings _settings;
   final _add = TextEditingController();
+
+  /// The settings' refusal of a relay id (their message), or the text of a
+  /// token the service did not keep.
   String? _error;
+  TomSecretsTextRef? _tokenError;
   Map<TomSecretsRelayId, bool> _tokens = const {};
 
   @override
@@ -73,7 +81,7 @@ class _RelaysState extends State<TomSecretsRelaysSection> {
 
   Future<void> _editToken(TomSecretsRelayId relay) async {
     final kept = _tokens[relay] ?? false;
-    final token = await showDialog<String>(
+    final token = await TomDialogs.showDialog<String>(
       context: context,
       builder: (context) => _TokenDialog(relay: relay, kept: kept),
     );
@@ -85,9 +93,18 @@ class _RelaysState extends State<TomSecretsRelaysSection> {
         relay,
         token,
       );
-      setState(() => _error = null);
+      setState(() {
+        _error = null;
+        _tokenError = null;
+      });
     } on TomSecretsAdminException catch (e) {
-      setState(() => _error = 'The token was not kept: ${e.message}');
+      setState(() {
+        _error = null;
+        _tokenError = (
+          id: 'relays.tokenNotKeptMessage',
+          params: {'message': e.message},
+        );
+      });
     }
     await _loadTokens();
   }
@@ -100,7 +117,10 @@ class _RelaysState extends State<TomSecretsRelaysSection> {
   }
 
   Future<void> _addRelay() async {
-    setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _tokenError = null;
+    });
     try {
       await _settings.add(_add.text);
       _add.clear();
@@ -111,47 +131,38 @@ class _RelaysState extends State<TomSecretsRelaysSection> {
     }
   }
 
-  static String _service(TomSecretsRelayService s) => switch (s) {
-    TomSecretsRelayService.pairing => 'pairing',
-    TomSecretsRelayService.mailbox => 'mailbox',
-    TomSecretsRelayService.link => 'approval link',
-  };
+  /// A service's name, read under the current scope (in [buildContent]).
+  static String _service(TomSecretsRelayService s) =>
+      TomTexts().text(switch (s) {
+        TomSecretsRelayService.pairing => 'relays.pairingMessage.text',
+        TomSecretsRelayService.mailbox => 'relays.mailboxMessage.text',
+        TomSecretsRelayService.link => 'relays.linkMessage.text',
+      });
 
-  static String _kind(TomSecretsRelayKind k) => switch (k) {
-    TomSecretsRelayKind.github =>
-      'a GitHub repository: pairing with a machine that reaches it with its '
-          'own token; the mailbox of a shared vault in it',
-    TomSecretsRelayKind.server =>
-      'a relay server (tom_secrets_relay): pairing with any machine that '
-          'reaches it, and the approval link when neither the network nor '
-          'the VPN connects two paired machines',
-    TomSecretsRelayKind.wormhole =>
-      'a magic-wormhole mailbox server: pairing with any machine that '
-          'reaches it (the code lives 10 minutes; no mailbox, no approval '
-          'link)',
-  };
+  /// A kind of relay in words, read under the current scope.
+  static String _kind(TomSecretsRelayKind k) => TomTexts().text(switch (k) {
+    TomSecretsRelayKind.github => 'relays.githubMessage.text',
+    TomSecretsRelayKind.server => 'relays.serverMessage.text',
+    TomSecretsRelayKind.wormhole => 'relays.wormholeMessage.text',
+  });
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final theme = Theme.of(context);
     final relays = _settings.relays;
     final pairing = _settings.pairingRelay;
     return TomSecretsSection(
       key: const Key('tsm-relays'),
-      title: 'Relays',
+      title: TomCtr.text(
+        TomCtr.resolvePath('relays.relaysSection', TomScope.current),
+        'title',
+      ),
       icon: Icons.hub_rounded,
       children: [
-        Text(
-          'A relay carries a pairing, or a share, where two machines do not '
-          'reach each other over the network or the VPN. It sees only '
-          'encrypted bytes and is not trusted: a tampered pairing fails. '
-          'Pairing tries the network and the VPN first; when a relay fails '
-          'the app says so and never switches to another by itself.',
-          style: theme.textTheme.bodySmall,
-        ),
+        TomText(tomId: 'relays.introText', style: theme.textTheme.bodySmall),
         SizedBox(height: TomSecretsSpacing.s),
         if (relays.isEmpty)
-          Text('No relays yet.', style: theme.textTheme.bodySmall),
+          TomText(tomId: 'relays.noneText', style: theme.textTheme.bodySmall),
         for (final (i, r) in relays.indexed)
           ListTile(
             key: Key('tsm-relay-${r.text}'),
@@ -163,62 +174,81 @@ class _RelaysState extends State<TomSecretsRelaysSection> {
                   : Icons.dns_outlined,
             ),
             title: Text(r.text),
-            subtitle: Text(
-              '${r.services.map(_service).join(', ')} · ${_kind(r.kind)}'
-              '${r == pairing ? ' · the default for pairing' : ''}'
-              '${r.kind != TomSecretsRelayKind.server
-                  ? ''
-                  : _tokens[r] == true
-                  ? ' · instance token kept'
-                  : ' · no instance token'}',
+            subtitle: TomText(
+              tomId: 'relays.relayText',
+              params: {
+                'services': [for (final s in r.services) _service(s)],
+                'kind': _kind(r.kind),
+                'pairing': r == pairing,
+                'server': r.kind == TomSecretsRelayKind.server,
+                'token': _tokens[r] == true,
+              },
             ),
             trailing: Wrap(
               children: [
                 if (r.kind == TomSecretsRelayKind.server)
-                  IconButton(
+                  TomIconButton(
+                    tomId: 'relays.tokenIconButton',
                     key: Key('tsm-relay-token-${r.text}'),
-                    tooltip: 'Instance token',
                     icon: Icon(
                       _tokens[r] == true
                           ? Icons.key_rounded
                           : Icons.key_off_rounded,
                     ),
-                    onPressed: () => unawaited(_editToken(r)),
+                    onPressed: _actions.trigger(
+                      'relays.tokenIconButton',
+                      () => _editToken(r),
+                    ),
                   ),
                 if (r.services.contains(TomSecretsRelayService.pairing) &&
                     r != pairing)
-                  IconButton(
+                  TomIconButton(
+                    tomId: 'relays.defaultIconButton',
                     key: Key('tsm-relay-default-${r.text}'),
-                    tooltip: 'The default for pairing',
                     icon: const Icon(Icons.star_border_rounded),
-                    onPressed: () => unawaited(_settings.setPairingRelay(r)),
+                    onPressed: _actions.trigger(
+                      'relays.defaultIconButton',
+                      () => _settings.setPairingRelay(r),
+                    ),
                   ),
                 if (r == pairing)
-                  IconButton(
+                  TomIconButton(
+                    tomId: 'relays.noDefaultIconButton',
                     key: Key('tsm-relay-undefault-${r.text}'),
-                    tooltip: 'No default relay for pairing',
                     icon: const Icon(Icons.star_rounded),
-                    onPressed: () => unawaited(_settings.setPairingRelay(null)),
+                    onPressed: _actions.trigger(
+                      'relays.noDefaultIconButton',
+                      () => _settings.setPairingRelay(null),
+                    ),
                   ),
-                IconButton(
-                  tooltip: 'Up',
+                TomIconButton(
+                  tomId: 'relays.upIconButton',
                   icon: const Icon(Icons.arrow_upward_rounded),
                   onPressed: i == 0
                       ? null
-                      : () => unawaited(_settings.move(r, -1)),
+                      : _actions.trigger(
+                          'relays.upIconButton',
+                          () => _settings.move(r, -1),
+                        ),
                 ),
-                IconButton(
-                  tooltip: 'Down',
+                TomIconButton(
+                  tomId: 'relays.downIconButton',
                   icon: const Icon(Icons.arrow_downward_rounded),
                   onPressed: i == relays.length - 1
                       ? null
-                      : () => unawaited(_settings.move(r, 1)),
+                      : _actions.trigger(
+                          'relays.downIconButton',
+                          () => _settings.move(r, 1),
+                        ),
                 ),
-                IconButton(
+                TomIconButton(
+                  tomId: 'relays.removeIconButton',
                   key: Key('tsm-relay-remove-${r.text}'),
-                  tooltip: 'Remove',
                   icon: const Icon(Icons.delete_outline_rounded),
-                  onPressed: () => unawaited(_settings.remove(r)),
+                  onPressed: _actions.trigger(
+                    'relays.removeIconButton',
+                    () => _settings.remove(r),
+                  ),
                 ),
               ],
             ),
@@ -227,33 +257,29 @@ class _RelaysState extends State<TomSecretsRelaysSection> {
         Row(
           children: [
             Expanded(
-              child: TextField(
+              child: TomTextField(
+                tomId: 'relays.relayField',
+                params: {'server': tomSecretsWormholePublicServer},
                 key: const Key('tsm-relay-add-text'),
                 controller: _add,
                 autocorrect: false,
-                decoration: const InputDecoration(
-                  labelText: 'Relay',
-                  helperText:
-                      'github:owner/repo, tsm:https://… or wormhole:wss://…; '
-                      'the magic-wormhole project\'s public mailbox server: '
-                      '$tomSecretsWormholePublicServer',
-                ),
                 onSubmitted: (_) => unawaited(_addRelay()),
               ),
             ),
             SizedBox(width: TomSecretsSpacing.s),
-            FilledButton.tonal(
+            TomFilledButton(
+              tomId: 'relays.addButton',
+              tonal: true,
               key: const Key('tsm-relay-add'),
-              onPressed: () => unawaited(_addRelay()),
-              child: const Text('Add'),
+              onPressed: _actions.trigger('relays.addButton', _addRelay),
             ),
           ],
         ),
-        if (_error != null)
+        if (_error != null || _tokenError != null)
           Padding(
             padding: EdgeInsets.only(top: TomSecretsSpacing.xs),
             child: TomSecretsErrorText(
-              _error!,
+              _error ?? tomSecretsText(_tokenError!),
               textKey: const Key('tsm-relay-error'),
             ),
           ),
@@ -265,8 +291,8 @@ class _RelaysState extends State<TomSecretsRelaysSection> {
 /// The instance token's dialog; it owns its text field's controller, so the
 /// field outlives the dialog's closing animation. Answers the token, ''
 /// to remove it, or null.
-class _TokenDialog extends StatefulWidget {
-  const _TokenDialog({required this.relay, required this.kept});
+class _TokenDialog extends TomStatefulWidget {
+  _TokenDialog({required this.relay, required this.kept});
 
   final TomSecretsRelayId relay;
   final bool kept;
@@ -275,7 +301,8 @@ class _TokenDialog extends StatefulWidget {
   State<_TokenDialog> createState() => _TokenDialogState();
 }
 
-class _TokenDialogState extends State<_TokenDialog> {
+class _TokenDialogState extends TomState<_TokenDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   final _text = TextEditingController();
 
   @override
@@ -285,39 +312,41 @@ class _TokenDialogState extends State<_TokenDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text('Instance token of ${widget.relay.text}'),
+  Widget buildContent(BuildContext context) => TomAlertDialog(
+    tomId: 'relays.token.tokenDialog',
+    params: {'relay': widget.relay.text},
     content: SizedBox(
       width: 420,
-      child: tomSecretsInScopeOf(
-        context,
-        () => TomSecretsPasswordInput(
-          fieldKey: const Key('tsm-relay-token-text'),
-          controller: _text,
-          decoration: const InputDecoration(
-            labelText: 'The token the relay\'s operator gave your team',
-            helperText:
-                'Kept in this machine\'s keychain; the approval link through '
-                'this relay needs it when the relay runs in token mode.',
-          ),
-        ),
+      child: TomSecretsPasswordInput(
+        tomId: 'relays.token.tokenField',
+        fieldKey: const Key('tsm-relay-token-text'),
+        controller: _text,
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+      TomTextButton(
+        tomId: 'common.cancelButton',
+        onPressed: _actions.trigger(
+          'common.cancelButton',
+          () => Navigator.pop(context),
+        ),
       ),
       if (widget.kept)
-        TextButton(
+        TomTextButton(
+          tomId: 'relays.token.removeButton',
           key: const Key('tsm-relay-token-remove'),
-          onPressed: () => Navigator.pop(context, ''),
-          child: const Text('Remove the token'),
+          onPressed: _actions.trigger(
+            'relays.token.removeButton',
+            () => Navigator.pop(context, ''),
+          ),
         ),
-      FilledButton(
+      TomFilledButton(
+        tomId: 'relays.token.keepButton',
         key: const Key('tsm-relay-token-keep'),
-        onPressed: () => Navigator.pop(context, _text.text.trim()),
-        child: const Text('Keep'),
+        onPressed: _actions.trigger(
+          'relays.token.keepButton',
+          () => Navigator.pop(context, _text.text.trim()),
+        ),
       ),
     ],
   );

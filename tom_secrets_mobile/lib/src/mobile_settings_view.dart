@@ -526,7 +526,7 @@ Future<void> tomSecretsOpenMobileShares(BuildContext context) =>
           appBar: AppBar(title: const Text('Shares')),
           body: ListView(
             padding: EdgeInsets.all(TomSecretsSpacing.m),
-            children: const [TomSecretsSharesSection()],
+            children: [TomSecretsSharesSection()],
           ),
         ),
       ),
