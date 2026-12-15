@@ -8,6 +8,7 @@
 library;
 
 export 'src/mobile_app.dart';
+export 'src/mobile_scope.dart';
 export 'src/mobile_autofill.dart';
 export 'src/mobile_autofill_view.dart';
 export 'src/mobile_documents.dart';

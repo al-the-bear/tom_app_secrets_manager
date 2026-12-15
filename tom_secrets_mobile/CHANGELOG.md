@@ -2,6 +2,13 @@
 
 ## 0.1.0
 
+- Tom Core's text resources and UI authorization (tsm_i18n2): depends on
+  tom_flutter_ui and tom_core_kernel; `lib/resources/tom_secrets_mobile_en.json`
+  and `tom_secrets_mobile_auth.json`; `buildkit :tom-resources` assembles
+  `assets/resources/tom_secrets_mobile_en.json` and `..._auth.json` (mounts
+  `ui` and `mobile`, `auth_policy.yaml` allowing everything), installed at
+  start under `TomSecretsAppResourcesRoot` (`tomSecretsMobileScope`).
+
 - `TomSecretsWaitingSaveBanner` in the shell: a save kept in memory is
   shown with the time of the save until written, then when it was written.
 

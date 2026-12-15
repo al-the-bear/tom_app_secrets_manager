@@ -131,6 +131,9 @@ Log and step names are paths relative to the folder that holds all three.
   driver and the Python runner speak UTF-8 whatever the console's code
   page, so the stage runs on Windows as elsewhere.
 - `:standalone`: the standalone check (`test/standalone_test.dart`), below.
+- `:resources`: the apps' assembled resource files are current:
+  `buildkit :tom-resources --check` in `tom_secrets_app` and
+  `tom_secrets_mobile`, below.
 - `:docs`: the documentation check, below.
 - `:all`: the stages above, in that order.
 - `:release`: not part of `:all`: the release for this platform, below.
@@ -227,6 +230,26 @@ A place that cannot follow the rules yet is named in
 `secretsStandaloneExceptions` (`lib/src/standalone.dart`), by role and path,
 with why and the todo that ends it; the check prints each on every run and
 turns red when one is no longer needed.
+
+## The resource files
+
+Both apps take their texts and their UI authorization from Tom Core's text
+resources (the workspace guidelines `i18n.md` and `ui_authorization.md`).
+Each app's `buildkit.yaml` has a `tom-resources:` entry that mounts the
+packages it uses, each under a scope (`ui` for `tom_secrets_ui`, `desktop`
+or `mobile` for the app's own package), and `buildkit :tom-resources`
+assembles from them, into the app's `assets/resources/`:
+
+- the texts, one file per language (`<app>_en.json`), from each package's
+  `lib/resources/<package>_<language>.json`;
+- the authorization file (`<app>_auth.json`), from each package's
+  `lib/resources/<package>_auth.json` and the app's `auth_policy.yaml`.
+
+The assembled files are committed. `:resources` fails when one differs from
+a fresh assembly (run `buildkit :tom-resources` in the app and commit the
+result). `:release`, `:mobile`, `:deb`, `:store` and `:ios-store` assemble
+them before they build. The step needs `buildkit` on the PATH; the run puts
+its Flutter SDK first on the PATH for it.
 
 ## The documentation check
 

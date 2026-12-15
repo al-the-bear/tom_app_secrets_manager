@@ -34,6 +34,9 @@ Future<void> main(List<String> args) async {
   // directory>`): no window, its result written there.
   if (await tomSecretsRunServiceCheck(args)) exit(0);
   WidgetsFlutterBinding.ensureInitialized();
+  // The texts and the UI authorization, before the first widget (i18n.md
+  // § 8, ui_authorization.md § 7): assembled by `buildkit :tom-resources`.
+  await tomSecretsInstallAppResources('tom_secrets_app');
   // `--remove-login-item`: another build asks this one to remove its own
   // login item (a build removes only its own registration), then it ends.
   if (args.contains(tomSecretsRemoveLoginItemArgument)) {
@@ -95,17 +98,20 @@ Future<void> main(List<String> args) async {
     );
     final start = Completer<bool>();
     runApp(
-      MaterialApp(
-        title: appName,
-        debugShowCheckedModeBanner: false,
-        theme: tomSecretsTheme(Brightness.light),
-        darkTheme: tomSecretsTheme(Brightness.dark),
-        home: TomSecretsOtherInstanceScreen(
-          path: other.build?.path,
-          version: other.build?.version,
-          onQuit: () => TomSecretsSingleInstance.quitOther(other),
-          onStart: () => start.complete(true),
-          onCancel: () => start.complete(false),
+      TomSecretsAppResourcesRoot(
+        scope: tomSecretsDesktopScope,
+        app: () => MaterialApp(
+          title: appName,
+          debugShowCheckedModeBanner: false,
+          theme: tomSecretsTheme(Brightness.light),
+          darkTheme: tomSecretsTheme(Brightness.dark),
+          home: TomSecretsOtherInstanceScreen(
+            path: other.build?.path,
+            version: other.build?.version,
+            onQuit: () => TomSecretsSingleInstance.quitOther(other),
+            onStart: () => start.complete(true),
+            onCancel: () => start.complete(false),
+          ),
         ),
       ),
     );
@@ -256,5 +262,10 @@ Future<void> main(List<String> args) async {
       File(tomSecretsAlertStateFile(environment: serviceHost.environment)),
     ),
   );
-  runApp(TomSecretsApp(host: host));
+  runApp(
+    TomSecretsAppResourcesRoot(
+      scope: tomSecretsUiScope,
+      app: () => TomSecretsApp(host: host),
+    ),
+  );
 }

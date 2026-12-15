@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
+- Tom Core's text resources (tsm_i18n2): depends on tom_flutter_ui and
+  tom_core_kernel; `lib/resources/tom_secrets_desktop_en.json` and
+  `tom_secrets_desktop_auth.json` (a first `common` section);
+  `tomSecretsDesktopScope`, the mount `desktop`.
+
 - `tomSecretsSetMachineAside` and `tomSecretsMachineKeychainHandles`: any
   setup moved to `<data directory>.aside-<date>`, the app's own files kept,
   the setup's keychain items removed (the primary's or a server's key

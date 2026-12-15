@@ -7,6 +7,7 @@
 library;
 
 export 'src/auto_type.dart';
+export 'src/desktop_scope.dart';
 export 'src/autofill.dart';
 export 'src/keyboard_macos.dart';
 export 'src/keyboard_windows.dart';

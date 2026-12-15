@@ -30,6 +30,7 @@ const List<String> secretsCiStages = [
   'licences',
   'conformance',
   'standalone',
+  'resources',
   'docs',
   'release',
   'macos-dist',
@@ -115,6 +116,12 @@ const Map<String, String> secretsCiStageDescriptions = {
       'path dependency into another repository, no pubspec_overrides.yaml, no '
       'path of the maintainers\' workspace in code or documents, but the '
       'exceptions on record',
+  'resources':
+      'the apps\' assembled resource files current: buildkit :tom-resources '
+      '--check in tom_secrets_app and tom_secrets_mobile (the texts and the '
+      'authorization file each app assembles from the packages it mounts, '
+      'i18n.md and ui_authorization.md); the release, mobile, deb, store and '
+      'ios-store stages assemble them before they build',
   'docs':
       'the documentation check (node tool/check_docs.mjs in tom_secrets_build, '
       'after npm ci): over tom_secrets_manager/doc and the user guides of the '
@@ -723,6 +730,11 @@ class SecretsCiStages {
             secretsCiStandaloneTest,
           ]),
         ], counts: true);
+      case 'resources':
+        await run.step(stage, 'resources', 'resources.log', [
+          for (final app in _resourceApps)
+            _tomResources(run, p.join(workspace.repoRoot, app), check: true),
+        ], needsFlutter: true);
       case 'docs':
         await run.step(stage, 'docs', 'docs.log', [
           _npm(['ci'], workspace.buildPackageDir),
@@ -823,7 +835,8 @@ extension on SecretsCiStages {
     }
     final logPath = p.join(run.runDir, log);
     File(logPath).writeAsStringSync('$report\n');
-    final detail = '${after.length} own items unchanged'
+    final detail =
+        '${after.length} own items unchanged'
         '${scratch.isEmpty ? '' : ', ${scratch.length} scratch items deleted'}';
     run.outcomes.add(
       CiOutcome(
@@ -985,6 +998,7 @@ extension on SecretsCiStages {
   Future<void> _mobile(CiRun run) async {
     const stage = 'mobile';
     final mobile = p.join(workspace.repoRoot, 'tom_secrets_mobile');
+    await _assemble(run, stage, mobile);
     final version = secretsPubspecVersion(p.join(mobile, 'pubspec.yaml'));
     final signing = Platform.environment[secretsAndroidSigningVariable];
     final problem = secretsAndroidSigningProblem(signing);
@@ -1055,6 +1069,7 @@ extension on SecretsCiStages {
     final windows = platform.startsWith('windows');
     final exe = windows ? '.exe' : '';
     final appPackage = p.join(workspace.repoRoot, 'tom_secrets_app');
+    await _assemble(run, stage, appPackage);
     final version = secretsPubspecVersion(p.join(appPackage, 'pubspec.yaml'));
     final releaseRoot = p.join(workspace.buildPackageDir, 'release');
     final outDir = p.join(releaseRoot, version);
@@ -1285,7 +1300,38 @@ extension on SecretsCiStages {
   }
 }
 
+/// The apps that assemble resource files (`tom-resources:` in their
+/// `buildkit.yaml`), relative to the apps' repository.
+const List<String> _resourceApps = ['tom_secrets_app', 'tom_secrets_mobile'];
+
+/// `buildkit :tom-resources` in [app] ([check]: `--check`, writing nothing
+/// and failing when a committed file differs from a fresh assembly), with
+/// the run's Flutter SDK first on the PATH: buildkit finds dart and flutter
+/// there.
+CiCommand _tomResources(CiRun run, String app, {bool check = false}) {
+  final flutter = run.flutter;
+  final path = Platform.environment['PATH'] ?? '';
+  return CiCommand(
+    'buildkit',
+    [':tom-resources', if (check) '--check'],
+    workingDirectory: app,
+    environment: {
+      if (flutter != null)
+        'PATH': '${p.dirname(flutter)}${Platform.isWindows ? ';' : ':'}$path',
+    },
+  );
+}
+
 extension on SecretsCiStages {
+  /// Assembles [app]'s resource files before [stage] builds it.
+  Future<void> _assemble(CiRun run, String stage, String app) => run.step(
+    stage,
+    'resources',
+    '$stage.resources.log',
+    [_tomResources(run, app)],
+    needsFlutter: true,
+  );
+
   /// The Debian packages of the Linux release `:release` assembled, and
   /// lintian over them when it is installed.
   Future<void> _deb(CiRun run) async {
@@ -1296,6 +1342,7 @@ extension on SecretsCiStages {
       return;
     }
     final appPackage = p.join(workspace.repoRoot, 'tom_secrets_app');
+    await _assemble(run, stage, appPackage);
     final version = secretsPubspecVersion(p.join(appPackage, 'pubspec.yaml'));
     final releaseRoot = p.join(workspace.buildPackageDir, 'release');
     final outDir = p.join(releaseRoot, version);
@@ -1376,6 +1423,7 @@ extension on SecretsCiStages {
       return;
     }
     final appPackage = p.join(workspace.repoRoot, 'tom_secrets_app');
+    await _assemble(run, stage, appPackage);
     final version = secretsPubspecVersion(p.join(appPackage, 'pubspec.yaml'));
     final outDir = p.join(workspace.buildPackageDir, 'release', version);
     final app = p.join(outDir, 'stage-$platform', 'app', secretsAppFolderName);
@@ -1420,6 +1468,7 @@ extension on SecretsCiStages {
     // The key is checked here, before the build; bin/ios_store.dart reads
     // it from the same environment for altool.
     final mobile = p.join(workspace.repoRoot, 'tom_secrets_mobile');
+    await _assemble(run, stage, mobile);
     final app = CiPackage(
       name: workspace.relative(mobile),
       directory: mobile,

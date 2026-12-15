@@ -561,6 +561,34 @@ reminders' snoozes. The machine's settings are the service's
 (`settings.get` / `settings.set`), the shared configuration is `tsm.config` in
 the primary vault; the Settings screen edits both.
 
+## Texts and authorization
+
+The screens are moving onto Tom Core's text resources and UI authorization
+(the workspace guidelines `i18n.md` and `ui_authorization.md`).
+
+- **Where they live:** the package's English texts are in
+  `lib/resources/tom_secrets_ui_en.json`, its protectable elements in
+  `lib/resources/tom_secrets_ui_auth.json`. Both files are a nested map
+  under the package name: a section (`common`, a screen, a dialog), then
+  the element, then its keys. Code names an element by its id relative to
+  the package (`common.cancelButton`), never by its English text.
+- **Adding one:** give the widget the `tom_flutter_ui` component with a
+  `tomId` (`TomTextButton(tomId: 'common.cancelButton', ...)`), and add the
+  element to the texts file in the order of the screen, with the keys its
+  type suffix asks for (`label` for a `Button`, `tooltip` for an
+  `IconButton`, ...). An element the user acts on (a button, a field, a
+  select, a dialog) is also declared in the authorization file, with a tag
+  when it edits, deletes, exports or shows a secret. Text used in several
+  places goes into `common` once.
+- **The apps** mount the package under the scope `ui`
+  (`tomSecretsUiScope`). Each app assembles its own files from the packages
+  it mounts (`buildkit :tom-resources`, its `buildkit.yaml`) and installs
+  them at start (`tomSecretsInstallAppResources`,
+  `TomSecretsAppResourcesRoot`). Its `auth_policy.yaml` lets everyone do
+  everything; it is the place to narrow a role later.
+- **Tests** run with the package's English texts installed
+  (`test/flutter_test_config.dart`, `test/support/texts.dart`).
+
 ## Limits
 
 - No platform code: a host without a port (a `null` tray, no printer, no
@@ -604,7 +632,8 @@ states), `pdf` (the emergency sheet), `qr` (the QR codes of the pairing
 window, the member key and shares), `bonsoir` (the pairing window's mDNS
 announcement), `zxing2` (a TOTP's QR code read from an image),
 `cryptography` (the macOS AutoFill snapshot's sealing),
-`provider`; all from pub.dev.
+`tom_flutter_ui` and `tom_core_kernel` (the text resources, scopes and UI
+authorization), `provider`; all from pub.dev.
 
 ## Further documentation
 

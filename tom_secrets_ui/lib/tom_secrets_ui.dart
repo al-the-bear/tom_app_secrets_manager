@@ -7,6 +7,7 @@
 library;
 
 export 'src/app.dart';
+export 'src/app_resources.dart';
 export 'src/screens/attachment_viewer.dart'
     show
         TomSecretsAttachmentKind,

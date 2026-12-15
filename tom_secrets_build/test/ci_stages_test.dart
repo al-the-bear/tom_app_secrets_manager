@@ -26,6 +26,7 @@ void main() {
         'licences',
         'conformance',
         'standalone',
+        'resources',
         'docs',
       ]);
       expect(resolve(['release']), ['release'], reason: 'only when named');

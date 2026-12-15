@@ -11,7 +11,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:tom_biometric_storage/tom_gated_secret_store.dart';
 import 'package:tom_secrets_mobile/tom_secrets_mobile.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
-    show TomSecretsBonsoirPairingDiscovery;
+    show
+        TomSecretsAppResourcesRoot,
+        TomSecretsBonsoirPairingDiscovery,
+        tomSecretsInstallAppResources;
 
 Future<void> main() => _run();
 
@@ -41,26 +44,39 @@ Future<void> _run({
   final preferences = await TomSecretsMobilePreferences.open(
     File('${support.path}/app-preferences.json'),
   );
+  // The texts and the UI authorization, before the first widget (i18n.md
+  // § 8, ui_authorization.md § 7).
+  await tomSecretsInstallAppResources(tomSecretsMobileResourcesApp);
+  final kdfMemoryLimit = await tomSecretsMobileKdfMemoryLimit();
+  // The ports, made once: the root builds the app again after a language
+  // change, and the app keeps its state and these.
+  final keychain = TomSecretsMobileKeychain();
+  final gated = TomBiometricGatedSecretStore();
   runApp(
-    TomSecretsMobileApp(
-      preferences: preferences,
-      keychain: TomSecretsMobileKeychain(),
-      platform: Platform.operatingSystem,
-      gated: TomBiometricGatedSecretStore(),
-      biometricLabel: Platform.isIOS
-          ? 'Face ID or Touch ID'
-          : 'your fingerprint',
-      scanner: const TomSecretsMobileCodeScanner(),
-      documents: const TomSecretsChannelDocuments(),
-      kdfMemoryLimit: await tomSecretsMobileKdfMemoryLimit(),
-      discovery: const TomSecretsBonsoirPairingDiscovery(),
-      // The Autofill service is Android's; iOS has none (TD-4).
-      autofill:
-          Platform.isAndroid && autofillUnlock == null && passkeyUnlock == null
-          ? const TomSecretsChannelAutofill()
-          : null,
-      autofillUnlock: autofillUnlock,
-      passkeyUnlock: passkeyUnlock,
+    TomSecretsAppResourcesRoot(
+      scope: tomSecretsMobileScope,
+      app: () => TomSecretsMobileApp(
+        preferences: preferences,
+        keychain: keychain,
+        platform: Platform.operatingSystem,
+        gated: gated,
+        biometricLabel: Platform.isIOS
+            ? 'Face ID or Touch ID'
+            : 'your fingerprint',
+        scanner: const TomSecretsMobileCodeScanner(),
+        documents: const TomSecretsChannelDocuments(),
+        kdfMemoryLimit: kdfMemoryLimit,
+        discovery: const TomSecretsBonsoirPairingDiscovery(),
+        // The Autofill service is Android's; iOS has none (TD-4).
+        autofill:
+            Platform.isAndroid &&
+                autofillUnlock == null &&
+                passkeyUnlock == null
+            ? const TomSecretsChannelAutofill()
+            : null,
+        autofillUnlock: autofillUnlock,
+        passkeyUnlock: passkeyUnlock,
+      ),
     ),
   );
 }

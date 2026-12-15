@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.60
+
+- The app takes its texts and UI authorization from Tom Core's text
+  resources (no visible change yet): `buildkit :tom-resources` assembles
+  `assets/resources/tom_secrets_app_en.json` and `tom_secrets_app_auth.json`
+  from tom_secrets_ui (scope `ui`) and tom_secrets_desktop (scope
+  `desktop`), with `auth_policy.yaml`, which allows everything; the app
+  installs both at start, under a root that rebuilds on a language change.
+
 ## 0.1.59
 
 - The window at its minimum width (960 px) has nothing cut: the vault

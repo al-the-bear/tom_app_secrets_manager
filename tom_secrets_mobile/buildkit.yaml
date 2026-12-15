@@ -2,3 +2,17 @@
 # buildkit configuration of tom_secrets_mobile
 
 project_id: SECMOBIL
+
+# The app's resource files (i18n.md § 8, ui_authorization.md § 6), assembled
+# by `buildkit :tom-resources` into assets/resources/: the texts of each
+# mounted package under its scope, and their authorization declarations with
+# auth_policy.yaml. The packages: tom_secrets_ui under `ui`, this package
+# under `mobile`. tom_flutter_ui ships no texts of its own (Tom Core's form
+# and file captions have their English built in).
+tom-resources:
+  languages: [en]
+  mounts:
+    - scope: ui
+      package: tom_secrets_ui
+    - scope: mobile
+      package: tom_secrets_mobile

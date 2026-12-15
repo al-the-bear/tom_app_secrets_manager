@@ -1,0 +1,8 @@
+# The app's UI authorization policy (ui_authorization.md § 5). Tom Secrets
+# Manager is a single-user app: everyone resolves as the role "*", whose
+# unlisted elements take the package default, and every package declares
+# its elements `full`. So everything is allowed; the policy is the place to
+# narrow a role later.
+roles:
+  "*":
+    fallback: default

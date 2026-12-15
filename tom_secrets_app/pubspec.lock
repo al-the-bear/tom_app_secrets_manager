@@ -185,6 +185,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.9.0"
+  cupertino_icons:
+    dependency: transitive
+    description:
+      name: cupertino_icons
+      sha256: "41e005c33bd814be4d3096aff55b1908d419fde52ca656c8c47719ec745873cd"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.9"
   dart_jsonwebtoken:
     dependency: transitive
     description:
@@ -464,6 +472,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.13.1"
+  intl:
+    dependency: transitive
+    description:
+      name: intl
+      sha256: "1ca20c894b1717686a2319b8548763d812bc0aabdac580420a44c5178c57a867"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.20.3"
   jni:
     dependency: transitive
     description:
@@ -897,10 +913,10 @@ packages:
     dependency: transitive
     description:
       name: tom_basics
-      sha256: "643aa9402345c40d4ca7beba645c733b662c37288aa5048f71b4b116b248bec7"
+      sha256: "4b88293273173c3f245f69e83ff335f1256da85248c07daa8ff1f46c526fd499"
       url: "https://pub.dev"
     source: hosted
-    version: "3.3.0"
+    version: "3.5.0"
   tom_biometric_storage:
     dependency: transitive
     description:
@@ -909,6 +925,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.0.0-dev.10+tom.1"
+  tom_core_kernel:
+    dependency: "direct dev"
+    description:
+      name: tom_core_kernel
+      sha256: "89b08a3d5bb90d17e0d153e8a79287edc69ee03f51c67e1343d82ea4b2cf382a"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.15.2"
+  tom_core_kernel_base:
+    dependency: transitive
+    description:
+      name: tom_core_kernel_base
+      sha256: "20e1e55ce61f1cbffb59da3ba7d2bbf330928fd98bc8450f748ed25d2f9a0270"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.2.0"
   tom_core_storage:
     dependency: transitive
     description:
@@ -937,10 +969,10 @@ packages:
     dependency: transitive
     description:
       name: tom_crypto
-      sha256: "46e35500acab7a4eed7e19a9fdf31da88ba8ed544315607f0d35c796969a5d75"
+      sha256: ef96ccefb641bc64a0cd767b641c34aae156bee92fedc058ca970d7bd575a0e2
       url: "https://pub.dev"
     source: hosted
-    version: "1.5.0"
+    version: "1.6.2"
   tom_file_system:
     dependency: transitive
     description:
@@ -949,6 +981,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.2.1"
+  tom_flutter_ui:
+    dependency: transitive
+    description:
+      name: tom_flutter_ui
+      sha256: "2b6cfc4c4574bb4d99117aac76c6d0dd3c64d74e5944fa641b54c96081f51eac"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.18.0"
+  tom_flutter_ui_forms:
+    dependency: transitive
+    description:
+      name: tom_flutter_ui_forms
+      sha256: d1a188df696faa1569e2d7687d589ba6239fb1c44eb92fb849433ae3fa9fe31b
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.1"
   tom_git:
     dependency: transitive
     description:
@@ -997,6 +1045,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.1.0"
+  tom_reflection:
+    dependency: transitive
+    description:
+      name: tom_reflection
+      sha256: "28230720a56a42f1f293515771ed5d8bf1c0173019db483179f35c406d9e32bb"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.2.1"
   tom_secrets_age:
     dependency: transitive
     description:
@@ -1051,6 +1107,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.1.0"
+  tom_undo:
+    dependency: transitive
+    description:
+      name: tom_undo
+      sha256: "1983647daecacff0b5b7bbd049ac8b1231f42d5772fdfa57261bbeb611182860"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.3.0"
   tray_manager:
     dependency: transitive
     description:

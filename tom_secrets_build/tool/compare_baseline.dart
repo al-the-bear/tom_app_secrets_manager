@@ -79,11 +79,14 @@ Future<void> main(List<String> args) async {
       final rendered = option('rendered');
       final String renderedDir;
       final String reportDir;
-      String? under;
+      // The baseline folders compared: the platform given with a rendering
+      // made elsewhere (or all), else the sets rendered here, never the
+      // simulator sets this tool cannot render.
+      final List<String?> under;
       if (rendered != null) {
         renderedDir = p.absolute(rendered);
         reportDir = p.join(p.dirname(renderedDir), 'report');
-        under = option('platform');
+        under = [option('platform')];
       } else {
         final out =
             option('out') ??
@@ -93,14 +96,17 @@ Future<void> main(List<String> args) async {
         for (final set in sets) {
           await _render(apps, set, renderedDir);
         }
-        under = only;
+        under = sets;
       }
-      final diffs = secretsCompareBaseline(
-        baselineDir,
-        renderedDir,
-        threshold: threshold,
-        under: under,
-      );
+      final diffs = [
+        for (final folder in under)
+          ...secretsCompareBaseline(
+            baselineDir,
+            renderedDir,
+            threshold: threshold,
+            under: folder,
+          ),
+      ];
       final report = secretsWriteBaselineReport(
         diffs,
         baselineDir: baselineDir,

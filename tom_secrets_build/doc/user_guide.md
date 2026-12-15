@@ -93,6 +93,7 @@ flowchart LR
     licences[":licences"]:::step
     conformance[":conformance"]:::step
     standalone[":standalone"]:::step
+    resources[":resources"]:::step
     docs[":docs"]:::step
   end
   subgraph named["Only when named"]
@@ -102,7 +103,7 @@ flowchart LR
     system[":system"]:::step
   end
   analyze --&gt; test --&gt; integration --&gt; keychain --&gt; licences
-  licences --&gt; conformance --&gt; standalone --&gt; docs
+  licences --&gt; conformance --&gt; standalone --&gt; resources --&gt; docs
 ```
 -->
 
@@ -115,8 +116,9 @@ flowchart LR
 | `:licences` | the licence-boundary check | after a dependency changed |
 | `:conformance` | every client against the protocol's case tables | after a change to the protocol or a client |
 | `:standalone` | nothing in the tracked files depends on the maintainers' workspace | before every push |
+| `:resources` | the apps' assembled texts and authorization files (`buildkit :tom-resources --check` in both apps) are current; `:release`, `:mobile`, `:deb`, `:store` and `:ios-store` assemble them before they build | after a change to a package's `lib/resources/` or an app's `buildkit.yaml` or `auth_policy.yaml` |
 | `:docs` | the documentation check: diagrams, links, line length, the configuration reference | after a change to a document |
-| `:all` | the eight above, in order, going on past a red one | before a release, and whenever unsure |
+| `:all` | the nine above, in order, going on past a red one | before a release, and whenever unsure |
 | `:release` | the release of the platform it runs on | to make a release |
 | `:mobile` | the Android app's signed APK | to release the mobile app |
 | `:relay` | the relay server's container image | to deploy the relay |

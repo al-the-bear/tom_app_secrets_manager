@@ -2,6 +2,13 @@
 
 ## 0.1.0
 
+- Tom Core's text resources and UI authorization (tsm_i18n2): depends on
+  tom_flutter_ui and tom_core_kernel; `lib/resources/tom_secrets_ui_en.json`
+  and `tom_secrets_ui_auth.json` (a first `common` section);
+  `tomSecretsUiScope` (the mount `ui`), `tomSecretsInstallAppResources`
+  and `TomSecretsAppResourcesRoot` for the apps' start; every test runs
+  with the English texts installed (`test/flutter_test_config.dart`).
+
 - The narrow layout (tsm_ux18): `tomSecretsVaultsNarrowWidth` (two panes,
   their left pane width under `TomSecretsLayoutPreferences.vaultsNarrow`),
   `tomSecretsNarrowWindowWidth` for the top bar,
