@@ -243,6 +243,21 @@ abstract interface class TomSecretsCaptureGuard {
   Future<bool> setExcluded(bool excluded);
 }
 
+/// What a port refuses, as the user reads it: [text] is worded by the port
+/// from its texts (or is the platform's own words), so it is shown as it
+/// is, with no type prefix ("Bad state: ") in front. A hotkey taken by
+/// another program, a pending passkeys file that keeps changing.
+final class TomSecretsPortRefused implements Exception {
+  /// A refusal told by [text].
+  const TomSecretsPortRefused(this.text);
+
+  /// Why, as the user reads it.
+  final String text;
+
+  @override
+  String toString() => text;
+}
+
 /// The device's own preferences (the view switches, the capture setting):
 /// kept per device, never synced.
 abstract interface class TomSecretsPreferences {

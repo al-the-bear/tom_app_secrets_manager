@@ -547,7 +547,9 @@ class TomSecretsAutofill extends ChangeNotifier {
 
   Future<void> _enqueue(Future<void> Function() work) {
     final next = _work.then((_) => work()).catchError((Object e) {
-      _error = tomSecretsLiteral('$e');
+      // A port's refusal is worded already (its texts); anything else is
+      // the platform's or the service's own words (data).
+      _error = tomSecretsLiteral(e is TomSecretsPortRefused ? e.text : '$e');
       _notify();
     });
     _work = next;

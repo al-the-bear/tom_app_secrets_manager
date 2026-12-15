@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- The hotkeys (X11, macOS, Windows) and the AutoFill pending file refuse
+  with `TomSecretsPortRefused`, so the app shows their text without "Bad
+  state: " (tsm_i18n14).
+
 - On `tom_flutter_ui` 1.20.0 (tsm_i18n13).
 
 - German, French and Spanish (tsm_i18n12): the package's language files;

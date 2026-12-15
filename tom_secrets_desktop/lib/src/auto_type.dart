@@ -114,7 +114,8 @@ final class TomSecretsChannelHotkeys implements TomSecretsHotkeys {
           : tomSecretsWindowsKeyCode(hotkey.key),
       'modifiers': [for (final m in hotkey.modifiers) _modifierName(m)],
     });
-    if (error != null) throw StateError(error);
+    // The platform's own words (data), without a type prefix.
+    if (error != null) throw TomSecretsPortRefused(error);
     _handlers[id] = onPressed;
   }
 
@@ -245,7 +246,7 @@ final class TomSecretsX11Hotkeys implements TomSecretsHotkeys {
     await unregister(id);
     final keycode = _keysymToKeycode(_display, _keysymOf(hotkey.key));
     if (keycode == 0) {
-      throw StateError(
+      throw TomSecretsPortRefused(
         _texts.text('autoType.noKeyMessage.text', params: {'key': hotkey.key}),
       );
     }
@@ -261,7 +262,7 @@ final class TomSecretsX11Hotkeys implements TomSecretsHotkeys {
         _ungrab(_display, keycode, mask | extra, root);
       }
       _sync(_display, 0);
-      throw StateError(
+      throw TomSecretsPortRefused(
         _texts.text(
           'autoType.hotkeyTakenMessage.text',
           params: {'hotkey': hotkey},

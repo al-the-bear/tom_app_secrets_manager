@@ -206,6 +206,8 @@ TomSecretsRelay tomSecretsAppRelay(
           id.text,
           'this machine serves no vault in ${id.address}: the relay works '
           'through a repository this machine reaches',
+          failure: TomSecretsRelayFailure.noServedVault,
+          params: {'address': id.address},
         );
       }
       return TomSecretsGitHubRelay(

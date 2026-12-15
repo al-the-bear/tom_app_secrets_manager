@@ -2,6 +2,16 @@
 
 ## 0.1.0
 
+- Why a relay failed is worded from the texts (tsm_i18n14):
+  `tomSecretsRelayFailureText` over tom_secrets_core 0.2.80's
+  `TomSecretsRelayFailure` (`relayFailures.*`, every value in the four
+  languages), shown by pairing, the First run, the phone's setup and the
+  relay mailbox; the relay settings' own refusal names
+  `noServedVault`. A malformed PIN reads `adminErrors.pinMalformedMessage`.
+  A port's refusal is `TomSecretsPortRefused` (its text shown as it is): a
+  hotkey another program holds, a pending passkeys file that keeps changing,
+  without Dart's "Bad state: " in front.
+
 - On `tom_flutter_ui` 1.20.0, whose dropdowns give their items Flutter's
   default height: the explicit `itemHeight: kMinInteractiveDimension` is
   gone from every `TomDropdownButton` (tsm_i18n13); the screens look the

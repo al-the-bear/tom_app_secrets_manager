@@ -131,6 +131,8 @@ final class TomSecretsMacAutofill implements TomSecretsAutofillPort {
       });
       if (replaced == true) return;
     }
-    throw StateError(_texts.text('autofill.pendingChangingMessage.text'));
+    throw TomSecretsPortRefused(
+      _texts.text('autofill.pendingChangingMessage.text'),
+    );
   }
 }

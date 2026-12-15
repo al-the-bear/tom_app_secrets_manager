@@ -26,6 +26,7 @@ import 'rotation.dart';
 import 'demo_vault.dart';
 import 'service_connection.dart';
 import 'shares.dart';
+import 'relay_failure_text.dart';
 import 'text_ref.dart';
 
 /// A save is shown with its progress from this many bytes on.
@@ -4674,6 +4675,8 @@ class TomSecretsSession extends ChangeNotifier {
     KdbxInvalidKeyException() => tomSecretsRef(
       'session.failures.keysDoNotOpenMessage',
     ),
+    // A relay mailbox's failure, worded from the texts (tsm_i18n14).
+    TomSecretsRelayException() => tomSecretsRelayFailureText(e),
     _ => tomSecretsLiteral('$e'),
   };
 

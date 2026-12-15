@@ -25,6 +25,7 @@ import '../ports/pairing_discovery.dart';
 import 'pairing_invitation.dart';
 import 'relay_settings.dart';
 import 'service_connection.dart';
+import 'relay_failure_text.dart';
 import 'text_ref.dart';
 
 /// Where a pairing stands.
@@ -159,7 +160,10 @@ class TomSecretsPairingModel extends ChangeNotifier {
     return error is TomSecretsRelayException
         ? tomSecretsRef(
             'pairing.window.relayFailedMessage',
-            params: {'relay': error.relay, 'message': error.message},
+            params: {
+              'relay': error.relay,
+              'message': tomSecretsRelayFailureText(error),
+            },
           )
         : tomSecretsRef(
             'pairing.window.relayErrorMessage',
@@ -532,7 +536,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
       } on TomSecretsRelayException catch (e) {
         _relayFailure = tomSecretsRef(
           'pairing.window.relayCannotHostMessage',
-          params: {'relay': e.relay, 'message': e.message},
+          params: {'relay': e.relay, 'message': tomSecretsRelayFailureText(e)},
         );
       }
     }
@@ -774,7 +778,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
       _fail(
         tomSecretsRef(
           'pairing.outcome.relayFailedMessage',
-          params: {'relay': e.relay, 'message': e.message},
+          params: {'relay': e.relay, 'message': tomSecretsRelayFailureText(e)},
         ),
       );
     } finally {

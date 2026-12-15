@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- The setup screen words a relay's failure from tom_secrets_ui's texts
+  (`tomSecretsRelayFailureText`, tsm_i18n14).
+
 - On `tom_flutter_ui` 1.20.0: Settings' dropdown passes no item height of
   its own (tsm_i18n13).
 

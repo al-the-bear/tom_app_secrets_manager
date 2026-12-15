@@ -26,6 +26,7 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart'
         TomSecretsLanguagePicker,
         TomSecretsLanguage,
         tomSecretsUiText,
+        tomSecretsRelayFailureText,
         tomSecretsGraded,
         tomSecretsLiteral,
         tomSecretsText,
@@ -323,7 +324,11 @@ class _SetupState extends TomState<TomSecretsMobileSetupScreen> {
       _fail(
         tomSecretsRef(
           'setup.problems.relayFailedMessage',
-          params: {'relay': e.relay, 'message': e.message},
+          // Why, worded by tom_secrets_ui's texts (tsm_i18n14).
+          params: {
+            'relay': e.relay,
+            'message': tomSecretsUiText(tomSecretsRelayFailureText(e)),
+          },
         ),
       );
     } on TomSecretsPairingException catch (e) {

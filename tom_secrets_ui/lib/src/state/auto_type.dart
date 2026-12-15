@@ -366,8 +366,8 @@ final class TomSecretsHotkey {
 /// The desktop's global hotkeys.
 abstract interface class TomSecretsHotkeys {
   /// Registers [hotkey] under [id] (replacing one of that id); [onPressed]
-  /// runs when it is pressed anywhere. Throws when the system refuses it
-  /// (taken by another program).
+  /// runs when it is pressed anywhere. Throws [TomSecretsPortRefused]
+  /// when the system refuses it (taken by another program).
   Future<void> register(
     String id,
     TomSecretsHotkey hotkey,
@@ -534,6 +534,11 @@ class TomSecretsQuickAccess extends ChangeNotifier {
       if (hotkey == null) return;
       try {
         await keys.register(id, hotkey, run);
+      } on TomSecretsPortRefused catch (e) {
+        _hotkeyError = tomSecretsRef(
+          'autoType.hotkeyRefusedMessage',
+          params: {'hotkey': '$hotkey', 'error': e.text},
+        );
       } on Object catch (e) {
         _hotkeyError = tomSecretsRef(
           'autoType.hotkeyRefusedMessage',

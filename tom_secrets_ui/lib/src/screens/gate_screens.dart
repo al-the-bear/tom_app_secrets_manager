@@ -27,6 +27,7 @@ import '../state/os_unlock.dart';
 import '../state/service_connection.dart';
 import '../state/text_ref.dart';
 import '../widgets/actions.dart';
+import 'pin_fields.dart' show tomSecretsPinMinLength;
 import '../widgets/service_back.dart';
 import '../widgets/set_up_again.dart';
 import '../widgets/style.dart';
@@ -1086,7 +1087,12 @@ TomSecretsTextRef tomSecretsDescribeAdminError(TomSecretsAdminException e) =>
         'adminErrors.noQuickUnlockMessage',
       ),
       ('denied', 'rekeyed') => tomSecretsRef('adminErrors.rekeyedMessage'),
-      ('malformed', 'pin') => tomSecretsLiteral(e.message),
+      // The only malformed PIN a screen sends is one too short (the app
+      // encodes what is typed as UTF-8).
+      ('malformed', 'pin') => tomSecretsRef(
+        'adminErrors.pinMalformedMessage',
+        params: {'min': tomSecretsPinMinLength},
+      ),
       ('denied', 'password_first') => tomSecretsRef(
         'adminErrors.passwordFirstMessage',
       ),

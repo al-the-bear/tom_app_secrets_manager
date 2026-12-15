@@ -53,6 +53,7 @@ export 'src/screens/sharing_view.dart';
 export 'src/screens/status_view.dart';
 export 'src/screens/vault_browser.dart';
 export 'src/state/approval_watch.dart';
+export 'src/state/relay_failure_text.dart';
 export 'src/state/text_ref.dart';
 export 'src/state/usage_alerts.dart';
 export 'src/state/auto_type.dart';

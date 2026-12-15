@@ -131,7 +131,9 @@ final class _Hotkeys implements TomSecretsHotkeys {
     TomSecretsHotkey hotkey,
     void Function() onPressed,
   ) async {
-    if (taken.contains(hotkey)) throw StateError('held by another program');
+    if (taken.contains(hotkey)) {
+      throw const TomSecretsPortRefused('held by another program');
+    }
     registered[id] = (hotkey, onPressed);
   }
 
@@ -615,6 +617,14 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await wait(tester);
       expect(find.textContaining('cannot be used'), findsOneWidget);
+      // The port's words as they are, no "Bad state: " in front (tsm_i18n14).
+      expect(
+        find.text(
+          'The hotkey Ctrl+Alt+J cannot be used: held by another program',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Bad state'), findsNothing);
     });
   });
 }

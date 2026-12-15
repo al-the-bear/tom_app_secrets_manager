@@ -28,6 +28,7 @@ import 'demo_vault.dart';
 import 'emergency_sheet.dart';
 
 import 'service_connection.dart';
+import 'relay_failure_text.dart';
 import 'text_ref.dart';
 
 /// The wizard's steps.
@@ -280,7 +281,7 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
       fail(
         tomSecretsRef(
           'firstRun.problems.relayFailedMessage',
-          params: {'relay': e.relay, 'message': e.message},
+          params: {'relay': e.relay, 'message': tomSecretsRelayFailureText(e)},
         ),
       );
     } on TomSecretsPairingException catch (e) {
