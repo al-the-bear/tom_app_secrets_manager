@@ -203,6 +203,19 @@ switch on their own.
   (`tom_biometric_storage` without a check), the preferences file, the
   clipboard channel, the profile expiry.
 - `lib/src/mobile_app.dart`, `lib/main.dart`: the composition.
+- `lib/resources/tom_secrets_mobile_en.json` and `_auth.json`: the phone's
+  own texts and protectable elements (i18n.md, ui_authorization.md),
+  mounted under the scope `mobile` (`tomSecretsMobileScope`); the app
+  assembles them with tom_secrets_ui's (`ui`) into `assets/resources/`
+  (`buildkit :tom-resources`) and constructs its screens in `mobile`,
+  tom_secrets_ui's widgets in `ui` (`tomSecretsUiScope`; a tom_secrets_ui
+  text reference is rendered with `tomSecretsUiText`). The settings search
+  index is references to `settingsIndex.<id>Setting` elements (`title`,
+  `keywords`), resolved under the phone's scope
+  (`tomSecretsMobileSettingsEntries`), as on the desktop. Tests construct
+  the app in `mobile` (`test/support/scope.dart`, `inPackage`) and check
+  the screens under another scope and a narrowing policy
+  (`test/support/texts.dart`, `auth.dart`).
 - `android/app/src/main/`: `FlutterFragmentActivity` (the biometric prompt
   needs it), `FLAG_SECURE`, the sensitive clipboard, the documents (the
   Storage Access Framework with persisted permissions, the share sheet

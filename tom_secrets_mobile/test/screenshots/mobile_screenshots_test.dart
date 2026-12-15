@@ -38,6 +38,7 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 import '../support/demo_vaults.dart';
 import '../support/fake_documents.dart';
 import '../support/net_switch.dart';
+import '../support/scope.dart';
 
 /// Where the mobile guide keeps its images, from this file.
 const _images = '../../doc/images';
@@ -621,26 +622,28 @@ void main() {
     await tester.pumpWidget(
       RepaintBoundary(
         key: const Key('tsm-screenshot'),
-        child: TomSecretsMobileApp(
-          profileExpiry: () async => profileExpiry,
-          preferences: preferences,
-          keychain: keychain,
-          platform: platform,
-          gated: gated,
-          biometricLabel: biometricLabel,
-          httpClient: httpClient ?? net,
-          githubBaseUrl: FakeGitHubServer.baseUrl,
-          ownAddresses: () async => [InternetAddress('10.8.0.6')],
-          receive: receiveFrom(demo),
-          scanner: _Scanner(),
-          discovery: _Discovery(),
-          documents: documents,
-          kdfMemoryLimit: kdfMemoryLimit,
-          autofill: autofill,
-          autofillUnlock: autofillUnlock,
-          passkeyUnlock: passkeyUnlock,
-          assetLinks: _noLinks(),
-          breachCheck: _breachCheck(breached: breach ? _breached : null),
+        child: inPackage(
+          () => TomSecretsMobileApp(
+            profileExpiry: () async => profileExpiry,
+            preferences: preferences,
+            keychain: keychain,
+            platform: platform,
+            gated: gated,
+            biometricLabel: biometricLabel,
+            httpClient: httpClient ?? net,
+            githubBaseUrl: FakeGitHubServer.baseUrl,
+            ownAddresses: () async => [InternetAddress('10.8.0.6')],
+            receive: receiveFrom(demo),
+            scanner: _Scanner(),
+            discovery: _Discovery(),
+            documents: documents,
+            kdfMemoryLimit: kdfMemoryLimit,
+            autofill: autofill,
+            autofillUnlock: autofillUnlock,
+            passkeyUnlock: passkeyUnlock,
+            assetLinks: _noLinks(),
+            breachCheck: _breachCheck(breached: breach ? _breached : null),
+          ),
         ),
       ),
     );

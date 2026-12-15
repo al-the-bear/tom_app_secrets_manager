@@ -2,6 +2,20 @@
 
 ## 0.1.0
 
+- Texts from resources (tsm_i18n10): the shell (bottom bar, two and three
+  panes, banners, snack bars), the setup screen, Settings with its search
+  index (`settingsIndex.<id>Setting`, `tomSecretsMobileSettingsEntries`),
+  the Autofill and passkey screens and their refusals read every text from
+  `tom_secrets_mobile_en.json`, mounted under `mobile`; every interactive
+  element is declared, buttons run as Tom actions. API:
+  `TomSecretsMobileApp`, `TomSecretsMobileShell`,
+  `TomSecretsMobileSetupScreen`, `TomSecretsMobileSettingsView` and
+  `TomSecretsMobileCodeScanner` are Tom widgets (no longer `const`,
+  constructed in `tomSecretsMobileScope`); `biometricLabel` is optional;
+  `tomSecretsMobileSettingsIndex` is a list of `TomSecretsSettingRef`s;
+  `TomSecretsAutofillMessage.message`, `TomSecretsPasskeyRefusal.text`,
+  `TomSecretsDocumentException.text`, `TomSecretsVaultTooHeavyException.text`
+  and the new `TomSecretsMobileSetupException.text` are text references.
 - tom_secrets_ui's text references (the OS unlock's name and message, the
   inbox title, the breach run, vault failures, read-only reasons, pairing
   and demo problems) are rendered under its mount (`tomSecretsUiText`);

@@ -62,8 +62,9 @@ String tomSecretsSettingsSectionTitleId(String section) => switch (section) {
   _ => throw ArgumentError.value(section, 'section', 'no such section'),
 };
 
-/// One setting of the index: the [id] its anchor carries, the [element]
-/// holding its `title` and `keywords`, and the key of its [section].
+/// One setting of an index (the desktop's or the phone's): the [id] its
+/// anchor carries, the [element] holding its `title` and `keywords`, and
+/// the key of its [section].
 @immutable
 final class TomSecretsSettingRef {
   /// A reference.
@@ -75,7 +76,8 @@ final class TomSecretsSettingRef {
   /// The element of its texts, `settingsIndex.<name>Setting`.
   final String element;
 
-  /// The key of the section that holds it ([TomSecretsSettingsSections]).
+  /// The key of the section that holds it (the desktop's:
+  /// [TomSecretsSettingsSections]).
   final String section;
 }
 
@@ -313,17 +315,30 @@ const List<TomSecretsSettingRef> tomSecretsDesktopSettingsIndex = [
 /// default the scope current now), the keywords split at the commas.
 List<TomSecretsSettingEntry> tomSecretsDesktopSettingsEntries([
   TomTexts? texts,
+]) => tomSecretsResolveSettings(
+  tomSecretsDesktopSettingsIndex,
+  tomSecretsSettingsSectionTitleId,
+  texts,
+);
+
+/// The settings of an index ([refs], the desktop's or the phone's) as the
+/// search works on them: each one's title and keywords read from its
+/// element, its section's shown name from the element [sectionTitleId]
+/// answers for its section key, all under [texts]' scope (by default the
+/// scope current now); the keywords split at the commas.
+List<TomSecretsSettingEntry> tomSecretsResolveSettings(
+  List<TomSecretsSettingRef> refs,
+  String Function(String section) sectionTitleId, [
+  TomTexts? texts,
 ]) {
   final t = texts ?? TomTexts();
   return [
-    for (final ref in tomSecretsDesktopSettingsIndex)
+    for (final ref in refs)
       TomSecretsSettingEntry.titled(
         ref.id,
         t.text('${ref.element}.title'),
         ref.section,
-        sectionTitle: t.text(
-          '${tomSecretsSettingsSectionTitleId(ref.section)}.title',
-        ),
+        sectionTitle: t.text('${sectionTitleId(ref.section)}.title'),
         keywords: [
           for (final word in t.text('${ref.element}.keywords').split(','))
             if (word.trim().isNotEmpty) word.trim(),

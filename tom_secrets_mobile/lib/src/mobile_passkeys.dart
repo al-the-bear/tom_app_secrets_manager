@@ -27,6 +27,8 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/services.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
+import 'package:tom_secrets_ui/tom_secrets_ui.dart'
+    show TomSecretsTextRef, tomSecretsLiteral;
 
 import 'mobile_autofill.dart';
 
@@ -117,6 +119,7 @@ final class TomSecretsPasskeyRequest {
     throw const TomSecretsPasskeyRefusal(
       TomSecretsPasskeyError.notAllowed,
       'the request names no relying party',
+      (id: 'passkeys.refusals.noRelyingPartyMessage', params: {}),
     );
   }
 
@@ -145,10 +148,18 @@ enum TomSecretsPasskeyError {
 
 /// A refused request.
 final class TomSecretsPasskeyRefusal implements Exception {
-  const TomSecretsPasskeyRefusal(this.error, this.message);
+  /// [error] with the developer [message] (English, what the native side
+  /// gets) and the [text] the unlock shows (default: [message] as a
+  /// literal, a runtime text).
+  const TomSecretsPasskeyRefusal(this.error, this.message, [this._text]);
 
   final TomSecretsPasskeyError error;
   final String message;
+  final TomSecretsTextRef? _text;
+
+  /// What the user is told: a text of this package (`passkeys.refusals`),
+  /// rendered where it is shown.
+  TomSecretsTextRef get text => _text ?? tomSecretsLiteral(message);
 
   /// The native side's form.
   Map<String, Object?> toMap() => {'error': error.name, 'message': message};
@@ -219,6 +230,10 @@ final class TomSecretsPasskeyAnswerer {
         throw TomSecretsPasskeyRefusal(
           TomSecretsPasskeyError.notAllowed,
           '$origin may not use passkeys of $rp',
+          (
+            id: 'passkeys.refusals.originNotAllowedMessage',
+            params: {'origin': origin, 'rp': rp},
+          ),
         );
       }
       return origin;
@@ -228,6 +243,10 @@ final class TomSecretsPasskeyAnswerer {
       throw TomSecretsPasskeyRefusal(
         TomSecretsPasskeyError.notAllowed,
         "$rp's Digital Asset Links do not name ${request.packageName}",
+        (
+          id: 'passkeys.refusals.appNotListedMessage',
+          params: {'rp': rp, 'app': request.packageName},
+        ),
       );
     }
     final certificate = [
@@ -252,6 +271,7 @@ final class TomSecretsPasskeyAnswerer {
       throw const TomSecretsPasskeyRefusal(
         TomSecretsPasskeyError.notAllowed,
         'the request has no challenge',
+        (id: 'passkeys.refusals.noChallengeMessage', params: {}),
       );
     }
     final json = tomSecretsPasskeyClientDataJson(
@@ -305,6 +325,10 @@ final class TomSecretsPasskeyAnswerer {
       throw TomSecretsPasskeyRefusal(
         TomSecretsPasskeyError.notAllowed,
         'no passkey of ${request.rpId} in your personal and shared vaults',
+        (
+          id: 'passkeys.refusals.noPasskeyMessage',
+          params: {'rp': request.rpId},
+        ),
       );
     }
     final TomSecretsPasskeyAssertion assertion;
@@ -314,6 +338,10 @@ final class TomSecretsPasskeyAnswerer {
       throw TomSecretsPasskeyRefusal(
         TomSecretsPasskeyError.unknown,
         'the passkey of ${held.title} cannot be used: ${e.message}',
+        (
+          id: 'passkeys.refusals.unusableMessage',
+          params: {'title': held.title, 'problem': e.message},
+        ),
       );
     }
     return tomSecretsPasskeyAssertionJson(assertion, clientDataJson: data.json);
@@ -338,6 +366,7 @@ final class TomSecretsPasskeyAnswerer {
       throw TomSecretsPasskeyRefusal(
         TomSecretsPasskeyError.invalidState,
         'a passkey for this account of $rp is in your vaults already',
+        (id: 'passkeys.refusals.heldAlreadyMessage', params: {'rp': rp}),
       );
     }
     final user = (request.options['user'] as Map?) ?? const {};
@@ -346,6 +375,7 @@ final class TomSecretsPasskeyAnswerer {
       throw const TomSecretsPasskeyRefusal(
         TomSecretsPasskeyError.notAllowed,
         'the request names no user',
+        (id: 'passkeys.refusals.noUserMessage', params: {}),
       );
     }
     final algorithms = [
@@ -385,51 +415,62 @@ final class TomSecretsPasskeyAnswerer {
     Iterable<TomSecretsStore>? stores,
     Future<void> Function(TomSecretsPasskey passkey) keep,
   ) async {
-    if (stores == null) return const {'locked': true};
     try {
-      switch (request.kind) {
-        case TomSecretsPasskeyRequestKind.get:
-          return {
-            'json': await get(request, stores),
-            'identities': tomSecretsPasskeyIdentities(stores),
-          };
-        case TomSecretsPasskeyRequestKind.entries:
-          await callerOrigin(request);
-          return {
-            'entries': [
-              for (final p in candidates(request, stores)) p.toIdentity(),
-            ],
-            'identities': tomSecretsPasskeyIdentities(stores),
-          };
-        case TomSecretsPasskeyRequestKind.create:
-          final made = await create(request, stores);
-          try {
-            await keep(made.passkey);
-          } on Object catch (e) {
-            throw TomSecretsPasskeyRefusal(
-              TomSecretsPasskeyError.unknown,
-              'the passkey could not be kept in a vault: $e',
-            );
-          }
-          final identities = tomSecretsPasskeyIdentities(stores);
-          final id = tomSecretsBase64Url(made.passkey.credentialId);
-          return {
-            'json': made.json,
-            'identities': [
-              ...identities,
-              if (!identities.any((i) => i['credentialId'] == id))
-                {
-                  'entryId': '',
-                  'title': made.passkey.relyingParty,
-                  'rpId': made.passkey.relyingParty.toLowerCase(),
-                  'credentialId': id,
-                  'userName': ?made.passkey.userName,
-                },
-            ],
-          };
-      }
+      return await respond(request, stores, keep);
     } on TomSecretsPasskeyRefusal catch (e) {
       return e.toMap();
+    }
+  }
+
+  /// As [answer], a refusal thrown as the [TomSecretsPasskeyRefusal] (with
+  /// the text the unlock shows) instead of answered as a map.
+  Future<Map<String, Object?>> respond(
+    TomSecretsPasskeyRequest request,
+    Iterable<TomSecretsStore>? stores,
+    Future<void> Function(TomSecretsPasskey passkey) keep,
+  ) async {
+    if (stores == null) return const {'locked': true};
+    switch (request.kind) {
+      case TomSecretsPasskeyRequestKind.get:
+        return {
+          'json': await get(request, stores),
+          'identities': tomSecretsPasskeyIdentities(stores),
+        };
+      case TomSecretsPasskeyRequestKind.entries:
+        await callerOrigin(request);
+        return {
+          'entries': [
+            for (final p in candidates(request, stores)) p.toIdentity(),
+          ],
+          'identities': tomSecretsPasskeyIdentities(stores),
+        };
+      case TomSecretsPasskeyRequestKind.create:
+        final made = await create(request, stores);
+        try {
+          await keep(made.passkey);
+        } on Object catch (e) {
+          throw TomSecretsPasskeyRefusal(
+            TomSecretsPasskeyError.unknown,
+            'the passkey could not be kept in a vault: $e',
+            (id: 'passkeys.refusals.notKeptMessage', params: {'problem': '$e'}),
+          );
+        }
+        final identities = tomSecretsPasskeyIdentities(stores);
+        final id = tomSecretsBase64Url(made.passkey.credentialId);
+        return {
+          'json': made.json,
+          'identities': [
+            ...identities,
+            if (!identities.any((i) => i['credentialId'] == id))
+              {
+                'entryId': '',
+                'title': made.passkey.relyingParty,
+                'rpId': made.passkey.relyingParty.toLowerCase(),
+                'credentialId': id,
+                'userName': ?made.passkey.userName,
+              },
+          ],
+        };
     }
   }
 }

@@ -2,136 +2,127 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// The index of the phone's Settings (tsm_ux5): every setting with its
-/// title, its section and the words it is found by; an entry's id is the
-/// `TomSecretsSetting` id around the widget.
+/// section and the element of its texts (`settingsIndex.<name>Setting`: its
+/// `title` and its `keywords`, the words it is found by, comma separated),
+/// resolved under the phone's scope into the entries the search works on
+/// ([tomSecretsMobileSettingsEntries]), so the search finds a setting in the
+/// language shown. An entry's id is the `TomSecretsSetting` id around the
+/// widget.
 library;
 
-import 'package:tom_secrets_ui/tom_secrets_ui.dart' show TomSecretsSettingEntry;
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
+import 'package:tom_secrets_ui/tom_secrets_ui.dart'
+    show
+        TomSecretsSettingEntry,
+        TomSecretsSettingRef,
+        tomSecretsResolveSettings;
 
 import 'mobile_engine.dart' show TomSecretsMobileKeys;
 
-const _unlock = 'Unlock';
-const _refresh = 'Refresh and lock';
-const _passwords = 'Passwords';
-const _vaults = 'Vaults';
-const _device = 'This device';
+/// The sections of the phone's Settings: the keys the index names them by
+/// (never shown; the shown name is the section's element,
+/// [tomSecretsMobileSettingsSectionTitleId]).
+abstract final class TomSecretsMobileSettingsSections {
+  /// The biometric unlock and the PIN.
+  static const unlock = 'unlock';
+
+  /// The refresh intervals, the lock and the clipboard timeouts.
+  static const refresh = 'refresh';
+
+  /// Health, the breach check, the shares, Autofill and passkeys.
+  static const passwords = 'passwords';
+
+  /// The vaults and the file vaults.
+  static const vaults = 'vaults';
+
+  /// This device's setup.
+  static const device = 'device';
+}
+
+/// The element of the phone's [section]'s shown name (its `title`).
+String tomSecretsMobileSettingsSectionTitleId(String section) =>
+    switch (section) {
+      TomSecretsMobileSettingsSections.unlock =>
+        'settingsIndex.sections.unlockSection',
+      TomSecretsMobileSettingsSections.refresh =>
+        'settingsIndex.sections.refreshSection',
+      TomSecretsMobileSettingsSections.passwords =>
+        'settingsIndex.sections.passwordsSection',
+      TomSecretsMobileSettingsSections.vaults =>
+        'settingsIndex.sections.vaultsSection',
+      TomSecretsMobileSettingsSections.device =>
+        'settingsIndex.sections.deviceSection',
+      _ => throw ArgumentError.value(section, 'section', 'no such section'),
+    };
+
+const _unlock = TomSecretsMobileSettingsSections.unlock;
+const _refresh = TomSecretsMobileSettingsSections.refresh;
+const _passwords = TomSecretsMobileSettingsSections.passwords;
+const _vaults = TomSecretsMobileSettingsSections.vaults;
+const _device = TomSecretsMobileSettingsSections.device;
 
 /// Every setting of the phone's Settings, in the screen's order.
-const List<TomSecretsSettingEntry> tomSecretsMobileSettingsIndex = [
-  TomSecretsSettingEntry(
-    'biometric',
-    'Unlock with Face ID, Touch ID or the fingerprint',
-    _unlock,
-    ['biometric', 'face id', 'touch id', 'fingerprint', 'master password'],
-  ),
-  TomSecretsSettingEntry(
+const List<TomSecretsSettingRef> tomSecretsMobileSettingsIndex = [
+  TomSecretsSettingRef('biometric', 'settingsIndex.biometricSetting', _unlock),
+  TomSecretsSettingRef(
     'refresh-open',
-    'While this app is open, check for changes every',
+    'settingsIndex.refreshOpenSetting',
     _refresh,
-    ['refresh', 'sync', 'interval', 'seconds', 'fetch'],
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     TomSecretsMobileKeys.refreshMinutes,
-    'In the background, look for changes every',
+    'settingsIndex.mobileRefreshMinutesSetting',
     _refresh,
-    ['refresh', 'sync', 'background', 'minutes'],
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     TomSecretsMobileKeys.lockSeconds,
-    'Lock in the background after',
+    'settingsIndex.mobileLockSecondsSetting',
     _refresh,
-    ['lock', 'background', 'timeout', 'auto-lock'],
   ),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef(
     TomSecretsMobileKeys.clipboardSeconds,
-    'Clear the clipboard after',
+    'settingsIndex.mobileClipboardSecondsSetting',
     _refresh,
-    ['clipboard', 'copy', 'clear', 'timeout'],
   ),
-  TomSecretsSettingEntry('health', 'Health', _passwords, [
-    'weak',
-    'reused',
-    'old',
-    'expiring',
-    'breached',
-    'report',
-  ]),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef('health', 'settingsIndex.healthSetting', _passwords),
+  TomSecretsSettingRef(
     'breach-check',
-    'Check passwords against known breaches',
+    'settingsIndex.breachCheckSetting',
     _passwords,
-    ['breach', 'pwned', 'hibp', 'have i been pwned'],
   ),
-  TomSecretsSettingEntry('shares', 'Shares', _passwords, [
-    'share',
-    'import',
-    'inbox',
-    'received',
-  ]),
-  TomSecretsSettingEntry('autofill', 'Autofill service', _passwords, [
-    'autofill',
-    'fill',
-    'android',
-    'logins',
-  ]),
-  TomSecretsSettingEntry(
+  TomSecretsSettingRef('shares', 'settingsIndex.sharesSetting', _passwords),
+  TomSecretsSettingRef('autofill', 'settingsIndex.autofillSetting', _passwords),
+  TomSecretsSettingRef(
     'passkey-rule',
-    'New passkeys (Android 14 and later)',
+    'settingsIndex.passkeyRuleSetting',
     _passwords,
-    ['passkey', 'vault', 'credential manager', 'webauthn'],
   ),
-  TomSecretsSettingEntry('vaults', 'Vaults', _vaults, [
-    'vault',
-    'github',
-    'location',
-    'not reachable',
-  ]),
-  TomSecretsSettingEntry('add-file-vault', 'Add a vault from a file', _vaults, [
-    'file',
-    'kdbx',
-    'files',
-    'icloud',
-    'storage',
-  ]),
-  TomSecretsSettingEntry(
-    'show-product',
-    'Show the app\'s own groups',
+  TomSecretsSettingRef('vaults', 'settingsIndex.vaultsSetting', _vaults),
+  TomSecretsSettingRef(
+    'add-file-vault',
+    'settingsIndex.addFileVaultSetting',
     _vaults,
-    ['groups', '.tom-secrets', 'tsm.grants', 'tsm.sharing', 'hidden'],
   ),
-  TomSecretsSettingEntry('device', 'This device', _device, [
-    'device',
-    'name',
-    'primary',
-  ]),
-  TomSecretsSettingEntry('device-key', 'Device key', _device, [
-    'device key',
-    'slot',
-    'copy',
-    'key id',
-  ]),
-  TomSecretsSettingEntry('kept', 'Kept on this device', _device, [
-    'memory',
-    'keychain',
-    'privacy',
-    'storage',
-  ]),
-  TomSecretsSettingEntry('forget', 'Set this device up again', _device, [
-    'pair',
-    'pairing',
-    'reset',
-    'setup',
-    'forget',
-  ]),
-  // The PIN (the desktop's index reads its texts from resources;
-  // tsm_i18n10 moves this index there too).
-  TomSecretsSettingEntry('unlock-pin', 'PIN for the quick unlock', _unlock, [
-    'pin',
-    'quick unlock',
-    'lock',
-    'set',
-    'change',
-    'remove',
-    'rearm',
-  ]),
+  TomSecretsSettingRef(
+    'show-product',
+    'settingsIndex.showProductSetting',
+    _vaults,
+  ),
+  TomSecretsSettingRef('device', 'settingsIndex.deviceSetting', _device),
+  TomSecretsSettingRef('device-key', 'settingsIndex.deviceKeySetting', _device),
+  TomSecretsSettingRef('kept', 'settingsIndex.keptSetting', _device),
+  TomSecretsSettingRef('forget', 'settingsIndex.forgetSetting', _device),
+  TomSecretsSettingRef('unlock-pin', 'settingsIndex.unlockPinSetting', _unlock),
 ];
+
+/// The settings of [tomSecretsMobileSettingsIndex] as the search works on
+/// them: titles, section names and keywords read under [texts]' scope (by
+/// default the scope current now, the phone's in its Settings), the
+/// keywords split at the commas.
+List<TomSecretsSettingEntry> tomSecretsMobileSettingsEntries([
+  TomTexts? texts,
+]) => tomSecretsResolveSettings(
+  tomSecretsMobileSettingsIndex,
+  tomSecretsMobileSettingsSectionTitleId,
+  texts,
+);

@@ -12,11 +12,15 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:tom_basics/utilities.dart' show TomClipboardPort;
+import 'package:tom_basics/utilities.dart'
+    show TomClipboardPort, TomProtectedClipboard;
+import 'package:tom_core_kernel/tom_core_kernel.dart'
+    show ScopeCapture, TomTexts;
 import 'package:tom_core_storage/settings.dart'
     show TomGatedSecretStore, TomSecretStore;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show TomSecretsBreachCheck, tomSecretsPairingAddresses;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'mobile_autofill.dart';
@@ -32,17 +36,19 @@ import 'mobile_shell.dart';
 import 'setup_screen.dart';
 
 /// The app.
-class TomSecretsMobileApp extends StatefulWidget {
+class TomSecretsMobileApp extends TomStatefulWidget {
   /// The app over [preferences], [keychain] and [gated] (the biometric
   /// store) on [platform] (`ios`, `android`); [clipboard], [httpClient],
-  /// [githubBaseUrl] and [receive] are for tests.
-  const TomSecretsMobileApp({
+  /// [githubBaseUrl] and [receive] are for tests. Constructed in the scope
+  /// the phone package is mounted under (`tomSecretsMobileScope`), where it
+  /// reads its texts.
+  TomSecretsMobileApp({
     super.key,
     required this.preferences,
     required this.keychain,
     required this.platform,
     this.gated,
-    this.biometricLabel = 'biometrics',
+    this.biometricLabel,
     this.clipboard,
     this.httpClient,
     this.githubBaseUrl,
@@ -73,8 +79,10 @@ class TomSecretsMobileApp extends StatefulWidget {
   /// The biometric store of the OS unlock, or null without one.
   final TomGatedSecretStore? gated;
 
-  /// The biometric check's name (Face ID, Touch ID, fingerprint).
-  final String biometricLabel;
+  /// The biometric check's name (Face ID, Touch ID, fingerprint), as the
+  /// texts word it where it is handed over; null: the app's own word for
+  /// biometrics.
+  final String? biometricLabel;
 
   /// The clipboard port; default the app's channel.
   final TomClipboardPort? clipboard;
@@ -135,7 +143,8 @@ class TomSecretsMobileApp extends StatefulWidget {
   State<TomSecretsMobileApp> createState() => _MobileAppState();
 }
 
-class _MobileAppState extends State<TomSecretsMobileApp> {
+class _MobileAppState extends TomState<TomSecretsMobileApp> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   // The shell's context, where the running app asks which vault a new
   // passkey of a site no vault holds goes into (tsm_ux1).
   final GlobalKey _shellKey = GlobalKey();
@@ -293,28 +302,35 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
   }
 
   /// From the unlock screen (a refused GitHub token): asks, then forgets the
-  /// setup.
+  /// setup. [context] is tom_secrets_ui's unlock screen's: the dialog reads
+  /// the app's texts, in the scope the app was constructed in.
   Future<void> _forgetAsked(BuildContext context) async {
-    final sure = await showDialog<bool>(
+    final sure = await TomDialogs.showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Set this device up again?'),
-        content: const Text(
-          'Pair with a desktop again (it gives this device a new GitHub '
-          'token), or set the primary up by hand. The vaults stay on GitHub.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('tsm-mobile-unlock-setup-again-go'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Set up again'),
-          ),
-        ],
-      ),
+      builder: (context) => widget.constructionScope.runInScope(() {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'app.setUpAgain.setUpAgainDialog',
+          content: TomText(tomId: 'app.setUpAgain.explanationText'),
+          actions: [
+            TomTextButton(
+              tomId: 'common.cancelButton',
+              onPressed: actions.trigger(
+                'common.cancelButton',
+                () => Navigator.of(context).pop(false),
+              ),
+            ),
+            TomFilledButton(
+              tomId: 'app.setUpAgain.confirmButton',
+              key: const Key('tsm-mobile-unlock-setup-again-go'),
+              onPressed: actions.trigger(
+                'app.setUpAgain.confirmButton',
+                () => Navigator.of(context).pop(true),
+              ),
+            ),
+          ],
+        );
+      }),
     );
     if (sure == true) await _forget();
   }
@@ -329,8 +345,11 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final engine = _engine;
+    // tom_secrets_ui calls the unlock footer and the shell later, in its
+    // own scope: they construct the app's widgets in the app's.
+    final app = ScopeCapture(scope: widget.constructionScope);
     final autofillUnlock = widget.autofillUnlock;
     final passkeyUnlock = widget.passkeyUnlock;
     // The unlock of the Autofill service or of the passkey provider: ends
@@ -345,10 +364,7 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
         debugShowCheckedModeBanner: false,
         theme: tomSecretsTheme(Brightness.light),
         darkTheme: tomSecretsTheme(Brightness.dark),
-        home: TomSecretsAutofillMessage(
-          message: 'Set Tom Secrets Manager up first: open the app.',
-          onClose: endUnlock,
-        ),
+        home: TomSecretsAutofillMessage.notSetUp(onClose: endUnlock),
       );
     }
     if (engine == null) {
@@ -376,6 +392,10 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
     final settings = engine.settings;
     Duration clearAfter() => Duration(seconds: settings.clipboardSeconds);
     final gated = widget.gated;
+    // Read here, in the app's scope (below, tom_secrets_ui's is current).
+    final biometricLabel =
+        widget.biometricLabel ??
+        TomTexts().text('app.osUnlock.biometricsMessage.text');
     return TomSecretsMobileLifecycle(
       key: ObjectKey(engine),
       engine: engine,
@@ -398,51 +418,57 @@ class _MobileAppState extends State<TomSecretsMobileApp> {
                 : TomSecretsMobileFiles(widget.documents!),
             attachmentsShare: true,
             breachCheck: _breachCheck,
-            unlockFooter: (context) => endUnlock != null
-                ? Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      key: const Key('tsm-autofill-unlock-cancel'),
-                      onPressed: () => unawaited(endUnlock()),
-                      child: const Text('Cancel'),
+            unlockFooter: app.wrap1(
+              (BuildContext context) => endUnlock != null
+                  ? Align(
+                      alignment: Alignment.centerLeft,
+                      child: TomSecretsAutofillUnlockCancel(
+                        onCancel: endUnlock,
+                      ),
+                    )
+                  : Align(
+                      alignment: Alignment.centerLeft,
+                      child: TomTextButton(
+                        tomId: 'app.unlock.setUpAgainButton',
+                        key: const Key('tsm-mobile-unlock-setup-again'),
+                        icon: const Icon(Icons.restart_alt_rounded),
+                        onPressed: _actions.trigger(
+                          'app.unlock.setUpAgainButton',
+                          () => _forgetAsked(context),
+                        ),
+                      ),
                     ),
-                  )
-                : Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      key: const Key('tsm-mobile-unlock-setup-again'),
-                      icon: const Icon(Icons.restart_alt_rounded),
-                      label: const Text('Set this device up again'),
-                      onPressed: () => unawaited(_forgetAsked(context)),
-                    ),
-                  ),
+            ),
             osUnlock: gated == null
                 ? null
                 : TomSecretsOsUnlockHost(
                     store: gated,
-                    label: widget.biometricLabel,
+                    label: biometricLabel,
                     keepSaved: () => settings.biometric,
                   ),
-            shell: (context, clipboard) => autofillUnlock != null
-                ? TomSecretsAutofillAnswer(
-                    engine: engine,
-                    platform: autofillUnlock,
-                    links: _links,
-                  )
-                : passkeyUnlock != null
-                ? TomSecretsPasskeyAnswer(
-                    engine: engine,
-                    platform: passkeyUnlock,
-                    answerer: TomSecretsPasskeyAnswerer(links: _links),
-                  )
-                : TomSecretsMobileShell(
-                    key: _shellKey,
-                    engine: engine,
-                    clipboard: clipboard,
-                    onForget: _forget,
-                    profileExpiry: _expiry,
-                    autofill: widget.autofill,
-                  ),
+            shell: app.wrap2(
+              (BuildContext context, TomProtectedClipboard clipboard) =>
+                  autofillUnlock != null
+                  ? TomSecretsAutofillAnswer(
+                      engine: engine,
+                      platform: autofillUnlock,
+                      links: _links,
+                    )
+                  : passkeyUnlock != null
+                  ? TomSecretsPasskeyAnswer(
+                      engine: engine,
+                      platform: passkeyUnlock,
+                      answerer: TomSecretsPasskeyAnswerer(links: _links),
+                    )
+                  : TomSecretsMobileShell(
+                      key: _shellKey,
+                      engine: engine,
+                      clipboard: clipboard,
+                      onForget: _forget,
+                      profileExpiry: _expiry,
+                      autofill: widget.autofill,
+                    ),
+            ),
           ),
         ),
       ),

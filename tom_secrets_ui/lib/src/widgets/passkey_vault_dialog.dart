@@ -12,13 +12,6 @@ import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'actions.dart';
 import 'style.dart' show TomSecretsSpacing;
 
-/// Where a new passkey goes, as Settings says it (tsm_ux1).
-// The phone's Settings still read it (tsm_i18n10).
-const String tomSecretsNewPasskeyRule =
-    'A new passkey goes into the vault that holds a login of its site. When '
-    'no vault does and more than one may take it, the app asks which one '
-    '(nothing is chosen for you); with one vault, it goes there.';
-
 /// Asks which of [vaults] the passkey of [userName] at [rpId] goes into;
 /// answers the vault, or null when the user cancels.
 ///

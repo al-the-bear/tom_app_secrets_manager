@@ -18,8 +18,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
+import 'package:tom_core_kernel/tom_core_kernel.dart'
+    show ScopeCapture, TomTexts;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
+import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'mobile_autofill.dart';
@@ -37,9 +40,10 @@ const double tomSecretsWideWidth = 900;
 final Duration tomSecretsProfileWarning = Duration(days: 2);
 
 /// The shell.
-class TomSecretsMobileShell extends StatefulWidget {
-  /// The shell over [engine], copying through [clipboard].
-  const TomSecretsMobileShell({
+class TomSecretsMobileShell extends TomStatefulWidget {
+  /// The shell over [engine], copying through [clipboard]; constructed in
+  /// the scope the phone package is mounted under, where it reads its texts.
+  TomSecretsMobileShell({
     super.key,
     required this.engine,
     required this.clipboard,
@@ -74,7 +78,21 @@ class TomSecretsMobileShell extends StatefulWidget {
 
 enum _Tab { vaults, search, generator, settings }
 
-class _ShellState extends State<TomSecretsMobileShell> {
+/// The `Text` element of [tab]'s label in the bottom bar and on the rail.
+String _tabTextId(_Tab tab) => switch (tab) {
+  _Tab.vaults => 'shell.tabs.vaultsText',
+  _Tab.search => 'shell.tabs.searchText',
+  _Tab.generator => 'shell.tabs.generatorText',
+  _Tab.settings => 'shell.tabs.settingsText',
+};
+
+/// The text [key] of the element [id], under the current scope (call it in
+/// `buildContent`), rendered with [params].
+String _text(String id, String key, [Map<String, Object?>? params]) =>
+    TomCtr.text(TomCtr.resolvePath(id, TomScope.current), key, params);
+
+class _ShellState extends TomState<TomSecretsMobileShell> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   _Tab _tab = _Tab.vaults;
   StreamSubscription<TomSecretsBreachRun>? _breachRuns;
 
@@ -96,16 +114,24 @@ class _ShellState extends State<TomSecretsMobileShell> {
   void _showRun(TomSecretsBreachRun run) {
     if (!mounted) return;
     final health = context.read<TomSecretsHealth>();
+    // Shown when the run ends: its texts read in the shell's scope then.
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        key: const Key('tsm-mobile-breach-run'),
-        duration: const Duration(seconds: 8),
-        content: Text(
-          '${tomSecretsUiText(run.title)}. ${tomSecretsUiText(run.body)}',
-        ),
-        action: SnackBarAction(
-          label: 'Turn off breach check',
-          onPressed: () => unawaited(health.setBreachEnabled(false)),
+      widget.constructionScope.runInScope(
+        () => TomSnackBar(
+          tomId: 'notifications.breachRun.shownMessage',
+          key: const Key('tsm-mobile-breach-run'),
+          duration: const Duration(seconds: 8),
+          params: {
+            'title': tomSecretsUiText(run.title),
+            'body': tomSecretsUiText(run.body),
+          },
+          action: TomSnackBarAction(
+            tomId: 'notifications.breachRun.turnOffButton',
+            onPressed: _actions.trigger(
+              'notifications.breachRun.turnOffButton',
+              () => health.setBreachEnabled(false),
+            ),
+          ),
         ),
       ),
     );
@@ -115,9 +141,10 @@ class _ShellState extends State<TomSecretsMobileShell> {
   void _openHealth() {
     unawaited(
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        TomPageRoute<void>(
+          scope: widget.constructionScope,
           builder: (context) => Scaffold(
-            appBar: AppBar(title: const Text('Health')),
+            appBar: AppBar(title: TomText(tomId: 'shell.health.titleText')),
             body: tomSecretsUiScope.runInScope(
               () => TomSecretsHealthView(
                 onOpen: (ref) {
@@ -149,9 +176,11 @@ class _ShellState extends State<TomSecretsMobileShell> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
+  Widget buildContent(BuildContext context) => LayoutBuilder(
+    // Built at layout, outside the shell's scope: re-entered.
+    builder: ScopeCapture().wrap2((BuildContext context, BoxConstraints box) {
       final width = box.maxWidth;
+      final texts = TomTexts();
       final body = switch (_tab) {
         _Tab.vaults || _Tab.search =>
           width > tomSecretsWideWidth
@@ -175,10 +204,10 @@ class _ShellState extends State<TomSecretsMobileShell> {
         ),
       };
       final destinations = [
-        (Icons.lock_outline_rounded, 'Vaults'),
-        (Icons.search_rounded, 'Search'),
-        (Icons.password_rounded, 'Generator'),
-        (Icons.settings_rounded, 'Settings'),
+        (Icons.lock_outline_rounded, _text(_tabTextId(_Tab.vaults), 'label')),
+        (Icons.search_rounded, _text(_tabTextId(_Tab.search), 'label')),
+        (Icons.password_rounded, _text(_tabTextId(_Tab.generator), 'label')),
+        (Icons.settings_rounded, _text(_tabTextId(_Tab.settings), 'label')),
       ];
       final expiry = widget.profileExpiry;
       final reinstall =
@@ -213,13 +242,16 @@ class _ShellState extends State<TomSecretsMobileShell> {
             content: Text(
               inbox.length == 1
                   ? tomSecretsUiText(inbox.single.title)
-                  : '${inbox.length} shares in your inbox',
+                  : texts.count('banners.inbox.sharesMessage', inbox.length),
             ),
             actions: [
-              TextButton(
+              TomTextButton(
+                tomId: 'banners.inbox.openButton',
                 key: const Key('tsm-mobile-inbox-open'),
-                onPressed: () => unawaited(tomSecretsOpenMobileShares(context)),
-                child: const Text('Open'),
+                onPressed: _actions.trigger(
+                  'banners.inbox.openButton',
+                  () => tomSecretsOpenMobileShares(context),
+                ),
               ),
             ],
           ),
@@ -229,16 +261,21 @@ class _ShellState extends State<TomSecretsMobileShell> {
             key: const Key('tsm-mobile-proposals'),
             leading: const Icon(Icons.add_task_rounded),
             content: Text(
-              proposals == 1 ? 'A login to save' : '$proposals logins to save',
+              texts.count('banners.proposals.loginsMessage', proposals),
             ),
             actions: [
-              TextButton(
+              TomTextButton(
+                tomId: 'banners.proposals.reviewButton',
                 key: const Key('tsm-mobile-proposals-open'),
-                onPressed: () => unawaited(
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
+                onPressed: _actions.trigger(
+                  'banners.proposals.reviewButton',
+                  () => Navigator.of(context).push(
+                    TomPageRoute<void>(
+                      scope: widget.constructionScope,
                       builder: (_) => Scaffold(
-                        appBar: AppBar(title: const Text('Proposals')),
+                        appBar: AppBar(
+                          title: TomText(tomId: 'banners.proposals.titleText'),
+                        ),
                         body: tomSecretsUiScope.runInScope(
                           TomSecretsProposalsView.new,
                         ),
@@ -246,7 +283,6 @@ class _ShellState extends State<TomSecretsMobileShell> {
                     ),
                   ),
                 ),
-                child: const Text('Review'),
               ),
             ],
           ),
@@ -254,10 +290,14 @@ class _ShellState extends State<TomSecretsMobileShell> {
           MaterialBanner(
             key: const Key('tsm-mobile-reinstall'),
             leading: const Icon(Icons.update_rounded),
-            content: Text(
-              'This build stops starting on '
-              '${MaterialLocalizations.of(context).formatMediumDate(expiry.toLocal())}'
-              ': install it again from Xcode.',
+            content: TomText(
+              tomId: 'banners.reinstall.reinstallText',
+              params: {
+                // The platform's own wording of the date (data).
+                'date': MaterialLocalizations.of(
+                  context,
+                ).formatMediumDate(expiry.toLocal()),
+              },
             ),
             actions: const [SizedBox.shrink()],
           ),
@@ -284,7 +324,7 @@ class _ShellState extends State<TomSecretsMobileShell> {
             );
       final scaffold = Scaffold(
         appBar: AppBar(
-          title: const Text('Tom Secrets'),
+          title: TomText(tomId: 'shell.appBar.titleText'),
           actions: [
             if (context.watch<TomSecretsSession>().saving.isNotEmpty)
               Padding(
@@ -294,14 +334,16 @@ class _ShellState extends State<TomSecretsMobileShell> {
                 ),
               ),
             Builder(
-              builder: (context) {
+              // Built later, outside the shell's scope: re-entered.
+              builder: ScopeCapture().wrap1((BuildContext context) {
                 final refresher = context.watch<TomSecretsRefresher>();
                 final last = refresher.lastFetch;
-                return IconButton(
+                return TomIconButton(
+                  tomId: 'shell.appBar.syncIconButton',
                   key: const Key('tsm-mobile-sync'),
-                  tooltip: last == null
-                      ? 'Sync'
-                      : 'Sync (fetched ${tomSecretsClockTime(last)})',
+                  params: {
+                    'time': last == null ? null : tomSecretsClockTime(last),
+                  },
                   icon: refresher.refreshing
                       ? const SizedBox(
                           width: 18,
@@ -311,15 +353,21 @@ class _ShellState extends State<TomSecretsMobileShell> {
                       : const Icon(Icons.sync_rounded),
                   onPressed: refresher.refreshing
                       ? null
-                      : () => unawaited(_sync(context)),
+                      : _actions.trigger(
+                          'shell.appBar.syncIconButton',
+                          () => _sync(context),
+                        ),
                 );
-              },
+              }),
             ),
-            IconButton(
+            TomIconButton(
+              tomId: 'shell.appBar.lockIconButton',
               key: const Key('tsm-mobile-lock'),
-              tooltip: 'Lock',
               icon: const Icon(Icons.lock_rounded),
-              onPressed: () => unawaited(_lock(context)),
+              onPressed: _actions.trigger(
+                'shell.appBar.lockIconButton',
+                () => _lock(context),
+              ),
             ),
           ],
         ),
@@ -358,7 +406,7 @@ class _ShellState extends State<TomSecretsMobileShell> {
             : null,
       );
       return scaffold;
-    },
+    }),
   );
 
   Future<void> _sync(BuildContext context) async {
@@ -366,7 +414,10 @@ class _ShellState extends State<TomSecretsMobileShell> {
     final refresher = context.read<TomSecretsRefresher>();
     await refresher.refresh();
     if (refresher.problem case final problem?) {
-      messenger?.showSnackBar(SnackBar(content: Text(problem)));
+      // The service's own message (data).
+      messenger?.showSnackBar(
+        TomSnackBar(scope: widget.constructionScope, content: Text(problem)),
+      );
     }
   }
 
@@ -377,28 +428,36 @@ class _ShellState extends State<TomSecretsMobileShell> {
       (n, s) => n + s.notPushed,
     );
     if (pending > 0) {
-      final write = await showDialog<bool>(
+      final write = await TomDialogs.showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Not written to GitHub'),
-          content: Text(
-            '$pending change${pending == 1 ? ' is' : 's are'} not written to '
-            'GitHub yet. Locking drops ${pending == 1 ? 'it' : 'them'}: this '
-            'device keeps no copy.',
-          ),
-          actions: [
-            TextButton(
-              key: const Key('tsm-mobile-lock-discard'),
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Discard'),
+        // The dialog reads the shell's texts, whatever context opened it.
+        builder: (context) => widget.constructionScope.runInScope(() {
+          final actions = TomSecretsActions();
+          return TomAlertDialog(
+            tomId: 'shell.lock.notWrittenDialog',
+            content: Text(
+              TomTexts().count('shell.lock.pendingMessage', pending),
             ),
-            FilledButton(
-              key: const Key('tsm-mobile-lock-write'),
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Write now'),
-            ),
-          ],
-        ),
+            actions: [
+              TomTextButton(
+                tomId: 'shell.lock.discardButton',
+                key: const Key('tsm-mobile-lock-discard'),
+                onPressed: actions.trigger(
+                  'shell.lock.discardButton',
+                  () => Navigator.of(context).pop(false),
+                ),
+              ),
+              TomFilledButton(
+                tomId: 'shell.lock.writeNowButton',
+                key: const Key('tsm-mobile-lock-write'),
+                onPressed: actions.trigger(
+                  'shell.lock.writeNowButton',
+                  () => Navigator.of(context).pop(true),
+                ),
+              ),
+            ],
+          );
+        }),
       );
       if (write == null) return;
       if (write) {
@@ -415,70 +474,109 @@ class _ShellState extends State<TomSecretsMobileShell> {
   }
 }
 
+/// [build]'s widget with a context whose nearest Tom widget is constructed
+/// in tom_secrets_ui's mount (`ui`): tom_secrets_ui's functions that take
+/// their scope from a context (its dialogs) read their texts there. [build]
+/// itself runs in the scope current now (the phone's).
+Widget _withUiContext(Widget Function(BuildContext uiContext) build) {
+  final phone = ScopeCapture();
+  return tomSecretsUiScope.runInScope(() => _UiContext(phone.wrap1(build)));
+}
+
+class _UiContext extends TomStatefulWidget {
+  _UiContext(this.build);
+
+  final Widget Function(BuildContext uiContext) build;
+
+  @override
+  State<_UiContext> createState() => _UiContextState();
+}
+
+// A plain State: [_UiContext.build] enters the phone's scope itself.
+class _UiContextState extends State<_UiContext> {
+  @override
+  Widget build(BuildContext context) => widget.build(context);
+}
+
 /// The open vaults: each with its kind, state, last fetch and changes not
 /// written; a tap lists its entries.
-class _VaultsPane extends StatelessWidget {
-  const _VaultsPane({required this.clipboard});
+class _VaultsPane extends TomStatelessWidget {
+  _VaultsPane({required this.clipboard});
 
   final TomProtectedClipboard clipboard;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
     final connection = context.watch<TomSecretsServiceConnection>();
     if (session.loading && session.vaults.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
+    final actions = TomSecretsActions();
     return RefreshIndicator(
       onRefresh: () => connection.reload().catchError((Object _) {}),
       child: ListView(
         key: const Key('tsm-mobile-vaults'),
         children: [
           if (session.conflictRows.isNotEmpty)
-            ListTile(
+            TomListTile(
+              tomId: 'shell.vaults.conflictsTile',
+              params: {'count': session.conflictRows.length},
               key: const Key('tsm-mobile-conflicts'),
               leading: const Icon(Icons.call_split_rounded),
-              title: Text('${session.conflictRows.length} conflicts to settle'),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => Scaffold(
-                    appBar: AppBar(title: const Text('Conflicts')),
-                    body: tomSecretsUiScope.runInScope(
-                      () => TomSecretsConflictsView(),
+              onTap: actions.trigger(
+                'shell.vaults.conflictsTile',
+                () => Navigator.of(context).push(
+                  TomPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(
+                        title: TomText(tomId: 'shell.conflicts.titleText'),
+                      ),
+                      body: tomSecretsUiScope.runInScope(
+                        () => TomSecretsConflictsView(),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
           for (final v in session.vaults)
-            ListTile(
+            TomListTile(
+              tomId: 'shell.vaults.vaultTile',
+              params: {
+                'store': v.store,
+                'parts': _stateParts(connection.stores[v.store], session, v),
+              },
               key: Key('tsm-mobile-vault-${v.store}'),
               leading: const Icon(Icons.inventory_2_outlined),
-              title: Text(v.store),
-              subtitle: Text(
-                _stateLine(connection.stores[v.store], session, v),
-              ),
               // An older file was put back (protocol.md 6.8): the phone
               // writes nothing to the vault until the user chooses.
               trailing: (connection.stores[v.store]?.rolledBack ?? false)
-                  ? TextButton(
-                      key: Key('tsm-mobile-rolled-back-${v.store}'),
-                      onPressed: () =>
-                          tomSecretsShowRolledBackQuestion(context, v.store),
-                      child: const Text('Choose…'),
+                  ? _withUiContext(
+                      (uiContext) => TomTextButton(
+                        tomId: 'shell.vaults.chooseButton',
+                        key: Key('tsm-mobile-rolled-back-${v.store}'),
+                        onPressed: actions.trigger(
+                          'shell.vaults.chooseButton',
+                          () => tomSecretsShowRolledBackQuestion(
+                            uiContext,
+                            v.store,
+                          ),
+                        ),
+                      ),
                     )
                   : null,
-              onTap: () {
+              onTap: actions.trigger('shell.vaults.vaultTile', () {
                 session.selectGroup(v.store, null);
                 unawaited(
                   Navigator.of(context).push(
-                    MaterialPageRoute<void>(
+                    TomPageRoute<void>(
                       builder: (_) =>
                           _EntriesPage(store: v.store, clipboard: clipboard),
                     ),
                   ),
                 );
-              },
+              }),
             ),
           for (final f in session.failures)
             ListTile(
@@ -491,67 +589,83 @@ class _VaultsPane extends StatelessWidget {
     );
   }
 
-  static String _stateLine(
+  /// The parts of a vault's state line, each a text read under the current
+  /// scope (call it in `buildContent`); none: the vault is current.
+  static List<String> _stateParts(
     TomSecretsStoreState? state,
     TomSecretsSession session,
     TomSecretsOpenVault vault,
-  ) {
-    final parts = <String>[
-      if (state?.rolledBack ?? false)
-        'an older file was put back: choose how to go on',
-      if (session.readOnlyReason(vault.store) case final why?)
-        tomSecretsUiText(why),
-      if (state?.state == 'token_expired')
-        'GitHub refused this device\'s token: Settings › Set this device up '
-            'again',
-      if (state?.fetchedAt case final at?)
-        'fetched ${_ago(at)}'
-            '${state?.fetchedBytes == null ? '' : ' (${_size(state!.fetchedBytes!)})'}',
-      if ((state?.notPushed ?? 0) > 0)
-        '${state!.notPushed} change${state.notPushed == 1 ? '' : 's'} not '
-            'written to GitHub',
-    ];
-    return parts.isEmpty ? 'current' : parts.join(' · ');
-  }
+  ) => [
+    if (state?.rolledBack ?? false)
+      _text('shell.vaults.rolledBackText', 'label'),
+    if (session.readOnlyReason(vault.store) case final why?)
+      tomSecretsUiText(why),
+    if (state?.state == 'token_expired')
+      _text('shell.vaults.tokenExpiredText', 'label'),
+    if (state?.fetchedAt case final at?)
+      _text('shell.vaults.fetchedText', 'label', {
+        'ago': _ago(at),
+        'size': switch (state?.fetchedBytes) {
+          final bytes? => _size(bytes),
+          null => null,
+        },
+      }),
+    if ((state?.notPushed ?? 0) > 0)
+      TomTexts().count('shell.vaults.notWrittenMessage', state!.notPushed),
+  ];
 
   static String _size(int bytes) => bytes < 1024
-      ? '$bytes B'
+      ? _text('shell.vaults.bytesText', 'label', {'bytes': bytes})
       : bytes < 1 << 20
-      ? '${(bytes / 1024).round()} KB'
-      : '${(bytes / (1 << 20)).toStringAsFixed(1)} MB';
+      ? _text('shell.vaults.kilobytesText', 'label', {
+          'kilobytes': (bytes / 1024).round(),
+        })
+      : _text('shell.vaults.megabytesText', 'label', {
+          'megabytes': (bytes / (1 << 20)).toStringAsFixed(1),
+        });
 
   static String _ago(DateTime at) {
     final d = DateTime.now().difference(at);
-    if (d.inMinutes < 1) return 'just now';
-    if (d.inHours < 1) return '${d.inMinutes} min ago';
-    return '${d.inHours} h ago';
+    if (d.inMinutes < 1) return _text('shell.vaults.justNowText', 'label');
+    if (d.inHours < 1) {
+      return _text('shell.vaults.minutesAgoText', 'label', {
+        'minutes': d.inMinutes,
+      });
+    }
+    return _text('shell.vaults.hoursAgoText', 'label', {'hours': d.inHours});
   }
 }
 
 /// One vault's entries (its root group's, or every entry of it through the
 /// search's list view).
-class _EntriesPage extends StatelessWidget {
-  const _EntriesPage({required this.store, required this.clipboard});
+class _EntriesPage extends TomStatelessWidget {
+  _EntriesPage({required this.store, required this.clipboard});
 
   final String store;
   final TomProtectedClipboard clipboard;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
     final entries = [
       for (final e in session.browsable)
         if (e.ref.store == store) e,
     ]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    final actions = TomSecretsActions();
     return Scaffold(
       appBar: AppBar(
         title: Text(store),
         actions: [
           if (session.readOnlyReason(store) == null)
-            IconButton(
-              tooltip: 'New entry',
-              icon: const Icon(Icons.add_rounded),
-              onPressed: () => unawaited(tomSecretsNewEntry(context)),
+            _withUiContext(
+              (uiContext) => TomIconButton(
+                tomId: 'shell.entries.newEntryIconButton',
+                icon: const Icon(Icons.add_rounded),
+                onPressed: actions.trigger(
+                  'shell.entries.newEntryIconButton',
+                  () => tomSecretsNewEntry(uiContext),
+                ),
+              ),
             ),
         ],
       ),
@@ -566,96 +680,100 @@ class _EntriesPage extends StatelessWidget {
   }
 }
 
-class _EntryList extends StatelessWidget {
-  const _EntryList({
-    required this.entries,
-    required this.clipboard,
-    this.onSelected,
-  });
+class _EntryList extends TomStatelessWidget {
+  _EntryList({required this.entries, required this.clipboard, this.onSelected});
 
   final List<TomSecretsEntryView> entries;
   final TomProtectedClipboard clipboard;
   final void Function(TomSecretsEntryRef ref)? onSelected;
 
   @override
-  Widget build(BuildContext context) => ListView.builder(
-    key: const Key('tsm-mobile-entries'),
-    itemCount: entries.length,
-    itemBuilder: (context, i) {
-      final e = entries[i];
-      return ListTile(
-        key: Key('tsm-mobile-entry-${e.title}'),
-        // Beside the open entry (two panes): the entry that is open.
-        selected:
-            onSelected != null &&
-            context.watch<TomSecretsSession>().selectedEntry == e.ref,
-        selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
-        leading: TomSecretsTypeAvatar(e.type),
-        title: Text(e.title.isEmpty ? '(untitled)' : e.title),
-        // The product's own entry (Settings › "Show the app's own
-        // groups"): read-only.
-        trailing: e.isProduct
-            ? Icon(
-                Icons.lock_outline_rounded,
-                key: Key('tsm-mobile-entry-product-${e.title}'),
-                size: 18,
-              )
-            : null,
-        subtitle: Text(
-          [
-            if (e.userName.isNotEmpty) e.userName,
-            if (e.url.isNotEmpty) e.url,
-            if (e.isProduct) [e.ref.store, ...e.groups].join(' / '),
-          ].join(' · '),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        onTap: () {
-          final session = context.read<TomSecretsSession>();
-          session.selectedEntry = e.ref;
-          if (onSelected != null) {
-            onSelected!(e.ref);
-            return;
-          }
-          unawaited(
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => Scaffold(
-                  appBar: AppBar(title: Text(e.title)),
-                  body: tomSecretsUiScope.runInScope(
-                    () =>
-                        TomSecretsEntryEditor(ref: e.ref, clipboard: clipboard),
+  Widget buildContent(BuildContext context) {
+    final actions = TomSecretsActions();
+    return ListView.builder(
+      key: const Key('tsm-mobile-entries'),
+      itemCount: entries.length,
+      // Rows are built later, outside the list's scope: re-entered.
+      itemBuilder: ScopeCapture().wrap2((BuildContext context, int i) {
+        final e = entries[i];
+        return TomListTile(
+          tomId: 'shell.entries.entryTile',
+          params: {'title': e.title},
+          key: Key('tsm-mobile-entry-${e.title}'),
+          // Beside the open entry (two panes): the entry that is open.
+          selected:
+              onSelected != null &&
+              context.watch<TomSecretsSession>().selectedEntry == e.ref,
+          selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
+          leading: TomSecretsTypeAvatar(e.type),
+          // The product's own entry (Settings › "Show the app's own
+          // groups"): read-only.
+          trailing: e.isProduct
+              ? Icon(
+                  Icons.lock_outline_rounded,
+                  key: Key('tsm-mobile-entry-product-${e.title}'),
+                  size: 18,
+                )
+              : null,
+          // The entry's own values (data).
+          subtitle: Text(
+            [
+              if (e.userName.isNotEmpty) e.userName,
+              if (e.url.isNotEmpty) e.url,
+              if (e.isProduct) [e.ref.store, ...e.groups].join(' / '),
+            ].join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          onTap: actions.trigger('shell.entries.entryTile', () {
+            final session = context.read<TomSecretsSession>();
+            session.selectedEntry = e.ref;
+            if (onSelected != null) {
+              onSelected!(e.ref);
+              return;
+            }
+            unawaited(
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => Scaffold(
+                    appBar: AppBar(title: Text(e.title)),
+                    body: tomSecretsUiScope.runInScope(
+                      () => TomSecretsEntryEditor(
+                        ref: e.ref,
+                        clipboard: clipboard,
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          );
-        },
-      );
-    },
-  );
+            );
+          }),
+        );
+      }),
+    );
+  }
 }
 
 /// Search over every open vault, by title, user name, URL or key.
-class _SearchPane extends StatelessWidget {
-  const _SearchPane({required this.clipboard, this.onSelected});
+class _SearchPane extends TomStatelessWidget {
+  _SearchPane({required this.clipboard, this.onSelected});
 
   final TomProtectedClipboard clipboard;
   final void Function(TomSecretsEntryRef ref)? onSelected;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
     return Column(
       children: [
         Padding(
           padding: EdgeInsets.all(TomSecretsSpacing.s),
-          child: TextField(
+          child: TomTextField(
+            tomId: 'shell.search.vaultsSearchField',
             key: const Key('tsm-mobile-search'),
             autofocus: onSelected == null,
             decoration: const InputDecoration(
               prefixIcon: Icon(Icons.search_rounded),
-              hintText: 'Search every vault',
             ),
             onChanged: (q) => session.query = q,
           ),
@@ -676,14 +794,14 @@ class _SearchPane extends StatelessWidget {
 }
 
 /// Tablet in portrait: the entry list and the entry side by side.
-class _TwoPanes extends StatelessWidget {
-  const _TwoPanes({required this.clipboard, required this.search});
+class _TwoPanes extends TomStatelessWidget {
+  _TwoPanes({required this.clipboard, required this.search});
 
   final TomProtectedClipboard clipboard;
   final bool search;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildContent(BuildContext context) {
     final session = context.watch<TomSecretsSession>();
     final selected = session.selectedEntry;
     return Row(
@@ -695,7 +813,7 @@ class _TwoPanes extends StatelessWidget {
         const VerticalDivider(width: 1),
         Expanded(
           child: selected == null || session.entryOf(selected) == null
-              ? const Center(child: Text('Pick an entry'))
+              ? Center(child: TomText(tomId: 'shell.twoPanes.pickEntryText'))
               : tomSecretsUiScope.runInScope(
                   () => TomSecretsEntryEditor(
                     key: ValueKey(selected),
@@ -710,8 +828,8 @@ class _TwoPanes extends StatelessWidget {
 }
 
 /// The password generator on its own: a password made and copied.
-class _GeneratorPane extends StatefulWidget {
-  const _GeneratorPane({required this.clipboard});
+class _GeneratorPane extends TomStatefulWidget {
+  _GeneratorPane({required this.clipboard});
 
   final TomProtectedClipboard clipboard;
 
@@ -719,34 +837,43 @@ class _GeneratorPane extends StatefulWidget {
   State<_GeneratorPane> createState() => _GeneratorPaneState();
 }
 
-class _GeneratorPaneState extends State<_GeneratorPane> {
+class _GeneratorPaneState extends TomState<_GeneratorPane> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
   String? _made;
 
   @override
-  Widget build(BuildContext context) => Center(
+  Widget buildContent(BuildContext context) => Center(
     child: Padding(
       padding: EdgeInsets.all(TomSecretsSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('A password for something outside the vaults.'),
+          TomText(tomId: 'shell.generator.introText'),
           SizedBox(height: TomSecretsSpacing.l),
-          FilledButton.icon(
-            key: const Key('tsm-mobile-generate'),
-            icon: const Icon(Icons.password_rounded),
-            label: const Text('Generate'),
-            onPressed: () async {
-              final made = await tomSecretsShowGenerator(context);
-              if (made != null) setState(() => _made = made);
-            },
+          _withUiContext(
+            (uiContext) => TomFilledButton(
+              tomId: 'shell.generator.generateButton',
+              key: const Key('tsm-mobile-generate'),
+              icon: const Icon(Icons.password_rounded),
+              onPressed: _actions.trigger(
+                'shell.generator.generateButton',
+                () async {
+                  final made = await tomSecretsShowGenerator(uiContext);
+                  if (made != null && mounted) setState(() => _made = made);
+                },
+              ),
+            ),
           ),
           if (_made != null) ...[
             SizedBox(height: TomSecretsSpacing.l),
             SelectableText(_made!, key: const Key('tsm-mobile-generated')),
-            TextButton.icon(
+            TomTextButton(
+              tomId: 'shell.generator.copyButton',
               icon: const Icon(Icons.copy_rounded),
-              label: const Text('Copy'),
-              onPressed: () => unawaited(widget.clipboard.copy(_made!)),
+              onPressed: _actions.trigger(
+                'shell.generator.copyButton',
+                () => widget.clipboard.copy(_made!),
+              ),
             ),
           ],
         ],

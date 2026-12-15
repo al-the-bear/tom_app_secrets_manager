@@ -569,7 +569,12 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
       rethrow;
     } on TomSecretsVaultTooHeavyException catch (e) {
       _vaults.lock();
-      _refuse('unavailable', e.message, {'reason': 'kdf_memory'});
+      _refuse('unavailable', e.message, {
+        'reason': 'kdf_memory',
+        'locator': e.locator,
+        'needed': e.needed,
+        'limit': e.limit,
+      });
     } on Object catch (e) {
       _vaults.lock();
       final failure = tomSecretsFetchFailureOf(e);
@@ -953,7 +958,12 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
           'reason': 'bad_password',
         });
       } on TomSecretsVaultTooHeavyException catch (e) {
-        _refuse('unavailable', e.message, {'reason': 'kdf_memory'});
+        _refuse('unavailable', e.message, {
+          'reason': 'kdf_memory',
+          'locator': e.locator,
+          'needed': e.needed,
+          'limit': e.limit,
+        });
       }
       final held = await _vaults.vaultFile(primary);
       final (credentials, outerKey) = _keysOf(primary);

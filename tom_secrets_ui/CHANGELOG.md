@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- The settings index's resolver is shared with the phone
+  (`tomSecretsResolveSettings`); `tomSecretsNewPasskeyRule` is gone, the
+  phone's Settings read their own text (tsm_i18n10).
 - Texts outside widgets (tsm_i18n9): the service's errors
   (`tomSecretsDescribeAdminError`, `adminErrors.*`), every notice, the
   notifications and the tray menu (`notifications.*`, `tray.*`, with the

@@ -25,8 +25,11 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_mobile/tom_secrets_mobile.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
+import 'support/auth.dart';
 import 'support/demo_vaults.dart';
 import 'support/finders.dart';
+import 'support/scope.dart';
+import 'support/texts.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -317,21 +320,26 @@ void main() {
       await preferences.write(TomSecretsMobileKeys.device, 'pixel');
     });
 
+    /// The app in its mount `mobile`, or in the scope chain [at].
     Widget app({
       TomSecretsAutofillPlatform? autofill,
       TomSecretsAutofillUnlockPlatform? unlock,
-    }) => TomSecretsMobileApp(
-      profileExpiry: () async => null,
-      preferences: preferences,
-      keychain: keychain,
-      platform: 'android',
-      clipboard: _Clipboard(),
-      httpClient: server.client,
-      githubBaseUrl: FakeGitHubServer.baseUrl,
-      autofill: autofill,
-      autofillUnlock: unlock,
-      assetLinks: TomSecretsAssetLinks(client: _assetLinks()),
-    );
+      String? at,
+    }) {
+      Widget build() => TomSecretsMobileApp(
+        profileExpiry: () async => null,
+        preferences: preferences,
+        keychain: keychain,
+        platform: 'android',
+        clipboard: _Clipboard(),
+        httpClient: server.client,
+        githubBaseUrl: FakeGitHubServer.baseUrl,
+        autofill: autofill,
+        autofillUnlock: unlock,
+        assetLinks: TomSecretsAssetLinks(client: _assetLinks()),
+      );
+      return at == null ? inPackage(build) : inScopePath(at, build);
+    }
 
     Future<void> wait(WidgetTester tester, [int rounds = 4]) async {
       for (var i = 0; i < rounds; i++) {
@@ -515,6 +523,100 @@ void main() {
       await tester.tap(find.byKey(const Key('tsm-autofill-unlock-cancel')));
       await wait(tester, 1);
       expect(cancelled.cancelled, 1);
+    });
+
+    group('texts and grades (tsm_i18n10)', () {
+      String message(WidgetTester tester) => tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-autofill-message'))),
+          )
+          .data!;
+
+      testWidgets('the service\'s screens mounted under another scope read '
+          'their texts there: not set up, Cancel at the unlock, no login '
+          'for the app', (tester) async {
+        installTexts(at: ['a.b'], onlyThere: true);
+        await preferences.write(TomSecretsMobileKeys.primary, null);
+        final notSetUp = _Unlock(
+          const TomSecretsAutofillRequest(packageName: 'com.example.bank'),
+        );
+        await tester.pumpWidget(app(unlock: notSetUp, at: 'a.b'));
+        await wait(tester, 2);
+        expect(
+          message(tester),
+          'Set Tom Secrets Manager up first: open the app.',
+        );
+        expect(find.text('Close'), findsOneWidget);
+        expect(shownIds(), isEmpty);
+
+        await preferences.write(TomSecretsMobileKeys.primary, demoPrimary);
+        final none = _Unlock(
+          const TomSecretsAutofillRequest(packageName: 'com.example.other'),
+        );
+        await tester.pumpWidget(
+          KeyedSubtree(
+            key: UniqueKey(),
+            child: app(unlock: none, at: 'a.b'),
+          ),
+        );
+        await wait(tester, 2);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('tsm-autofill-unlock-cancel')),
+            matching: find.text('Cancel'),
+          ),
+          findsOneWidget,
+        );
+        expect(shownIds(), isEmpty);
+        await unlock(tester);
+        await wait(tester, 4);
+        expect(
+          message(tester),
+          'No login for com.example.other in your personal and shared '
+          'vaults.',
+        );
+        expect(shownIds(), isEmpty);
+      });
+
+      testWidgets('a policy hides Cancel at the unlock, makes Close '
+          'read-only and refuses Close', (tester) async {
+        await installPolicy({
+          'mobile.autofill.unlock.cancelButton': 'none',
+          'mobile.autofill.message.closeButton': 'read',
+        });
+        final none = _Unlock(
+          const TomSecretsAutofillRequest(packageName: 'com.example.other'),
+        );
+        await tester.pumpWidget(app(unlock: none));
+        await wait(tester, 2);
+        expect(find.byKey(const Key('tsm-unlock-passphrase')), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('tsm-autofill-unlock-cancel')),
+            matching: find.text('Cancel'),
+          ),
+          findsNothing,
+        );
+        await unlock(tester);
+        await wait(tester, 4);
+        expect(message(tester), contains('No login for com.example.other'));
+        expect(
+          absorbedAt(find.byKey(const Key('tsm-autofill-close'))),
+          findsWidgets,
+        );
+        await tester.tap(
+          find.byKey(const Key('tsm-autofill-close')),
+          warnIfMissed: false,
+        );
+        await wait(tester, 1);
+        expect(none.cancelled, 0);
+        await installPolicy({'mobile.autofill.message.closeButton': 'none'});
+        var ran = false;
+        inPackage(
+          TomSecretsActions.new,
+        ).trigger('autofill.message.closeButton', () => ran = true)();
+        expect(ran, isFalse);
+      });
     });
   });
 }

@@ -15,11 +15,18 @@ library;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomScope, TomTexts;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
         tomSecretsUiScope,
         tomSecretsUiText,
+        tomSecretsGraded,
+        tomSecretsLiteral,
+        tomSecretsText,
+        TomSecretsActions,
+        TomSecretsTextRef,
         TomSecretsSpacing,
         TomSecretsCodeScanner,
         TomSecretsDemoVaultException,
@@ -125,10 +132,13 @@ Future<TomSecretsMobileReceived> tomSecretsMobileReceive({
 /// a primary just made here, which the app unlocks with at once.
 typedef TomSecretsMobileOnSetUp = void Function({String? unlockWith});
 
-/// The setup screen; [onSetUp] runs once the phone is set up.
-class TomSecretsMobileSetupScreen extends StatefulWidget {
+/// The setup screen; [onSetUp] runs once the phone is set up. Its texts are
+/// the phone package's (`setup.*`), read under the scope it is constructed
+/// in; the fields of tom_secrets_ui it shows are constructed in that
+/// package's mount.
+class TomSecretsMobileSetupScreen extends TomStatefulWidget {
   /// The screen writing into [setup].
-  const TomSecretsMobileSetupScreen({
+  TomSecretsMobileSetupScreen({
     super.key,
     required this.setup,
     required this.onSetUp,
@@ -168,7 +178,16 @@ class TomSecretsMobileSetupScreen extends StatefulWidget {
 /// stays clear of the outline above.
 const double _fieldGap = 12;
 
-class _SetupState extends State<TomSecretsMobileSetupScreen> {
+/// A problem shown on the screen: a text of the phone package, or of
+/// tom_secrets_ui ([ui], rendered under its mount).
+typedef _Problem = ({TomSecretsTextRef text, bool ui});
+
+/// [text], a text of the phone package (or a literal), as a problem.
+_Problem _phone(TomSecretsTextRef text) => (text: text, ui: false);
+
+class _SetupState extends TomState<TomSecretsMobileSetupScreen> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
+  late final _texts = widget.constructionScope.runInScope(TomTexts.new);
   final _address = TextEditingController();
   final _code = TextEditingController();
   final _relay = TextEditingController();
@@ -182,8 +201,8 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
   // The place named by hand is free: a new vault is offered there.
   bool _offerCreate = false;
   bool _busy = false;
-  String? _error;
-  String? _received;
+  _Problem? _error;
+  TomSecretsTextRef? _received;
   bool _scanned = false;
 
   @override
@@ -204,17 +223,20 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
     super.dispose();
   }
 
+  void _fail(TomSecretsTextRef text) => setState(() => _error = _phone(text));
+
   Future<void> _pair() async {
     final device = _device.text.trim();
     if (device.isEmpty) {
-      setState(() => _error = 'Name this device (e.g. "iphone").');
+      _fail((id: 'setup.problems.noDeviceMessage', params: const {}));
       return;
     }
     final TomSecretsPairingCode code;
     try {
       code = TomSecretsPairingCode.parse(_code.text);
     } on FormatException catch (e) {
-      setState(() => _error = e.message);
+      // The parser's reason (data).
+      _fail(tomSecretsLiteral(e.message));
       return;
     }
     TomSecretsRelayId? relay;
@@ -223,15 +245,14 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
       try {
         relay = TomSecretsRelayId.parse(relayText);
       } on FormatException catch (e) {
-        setState(() => _error = e.message);
+        _fail(tomSecretsLiteral(e.message));
         return;
       }
       if (tomSecretsRelayNeedsToken(relay) && _relayToken.text.trim().isEmpty) {
-        setState(
-          () => _error =
-              'Pairing through GitHub needs this device\'s token for '
-              '${relay!.address} first (contents read and write).',
-        );
+        _fail((
+          id: 'setup.problems.relayTokenNeededMessage',
+          params: {'repository': relay.address},
+        ));
         return;
       }
     }
@@ -251,7 +272,8 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
           await widget.ownAddresses(),
         );
         if (found.problem != null) {
-          setState(() => _error = tomSecretsUiText(found.problem!));
+          // A text of tom_secrets_ui.
+          setState(() => _error = (text: found.problem!, ui: true));
           return;
         }
         _address.text = found.typed!;
@@ -261,7 +283,7 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
         try {
           at = tomSecretsParsePairingAddress(_address.text);
         } on FormatException catch (e) {
-          setState(() => _error = e.message);
+          _fail(tomSecretsLiteral(e.message));
           return;
         }
       }
@@ -282,31 +304,44 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
         slotSecret: receipt.slotSecret,
       );
       setState(
-        () => _received =
-            'Received from ${receipt.giver}: '
-            '${[for (final v in receipt.bundle.vaults) v.name].join(', ')}.',
+        () => _received = (
+          id: 'setup.pair.receivedMessage',
+          params: {
+            'giver': receipt.giver,
+            'vaults': [for (final v in receipt.bundle.vaults) v.name],
+          },
+        ),
       );
       widget.onSetUp();
     } on TomSecretsRelayException catch (e) {
-      setState(
-        () => _error =
-            'The relay ${e.relay} failed: ${e.message}. Pair on the same '
-            'network or over the VPN, or open a new pairing on the desktop.',
-      );
+      _fail((
+        id: 'setup.problems.relayFailedMessage',
+        params: {'relay': e.relay, 'message': e.message},
+      ));
     } on TomSecretsPairingException catch (e) {
-      setState(
-        () => _error = switch (e.failure) {
-          TomSecretsPairingFailure.wrongCode =>
-            'Wrong code: the desktop closed its pairing window. Open a new '
-                'one there and type its new code.',
-          TomSecretsPairingFailure.declined =>
-            'The desktop declined: nothing was received.',
-          TomSecretsPairingFailure.refused => 'Not set up: ${e.message}.',
-          _ => 'The pairing failed: ${e.message}',
-        },
-      );
+      _fail(switch (e.failure) {
+        TomSecretsPairingFailure.wrongCode => (
+          id: 'setup.problems.wrongCodeMessage',
+          params: const {},
+        ),
+        TomSecretsPairingFailure.declined => (
+          id: 'setup.problems.declinedMessage',
+          params: const {},
+        ),
+        TomSecretsPairingFailure.refused => (
+          id: 'setup.problems.refusedMessage',
+          params: {'message': e.message},
+        ),
+        _ => (
+          id: 'setup.problems.pairingFailedMessage',
+          params: {'error': e.message},
+        ),
+      });
     } on Object catch (e) {
-      setState(() => _error = 'The pairing failed: $e');
+      _fail((
+        id: 'setup.problems.pairingFailedMessage',
+        params: {'error': '$e'},
+      ));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -315,7 +350,10 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
   /// The desktop's QR code read by the camera: its address (the one
   /// nearest this device), code and relay fill the fields.
   Future<void> _scan(TomSecretsCodeScanner scanner) async {
-    final text = await scanner.scan(context, title: 'Scan the desktop\'s code');
+    final text = await scanner.scan(
+      context,
+      title: _texts.text('setup.pair.scanButton.label'),
+    );
     if (text == null || !mounted) return;
     try {
       final invitation = TomSecretsPairingInvitation.parse(text);
@@ -337,12 +375,14 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
         _scanned = true;
       });
     } on FormatException catch (e) {
-      setState(
-        () => _error = 'That is not a desktop\'s pairing code: ${e.message}.',
-      );
+      _fail((
+        id: 'setup.problems.notAPairingCodeMessage',
+        params: {'message': e.message},
+      ));
     }
   }
 
+  // The device record's name when none is typed: data, not a text.
   String get _deviceName =>
       _device.text.trim().isEmpty ? 'phone' : _device.text.trim();
 
@@ -370,14 +410,13 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
         case TomSecretsGitHubLocationState.free:
           setState(() => _offerCreate = true);
         case TomSecretsGitHubLocationState.notAVault:
-          setState(
-            () => _error =
-                'The file at ${_locator.text.trim()} is not a vault: name '
-                'another file, or remove that one from the repository.',
-          );
+          _fail((
+            id: 'setup.problems.notAVaultMessage',
+            params: {'locator': _locator.text.trim()},
+          ));
       }
     } on Object catch (e) {
-      setState(() => _error = _problemOf(e));
+      _fail(_problemOf(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -408,9 +447,10 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
       );
       widget.onSetUp(unlockWith: tomSecretsDemoVaultPassword);
     } on TomSecretsDemoVaultException catch (e) {
-      setState(() => _error = tomSecretsUiText(e.text));
+      // A text of tom_secrets_ui.
+      setState(() => _error = (text: e.text, ui: true));
     } on Object catch (e) {
-      setState(() => _error = _problemOf(e));
+      _fail(_problemOf(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -420,15 +460,14 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
   Future<void> _create() async {
     final password = _password.text;
     if (password.length < tomSecretsMinimumPasswordLength) {
-      setState(
-        () => _error =
-            'The master password needs at least '
-            '$tomSecretsMinimumPasswordLength characters.',
-      );
+      _fail((
+        id: 'setup.problems.passwordTooShortMessage',
+        params: {'minimum': tomSecretsMinimumPasswordLength},
+      ));
       return;
     }
     if (password != _repeat.text) {
-      setState(() => _error = 'The two passwords differ.');
+      _fail((id: 'setup.problems.passwordsDifferMessage', params: const {}));
       return;
     }
     setState(() {
@@ -446,19 +485,23 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
       _repeat.clear();
       widget.onSetUp(unlockWith: password);
     } on Object catch (e) {
-      setState(() => _error = _problemOf(e));
+      _fail(_problemOf(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   /// What the user is told for [e] from a setup by hand.
-  static String _problemOf(Object e) => switch (e) {
-    TomSecretsFirstRunException(:final message) => message,
-    TomSecretsLocatorException(:final message) =>
-      'That is not a vault location: $message',
-    ArgumentError(:final message) => '$message',
-    _ => 'The setup failed: $e',
+  static TomSecretsTextRef _problemOf(Object e) => switch (e) {
+    // The service's wording (data, as tom_secrets_ui shows it).
+    TomSecretsFirstRunException(:final message) => tomSecretsLiteral(message),
+    TomSecretsLocatorException(:final message) => (
+      id: 'setup.problems.notALocationMessage',
+      params: {'message': message},
+    ),
+    TomSecretsMobileSetupException(:final text) => text,
+    ArgumentError(:final message) => tomSecretsLiteral('$message'),
+    _ => (id: 'setup.problems.setupFailedMessage', params: {'error': '$e'}),
   };
 
   /// The location or the token changed: what was checked no longer holds.
@@ -466,195 +509,182 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
     if (_offerCreate) setState(() => _offerCreate = false);
   }
 
+  /// The text [key] of the element [id], read under the current scope (call
+  /// it in `buildContent`).
+  String _text(String id, String key, [Map<String, Object?>? params]) =>
+      TomCtr.text(TomCtr.resolvePath(id, TomScope.current), key, params);
+
   @override
-  Widget build(BuildContext context) {
-    final error = _error;
+  Widget buildContent(BuildContext context) {
+    final error = switch (_error) {
+      null => null,
+      (:final text, ui: true) => tomSecretsUiText(text),
+      (:final text, ui: false) => tomSecretsText(text),
+    };
+    final received = _received;
     return Scaffold(
-      appBar: AppBar(title: const Text('Set up Tom Secrets Manager')),
+      appBar: AppBar(title: TomText(tomId: 'setup.page.titleText')),
       body: SafeArea(
         child: ListView(
           padding: EdgeInsets.all(TomSecretsSpacing.l),
           children: [
-            const Text(
-              'The vaults stay on GitHub; this device fetches them into its '
-              'memory when you unlock and keeps no copy. Its keys come from '
-              'your desktop app by pairing; the master password never '
-              'travels: you type it here once.',
-            ),
+            TomText(tomId: 'setup.page.introText'),
             SizedBox(height: TomSecretsSpacing.l),
-            SegmentedButton<bool>(
+            TomSegmentedButton<bool>(
+              tomId: 'setup.page.modeSelect',
               key: const Key('tsm-mobile-setup-mode'),
-              segments: const [
-                ButtonSegment(value: false, label: Text('Pair with a desktop')),
-                ButtonSegment(value: true, label: Text('By hand')),
+              segments: [
+                ButtonSegment(
+                  value: false,
+                  label: TomText(tomId: 'setup.page.pairOption'),
+                ),
+                ButtonSegment(
+                  value: true,
+                  label: TomText(tomId: 'setup.page.byHandOption'),
+                ),
               ],
               selected: {_byHand},
               onSelectionChanged: (s) => setState(() => _byHand = s.single),
             ),
             SizedBox(height: TomSecretsSpacing.l),
-            TextField(
+            TomTextField(
+              tomId: 'setup.page.deviceField',
               key: const Key('tsm-mobile-setup-device'),
               controller: _device,
-              decoration: const InputDecoration(
-                labelText: 'This device\'s name',
-                hintText: 'iphone',
-              ),
             ),
             if (!_byHand) ...[
               SizedBox(height: TomSecretsSpacing.s),
-              const Text(
-                'On the desktop: Pairing › "Pair a device". Scan the QR code '
-                'it shows, or type its code: on the same network the code '
-                'alone finds it; over the VPN type the address too.',
-              ),
+              TomText(tomId: 'setup.pair.howToText'),
               if (widget.scanner case final scanner?) ...[
                 SizedBox(height: TomSecretsSpacing.s),
-                OutlinedButton.icon(
+                TomOutlinedButton(
+                  tomId: 'setup.pair.scanButton',
                   key: const Key('tsm-mobile-setup-scan'),
                   icon: const Icon(Icons.qr_code_scanner_rounded),
-                  label: const Text('Scan the desktop\'s code'),
-                  onPressed: _busy ? null : () => _scan(scanner),
+                  onPressed: _busy
+                      ? null
+                      : _actions.trigger(
+                          'setup.pair.scanButton',
+                          () => _scan(scanner),
+                        ),
                 ),
                 if (_scanned)
-                  Text(
-                    !_relay.text.startsWith('github:')
-                        ? 'Read from the desktop\'s code: tap Pair.'
-                        : 'Read from the desktop\'s code: it also pairs '
-                              'through ${_relay.text}. Paste this device\'s '
-                              'token for that repository, then tap Pair.',
+                  TomText(
+                    tomId: 'setup.pair.scannedText',
                     key: const Key('tsm-mobile-setup-scanned'),
+                    params: {
+                      'github': _relay.text.startsWith('github:'),
+                      'relay': _relay.text,
+                    },
                   ),
               ],
               const SizedBox(height: _fieldGap),
-              TextField(
+              TomTextField(
+                tomId: 'setup.pair.addressField',
                 key: const Key('tsm-mobile-setup-address'),
+                params: {'canFind': widget.discovery != null},
                 controller: _address,
                 keyboardType: TextInputType.url,
-                decoration: InputDecoration(
-                  labelText: widget.discovery == null
-                      ? 'Address'
-                      : 'Address (not needed on the same network)',
-                  hintText: '10.8.0.2:47900',
-                ),
               ),
               const SizedBox(height: _fieldGap),
-              TextField(
+              TomTextField(
+                tomId: 'setup.pair.codeField',
                 key: const Key('tsm-mobile-setup-code'),
                 controller: _code,
-                decoration: const InputDecoration(labelText: 'Code'),
               ),
               const SizedBox(height: _fieldGap),
-              TextField(
+              TomTextField(
+                tomId: 'setup.pair.relayField',
                 key: const Key('tsm-mobile-setup-relay'),
                 controller: _relay,
                 autocorrect: false,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  labelText: 'Relay (optional)',
-                  hintText: 'tsm:https://relay.example',
-                  helperText:
-                      'When the desktop names one and this device is neither '
-                      'on its network nor on the VPN: tsm:https://…, '
-                      'github:owner/repo or wormhole:ws://….',
-                  helperMaxLines: 3,
-                ),
+                decoration: const InputDecoration(helperMaxLines: 3),
               ),
               if (_relay.text.trim().startsWith('github:')) ...[
                 const SizedBox(height: _fieldGap),
-                // tom_secrets_ui's field, constructed in its mount (`ui`).
-                tomSecretsUiScope.runInScope(
-                  () => TomSecretsPasswordInput(
-                    fieldKey: const Key('tsm-mobile-setup-relay-token'),
-                    controller: _relayToken,
-                    decoration: const InputDecoration(
-                      labelText:
-                          'This device\'s GitHub token for that repository',
-                      helperText:
-                          'A fine-grained token (contents read and write); it '
-                          'also opens the vaults there.',
-                      helperMaxLines: 3,
-                    ),
-                  ),
+                _secretField(
+                  context,
+                  'setup.pair.relayTokenField',
+                  label: _text('setup.pair.relayTokenField', 'label'),
+                  helper: _text('setup.pair.relayTokenField', 'helper'),
+                  helperMaxLines: 3,
+                  fieldKey: const Key('tsm-mobile-setup-relay-token'),
+                  controller: _relayToken,
                 ),
               ],
               SizedBox(height: TomSecretsSpacing.l),
-              FilledButton(
+              TomFilledButton(
+                tomId: 'setup.pair.pairButton',
                 key: const Key('tsm-mobile-setup-pair'),
-                onPressed: _busy ? null : _pair,
-                child: const Text('Pair'),
+                onPressed: _busy
+                    ? null
+                    : _actions.trigger('setup.pair.pairButton', _pair),
               ),
             ] else ...[
               SizedBox(height: TomSecretsSpacing.s),
-              const Text(
-                'A primary vault without a key file or outer encryption: its '
-                'location and a fine-grained GitHub token for its repository '
-                '(contents read and write). When no vault is there yet, a new '
-                'one can be made here.',
-              ),
+              TomText(tomId: 'setup.byHand.howToText'),
               const SizedBox(height: _fieldGap),
-              TextField(
+              TomTextField(
+                tomId: 'setup.byHand.locatorField',
                 key: const Key('tsm-mobile-setup-locator'),
                 controller: _locator,
                 autocorrect: false,
                 onChanged: (_) => _placeChanged(),
-                decoration: const InputDecoration(
-                  labelText: 'Primary vault',
-                  hintText: 'github:owner/repository/primary.kdbx',
-                ),
               ),
               const SizedBox(height: _fieldGap),
-              // tom_secrets_ui's field, constructed in its mount (`ui`).
-              tomSecretsUiScope.runInScope(
-                () => TomSecretsPasswordInput(
-                  fieldKey: const Key('tsm-mobile-setup-token'),
-                  controller: _token,
-                  onChanged: (_) => _placeChanged(),
-                  decoration: const InputDecoration(labelText: 'GitHub token'),
-                ),
+              _secretField(
+                context,
+                'setup.byHand.tokenField',
+                label: _text('setup.byHand.tokenField', 'label'),
+                fieldKey: const Key('tsm-mobile-setup-token'),
+                controller: _token,
+                onChanged: (_) => _placeChanged(),
               ),
               SizedBox(height: TomSecretsSpacing.l),
               if (!_offerCreate)
-                FilledButton(
+                TomFilledButton(
+                  tomId: 'setup.byHand.setUpButton',
                   key: const Key('tsm-mobile-setup-save'),
-                  onPressed: _busy ? null : _setUpByHand,
-                  child: const Text('Set up'),
+                  onPressed: _busy
+                      ? null
+                      : _actions.trigger(
+                          'setup.byHand.setUpButton',
+                          _setUpByHand,
+                        ),
                 )
               else ...[
-                Text(
-                  'There is no vault at ${_locator.text.trim()} yet. Create '
-                  'a new vault here: choose its master password. It opens '
-                  'the vault on every device; nobody can recover it.',
+                TomText(
+                  tomId: 'setup.byHand.freeText',
                   key: const Key('tsm-mobile-setup-free'),
+                  params: {'locator': _locator.text.trim()},
                 ),
                 const SizedBox(height: _fieldGap),
-                // tom_secrets_ui's field, constructed in its mount (`ui`).
-                tomSecretsUiScope.runInScope(
-                  () => TomSecretsPasswordInput(
-                    fieldKey: const Key('tsm-mobile-setup-password'),
-                    controller: _password,
-                    decoration: const InputDecoration(
-                      labelText: 'Master password',
-                      helperText:
-                          'At least $tomSecretsMinimumPasswordLength characters.',
-                    ),
-                  ),
+                _secretField(
+                  context,
+                  'setup.byHand.passwordField',
+                  label: _text('setup.byHand.passwordField', 'label'),
+                  helper: _text('setup.byHand.passwordField', 'helper', {
+                    'minimum': tomSecretsMinimumPasswordLength,
+                  }),
+                  fieldKey: const Key('tsm-mobile-setup-password'),
+                  controller: _password,
                 ),
                 const SizedBox(height: _fieldGap),
-                // tom_secrets_ui's field, constructed in its mount (`ui`).
-                tomSecretsUiScope.runInScope(
-                  () => TomSecretsPasswordInput(
-                    fieldKey: const Key('tsm-mobile-setup-repeat'),
-                    controller: _repeat,
-                    decoration: const InputDecoration(
-                      labelText: 'The master password again',
-                    ),
-                  ),
+                _secretField(
+                  context,
+                  'setup.byHand.repeatField',
+                  label: _text('setup.byHand.repeatField', 'label'),
+                  fieldKey: const Key('tsm-mobile-setup-repeat'),
+                  controller: _repeat,
                 ),
                 SizedBox(height: TomSecretsSpacing.l),
-                FilledButton(
+                TomFilledButton(
+                  tomId: 'setup.byHand.createButton',
                   key: const Key('tsm-mobile-setup-create'),
-                  onPressed: _busy ? null : _create,
-                  child: const Text('Create a new vault here'),
+                  onPressed: _busy
+                      ? null
+                      : _actions.trigger('setup.byHand.createButton', _create),
                 ),
               ],
             ],
@@ -663,14 +693,19 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                 padding: EdgeInsets.all(TomSecretsSpacing.l),
                 child: Center(child: CircularProgressIndicator()),
               ),
-            if (_received != null) Text(_received!),
+            if (received != null) Text(tomSecretsText(received)),
             if (error != null)
               Padding(
                 padding: EdgeInsets.only(top: TomSecretsSpacing.m),
-                // An error can be copied (tsm_ux15).
-                child: TomSecretsErrorText(
-                  error,
-                  textKey: const Key('tsm-mobile-setup-error'),
+                // An error can be copied (tsm_ux15); tom_secrets_ui's
+                // widget, its copy button read in that package's mount.
+                child: tomSecretsUiScope.runInScope(
+                  () => _InUiScope(
+                    child: TomSecretsErrorText(
+                      error,
+                      textKey: const Key('tsm-mobile-setup-error'),
+                    ),
+                  ),
                 ),
               ),
             SizedBox(height: TomSecretsSpacing.xl),
@@ -681,17 +716,16 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
-                      'Just looking? One tap gives you a demo vault of your '
-                      'own on GitHub: demo entries to browse, edit and add '
-                      'to. Anything stored there is public.',
-                    ),
+                    TomText(tomId: 'setup.demo.introText'),
                     SizedBox(height: TomSecretsSpacing.s),
-                    FilledButton.tonalIcon(
+                    TomFilledButton(
+                      tomId: 'setup.demo.tryButton',
                       key: const Key('tsm-mobile-setup-demo'),
-                      onPressed: _busy ? null : _tryDemo,
+                      tonal: true,
+                      onPressed: _busy
+                          ? null
+                          : _actions.trigger('setup.demo.tryButton', _tryDemo),
                       icon: const Icon(Icons.play_arrow_rounded),
-                      label: const Text('Try the demo vault'),
                     ),
                   ],
                 ),
@@ -702,4 +736,50 @@ class _SetupState extends State<TomSecretsMobileSetupScreen> {
       ),
     );
   }
+
+  /// tom_secrets_ui's masked field, constructed in its mount (`ui`, its
+  /// reveal button's texts), labelled with the phone's texts ([label],
+  /// [helper], read by the caller under the phone's scope) and graded as
+  /// the phone's element [id] (call it in `buildContent`).
+  Widget _secretField(
+    BuildContext context,
+    String id, {
+    required String label,
+    String? helper,
+    int? helperMaxLines,
+    required Key fieldKey,
+    required TextEditingController controller,
+    ValueChanged<String>? onChanged,
+  }) => tomSecretsGraded(
+    context,
+    id,
+    () => tomSecretsUiScope.runInScope(
+      () => TomSecretsPasswordInput(
+        fieldKey: fieldKey,
+        controller: controller,
+        onChanged: onChanged,
+        decoration: InputDecoration(
+          labelText: label,
+          helperText: helper,
+          helperMaxLines: helperMaxLines,
+        ),
+      ),
+    ),
+  );
+}
+
+/// [child], a widget of tom_secrets_ui, under the scope this is constructed
+/// in: the widget reads its texts and grades there (`tomSecretsScopeOf`).
+class _InUiScope extends TomStatefulWidget {
+  _InUiScope({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_InUiScope> createState() => _InUiScopeState();
+}
+
+class _InUiScopeState extends TomState<_InUiScope> {
+  @override
+  Widget buildContent(BuildContext context) => widget.child;
 }

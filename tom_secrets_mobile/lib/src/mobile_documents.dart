@@ -19,7 +19,11 @@ import 'package:flutter/services.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_service/tom_secrets_service.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
-    show TomSecretsFiles, TomSecretsPreferences;
+    show
+        TomSecretsFiles,
+        TomSecretsPreferences,
+        TomSecretsTextRef,
+        tomSecretsLiteral;
 
 /// A document the user picked.
 final class TomSecretsPickedDocument {
@@ -60,8 +64,10 @@ final class TomSecretsNoDocuments implements TomSecretsDocuments {
   /// The none.
   const TomSecretsNoDocuments();
 
-  static Never _none() =>
-      throw const TomSecretsDocumentException('this device has no files');
+  static Never _none() => throw const TomSecretsDocumentException(
+    'this device has no files',
+    text: (id: 'documents.noFilesMessage', params: {}),
+  );
 
   @override
   Future<TomSecretsPickedDocument?> pickVault() async => null;
@@ -81,11 +87,20 @@ final class TomSecretsNoDocuments implements TomSecretsDocuments {
 
 /// A document that cannot be read or written.
 final class TomSecretsDocumentException implements Exception {
-  /// The failure described by [message].
-  const TomSecretsDocumentException(this.message);
+  /// The failure described by [message] (English, the developer message),
+  /// told the user as [text] (default: [message] as a literal, a runtime
+  /// text such as the platform's).
+  const TomSecretsDocumentException(this.message, {TomSecretsTextRef? text})
+    : _text = text;
 
   /// What failed.
   final String message;
+
+  final TomSecretsTextRef? _text;
+
+  /// What the user is told: a text of this package (`documents`), rendered
+  /// where it is shown.
+  TomSecretsTextRef get text => _text ?? tomSecretsLiteral(message);
 
   @override
   String toString() => 'TomSecretsDocumentException: $message';
@@ -238,7 +253,13 @@ final class TomSecretsDocumentOpener implements TomSecretsVaultOpener {
   String _id(String locator) {
     final id = registry.idOf(locator);
     if (id == null) {
-      throw TomSecretsDocumentException('$locator is a file on another device');
+      throw TomSecretsDocumentException(
+        '$locator is a file on another device',
+        text: (
+          id: 'documents.otherDeviceMessage',
+          params: {'locator': locator},
+        ),
+      );
     }
     return id;
   }

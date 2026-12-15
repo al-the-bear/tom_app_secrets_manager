@@ -28,10 +28,13 @@ import 'package:tom_github_api/testing.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_mobile/tom_secrets_mobile.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
-    show TomSecretsMemoryPreferences;
+    show TomSecretsActions, TomSecretsMemoryPreferences;
 
+import 'support/auth.dart';
 import 'support/demo_vaults.dart';
 import 'support/finders.dart';
+import 'support/scope.dart';
+import 'support/texts.dart';
 
 final class _Clipboard implements TomClipboardPort {
   @override
@@ -387,21 +390,26 @@ void main() {
       await preferences.write(TomSecretsMobileKeys.device, 'pixel');
     });
 
+    /// The app in its mount `mobile`, or in the scope chain [at].
     Widget app({
       TomSecretsAutofillPlatform? autofill,
       TomSecretsPasskeyUnlockPlatform? unlock,
-    }) => TomSecretsMobileApp(
-      profileExpiry: () async => null,
-      preferences: preferences,
-      keychain: keychain,
-      platform: 'android',
-      clipboard: _Clipboard(),
-      httpClient: server.client,
-      githubBaseUrl: FakeGitHubServer.baseUrl,
-      autofill: autofill,
-      passkeyUnlock: unlock,
-      assetLinks: TomSecretsAssetLinks(client: _assetLinks()),
-    );
+      String? at,
+    }) {
+      Widget build() => TomSecretsMobileApp(
+        profileExpiry: () async => null,
+        preferences: preferences,
+        keychain: keychain,
+        platform: 'android',
+        clipboard: _Clipboard(),
+        httpClient: server.client,
+        githubBaseUrl: FakeGitHubServer.baseUrl,
+        autofill: autofill,
+        passkeyUnlock: unlock,
+        assetLinks: TomSecretsAssetLinks(client: _assetLinks()),
+      );
+      return at == null ? inPackage(build) : inScopePath(at, build);
+    }
 
     Future<void> wait(WidgetTester tester, [int rounds = 4]) async {
       for (var i = 0; i < rounds; i++) {
@@ -524,6 +532,69 @@ void main() {
       await tester.tap(find.byKey(const Key('tsm-autofill-close')));
       await wait(tester, 1);
       expect(asked.failed?.error, TomSecretsPasskeyError.notAllowed);
+    });
+
+    group('texts and grades (tsm_i18n10)', () {
+      String message(WidgetTester tester) => tester
+          .widget<Text>(
+            inner<Text>(find.byKey(const Key('tsm-autofill-message'))),
+          )
+          .data!;
+
+      testWidgets('the provider\'s screens mounted under another scope read '
+          'their texts there: Cancel at the unlock, a refusal with its '
+          'parameters, Close', (tester) async {
+        installTexts(at: ['a.b'], onlyThere: true);
+        final asked = _Unlock(
+          _get('bank.example', packageName: 'com.example.other'),
+        );
+        await tester.pumpWidget(app(unlock: asked, at: 'a.b'));
+        await wait(tester, 2);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('tsm-autofill-unlock-cancel')),
+            matching: find.text('Cancel'),
+          ),
+          findsOneWidget,
+        );
+        expect(shownIds(), isEmpty);
+        await unlock(tester);
+        await wait(tester, 4);
+        expect(
+          message(tester),
+          "bank.example's Digital Asset Links do not name com.example.other",
+        );
+        expect(find.text('Close'), findsOneWidget);
+        expect(shownIds(), isEmpty);
+      });
+
+      testWidgets('a policy hides Close, makes Cancel at the unlock '
+          'read-only and refuses Cancel', (tester) async {
+        await installPolicy({
+          'mobile.autofill.message.closeButton': 'none',
+          'mobile.autofill.unlock.cancelButton': 'read',
+        });
+        final asked = _Unlock(
+          _get('bank.example', packageName: 'com.example.other'),
+        );
+        await tester.pumpWidget(app(unlock: asked));
+        await wait(tester, 2);
+        expect(
+          absorbedAt(find.byKey(const Key('tsm-autofill-unlock-cancel'))),
+          findsWidgets,
+        );
+        expect(absorbedAt(find.byKey(const Key('tsm-unlock'))), findsNothing);
+        await unlock(tester);
+        await wait(tester, 4);
+        expect(message(tester), contains('com.example.other'));
+        expect(find.text('Close'), findsNothing);
+        await installPolicy({'mobile.autofill.unlock.cancelButton': 'none'});
+        var ran = false;
+        inPackage(
+          TomSecretsActions.new,
+        ).trigger('autofill.unlock.cancelButton', () => ran = true)();
+        expect(ran, isFalse);
+      });
     });
   });
 }

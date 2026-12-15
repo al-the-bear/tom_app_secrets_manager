@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.68
+
+- The phone app's own screens (the shell, the setup, Settings and its
+  search, the Autofill and passkey screens) read their texts from
+  resources and check every button and field against the UI
+  authorization (no visible change but counts of one in the singular: "1
+  conflict to settle").
+
 ## 0.1.67
 
 - The service's errors, the notices, the notifications, the tray menu and

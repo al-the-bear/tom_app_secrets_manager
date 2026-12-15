@@ -18,9 +18,21 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:tom_core_storage/settings.dart' show TomSecretStore;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
-import 'package:tom_secrets_ui/tom_secrets_ui.dart' show TomSecretsPreferences;
+import 'package:tom_secrets_ui/tom_secrets_ui.dart'
+    show TomSecretsPreferences, TomSecretsTextRef;
 
 import 'mobile_engine.dart';
+
+/// A setup by hand refused before GitHub is asked (an [ArgumentError]):
+/// [text] says why to the user (a text of the phone package, rendered
+/// where it is shown), [message] is the developer message.
+final class TomSecretsMobileSetupException extends ArgumentError {
+  /// The refusal: the developer [message] and the user's [text].
+  TomSecretsMobileSetupException(String super.message, this.text);
+
+  /// Why, for the user.
+  final TomSecretsTextRef text;
+}
 
 /// The phone's setup: where its primary is, what it is called.
 final class TomSecretsMobileSetup {
@@ -138,34 +150,41 @@ final class TomSecretsMobileSetup {
 
   /// The primary [locator] names for a setup by hand (a `github:` vault
   /// without outer encryption) and [token] checked. Throws
-  /// [TomSecretsLocatorException] or [ArgumentError].
+  /// [TomSecretsLocatorException] or [TomSecretsMobileSetupException].
   ({TomSecretsGitHubLocator locator, String token}) _byHand(
     String locator,
     String token,
   ) {
     final text = locator.trim();
     if (text.isEmpty) {
-      throw ArgumentError(
+      throw TomSecretsMobileSetupException(
         'Name the primary vault: github:owner/repository/primary.kdbx.',
+        (id: 'setup.problems.noLocatorMessage', params: const {}),
       );
     }
     final parsed = TomSecretsVaultLocator.parse(text);
     if (parsed is! TomSecretsGitHubLocator) {
-      throw ArgumentError(
+      throw TomSecretsMobileSetupException(
         'On a phone the primary is a github: vault '
         '(github:owner/repository/primary.kdbx).',
+        (id: 'setup.problems.notGitHubMessage', params: const {}),
       );
     }
     if (parsed.fileName.endsWith(tomSecretsOuterSuffix)) {
-      throw ArgumentError(
+      throw TomSecretsMobileSetupException(
         'An outer-encrypted primary needs its repository key: pair with a '
         'desktop.',
+        (id: 'setup.problems.outerEncryptedMessage', params: const {}),
       );
     }
     if (token.trim().isEmpty) {
-      throw ArgumentError(
+      throw TomSecretsMobileSetupException(
         'A GitHub token is needed: a fine-grained token for '
         '${parsed.repositorySlug} (contents read and write).',
+        (
+          id: 'setup.problems.tokenNeededMessage',
+          params: {'repository': parsed.repositorySlug},
+        ),
       );
     }
     return (locator: parsed, token: token.trim());
@@ -186,7 +205,7 @@ final class TomSecretsMobileSetup {
   /// What the place [locator] names holds, seen with [token]: a vault (set
   /// up with [setUpByHand]), free (a new primary with [createPrimary]), or
   /// a file that is no vault. Throws [TomSecretsLocatorException],
-  /// [ArgumentError] (the locator, the token) or
+  /// [TomSecretsMobileSetupException] (the locator, the token) or
   /// [TomSecretsFirstRunException] (the token refused, no such repository,
   /// a repository without a commit, no network).
   Future<TomSecretsGitHubLocationState> inspect({
@@ -204,7 +223,7 @@ final class TomSecretsMobileSetup {
 
   /// Sets the phone up by hand: the primary at [locator] (a `github:` vault
   /// without key file or outer encryption), [token] for its repository.
-  /// Throws [TomSecretsLocatorException] or [ArgumentError].
+  /// Throws [TomSecretsLocatorException] or [TomSecretsMobileSetupException].
   Future<void> setUpByHand({
     required String locator,
     required String token,
@@ -221,7 +240,7 @@ final class TomSecretsMobileSetup {
   /// key (no desktop pairs it, so nobody else writes that record); then
   /// sets the phone up with it as [setUpByHand] does, the slot secret kept
   /// in the keychain as a pairing keeps it. Throws
-  /// [TomSecretsLocatorException], [ArgumentError] and
+  /// [TomSecretsLocatorException], [TomSecretsMobileSetupException] and
   /// [TomSecretsFirstRunException] (`primaryExists` when the place holds a
   /// file); nothing is kept on the phone when the vault was not written.
   Future<void> createPrimary({
@@ -232,7 +251,10 @@ final class TomSecretsMobileSetup {
   }) async {
     final given = _byHand(locator, token);
     if (masterPassword.isEmpty) {
-      throw ArgumentError('Choose a master password.');
+      throw TomSecretsMobileSetupException('Choose a master password.', (
+        id: 'setup.problems.noMasterPasswordMessage',
+        params: const {},
+      ));
     }
     final name = device.trim();
     final slot = await TomSecretsSlotKeyPair.generate();

@@ -32,7 +32,10 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 import 'support/demo_vaults.dart';
 import 'support/fake_documents.dart';
 import 'support/net_switch.dart';
+import 'support/auth.dart';
 import 'support/finders.dart';
+import 'support/scope.dart';
+import 'support/texts.dart';
 
 final class _Clipboard implements TomClipboardPort {
   String? held;
@@ -133,24 +136,29 @@ void main() {
     );
   }
 
-  Widget app() => TomSecretsMobileApp(
-    profileExpiry: () async => expiry,
-    preferences: preferences,
-    keychain: keychain,
-    platform: 'ios',
-    gated: gated,
-    biometricLabel: 'Face ID',
-    clipboard: clipboard,
-    httpClient: net,
-    githubBaseUrl: FakeGitHubServer.baseUrl,
-    receive: receive,
-    scanner: scanner,
-    documents: documents,
-    discovery: lan,
-    ownAddresses: () async => [InternetAddress('10.8.0.6')],
-    demoToken: () async => 'demo-vault-token',
-    breachCheck: breach,
-  );
+  /// The app, constructed in its mount `mobile` (as `main.dart` does), or
+  /// in the scope chain [at] (`a.b`).
+  Widget app({String? at}) {
+    Widget build() => TomSecretsMobileApp(
+      profileExpiry: () async => expiry,
+      preferences: preferences,
+      keychain: keychain,
+      platform: 'ios',
+      gated: gated,
+      biometricLabel: 'Face ID',
+      clipboard: clipboard,
+      httpClient: net,
+      githubBaseUrl: FakeGitHubServer.baseUrl,
+      receive: receive,
+      scanner: scanner,
+      documents: documents,
+      discovery: lan,
+      ownAddresses: () async => [InternetAddress('10.8.0.6')],
+      demoToken: () async => 'demo-vault-token',
+      breachCheck: breach,
+    );
+    return at == null ? inPackage(build) : inScopePath(at, build);
+  }
 
   Future<void> wait(WidgetTester tester, [int rounds = 4]) async {
     for (var i = 0; i < rounds; i++) {
@@ -188,8 +196,8 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  Future<void> setUpByPairing(WidgetTester tester) async {
-    await tester.pumpWidget(app());
+  Future<void> setUpByPairing(WidgetTester tester, {String? at}) async {
+    await tester.pumpWidget(app(at: at));
     await wait(tester, 1);
     await tester.enterText(
       find.byKey(const Key('tsm-mobile-setup-device')),
@@ -318,8 +326,9 @@ void main() {
     WidgetTester tester, {
     required String locator,
     String token = demoToken,
+    String? at,
   }) async {
-    await tester.pumpWidget(app());
+    await tester.pumpWidget(app(at: at));
     await wait(tester, 1);
     await tester.tap(find.text('By hand'));
     await tester.pumpAndSettle();
@@ -474,17 +483,19 @@ void main() {
     var setUp = false;
     await tester.pumpWidget(
       MaterialApp(
-        home: TomSecretsMobileSetupScreen(
-          setup: TomSecretsMobileSetup(
-            preferences: preferences,
-            keychain: keychain,
-            httpClient: net,
-            githubBaseUrl: FakeGitHubServer.baseUrl,
+        home: inPackage(
+          () => TomSecretsMobileSetupScreen(
+            setup: TomSecretsMobileSetup(
+              preferences: preferences,
+              keychain: keychain,
+              httpClient: net,
+              githubBaseUrl: FakeGitHubServer.baseUrl,
+            ),
+            demoToken: () async => throw const TomSecretsDemoVaultException(
+              'GitHub cannot be reached to fetch the demo vault.',
+            ),
+            onSetUp: ({unlockWith}) => setUp = true,
           ),
-          demoToken: () async => throw const TomSecretsDemoVaultException(
-            'GitHub cannot be reached to fetch the demo vault.',
-          ),
-          onSetUp: ({unlockWith}) => setUp = true,
         ),
       ),
     );
@@ -767,6 +778,12 @@ void main() {
     );
     final ids = tomSecretsMobileSettingsIndex.map((e) => e.id).toList();
     expect(ids.toSet(), hasLength(ids.length));
+    final elements = tomSecretsMobileSettingsIndex.map((e) => e.element);
+    expect(
+      elements.toSet(),
+      hasLength(ids.length),
+      reason: 'elements are unique',
+    );
   });
 
   // The layout check (tsm_ux6): every tab and an open entry at a phone's
@@ -1374,6 +1391,281 @@ void main() {
     await wait(tester, 4);
     expect(find.byKey(const Key('tsm-mobile-setup-pair')), findsOneWidget);
     expect(preferences.read(TomSecretsMobileKeys.primary), isNull);
+  });
+
+  group('texts and grades (tsm_i18n10)', () {
+    // The settings list, not the search field above it.
+    Finder settingsList() => find
+        .descendant(
+          of: find.byKey(const Key('tsm-mobile-settings')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+
+    Future<void> openSettings(WidgetTester tester) async {
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> scrollTo(WidgetTester tester, Finder finder) async {
+      await tester.scrollUntilVisible(finder, 100, scrollable: settingsList());
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+    }
+
+    bool shown(WidgetTester tester, String id) => tester
+        .widget<Visibility>(
+          find.byKey(Key('tsm-setting-$id'), skipOffstage: false),
+        )
+        .visible;
+
+    /// A change of the team vault's Api entry saved while GitHub cannot be
+    /// reached: it waits, not written.
+    Future<void> unwrittenChange(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('tsm-mobile-vault-team')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-mobile-entry-Api')));
+      await tester.pumpAndSettle();
+      net.down = true;
+      await tester.enterText(
+        find.byKey(const Key('tsm-field-notes')),
+        'Rotated on Monday.',
+      );
+      await tester.pump();
+      final save = find.byKey(const Key('tsm-save-entry'));
+      await tester.scrollUntilVisible(
+        save,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(TomSecretsEntryEditor),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await wait(tester, 6);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await writing(tester, find.textContaining('not written to GitHub'));
+    }
+
+    testWidgets('the setup screen mounted under another scope reads its '
+        'texts there, by hand and pairing', (tester) async {
+      installTexts(at: ['a.b'], onlyThere: true);
+      size(tester, const Size(400, 860));
+      server.commitFiles(demoRepo, {'notes.kdbx': 'a note'});
+      await byHand(tester, locator: 'github:$demoRepo/notes.kdbx', at: 'a.b');
+      expect(find.text('Set up Tom Secrets Manager'), findsOneWidget);
+      expect(find.text('Pair with a desktop'), findsOneWidget);
+      expect(find.text('By hand'), findsOneWidget);
+      expect(find.text('Primary vault'), findsOneWidget);
+      expect(find.text('Set up'), findsOneWidget);
+      expect(
+        setupError(tester),
+        startsWith('The file at github:$demoRepo/notes.kdbx is not a vault'),
+      );
+      expect(shownIds(), isEmpty);
+
+      await tester.tap(find.text('Pair with a desktop'));
+      await tester.pumpAndSettle();
+      expect(find.text("Scan the desktop's code"), findsOneWidget);
+      expect(find.text('Pair'), findsOneWidget);
+      expect(shownIds(), isEmpty);
+      scanner.next = TomSecretsPairingInvitation(
+        addresses: ['10.8.0.2'],
+        port: 47900,
+        code: TomSecretsPairingCode.generate(),
+      ).text;
+      await tester.tap(find.byKey(const Key('tsm-mobile-setup-scan')));
+      await wait(tester, 2);
+      expect(scanner.titles, ["Scan the desktop's code"]);
+    });
+
+    testWidgets('a policy hides the setup\'s scan button, makes the device '
+        'name read-only and refuses Pair', (tester) async {
+      await installPolicy({
+        'mobile.setup.pair.scanButton': 'none',
+        'mobile.setup.page.deviceField': 'read',
+      });
+      size(tester, const Size(400, 860));
+      await tester.pumpWidget(app());
+      await wait(tester, 1);
+      expect(find.byKey(const Key('tsm-mobile-setup-pair')), findsOneWidget);
+      expect(find.text("Scan the desktop's code"), findsNothing);
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-mobile-setup-device'))),
+        findsWidgets,
+      );
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-mobile-setup-address'))),
+        findsNothing,
+      );
+      await installPolicy({'mobile.setup.pair.pairButton': 'none'});
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('setup.pair.pairButton', () => ran = true)();
+      expect(ran, isFalse);
+    });
+
+    testWidgets('the shell mounted under another scope reads its texts '
+        'there: the bar, the tabs, a vault\'s fetch, the generator, the '
+        'count of changes not written and the lock\'s question', (
+      tester,
+    ) async {
+      installTexts(at: ['a.b'], onlyThere: true);
+      size(tester, const Size(400, 860));
+      await setUpByPairing(tester, at: 'a.b');
+      await unlock(tester);
+      expect(find.byKey(const Key('tsm-mobile-tabs')), findsOneWidget);
+      expect(find.text('Tom Secrets'), findsOneWidget);
+      for (final tab in ['Vaults', 'Search', 'Generator', 'Settings']) {
+        expect(find.text(tab), findsWidgets, reason: tab);
+      }
+      expect(find.byTooltip('Lock'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('tsm-mobile-vault-team')),
+          matching: find.textContaining('fetched just now'),
+        ),
+        findsOneWidget,
+      );
+      expect(shownIds(), isEmpty);
+
+      await unwrittenChange(tester);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('tsm-mobile-vault-team')),
+          matching: find.textContaining('1 change not written to GitHub'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('tsm-mobile-lock')));
+      await tester.pumpAndSettle();
+      expect(find.text('Not written to GitHub'), findsOneWidget);
+      expect(
+        find.textContaining('1 change is not written to GitHub yet.'),
+        findsOneWidget,
+      );
+      expect(find.text('Discard'), findsOneWidget);
+      expect(find.text('Write now'), findsOneWidget);
+      expect(shownIds(), isEmpty);
+      await tester.tap(find.byKey(const Key('tsm-mobile-lock-discard')));
+      await wait(tester, 4);
+      net.down = false;
+
+      await unlock(tester);
+      await tester.tap(find.text('Generator'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('A password for something outside the vaults.'),
+        findsOneWidget,
+      );
+      expect(find.text('Generate'), findsWidgets);
+      expect(shownIds(), isEmpty);
+    });
+
+    testWidgets('a policy hides the lock\'s Discard, makes the search '
+        'field read-only and refuses Lock', (tester) async {
+      await installPolicy({
+        'mobile.shell.lock.discardButton': 'none',
+        'mobile.shell.search.vaultsSearchField': 'read',
+      });
+      size(tester, const Size(400, 860));
+      await setUpByPairing(tester);
+      await unlock(tester);
+      await unwrittenChange(tester);
+      await tester.tap(find.byKey(const Key('tsm-mobile-lock')));
+      await tester.pumpAndSettle();
+      expect(find.text('Not written to GitHub'), findsOneWidget);
+      expect(find.text('Write now'), findsOneWidget);
+      expect(find.text('Discard'), findsNothing);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      net.down = false;
+
+      await tester.tap(find.text('Search'));
+      await tester.pumpAndSettle();
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-mobile-search'))),
+        findsWidgets,
+      );
+      await installPolicy({'mobile.shell.appBar.lockIconButton': 'none'});
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('shell.appBar.lockIconButton', () => ran = true)();
+      expect(ran, isFalse);
+    });
+
+    testWidgets('Settings mounted under another scope reads its texts '
+        'there; the search finds a setting by its title and its section\'s '
+        'name', (tester) async {
+      installTexts(at: ['a.b'], onlyThere: true);
+      // Tall enough that the lazy list builds every row.
+      size(tester, const Size(400, 4000));
+      await setUpByPairing(tester, at: 'a.b');
+      await unlock(tester);
+      await openSettings(tester);
+      expect(find.text('Unlock with Face ID'), findsOneWidget);
+      expect(find.text('Clear the clipboard after'), findsOneWidget);
+      expect(shownIds(), isEmpty);
+      await scrollTo(tester, find.byKey(const Key('tsm-mobile-show-product')));
+      expect(find.text("Show the app's own groups"), findsOneWidget);
+      await scrollTo(tester, find.text('This device'));
+      expect(find.text('iphone · the primary $demoPrimary'), findsOneWidget);
+
+      final field = find.byKey(const Key('tsm-settings-search-field'));
+      await tester.enterText(field, "Show the app's own groups");
+      await tester.pumpAndSettle();
+      expect(shown(tester, 'show-product'), isTrue);
+      expect(shown(tester, 'breach-check'), isFalse);
+      expect(shown(tester, 'biometric'), isFalse);
+
+      await tester.enterText(field, 'Refresh and lock');
+      await tester.pumpAndSettle();
+      expect(shown(tester, TomSecretsMobileKeys.lockSeconds), isTrue);
+      expect(shown(tester, TomSecretsMobileKeys.clipboardSeconds), isTrue);
+      expect(shown(tester, 'show-product'), isFalse);
+      expect(shown(tester, 'biometric'), isFalse);
+      expect(shownIds(), isEmpty);
+    });
+
+    testWidgets('a policy hides "Set this device up again", makes "Show the '
+        'app\'s own groups" read-only and refuses the confirmation', (
+      tester,
+    ) async {
+      await installPolicy({
+        'mobile.settings.device.forgetTile': 'none',
+        'mobile.settings.vaults.showProductSwitch': 'read',
+      });
+      size(tester, const Size(400, 4000));
+      await setUpByPairing(tester);
+      await unlock(tester);
+      await openSettings(tester);
+      expect(find.text('Kept on this device'), findsOneWidget);
+      expect(find.text('Set this device up again'), findsNothing);
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-mobile-show-product'))),
+        findsWidgets,
+      );
+      expect(
+        absorbedAt(find.byKey(const Key('tsm-mobile-breach-check'))),
+        findsNothing,
+      );
+      await installPolicy({
+        'mobile.settings.device.forgetConfirmButton': 'none',
+      });
+      var ran = false;
+      inPackage(
+        TomSecretsActions.new,
+      ).trigger('settings.device.forgetConfirmButton', () => ran = true)();
+      expect(ran, isFalse);
+    });
   });
 }
 

@@ -27,6 +27,13 @@ import '../test/support/demo_vaults.dart';
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
+  // The texts, the UI authorization and the theme, as main.dart installs
+  // them before the first widget (i18n.md § 8).
+  setUpAll(() async {
+    await tomSecretsInstallAppResources(tomSecretsMobileResourcesApp);
+    tomSecretsInstallTheme(await tomSecretsLoadTheme());
+  });
+
   /// Pumps until [finder] shows (real time on a device), at most [seconds].
   Future<void> until(
     WidgetTester tester,
@@ -128,15 +135,18 @@ void main() {
         await preferences.write(TomSecretsMobileKeys.device, 'demo-phone');
       }
       await tester.pumpWidget(const SizedBox());
+      // Constructed in the app's mount of the package, as main.dart does.
       await tester.pumpWidget(
-        TomSecretsMobileApp(
-          profileExpiry: () async => null,
-          preferences: preferences,
-          keychain: keychain,
-          platform: platform,
-          gated: TomInMemoryGatedSecretStore(),
-          httpClient: server.client,
-          githubBaseUrl: FakeGitHubServer.baseUrl,
+        tomSecretsMobileScope.runInScope(
+          () => TomSecretsMobileApp(
+            profileExpiry: () async => null,
+            preferences: preferences,
+            keychain: keychain,
+            platform: platform,
+            gated: TomInMemoryGatedSecretStore(),
+            httpClient: server.client,
+            githubBaseUrl: FakeGitHubServer.baseUrl,
+          ),
         ),
       );
     }

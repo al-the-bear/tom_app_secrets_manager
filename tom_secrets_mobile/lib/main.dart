@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:tom_biometric_storage/tom_gated_secret_store.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_secrets_mobile/tom_secrets_mobile.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
@@ -64,10 +65,13 @@ Future<void> _run({
         keychain: keychain,
         platform: Platform.operatingSystem,
         gated: gated,
+        // The check's name as the texts word it, read in the app's scope
+        // each time the root constructs the app (after a language change).
         biometricLabel: Platform.isIOS
-            ? 'Face ID or Touch ID'
-            : 'your fingerprint',
-        scanner: const TomSecretsMobileCodeScanner(),
+            ? TomTexts().text('app.osUnlock.faceIdOrTouchIdMessage.text')
+            : TomTexts().text('app.osUnlock.fingerprintMessage.text'),
+        // Constructed in the app's scope: its page reads the phone's texts.
+        scanner: TomSecretsMobileCodeScanner(),
         documents: const TomSecretsChannelDocuments(),
         kdfMemoryLimit: kdfMemoryLimit,
         discovery: const TomSecretsBonsoirPairingDiscovery(),
