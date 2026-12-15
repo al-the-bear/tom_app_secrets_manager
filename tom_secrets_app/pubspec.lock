@@ -918,10 +918,10 @@ packages:
     dependency: transitive
     description:
       name: tom_basics
-      sha256: "4b88293273173c3f245f69e83ff335f1256da85248c07daa8ff1f46c526fd499"
+      sha256: "9ecaad1232ead9a846b1aed1ba0006f960d3016bd18c5142e633c27c1e1dc8e9"
       url: "https://pub.dev"
     source: hosted
-    version: "3.5.0"
+    version: "3.6.0"
   tom_biometric_storage:
     dependency: transitive
     description:
