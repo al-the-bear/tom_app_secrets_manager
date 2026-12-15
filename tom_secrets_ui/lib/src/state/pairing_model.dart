@@ -22,6 +22,7 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../ports/pairing_discovery.dart';
+import 'control_location.dart';
 import 'pairing_invitation.dart';
 import 'relay_settings.dart';
 import 'service_connection.dart';
@@ -261,15 +262,34 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// never the primary vault.
   bool get receiverIsServer => _receiverServer;
 
-  /// The server's key file beside the primary: `hosts/<receiver>.tsmx` in
-  /// the primary's folder; null before a server proved the code.
+  TomSecretsControlChoice? _serverControl;
+
+  /// The control location chosen for a server being paired (protocol.md
+  /// 6.14), or null before the user chose one: a server is paired only
+  /// with one, never beside the primary (L0).
+  TomSecretsControlChoice? get serverControl => _serverControl;
+
+  /// Chooses the control location [choice] for the server being paired.
+  void chooseServerControl(TomSecretsControlChoice choice) {
+    _serverControl = choice;
+    notifyListeners();
+  }
+
+  /// The `github:` repositories of the primary's listed vaults (its own
+  /// excluded): where a server's control location may go.
+  List<String> get vaultRepositories => tomSecretsVaultRepositories([
+    for (final c in _choices)
+      if (!c.vault.primary) c.vault.locator,
+  ]);
+
+  /// The server's key file in its control location:
+  /// `<control>/hosts/<receiver>.tsmx`; null before a server proved the
+  /// code or before its control location was chosen.
   String? get serverKeyFile {
     final receiver = _receiver;
-    final primary = _choices.where((c) => c.vault.primary).firstOrNull;
-    if (!_receiverServer || receiver == null || primary == null) return null;
-    final locator = primary.vault.locator;
-    return '${locator.substring(0, locator.lastIndexOf('/') + 1)}'
-        '${tomSecretsHostKeysPath(receiver)}';
+    final control = _serverControl?.control;
+    if (!_receiverServer || receiver == null || control == null) return null;
+    return tomSecretsControlKeyFileLocator(control, receiver);
   }
 
   /// The last result or failure, for the user.
@@ -415,14 +435,65 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// in server mode serving the vaults [names] (`host.serverMode`): its key
   /// file written by this device, its grants moved into it. Answers the key
   /// file's locator; the server then switches itself (`tsm server switch`).
-  Future<String> makeServer(String host, List<String> names) async {
+  Future<String> makeServer(
+    String host,
+    List<String> names, {
+    TomSecretsControlChoice? control,
+  }) async {
+    await _keepControlToken(control);
     final answer = await connection.request('host.serverMode', {
       'host': host,
       'vaults': names,
+      if (control != null) ...{
+        'control': control.control,
+        'layout': control.layout.wireName,
+      },
     });
     await loadDevices();
     return '${answer['hostKeys']}';
   }
+
+  /// Moves the server [host]'s control files to [choice]
+  /// (`host.control.move`, protocol.md 6.14): the key file written there,
+  /// the old one left as a pointer the server follows, deleted once it
+  /// reported the new place. Answers the key file's new version.
+  Future<int> moveControl(String host, TomSecretsControlChoice choice) async {
+    await _keepControlToken(choice);
+    final answer = await connection.request('host.control.move', {
+      'host': host,
+      'control': choice.control,
+      'layout': choice.layout.wireName,
+    });
+    await loadDevices();
+    return answer['version'] as int? ?? 0;
+  }
+
+  /// Keeps the token [choice] carries for its control repository in the
+  /// primary (`token.set` with `control`), so every approver writes there.
+  Future<void> _keepControlToken(TomSecretsControlChoice? choice) async {
+    final token = choice?.token;
+    final repository = choice?.repository;
+    if (token == null || repository == null) return;
+    await connection.request('token.set', {
+      'repository': repository,
+      'token': token,
+      'control': true,
+    });
+  }
+
+  /// Cuts the history of the primary's repository [repository] (`compact`
+  /// with a retention of 0), so the files a moved server left there are no
+  /// longer in it (protocol.md 6.14).
+  Future<void> compactPrimary(String repository) async {
+    await connection.request('compact', {
+      'repository': repository,
+      'retentionDays': 0,
+    });
+  }
+
+  /// The device record of [host], or null.
+  TomSecretsDeviceRecord? deviceRecord(String host) =>
+      _devices.where((d) => d.device == host).firstOrNull;
 
   /// The server [host] serves the vaults [names] from now on: its key file
   /// written by this device (`host.keys.set`).
@@ -697,6 +768,12 @@ class TomSecretsPairingModel extends ChangeNotifier {
     // A server's bundle: no vault, no key; its key file is written once it
     // paired, with the vaults ticked.
     if (_receiverServer) {
+      // A server is paired with its control location chosen.
+      if (serverKeyFile == null) {
+        _stage = TomSecretsPairingStage.choosing;
+        notifyListeners();
+        return;
+      }
       decision.complete(
         TomSecretsPairingBundle(
           vaults: const [],
@@ -806,6 +883,11 @@ class TomSecretsPairingModel extends ChangeNotifier {
         // A server holds no vault's keys from the pairing: its key file.
         'keyIds': given.receiverServer ? const <String>[] : keyIds,
         if (given.receiverServer) 'serverMode': true,
+        // Its control location (protocol.md 6.14).
+        if (given.receiverServer && _serverControl != null) ...{
+          'control': _serverControl!.control,
+          'layout': _serverControl!.layout.wireName,
+        },
         'platform': ?given.receiverPlatform,
         // The identity key of the service that device will run.
         'serviceKey': ?keys.serviceKey,
@@ -818,6 +900,8 @@ class TomSecretsPairingModel extends ChangeNotifier {
           'link': {'relay': link.relay, 'linkId': link.linkId},
     });
     if (given.receiverServer) {
+      // The approvers' token for a control repository without a vault.
+      await _keepControlToken(_serverControl);
       // Its key file, with the vaults ticked (protocol.md 6.10).
       final names = [
         for (final c in _choices)

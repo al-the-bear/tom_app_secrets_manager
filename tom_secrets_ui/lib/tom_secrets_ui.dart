@@ -9,6 +9,7 @@ library;
 export 'src/app.dart';
 export 'src/app_resources.dart';
 export 'src/language.dart';
+export 'src/widgets/control_location_dialog.dart';
 export 'src/widgets/language_picker.dart';
 export 'src/screens/attachment_viewer.dart'
     show
@@ -53,6 +54,7 @@ export 'src/screens/sharing_view.dart';
 export 'src/screens/status_view.dart';
 export 'src/screens/vault_browser.dart';
 export 'src/state/approval_watch.dart';
+export 'src/state/control_location.dart';
 export 'src/state/relay_failure_text.dart';
 export 'src/state/text_ref.dart';
 export 'src/state/usage_alerts.dart';

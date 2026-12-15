@@ -2,6 +2,17 @@
 
 ## 0.1.0
 
+- A server's control location (tsm_next0b, protocol.md 6.14): the
+  control-location dialog (`showTomSecretsControlLocationDialog`: L1–L4
+  with their trade-offs, L1 recommended, L2 for several instances; a vault
+  repository, another one, or one created on GitHub with a pasted token,
+  private and Actions off; a folder in it), asked for when a server pairs
+  ("Choose its control location…", the pairing waits for it), in "Make it
+  a server…", and on a server's line ("Control location…", which moves its
+  files with `host.control.move` and offers to cut the primary's history).
+  A server's line says where its control files are, L0 named with what to
+  do, a move not finished as moving. The approvers' token for a control
+  repository goes to the primary (`token.set` with `control`).
 - Why a relay failed is worded from the texts (tsm_i18n14):
   `tomSecretsRelayFailureText` over tom_secrets_core 0.2.80's
   `TomSecretsRelayFailure` (`relayFailures.*`, every value in the four

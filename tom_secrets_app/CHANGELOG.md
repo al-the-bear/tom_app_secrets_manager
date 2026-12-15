@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.71
+
+- A server's control location (tsm_next0b, protocol.md 6.14): the Pairing
+  screen asks where a server's key file, waiting requests and audit go
+  when it pairs and when a device is made a server (layouts L1–L4, never
+  the primary's repository), and moves a server's control files off the
+  primary's repository ("Control location…"). With tom_secrets_core 0.2.81,
+  tom_secrets_client 0.2.58 and the service 0.65.0 it carries.
+
 ## 0.1.70
 
 - The app speaks English, German, French and Spanish (tsm_i18n12): the

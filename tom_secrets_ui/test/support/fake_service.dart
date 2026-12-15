@@ -787,17 +787,39 @@ final class FakeService implements TomSecretsAdminChannel {
         if (at < 0) {
           throw TomSecretsAdminException('not_found', 'no paired device');
         }
+        final control = args['control'] as String?;
         pairedDevices[at] = pairedDevices[at].copy(
           serverMode: true,
           heldPrimary: DateTime.now().toUtc(),
+          control: control,
+          layout: TomSecretsServerLayout.of(args['layout'] as String?),
         );
         serverVaults[host] = [for (final n in args['vaults']! as List) '$n'];
         serverKeysVersions[host] = 1;
         return {
           'op': 'ok',
-          'hostKeys': 'file:/demo/hosts/$host.tsmx',
+          'hostKeys': '${control ?? 'file:/demo'}/hosts/$host.tsmx',
           'version': 1,
         };
+      // A server's control files moved (protocol.md 6.14).
+      case 'host.control.move':
+        _unlocked();
+        controlMoves.add(args);
+        final host = '${args['host']}';
+        final at = pairedDevices.indexWhere(
+          (d) => d.device == host && d.serverMode,
+        );
+        if (at < 0) {
+          throw TomSecretsAdminException('not_found', 'no server $host');
+        }
+        final was = pairedDevices[at];
+        pairedDevices[at] = was.copy(
+          control: args['control'],
+          layout: TomSecretsServerLayout.of(args['layout'] as String?),
+          controlMovedFrom: '${was.control ?? 'file:/demo'}/hosts/$host.tsmx',
+        );
+        serverKeysVersions[host] = (serverKeysVersions[host] ?? 0) + 2;
+        return {'op': 'ok', 'version': serverKeysVersions[host]};
       case 'host.keys.get' || 'host.keys.set':
         _unlocked();
         final host = '${args['host']}';
@@ -2004,6 +2026,9 @@ final class FakeService implements TomSecretsAdminChannel {
 
   /// The vaults each server in server mode is given (`host.keys.set`).
   final Map<String, List<String>> serverVaults = {};
+
+  /// The `host.control.move` requests, as sent.
+  final List<Map<String, Object?>> controlMoves = [];
 
   /// Each server's key file version.
   final Map<String, int> serverKeysVersions = {};

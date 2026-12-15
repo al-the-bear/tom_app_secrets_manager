@@ -22,6 +22,29 @@ const tomSecretsUiNonUserCalls = [
 
 /// Literals left as they are, each with its reason (i18n.md § 9).
 const tomSecretsUiAllowedLiterals = [
+  // GitHub's API (control_location.dart): HTTP header names, the new
+  // control repository's description on GitHub, and the developer message
+  // of a refusal GitHub gave without one.
+  AllowedLiteral(
+    file: 'lib/src/state/control_location.dart',
+    text: 'Authorization',
+    reason: 'an HTTP header name',
+  ),
+  AllowedLiteral(
+    file: 'lib/src/state/control_location.dart',
+    text: 'Accept',
+    reason: 'an HTTP header name',
+  ),
+  AllowedLiteral(
+    file: 'lib/src/state/control_location.dart',
+    text: 'Tom Secrets Manager: control files of servers',
+    reason: "a repository's description on GitHub, as GitHub shows it",
+  ),
+  AllowedLiteral(
+    file: 'lib/src/state/control_location.dart',
+    text: 'GitHub refused it',
+    reason: "the developer message of a refusal GitHub gave without one",
+  ),
   // Each language's name in itself (tsm_i18n12): the same in every
   // language, so a reader finds their own.
   AllowedLiteral(

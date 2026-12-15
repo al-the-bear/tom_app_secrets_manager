@@ -2064,11 +2064,43 @@ show what its key file holds.
 --server` on it (on Linux after `sudo tsm install --system`). When it
 proves the code, the Pairing screen says **"This is a server"**: the
 primary is not offered and the shared configuration is not sent; tick the
-vaults it serves (and paste a token for its repository) and choose "Pair
-*name*". The server receives no vault and no key in the pairing, only
-where its key file is; this device then keeps it as a server and writes
-its key file with the vaults ticked. Its line then reads "server mode,
-serves: …".
+vaults it serves, choose **"Choose its control location…"** (below), paste
+a token for its repositories and choose "Pair *name*" (it stays greyed
+until the control location is chosen). The server receives no vault and
+no key in the pairing, only where its key file is; this device then keeps
+it as a server and writes its key file with the vaults ticked. Its line
+then reads "server mode, serves: …".
+
+**A server's control location.** A server's key file, waiting requests
+and audit go to a control location of their own, never the primary
+vault's repository, so the server's token never reaches the primary. The
+dialog that chooses it offers four layouts, the safest first, each with
+what a stolen token reaches:
+
+- **L1, one repository per server** (recommended for one server);
+- **L2, one repository per server type** (recommended when you tick
+  "Several instances of one application serve the same vaults");
+- **L3, a separate control repository** shared by all servers, or one per
+  type;
+- **L4, one repository for all servers**, never the primary's.
+
+Pick one of your vault repositories, or **"Another repository…"**: type
+`owner/name`, and tick **"Create it on GitHub"** to have it made (private,
+GitHub Actions off) with the token you paste, which needs Administration
+and Contents write. The token for a repository that holds no vault is
+kept in the primary vault, so each of your devices writes the control
+files there. "Folder in it" puts them in a folder of the repository.
+
+**Moving a server's control files.** A server paired before control
+locations keeps its files beside the primary; its line says "control files
+beside the primary (L0): move them". **"Control location…"** on its line
+opens the same dialog and moves them: this device writes its key file at
+the new place and leaves the old one pointing there, the server follows
+at its next fetch without a stop, and the old files are deleted once it
+reported the new place (its line reads "moving" until then). The dialog
+that follows offers **"Cut the primary's history"**, which compacts the
+primary's repository so its history no longer holds them either. On a
+server, `tsm doctor` names what is left to move.
 
 **A device's security profile.** **"Security profile…"** on a device's
 line (this machine's own among them) sets it:
@@ -2091,8 +2123,9 @@ and cannot be given one.
 
 **A server paired before server mode** opens the primary vault like your
 desktop and holds every listed vault's keys. **"Make it a server…"** on
-its line moves it: tick the vaults it serves and choose "Make it a
-server"; this device writes its key file and moves its grants there. Then
+its line moves it: tick the vaults it serves, choose "Make it a server"
+and then its control location (above); this device writes its key file
+there and moves its grants into it. Then
 run `tsm server switch` on the server: it asks for the master password
 once more, forgets the primary's keys and starts again in server mode,
 without a password. Its line then reads "held the primary's keys until

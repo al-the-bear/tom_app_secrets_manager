@@ -27,6 +27,7 @@ import '../state/relay_settings.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
 import '../state/text_ref.dart';
+import '../widgets/control_location_dialog.dart';
 import '../widgets/actions.dart';
 import '../widgets/password_input.dart';
 import '../widgets/qr_code.dart';
@@ -431,13 +432,27 @@ class _PairingState extends TomState<TomSecretsPairingView> {
           key: const Key('tsm-pair-receiver'),
           style: theme.textTheme.titleSmall,
         ),
-        if (m.receiverIsServer)
+        if (m.receiverIsServer) ...[
           TomText(
             tomId: 'pairing.choosing.serverText',
-            params: {'keyFile': m.serverKeyFile ?? ''},
+            params: {'keyFile': m.serverKeyFile},
             key: const Key('tsm-pair-server'),
             style: theme.textTheme.bodySmall,
           ),
+          // Its control location, never beside the primary (6.14).
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TomOutlinedButton(
+              tomId: 'pairing.choosing.controlButton',
+              params: {'chosen': m.serverControl != null},
+              key: const Key('tsm-pair-control'),
+              onPressed: _actions.trigger(
+                'pairing.choosing.controlButton',
+                () => unawaited(_chooseServerControl()),
+              ),
+            ),
+          ),
+        ],
         for (final c in m.choices)
           TomCheckboxListTile(
             tomId: 'pairing.choosing.vaultCheckbox',
@@ -495,10 +510,9 @@ class _PairingState extends TomState<TomSecretsPairingView> {
               tomId: 'pairing.choosing.pairButton',
               params: {'receiver': m.receiver},
               key: const Key('tsm-pair-confirm'),
-              onPressed: _actions.trigger(
-                'pairing.choosing.pairButton',
-                m.confirm,
-              ),
+              onPressed: m.receiverIsServer && m.serverKeyFile == null
+                  ? null
+                  : _actions.trigger('pairing.choosing.pairButton', m.confirm),
             ),
             SizedBox(width: TomSecretsSpacing.s),
             TomTextButton(
@@ -671,6 +685,17 @@ class _PairingState extends TomState<TomSecretsPairingView> {
                       // Moved into server mode while it held the primary:
                       // its keys are to be rotated once it switched.
                       'heldPrimary': d.isRevoked ? null : date(d.heldPrimary),
+                      // Where its control files are (protocol.md 6.14).
+                      'control': d.serverMode && !d.isRevoked
+                          ? d.control
+                          : null,
+                      'besidePrimary':
+                          d.serverMode &&
+                          !d.isRevoked &&
+                          d.effectiveLayout ==
+                              TomSecretsServerLayout.besidePrimary,
+                      'layout': d.serverMode ? d.effectiveLayout?.label : null,
+                      'moving': d.serverMode && d.controlMovedFrom != null,
                     },
                   ),
                   // Its actions under the line: they never crowd it out.
@@ -745,6 +770,16 @@ class _PairingState extends TomState<TomSecretsPairingView> {
                             () => _securityProfile(d),
                           ),
                         ),
+                        if (d.serverMode &&
+                            _model.serversVaults.containsKey(d.device))
+                          TomTextButton(
+                            tomId: 'pairing.devices.controlButton',
+                            key: Key('tsm-paired-control-${d.device}'),
+                            onPressed: _actions.trigger(
+                              'pairing.devices.controlButton',
+                              () => _moveControl(d),
+                            ),
+                          ),
                         if (!d.serverMode && d.outerKey != null)
                           TomTextButton(
                             tomId: 'pairing.devices.makeServerButton',
@@ -976,9 +1011,16 @@ class _PairingState extends TomState<TomSecretsPairingView> {
         );
       },
     );
-    if (names == null) return;
+    if (names == null || !mounted) return;
+    // Its control location (protocol.md 6.14), never beside the primary.
+    final control = await showTomSecretsControlLocationDialog(
+      context,
+      device: d.device,
+      repositories: context.read<TomSecretsSession>().listedVaultRepositories,
+    );
+    if (control == null) return;
     try {
-      await _model.makeServer(d.device, names);
+      await _model.makeServer(d.device, names, control: control);
     } on TomSecretsAdminException catch (e) {
       _say(error: tomSecretsDescribeAdminError(e));
       return;
@@ -1011,6 +1053,85 @@ class _PairingState extends TomState<TomSecretsPairingView> {
         );
       },
     );
+  }
+
+  /// Chooses the control location of the server being paired (protocol.md
+  /// 6.14).
+  Future<void> _chooseServerControl() async {
+    final receiver = _model.receiver;
+    if (receiver == null) return;
+    final choice = await showTomSecretsControlLocationDialog(
+      context,
+      device: receiver,
+      repositories: _model.vaultRepositories,
+    );
+    if (choice != null) _model.chooseServerControl(choice);
+  }
+
+  /// "Control location…" on a server (protocol.md 6.14): where its control
+  /// files are, and a move to another place; then the compaction of the
+  /// primary's repository offered, whose history still holds the old files.
+  Future<void> _moveControl(TomSecretsDeviceRecord d) async {
+    final choice = await showTomSecretsControlLocationDialog(
+      context,
+      device: d.device,
+      repositories: context.read<TomSecretsSession>().listedVaultRepositories,
+      current: d.control,
+    );
+    if (choice == null) return;
+    try {
+      await _model.moveControl(d.device, choice);
+    } on TomSecretsAdminException catch (e) {
+      _say(error: tomSecretsDescribeAdminError(e));
+      return;
+    }
+    if (!mounted) return;
+    final compact = await TomDialogs.showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'pairing.controlMoved.movedDialog',
+          params: {'device': d.device, 'control': choice.control},
+          key: const Key('tsm-control-moved'),
+          content: SizedBox(
+            width: 520,
+            child: TomText(
+              tomId: 'pairing.controlMoved.movedText',
+              params: {'device': d.device, 'wasBeside': d.control == null},
+            ),
+          ),
+          actions: [
+            TomTextButton(
+              tomId: 'common.closeButton',
+              key: const Key('tsm-control-moved-close'),
+              onPressed: actions.trigger(
+                'common.closeButton',
+                () => Navigator.of(context).pop(false),
+              ),
+            ),
+            if (d.control == null &&
+                context.read<TomSecretsSession>().primaryRepository != null)
+              TomFilledButton(
+                tomId: 'pairing.controlMoved.compactButton',
+                key: const Key('tsm-control-moved-compact'),
+                onPressed: actions.trigger(
+                  'pairing.controlMoved.compactButton',
+                  () => Navigator.of(context).pop(true),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+    if (compact != true || !mounted) return;
+    final repository = context.read<TomSecretsSession>().primaryRepository;
+    if (repository == null) return;
+    try {
+      await _model.compactPrimary(repository);
+    } on TomSecretsAdminException catch (e) {
+      _say(error: tomSecretsDescribeAdminError(e));
+    }
   }
 
   /// The primary's keys rotated (the Keys screen's dialog), offered on a

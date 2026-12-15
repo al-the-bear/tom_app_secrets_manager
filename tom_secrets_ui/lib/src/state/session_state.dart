@@ -15,6 +15,7 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../ports/desktop_ports.dart';
+import 'control_location.dart' show tomSecretsVaultRepositories;
 import 'conflicts.dart';
 import 'emergency_sheet.dart';
 import 'import_model.dart';
@@ -2822,6 +2823,21 @@ class TomSecretsSession extends ChangeNotifier {
     if (_primaryFile case final primary?)
       for (final k in TomSecretsPrimaryVaults(primary).list()) k.name,
   ];
+
+  /// The `github:` repositories (`owner/name`) of the vaults the primary
+  /// lists, its own excluded: where a server's control location may go
+  /// (protocol.md 6.14).
+  List<String> get listedVaultRepositories => tomSecretsVaultRepositories([
+    if (_primaryFile case final primary?)
+      for (final k in TomSecretsPrimaryVaults(primary).list()) k.locator,
+  ]);
+
+  /// The GitHub repository (`owner/name`) of the primary vault, or null
+  /// while it is not open or not on GitHub.
+  String? get primaryRepository => switch (_vaults.values.firstOrNull) {
+    final primary? => tomSecretsGitHubRepositoryOf(primary.location),
+    null => null,
+  };
 
   /// The primary's store name, or null while it is not open.
   String? get primaryStore => _vaults.keys.firstOrNull;

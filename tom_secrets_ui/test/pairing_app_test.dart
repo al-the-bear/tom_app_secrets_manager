@@ -289,6 +289,20 @@ void main() {
     );
     expect(primaryBox.value, isFalse);
     expect(primaryBox.onChanged, isNull, reason: 'never a server\'s');
+    // Never beside the primary: no pairing before its control location is
+    // chosen (protocol.md 6.14).
+    expect(
+      tester
+          .widget<FilledButton>(
+            inner<FilledButton>(find.byKey(const Key('tsm-pair-confirm'))),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.byKey(const Key('tsm-pair-control')));
+    await until(tester, find.byKey(const Key('tsm-control-location')));
+    await tester.tap(find.byKey(const Key('tsm-control-choose')));
+    await until(tester, find.textContaining('hosts/srv1.tsmx'));
     await tester.tap(find.byKey(const Key('tsm-pair-confirm')));
     await until(tester, find.textContaining('srv1 is paired as a server'));
 
@@ -296,14 +310,18 @@ void main() {
     await tester.runAsync(() async => got = await received);
     expect(got.bundle.vaults, isEmpty);
     expect(got.bundle.forServer, isTrue);
-    final primaryLocator = service.stores.first.location;
+    // In the vault repository chosen, laid out per server (L1).
     expect(
       got.bundle.hostKeys,
-      '${primaryLocator.substring(0, primaryLocator.lastIndexOf('/') + 1)}'
-      'hosts/srv1.tsmx',
+      'github:al-the-bear/demo-vaults/hosts/srv1.tsmx',
     );
     final record = service.pairRecords.single;
     expect(record['record'], containsPair('serverMode', true));
+    expect(
+      record['record'],
+      containsPair('control', 'github:al-the-bear/demo-vaults'),
+    );
+    expect(record['record'], containsPair('layout', 'per_server'));
     expect((record['record']! as Map)['keyIds'], isEmpty);
     expect(service.serverVaults['srv1'], ['team']);
     await until(tester, find.textContaining('server mode, serves: team'));
@@ -1099,8 +1117,29 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-make-server-vault-team')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('tsm-make-server-go')));
+    await tester.pumpAndSettle();
+    // Its control location: no vault repository on GitHub, so another one,
+    // with the token the approvers keep for it (protocol.md 6.14).
+    expect(find.byKey(const Key('tsm-control-location')), findsOneWidget);
+    await tester.enterText(
+      inner<TextField>(find.byKey(const Key('tsm-control-repository-field'))),
+      'demo-owner/srv-control',
+    );
+    await tester.enterText(
+      inner<TextField>(find.byKey(const Key('tsm-control-token'))),
+      'github_pat_demo_control',
+    );
+    await tester.tap(find.byKey(const Key('tsm-control-choose')));
     await wait(tester, 3);
     expect(service.serverVaults['srv'], ['team']);
+    expect(service.tokenRequests.last, {
+      'repository': 'demo-owner/srv-control',
+      'token': 'github_pat_demo_control',
+      'control': true,
+    });
+    final made = service.pairedDevices.singleWhere((d) => d.device == 'srv');
+    expect(made.control, 'github:demo-owner/srv-control');
+    expect(made.layout, TomSecretsServerLayout.perServer);
     expect(find.byKey(const Key('tsm-server-made')), findsOneWidget);
     expect(find.textContaining('On srv, run'), findsOneWidget);
     await tester.tap(find.text('OK'));
@@ -1114,6 +1153,50 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-paired-rotate-primary-srv')));
     await tester.pumpAndSettle();
     expect(find.byType(TomSecretsRotateDialog), findsOneWidget);
+  });
+
+  testWidgets('a server beside the primary: its line says so; Control '
+      'location… moves its files to a repository of its own and offers to '
+      'cut the primary\'s history (protocol.md 6.14)', (tester) async {
+    service.pairedDevices.add(
+      TomSecretsDeviceRecord(
+        device: 'srv',
+        paired: DateTime.utc(2026, 11, 2),
+        outerKey: 'demo-slot-key',
+        serverMode: true,
+      ),
+    );
+    service.serverVaults['srv'] = ['team'];
+    service.serverKeysVersions['srv'] = 3;
+    await pairingScreen(tester);
+    expect(
+      find.textContaining('control files beside the primary (L0)'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tsm-paired-control-srv')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tsm-control-location')), findsOneWidget);
+    await tester.enterText(
+      inner<TextField>(find.byKey(const Key('tsm-control-repository-field'))),
+      'demo-owner/srv-control',
+    );
+    await tester.tap(find.byKey(const Key('tsm-control-choose')));
+    await wait(tester, 3);
+    expect(service.controlMoves.single, {
+      'host': 'srv',
+      'control': 'github:demo-owner/srv-control',
+      'layout': 'per_server',
+    });
+    expect(find.byKey(const Key('tsm-control-moved')), findsOneWidget);
+    expect(find.textContaining('follows at its next fetch'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-control-moved-close')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(
+        'control files at github:demo-owner/srv-control (L1), moving',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets("a server's key file and vaults as it sent them over the link "
