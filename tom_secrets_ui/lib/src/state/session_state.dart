@@ -1334,6 +1334,8 @@ class TomSecretsSession extends ChangeNotifier {
           'outerKey': ?outerKey,
         },
         if (token != null && token.isNotEmpty) 'githubToken': token,
+        if (spec.place == TomSecretsNewVaultPlace.tsmServer)
+          'serverIdentity': spec.serverIdentity,
         'keysDue': tomSecretsAddMonths(
           at,
           device.vaultKeyAgeMonths,
@@ -1350,6 +1352,50 @@ class TomSecretsSession extends ChangeNotifier {
       repositoryKey: newOuter,
       passwordGenerated: generated,
     );
+  }
+
+  /// **[D]** Moves the further vault [store] to [location] on another
+  /// backend (`vault.relocate`, protocol.md 6.4): the service writes the
+  /// file it holds there, then the primary's entry names the new place; the
+  /// old copy stays until [dropVaultCopy]. [githubToken] is a `github:`
+  /// target's token the keychain does not hold, [serverIdentity] a `tsm:`
+  /// target's server key whose words the user compared. Answers the old
+  /// place, or null when the service named none. Throws
+  /// `TomSecretsAdminException` when the service refuses.
+  Future<String?> relocateVault(
+    String store,
+    String location, {
+    String? githubToken,
+    String? serverIdentity,
+  }) async {
+    final token = githubToken?.trim();
+    final answer = await connection.request('vault.relocate', {
+      'store': store,
+      'location': location,
+      'keepSource': true,
+      if (token != null && token.isNotEmpty) 'githubToken': token,
+      'serverIdentity': ?serverIdentity,
+    });
+    await load();
+    return answer['previous'] as String?;
+  }
+
+  /// **[D]** Removes the copy a [relocateVault] left at [location]
+  /// (`vault.dropCopy`), once the user confirmed.
+  Future<void> dropVaultCopy(String location) =>
+      connection.request('vault.dropCopy', {'location': location});
+
+  /// **[D]** The backend of [store] (`file`, `github`, `tsm`): from where
+  /// the open vault lives, else from the location the primary lists for
+  /// it; null when it is neither open nor listed.
+  String? backendOf(String store) {
+    if (_vaults[store] case final open?) {
+      return tomSecretsBackendOfLocation(open.location);
+    }
+    final primary = _vaults.values.firstOrNull;
+    if (primary == null) return null;
+    final listed = TomSecretsPrimaryVaults(primary.file).byName(store);
+    return listed == null ? null : tomSecretsBackendOfLocation(listed.locator);
   }
 
   /// The vaults the primary lists with other keys than the service holds:

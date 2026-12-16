@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.74
+
+- Vaults on a tsm server (tsm_next3): created in the New vault dialog ("On
+  a tsm server", the server's words compared), opened, refreshed and saved
+  like vaults on GitHub, and moved between GitHub, a file and a tsm server
+  with "Move to another backend…" (the old copy removed once confirmed);
+  the Keys and Environments screens name each vault's backend. Built on
+  tom_secrets_core 0.2.88 and tom_secrets_service 0.71.0.
+
 ## 0.1.73
 
 - A server's own token (tsm_next0d, protocol.md 6.14): each server machine

@@ -38,7 +38,11 @@ fingerprint (the Settings switch calls it "the master password"). The
 password as typed is never stored.
 
 So the phone needs a connection to unlock (a vault you keep in Files, such
-as iCloud Drive, is read from there instead). System vaults (the ones the
+as iCloud Drive, is read from there instead). A vault your desktop keeps on
+a tsm server, a realm of your team, is fetched from that server the same
+way, with the realm key and the server's key the primary holds for it; it is
+created or moved there on the desktop ("New vault…", "Move to another
+backend…"). System vaults (the ones the
 fleet reads) are shown but read-only here. iOS fills nothing into other
 apps: you copy a login from this app and paste it. Every setting and what
 the phone keeps where is in the

@@ -93,6 +93,14 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
   final _folder = TextEditingController();
   final _token = TextEditingController();
   final _password = TextEditingController();
+  // [D] On a tsm server.
+  final _serverAddress = TextEditingController();
+  final _client = TextEditingController();
+  final _realm = TextEditingController();
+  final _serverKey = TextEditingController();
+  TomSecretsServerIdentity? _server;
+  bool _wordsConfirmed = false;
+  bool _reading = false;
   late TomSecretsVaultKind _kind = widget.kind;
   Set<TomSecretsDevelopmentRelaxation> _development =
       TomSecretsDevelopmentRelaxation.defaults;
@@ -137,6 +145,10 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
       _password,
       _typed,
       _outerKey,
+      _serverAddress,
+      _client,
+      _realm,
+      _serverKey,
     ]) {
       c.dispose();
     }
@@ -162,6 +174,10 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
     password: _generate ? null : _password.text,
     keyFile: _keyFile,
     githubToken: _place == TomSecretsNewVaultPlace.github ? _token.text : null,
+    serverAddress: _serverAddress.text,
+    client: _client.text,
+    realm: _realm.text,
+    serverIdentity: _wordsConfirmed ? _server?.identity : null,
   );
 
   /// The new vault's locator, or why it cannot be named yet: a text of the
@@ -200,7 +216,33 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
   }
 
   bool get _ready =>
-      _where.location != null && (_generate || _password.text.isNotEmpty);
+      _where.location != null &&
+      (_generate || _password.text.isNotEmpty) &&
+      (_place != TomSecretsNewVaultPlace.tsmServer ||
+          (_server != null && _wordsConfirmed));
+
+  /// **[D]** Reads the tsm server's identity (or takes the key pasted) and
+  /// shows its words for the user to compare.
+  Future<void> _readServer() async {
+    setState(() {
+      _reading = true;
+      _server = null;
+      _wordsConfirmed = false;
+      _error = null;
+      _problem = null;
+    });
+    try {
+      final server = await tomSecretsServerIdentityAt(
+        _serverAddress.text,
+        given: _serverKey.text,
+      );
+      if (mounted) setState(() => _server = server);
+    } on ArgumentError catch (e) {
+      if (mounted) setState(() => _error = tomSecretsNewVaultRefusal(e));
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
+  }
 
   /// Reads the keys the repository of [location] uses, once per repository.
   void _loadKnown(String location) {
@@ -756,9 +798,39 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
                 dense: true,
                 value: TomSecretsNewVaultPlace.file,
               ),
+              TomRadioListTile(
+                tomId: 'newVault.create.tsmServerRadio',
+                key: const Key('tsm-newvault-place-tsm'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                value: TomSecretsNewVaultPlace.tsmServer,
+              ),
             ],
           ),
         ),
+        if (_place == TomSecretsNewVaultPlace.tsmServer)
+          TomSecretsServerFields(
+            address: _serverAddress,
+            client: _client,
+            realm: _realm,
+            serverKey: _serverKey,
+            server: _server,
+            confirmed: _wordsConfirmed,
+            enabled: !_running,
+            reading: _reading,
+            onChanged: () => setState(() {
+              _server = null;
+              _wordsConfirmed = false;
+              _error = null;
+              _problem = null;
+            }),
+            onNameChanged: () => setState(() {
+              _error = null;
+              _problem = null;
+            }),
+            onRead: _readServer,
+            onConfirmed: (v) => setState(() => _wordsConfirmed = v),
+          ),
         if (_place == TomSecretsNewVaultPlace.github) ...[
           TomTextField(
             tomId: 'newVault.create.repositoryField',
@@ -778,6 +850,8 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
           TomTextField(
             tomId: _place == TomSecretsNewVaultPlace.file
                 ? tomSecretsId('newVault.create.fileFolderField')
+                : _place == TomSecretsNewVaultPlace.tsmServer
+                ? tomSecretsId('newVault.create.realmFolderField')
                 : tomSecretsId('newVault.create.repositoryFolderField'),
             key: const Key('tsm-newvault-folder'),
             controller: _folder,
@@ -1005,6 +1079,158 @@ class _NewVaultState extends TomState<TomSecretsNewVaultDialog> {
           style: theme.textTheme.bodySmall,
         ),
         TomSecretsEmergencySheetOffer(sheet: _session.emergencySheet),
+      ],
+    );
+  }
+}
+
+/// **[D]** The fields of a vault on a tsm server (protocol.md 6.16), in the
+/// New vault dialog and the Move dialog: the server's address, the client
+/// and the realm, the server key when it is reached through a tunnel, the
+/// button that reads the server's identity, its words, and the check that
+/// they are the words the server's owner gave.
+class TomSecretsServerFields extends TomStatelessWidget {
+  /// The fields over the controllers given; [server] the identity read,
+  /// [confirmed] whether its words were confirmed.
+  TomSecretsServerFields({
+    super.key,
+    required this.address,
+    required this.client,
+    required this.realm,
+    required this.serverKey,
+    required this.server,
+    required this.confirmed,
+    required this.enabled,
+    required this.reading,
+    required this.onChanged,
+    required this.onNameChanged,
+    required this.onRead,
+    required this.onConfirmed,
+    this.showRealm = true,
+  });
+
+  /// The server's address.
+  final TextEditingController address;
+
+  /// The client.
+  final TextEditingController client;
+
+  /// The realm.
+  final TextEditingController realm;
+
+  /// The server key pasted (a tunnel).
+  final TextEditingController serverKey;
+
+  /// The identity read, or null.
+  final TomSecretsServerIdentity? server;
+
+  /// Whether its words were confirmed.
+  final bool confirmed;
+
+  /// Whether the fields take input.
+  final bool enabled;
+
+  /// Whether the identity is being read.
+  final bool reading;
+
+  /// The address or the key changed (the identity is read again).
+  final VoidCallback onChanged;
+
+  /// The client or the realm changed.
+  final VoidCallback onNameChanged;
+
+  /// Read the identity.
+  final Future<void> Function() onRead;
+
+  /// The words confirmed or not.
+  final ValueChanged<bool> onConfirmed;
+
+  /// Whether the client and realm fields are shown.
+  final bool showRealm;
+
+  @override
+  Widget buildContent(BuildContext context) {
+    final actions = TomSecretsActions(TomScope.current);
+    final theme = Theme.of(context);
+    final words = server?.words;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TomTextField(
+          tomId: 'newVault.server.addressField',
+          key: const Key('tsm-server-address'),
+          controller: address,
+          enabled: enabled,
+          onChanged: (_) => onChanged(),
+        ),
+        if (showRealm)
+          Row(
+            children: [
+              Expanded(
+                child: TomTextField(
+                  tomId: 'newVault.server.clientField',
+                  key: const Key('tsm-server-client'),
+                  controller: client,
+                  enabled: enabled,
+                  onChanged: (_) => onNameChanged(),
+                ),
+              ),
+              SizedBox(width: TomSecretsSpacing.s),
+              Expanded(
+                child: TomTextField(
+                  tomId: 'newVault.server.realmField',
+                  key: const Key('tsm-server-realm'),
+                  controller: realm,
+                  enabled: enabled,
+                  onChanged: (_) => onNameChanged(),
+                ),
+              ),
+            ],
+          ),
+        TomTextField(
+          tomId: 'newVault.server.keyField',
+          key: const Key('tsm-server-key'),
+          controller: serverKey,
+          enabled: enabled,
+          onChanged: (_) => onChanged(),
+        ),
+        SizedBox(height: TomSecretsSpacing.s),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TomOutlinedButton(
+            tomId: 'newVault.server.readButton',
+            params: {'reading': reading},
+            key: const Key('tsm-server-read'),
+            onPressed: !enabled || reading
+                ? null
+                : actions.trigger(
+                    'newVault.server.readButton',
+                    () => unawaited(onRead()),
+                  ),
+          ),
+        ),
+        if (words != null) ...[
+          SizedBox(height: TomSecretsSpacing.s),
+          TomText(
+            tomId: 'newVault.server.wordsText',
+            style: theme.textTheme.bodySmall,
+          ),
+          // The server's words (data, computed here from its key).
+          SelectableText(
+            words,
+            key: const Key('tsm-server-words'),
+            style: tomSecretsMonospace(),
+          ),
+          TomCheckboxListTile(
+            tomId: 'newVault.server.sameWordsCheckbox',
+            key: const Key('tsm-server-words-same'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: confirmed,
+            onChanged: enabled ? (v) => onConfirmed(v ?? false) : null,
+          ),
+        ],
       ],
     );
   }

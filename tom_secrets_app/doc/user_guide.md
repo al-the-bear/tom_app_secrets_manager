@@ -849,8 +849,8 @@ Import screens) creates a further vault beside the primary:
 - **where it lives**: "Beside the primary" (its GitHub repository or its
   folder), "Another GitHub repository" (`owner/name`, an optional folder,
   and its token when this machine's keychain has none, kept with the vault's
-  entry in the primary) or "A file on this machine" (an absolute folder);
-  the vault's place is shown below;
+  entry in the primary), "A file on this machine" (an absolute folder) or
+  "On a tsm server" (below); the vault's place is shown below;
 - its **keys**: "Generate the master password" (kept in the primary only,
   so the vault opens wherever the primary does) or one you type; a "Key
   file": "None", "The primary's key file" or "A new key file";
@@ -861,6 +861,46 @@ Import screens) creates a further vault beside the primary:
 vault with its keys in the primary; every machine that opens the primary
 serves it from then on. Save copies of a new key file and repository key,
 and replace your emergency sheet.
+
+### A vault on a tsm server
+
+A tsm server keeps vaults for a team in realms (protocol.md 6.16). Its
+owner gives you the server's address, the client and realm names and the
+server's words, and makes this device's service the client's admin (by an
+invitation, `tsm invite`, or on the server). In "New vault…" choose "On a
+tsm server (a realm of your team)":
+
+- "The server's address": `https://tsm.example.org` (through the server's
+  tunnel, `tunnel+https://<relay>/<server>`, and then paste "Its identity
+  key", which its owner shows with `tom_secrets_relay owner show`);
+- "Client" and "Realm" (3 to 32 of `a-z`, `0-9` and `-`) and an optional
+  folder;
+- "Show the server's words": the app reads the server's key and computes
+  its words itself. Compare them with the words the owner gave you, and
+  tick "They are the words the server's owner gave me" only when they are
+  the same.
+
+"Create" pins the server's key in the primary, creates the realm when the
+client has none of that name, writes the vault there and lists it with a
+realm key every device of yours opens it with. From then on the vault is
+fetched at the unlock and refreshed like a vault on GitHub: in memory only
+unless the offline cache is on, merged when another device wrote meanwhile,
+refused when the server's key ever changes ("the server's identity
+changed").
+
+### Moving a vault to another backend
+
+A further vault's menu in the tree has **"Move to another backend…"**: to
+"A GitHub repository", "A file on this machine" or "A realm on a tsm
+server", in any direction. The service writes the file it holds at the new
+place first, then the primary names the new place; your other devices
+follow at their next sync. The vault keeps its keys and its outer
+encryption (adding or removing it is the [Keys](#keys) screen's). The
+dialog then says where the old copy is: "Remove the old copy" once you
+checked the move, or "Keep it for now" (it holds the vault as it was; `tsm
+vaults drop-copy <location>` removes it later). The primary and shared
+vaults are not moved this way. The Keys screen and the Environments
+columns name where each vault lives: file, GitHub or tsm server.
 
 ### Development vaults
 
@@ -1253,6 +1293,9 @@ narrower, as in the vault browser (remembered; a double-click resets it).
 Vaults the primary lists but this machine does not serve appear under "Not
 served on this machine": "Open" one to edit it here; its saves are written
 to its location, and "Close" puts it away again.
+
+Each column names the file's environment and where it lives (file, GitHub
+or tsm server).
 
 A file the configuration names that the primary lists no keys for shows
 "no keys"; click it to create it as a system vault in its environment. "New

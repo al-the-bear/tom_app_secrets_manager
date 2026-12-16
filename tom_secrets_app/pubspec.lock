@@ -974,10 +974,10 @@ packages:
     dependency: transitive
     description:
       name: tom_crypto
-      sha256: "8a49fb0b6d3dd94c79aba043c9a186ae2bacbc9c9d4d51bcdc57fda509b40461"
+      sha256: d4ff82bc6e8ae24992b5554f3818d3b5138a4314bfb982185a3fbcfec42e24b2
       url: "https://pub.dev"
     source: hosted
-    version: "1.7.0"
+    version: "1.8.1"
   tom_file_system:
     dependency: transitive
     description:
@@ -1046,10 +1046,10 @@ packages:
     dependency: transitive
     description:
       name: tom_pqc
-      sha256: b42e013469124e67adf955b6964bae074c78a86e5905cfd8bac054e560fb0d6a
+      sha256: bae18e3ffe05844018e7990cba6c4f83516a646931697961818b34462f9653d0
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.0"
+    version: "0.1.2"
   tom_reflection:
     dependency: transitive
     description:
@@ -1062,10 +1062,10 @@ packages:
     dependency: transitive
     description:
       name: tom_secrets_age
-      sha256: "6077f7623ab62ed7ac66c01dce7518d1d2449403ae24f945369e25806a7dff34"
+      sha256: a4646aba0b3a7571350cce1ad315e30da1cf1560329666e49cb92e1ed94c795d
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.2"
+    version: "0.3.1"
   tom_secrets_client:
     dependency: "direct main"
     description:
@@ -1078,10 +1078,10 @@ packages:
     dependency: transitive
     description:
       name: tom_secrets_core
-      sha256: b1cc5a95aa52334422c36a848eb57da8b297eb452ecbc66f996706fd152821d2
+      sha256: acf710b252dec3b76875374b85adb80590436629a878ae52088927dbcc058d52
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.83"
+    version: "0.2.88"
   tom_secrets_desktop:
     dependency: "direct main"
     description:

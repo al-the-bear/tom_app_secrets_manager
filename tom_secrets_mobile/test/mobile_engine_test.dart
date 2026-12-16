@@ -10,6 +10,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -20,7 +21,11 @@ import 'package:tom_github_api/testing.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_mobile/tom_secrets_mobile.dart';
 import 'package:tom_secrets_service/tom_secrets_service.dart'
-    show TomSecretsAdminException, TomSecretsPinKdf, TomSecretsUnlockBundle;
+    show
+        TomSecretsAdminException,
+        TomSecretsPinKdf,
+        TomSecretsUnlockBundle,
+        tomSecretsNewRealmKey;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
         TomSecretsMemoryPreferences,
@@ -495,6 +500,50 @@ void main() {
       containsAll(['Offline', 'From mbp', 'Later from mbp']),
     );
   });
+
+  test(
+    'a tsm: vault the primary lists is opened with its realm key like a '
+    'github: one: the phone asks its server for the store challenge, the '
+    'other vaults stay current, its backend is named (protocol.md 6.16)',
+    () async {
+      // flutter_test answers every HttpClient request with 400; this test
+      // talks to a server of its own on loopback.
+      HttpOverrides.global = null;
+      final asked = <String>[];
+      final tsm = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => tsm.close(force: true));
+      tsm.listen((request) {
+        asked.add('${request.method} ${request.uri.path}');
+        request.response
+          ..statusCode = 503
+          ..close();
+      });
+      final primary = await demo.fetch(demoPrimary, primaryCredentials());
+      final realm = tomSecretsNewRealmKey();
+      TomSecretsPrimaryVaults(primary, primaryLocator: demoPrimary).put(
+        TomSecretsVaultKeys(
+          name: 'srv',
+          locator: 'tsm:http://127.0.0.1:${tsm.port}/acme/main/srv.kdbx',
+          password: 'srv-pw',
+          serverIdentity: base64.encode(List<int>.filled(64, 7)),
+          realmDevice: realm.device,
+          realmKey: realm.seeds,
+        ),
+      );
+      await demo.put(demoPrimary, primary);
+      await engine.request('unlock', {'password': demoPassword});
+      final status = await engine.request('status');
+      final stores = {
+        for (final s in (status['stores']! as List).cast<Map>()) s['name']: s,
+      };
+      expect(asked, contains('GET /v1/store/challenge'));
+      expect(stores['primary']!['state'], 'current');
+      expect(stores['team']!['state'], 'current');
+      expect(stores['team']!['backend'], 'github');
+      expect(stores['srv']!['backend'], 'tsm');
+      expect(stores['srv']!['state'], isNot('current'));
+    },
+  );
 
   test('a system vault is read-only on a phone', () async {
     await engine.request('unlock', {'password': demoPassword});

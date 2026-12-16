@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- The engine opens, refreshes and saves `tsm:` vaults (protocol.md 6.16)
+  with the realm key the primary keeps, like `github:` ones, in memory
+  only; a vault on a tsm server is created from a desktop.
+
 - The setup screen words a relay's failure from tom_secrets_ui's texts
   (`tomSecretsRelayFailureText`, tsm_i18n14).
 

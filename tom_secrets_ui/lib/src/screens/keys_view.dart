@@ -31,6 +31,7 @@ import '../state/clients.dart';
 import '../state/rotation.dart';
 import '../state/server_token.dart';
 import '../state/service_connection.dart';
+import '../state/new_vault.dart' show tomSecretsBackendOfLocation;
 import '../state/session_state.dart';
 import '../state/text_ref.dart';
 import '../widgets/emergency_sheet_offer.dart';
@@ -696,17 +697,34 @@ class _KeysState extends TomState<TomSecretsKeysView> {
                   ? Icons.enhanced_encryption_outlined
                   : Icons.lock_outline,
             ),
-            title: store == primary.store
-                ? TomText(
-                    tomId: 'keys.vaults.primaryText',
-                    params: {'store': store},
-                    style: const TextStyle(fontWeight: FontWeight.w500),
-                  )
-                // The vault's name (data).
-                : Text(
-                    store,
-                    style: const TextStyle(fontWeight: FontWeight.w500),
+            title: Row(
+              children: [
+                Flexible(
+                  child: store == primary.store
+                      ? TomText(
+                          tomId: 'keys.vaults.primaryText',
+                          params: {'store': store},
+                          style: const TextStyle(fontWeight: FontWeight.w500),
+                        )
+                      // The vault's name (data).
+                      : Text(
+                          store,
+                          style: const TextStyle(fontWeight: FontWeight.w500),
+                        ),
+                ),
+                SizedBox(width: TomSecretsSpacing.s),
+                // [D] Where it lives: file, GitHub or a tsm server.
+                Flexible(
+                  child: TomText(
+                    tomId: 'keys.vaults.backendText',
+                    key: Key('tsm-vault-backend-$store'),
+                    params: {'backend': tomSecretsBackendOfLocation(location)},
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall,
                   ),
+                ),
+              ],
+            ),
             subtitle: _guidedOf(context, session, store, location),
             trailing: session.guidedRotationOf(store) != null
                 ? null

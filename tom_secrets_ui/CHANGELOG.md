@@ -2,6 +2,15 @@
 
 ## 0.1.0
 
+- Vaults on a tsm server (tsm_next3, protocol.md 6.4, 6.16): the New
+  vault dialog's "On a tsm server" (the address, the client and realm, the
+  server's words computed here from its key and confirmed by the user, a
+  pasted key through a tunnel), `vault.create` with the server key; "Move to
+  another backend…" in a vault's menu moves it between GitHub, a file and a
+  tsm server (`vault.relocate`) and removes the old copy once confirmed
+  (`vault.dropCopy`); the Keys screen and the Environments columns name
+  each vault's backend (`TomSecretsSession.backendOf`).
+
 - A server's own token (tsm_next0d, protocol.md 6.14): the guide dialog
   (`showTomSecretsServerTokenDialog`) names the token `tsm-<host>`, the
   repositories, the permissions and the expiry, opens GitHub's prefilled

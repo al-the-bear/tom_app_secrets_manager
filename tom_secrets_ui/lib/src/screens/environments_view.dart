@@ -373,6 +373,7 @@ class _EnvironmentsState extends TomState<TomSecretsEnvironmentsView> {
   }
 
   Widget _header(BuildContext context, List<_FileColumn> columns) {
+    final session = context.read<TomSecretsSession>();
     final theme = Theme.of(context);
     return Container(
       color: theme.colorScheme.surfaceContainerLow,
@@ -427,6 +428,8 @@ class _EnvironmentsState extends TomState<TomSecretsEnvironmentsView> {
                             '$key:$value',
                         ],
                         'editOnly': c.editOnly,
+                        // [D] Where it lives: file, GitHub or a tsm server.
+                        'backend': session.backendOf(c.title),
                       },
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall,

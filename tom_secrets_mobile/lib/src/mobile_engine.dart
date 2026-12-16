@@ -209,6 +209,15 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
                   clock: _clock,
                 ),
                 github: _github,
+                // **[D]** A vault on a tsm server opens like a github: one,
+                // in memory only, with the realm key the primary keeps for
+                // it; a realm is created from a desktop, never here.
+                tsm: TomSecretsTsmOpener(
+                  access: _tsmAccess,
+                  admin: _noTsmAdmin,
+                  slots: _slots,
+                  clock: _clock,
+                ),
               ),
               limit: kdfMemoryLimit,
             ),
@@ -450,6 +459,38 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
     }
     return null;
   }
+
+  /// **[D]** The realm access the primary keeps for the `tsm:` vault
+  /// [vault]: its own entry, else another vault's of the same realm.
+  Future<TomSecretsTsmAccess?> _tsmAccess(TomSecretsTsmLocator vault) async {
+    TomSecretsTsmAccess? ofRealm;
+    for (final v in _vaults.listed) {
+      final TomSecretsVaultLocator at;
+      try {
+        at = TomSecretsVaultLocator.parse(v.locator);
+      } on TomSecretsLocatorException {
+        continue;
+      }
+      if (at is! TomSecretsTsmLocator) continue;
+      if (at.text == vault.text) {
+        final own = TomSecretsTsmAccess.of(v);
+        if (own != null) return own;
+      }
+      if (ofRealm == null && at.repositoryIdentity == vault.repositoryIdentity) {
+        ofRealm = TomSecretsTsmAccess.of(v);
+      }
+    }
+    return ofRealm;
+  }
+
+  /// **[D]** A phone creates no vault on a tsm server: that is the
+  /// desktop's, whose approver key is the realm's client admin.
+  static Future<({String device, TomSecretsApproverKey key})>
+  _noTsmAdmin() async => throw TomSecretsSaveException(
+    'denied',
+    'a vault on a tsm server is created from a desktop',
+    reason: 'tsm_create',
+  );
 
   static Never _refuse(
     String kind,

@@ -491,7 +491,7 @@ class SecretsCiStages {
                   '--exclude-tags',
                   excluded.join(','),
                 ],
-              ]),
+              ], env: secretsCiTestEnvironment(workspace, pkg.name)),
             ],
             needsFlutter: pkg.isFlutter,
             counts: true,
@@ -1852,6 +1852,19 @@ const String secretsReleaseSmokePassword = 'primary-demo-pw';
 
 /// An npm command in [dir] (on Windows through the shell, as every CI
 /// command, which finds `npm.cmd`).
+/// **[D]** The environment of [package]'s tests: the service's `tsm:`
+/// vault tests start a tsm server from this repository's
+/// `tom_secrets_relay` (`TSM_RELAY_DIR`, protocol.md 6.16), on loopback.
+Map<String, String> secretsCiTestEnvironment(
+  SecretsCiWorkspace workspace,
+  String package,
+) => switch (package) {
+  'tom_secrets_service' => {
+    'TSM_RELAY_DIR': p.join(workspace.repoRoot, 'tom_secrets_relay'),
+  },
+  _ => const {},
+};
+
 CiCommand _npm(List<String> args, String dir) =>
     CiCommand('npm', args, workingDirectory: dir);
 

@@ -1076,6 +1076,84 @@ final class FakeService implements TomSecretsAdminChannel {
         }
         emit({'op': 'store_changed', 'store': s.name, 'revision': s.revision});
         return {'op': 'ok', 'location': to, 'revision': s.revision};
+      case 'vault.relocate':
+        _unlocked();
+        relocations.add(args);
+        final s = store(args['store']! as String);
+        final to = args['location']! as String;
+        final primary = stores.first;
+        if (s == primary ||
+            to == s.location ||
+            to.endsWith(tomSecretsOuterSuffix) !=
+                s.location.endsWith(tomSecretsOuterSuffix)) {
+          throw TomSecretsAdminException(
+            'malformed',
+            'location',
+            details: {'reason': 'relocate'},
+          );
+        }
+        if (to.startsWith('tsm:') && args['serverIdentity'] == null) {
+          throw TomSecretsAdminException(
+            'malformed',
+            'serverIdentity',
+            details: {'reason': 'relocate'},
+          );
+        }
+        final previous = s.location;
+        movedCopies.add(previous);
+        s.location = to;
+        // The service names the new place in the primary's entry.
+        final file = await tomSecretsDecodeStored(
+          primary.location,
+          primary.stored,
+          tomSecretsVaultCredentials(
+            password: primary.password,
+            keyFile: primary.keyFile,
+          ),
+          outerKey: primary.outerKey,
+        );
+        final list = TomSecretsPrimaryVaults(file);
+        final old = list.byName(s.name);
+        if (old != null) {
+          list.put(
+            old.copyWith(
+              locator: to,
+              serverIdentity: args['serverIdentity'] as String?,
+            ),
+          );
+        }
+        primary
+          ..stored = await tomSecretsEncodeStored(
+            primary.location,
+            file,
+            outerKey: primary.outerKey,
+          )
+          ..revision = tomSecretsBlobId(primary.stored);
+        emit({
+          'op': 'store_changed',
+          'store': primary.name,
+          'revision': primary.revision,
+        });
+        return {
+          'op': 'ok',
+          'store': s.name,
+          'location': to,
+          'revision': s.revision,
+          'previous': previous,
+          'keptSource': true,
+        };
+      case 'vault.dropCopy':
+        _unlocked();
+        final location = args['location']! as String;
+        if (!movedCopies.remove(location)) {
+          throw TomSecretsAdminException(
+            'denied',
+            'not moved',
+            details: {'reason': 'not_moved'},
+          );
+        }
+        droppedCopies.add(location);
+        return {'op': 'ok', 'location': location};
       case 'vault.remove':
         _unlocked();
         removals.add(args);
@@ -1912,6 +1990,12 @@ final class FakeService implements TomSecretsAdminChannel {
 
   /// The `vault.create` requests.
   final List<Map<String, Object?>> creations = [];
+
+  /// **[D]** The `vault.relocate` requests, the copies a move left and
+  /// those `vault.dropCopy` removed.
+  final List<Map<String, Object?>> relocations = [];
+  final Set<String> movedCopies = {};
+  final List<String> droppedCopies = [];
 
   /// `vault.remove` requests, in order.
   final List<Map<String, Object?>> removals = [];

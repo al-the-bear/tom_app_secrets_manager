@@ -38,6 +38,7 @@ import '../widgets/style.dart';
 import 'entry_editor.dart';
 import 'gate_screens.dart';
 import 'new_vault_dialog.dart';
+import 'move_vault_dialog.dart';
 import 'remove_vault_dialog.dart';
 import 'rewritten_question.dart';
 import 'share_dialogs.dart';
@@ -691,6 +692,11 @@ class _VaultHeader extends TomStatelessWidget {
                 'vaults.vaultMenu.exportMenuItem',
                 () => tomSecretsShowExportDialog(context, store: vault.store),
               )();
+            case 'move':
+              actions.trigger(
+                'vaults.vaultMenu.moveMenuItem',
+                () => tomSecretsShowMoveVaultDialog(context, vault),
+              )();
             case 'remove':
               actions.trigger(
                 'vaults.vaultMenu.removeMenuItem',
@@ -779,6 +785,15 @@ class _VaultHeader extends TomStatelessWidget {
               value: 'export',
               child: TomText(tomId: 'vaults.vaultMenu.exportMenuItem'),
             ),
+            if (session.vaults.first.store != vault.store &&
+                session.kindOf(vault.store) != TomSecretsVaultKind.shared)
+              TomPopupMenuItem(
+                tomId: 'vaults.vaultMenu.moveMenuItem',
+                key: Key('tsm-vault-move-${vault.store}'),
+                value: 'move',
+                enabled: session.readOnlyReason(vault.store) == null,
+                child: TomText(tomId: 'vaults.vaultMenu.moveMenuItem'),
+              ),
             if (session.vaults.first.store != vault.store)
               TomPopupMenuItem(
                 tomId: 'vaults.vaultMenu.removeMenuItem',

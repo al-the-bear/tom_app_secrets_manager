@@ -86,7 +86,9 @@ Log and step names are paths relative to the folder that holds all three.
   unsigned (their entitlements need the team).
 - `:test`: every package's suite (without the tags `licence-boundary`,
   `integration` and `standalone`), one full log per package; a package without
-  `*_test.dart` is reported skipped; `npm ci` and `npm test` in every npm
+  `*_test.dart` is reported skipped; the service's suite gets
+  `TSM_RELAY_DIR` (this repository's `tom_secrets_relay`), so its `tsm:`
+  vault tests start a tsm server on loopback; `npm ci` and `npm test` in every npm
   package; `cargo test --all-features --locked` in every Cargo package; `ctest`
   in every CMake project, built the same way; in every such Maven project with a
   `src/test/java/**/AllTests.java`, main and test sources compiled the same way
