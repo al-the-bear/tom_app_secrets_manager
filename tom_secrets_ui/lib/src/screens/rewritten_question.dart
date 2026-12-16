@@ -379,7 +379,7 @@ class _SplitViewDialogState extends TomState<_SplitViewDialog> {
       Navigator.of(context).pop();
       messenger?.showSnackBar(
         TomSnackBar(
-          tomId: 'rewritten.splitView.keptMessage',
+          tomId: 'rewritten.serverFork.keptMessage',
           scope: widget.constructionScope,
           params: {'store': widget.store},
         ),
@@ -402,7 +402,7 @@ class _SplitViewDialogState extends TomState<_SplitViewDialog> {
     final held = split?['held'] as String?;
     final heads = (split?['heads'] as List? ?? const []).cast<Map>();
     return TomAlertDialog(
-      tomId: 'rewritten.splitView.questionDialog',
+      tomId: 'rewritten.serverFork.questionDialog',
       params: {'store': widget.store},
       key: const Key('tsm-split-view-question'),
       content: SizedBox(
@@ -413,7 +413,7 @@ class _SplitViewDialogState extends TomState<_SplitViewDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               TomText(
-                tomId: 'rewritten.splitView.explanationText',
+                tomId: 'rewritten.serverFork.explanationText',
                 params: {
                   'store': widget.store,
                   'realm': realmWide,
@@ -423,7 +423,7 @@ class _SplitViewDialogState extends TomState<_SplitViewDialog> {
               ),
               SizedBox(height: TomSecretsSpacing.m),
               TomText(
-                tomId: 'rewritten.splitView.headsTitleText',
+                tomId: 'rewritten.serverFork.headsTitleText',
                 style: theme.textTheme.titleSmall,
               ),
               for (final (i, h) in heads.indexed)
@@ -432,7 +432,7 @@ class _SplitViewDialogState extends TomState<_SplitViewDialog> {
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   title: TomText(
-                    tomId: 'rewritten.splitView.headText',
+                    tomId: 'rewritten.serverFork.headText',
                     params: {
                       'device': h['device'],
                       'writer': h['writer'],
@@ -447,18 +447,18 @@ class _SplitViewDialogState extends TomState<_SplitViewDialog> {
                   trailing: realmWide || h['blob'] is! String
                       ? null
                       : TomTextButton(
-                          tomId: 'rewritten.splitView.keepHeadButton',
+                          tomId: 'rewritten.serverFork.keepHeadButton',
                           key: Key('tsm-split-view-keep-$i'),
                           onPressed: _sending
                               ? null
                               : _actions.trigger(
-                                  'rewritten.splitView.keepHeadButton',
+                                  'rewritten.serverFork.keepHeadButton',
                                   () => _keep(h['blob']! as String),
                                 ),
                         ),
                 ),
               SizedBox(height: TomSecretsSpacing.s),
-              TomText(tomId: 'rewritten.splitView.keepOwnText'),
+              TomText(tomId: 'rewritten.serverFork.keepOwnText'),
               if (_error != null)
                 Padding(
                   padding: EdgeInsets.only(top: TomSecretsSpacing.s),
@@ -470,21 +470,21 @@ class _SplitViewDialogState extends TomState<_SplitViewDialog> {
       ),
       actions: [
         TomTextButton(
-          tomId: 'rewritten.splitView.laterButton',
+          tomId: 'rewritten.serverFork.laterButton',
           onPressed: _sending
               ? null
               : _actions.trigger(
-                  'rewritten.splitView.laterButton',
+                  'rewritten.serverFork.laterButton',
                   () => Navigator.of(context).pop(),
                 ),
         ),
         TomFilledButton(
-          tomId: 'rewritten.splitView.keepOwnButton',
+          tomId: 'rewritten.serverFork.keepOwnButton',
           key: const Key('tsm-split-view-keep-own'),
           onPressed: _sending || split == null
               ? null
               : _actions.trigger(
-                  'rewritten.splitView.keepOwnButton',
+                  'rewritten.serverFork.keepOwnButton',
                   () => _keep(null),
                 ),
         ),
