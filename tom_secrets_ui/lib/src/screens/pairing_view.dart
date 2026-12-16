@@ -22,6 +22,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../ports/desktop_ports.dart';
 import '../state/clients.dart';
+import '../state/control_location.dart';
 import '../state/pairing_model.dart';
 import '../state/relay_settings.dart';
 import '../state/service_connection.dart';
@@ -1081,6 +1082,9 @@ class _PairingState extends TomState<TomSecretsPairingView> {
     // Its control location (protocol.md 6.14), never beside the primary.
     final control = await showTomSecretsControlLocationDialog(
       context,
+      appRepositories: TomSecretsServiceAppRepositories(
+        context.read<TomSecretsServiceConnection>(),
+      ),
       device: d.device,
       repositories: context.read<TomSecretsSession>().listedVaultRepositories,
     );
@@ -1184,6 +1188,9 @@ class _PairingState extends TomState<TomSecretsPairingView> {
     if (receiver == null) return;
     final choice = await showTomSecretsControlLocationDialog(
       context,
+      appRepositories: TomSecretsServiceAppRepositories(
+        context.read<TomSecretsServiceConnection>(),
+      ),
       device: receiver,
       repositories: _model.vaultRepositories,
     );
@@ -1196,6 +1203,9 @@ class _PairingState extends TomState<TomSecretsPairingView> {
   Future<void> _moveControl(TomSecretsDeviceRecord d) async {
     final choice = await showTomSecretsControlLocationDialog(
       context,
+      appRepositories: TomSecretsServiceAppRepositories(
+        context.read<TomSecretsServiceConnection>(),
+      ),
       device: d.device,
       repositories: context.read<TomSecretsSession>().listedVaultRepositories,
       current: d.control,

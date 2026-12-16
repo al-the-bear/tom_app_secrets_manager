@@ -3,14 +3,17 @@
 
 /// A server's control location as the app chooses it (protocol.md 6.14):
 /// the layout, the repository (one of the vault repositories, another, or
-/// one created on GitHub, private and with Actions off) and a folder in
-/// it.
+/// one created on GitHub, private and with Actions off, through the GitHub
+/// App sign-in or with a pasted token) and a folder in it.
 library;
 
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
+
+import 'service_connection.dart';
 
 /// What the control-location dialog answers.
 final class TomSecretsControlChoice {
@@ -159,5 +162,89 @@ final class TomSecretsRepositoryCreator {
       message = r.reasonPhrase ?? 'GitHub refused it';
     }
     throw TomSecretsRepositoryCreateException(r.statusCode, message);
+  }
+}
+
+/// An account the GitHub App is installed on, as
+/// `github.repository.targets` names it (protocol.md 6.14).
+final class TomSecretsAppTarget {
+  /// The installation on [owner].
+  const TomSecretsAppTarget({
+    required this.owner,
+    required this.organization,
+    required this.canCreate,
+    this.settingsUrl,
+  });
+
+  /// From the service's answer.
+  factory TomSecretsAppTarget.fromJson(Map<String, Object?> j) =>
+      TomSecretsAppTarget(
+        owner: '${j['owner'] ?? ''}',
+        organization: j['kind'] == 'organization',
+        canCreate: j['canCreate'] == true,
+        settingsUrl: j['settingsUrl'] as String?,
+      );
+
+  /// The account.
+  final String owner;
+
+  /// Whether it is an organisation.
+  final bool organization;
+
+  /// Whether the App may create repositories there (Administration: write).
+  final bool canCreate;
+
+  /// The installation's settings page, where a new permission is accepted.
+  final String? settingsUrl;
+}
+
+/// Creates a control repository through the device's GitHub App sign-in:
+/// the service holds the user token and creates it (protocol.md 6.14).
+abstract interface class TomSecretsAppRepositories {
+  /// Whether the device is signed in with the App now.
+  bool get signedIn;
+
+  /// The accounts the App is installed on.
+  Future<List<TomSecretsAppTarget>> targets();
+
+  /// Creates [name] for [owner]; answers its `owner/name`. Throws
+  /// `TomSecretsAdminException` (`no_permission`, `not_installed`, ...).
+  Future<String> create({String? owner, required String name});
+}
+
+/// [TomSecretsAppRepositories] over the service [connection]
+/// (`github.repository.targets`, `github.repository.create`).
+final class TomSecretsServiceAppRepositories
+    implements TomSecretsAppRepositories {
+  /// Over [connection].
+  const TomSecretsServiceAppRepositories(this.connection);
+
+  /// The service.
+  final TomSecretsServiceConnection connection;
+
+  @override
+  bool get signedIn =>
+      (connection.report['github'] as Map?)?['state'] == 'signed_in';
+
+  @override
+  Future<List<TomSecretsAppTarget>> targets() async {
+    try {
+      final answer = await connection.request('github.repository.targets');
+      return [
+        for (final t in (answer['targets'] as List? ?? const []).cast<Map>())
+          TomSecretsAppTarget.fromJson(t.cast()),
+      ];
+    } on TomSecretsAdminException {
+      return const [];
+    }
+  }
+
+  @override
+  Future<String> create({String? owner, required String name}) async {
+    final answer = await connection.request('github.repository.create', {
+      'owner': ?owner,
+      'name': name,
+    });
+    return '${answer['repository']}';
   }
 }

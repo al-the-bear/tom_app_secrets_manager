@@ -5,14 +5,17 @@
 /// file, waiting requests and audit go, laid out as L1–L4 with their
 /// trade-offs (security.md), the recommended one marked (L2 for several
 /// instances of one application, else L1). The repository is one of the
-/// vault repositories, another one, or one created on GitHub with a pasted
-/// token (private, Actions off). Pairing › "This is a server", "Make it a
-/// server…" and a server's "Move its control files…" open it.
+/// vault repositories, another one, or one created on GitHub (private,
+/// Actions off): through the device's GitHub App sign-in where the App is
+/// installed on the account with Administration: write (with a hint where
+/// it is not), else with a pasted token. Pairing › "This is a server",
+/// "Make it a server…" and a server's "Move its control files…" open it.
 library;
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
@@ -24,7 +27,8 @@ import 'style.dart';
 
 /// Opens the dialog for the server [device]; [repositories] are the vault
 /// repositories (`owner/name`) offered first, [current] the place it has
-/// now (shown, never offered again), [creator] makes a new repository.
+/// now (shown, never offered again), [creator] makes a new repository with
+/// a pasted token, [appRepositories] through the GitHub App sign-in.
 /// Answers the choice, or null when it was cancelled.
 Future<TomSecretsControlChoice?> showTomSecretsControlLocationDialog(
   BuildContext context, {
@@ -32,6 +36,7 @@ Future<TomSecretsControlChoice?> showTomSecretsControlLocationDialog(
   required List<String> repositories,
   String? current,
   TomSecretsRepositoryCreator? creator,
+  TomSecretsAppRepositories? appRepositories,
 }) => TomDialogs.showDialog<TomSecretsControlChoice>(
   context: context,
   builder: (_) => TomSecretsControlLocationDialog(
@@ -39,6 +44,7 @@ Future<TomSecretsControlChoice?> showTomSecretsControlLocationDialog(
     repositories: repositories,
     current: current,
     creator: creator,
+    appRepositories: appRepositories,
   ),
 );
 
@@ -51,6 +57,7 @@ class TomSecretsControlLocationDialog extends TomStatefulWidget {
     required this.repositories,
     this.current,
     this.creator,
+    this.appRepositories,
   });
 
   /// The server.
@@ -62,8 +69,11 @@ class TomSecretsControlLocationDialog extends TomStatefulWidget {
   /// Its control location now, or null.
   final String? current;
 
-  /// What creates a repository on GitHub.
+  /// What creates a repository on GitHub with a pasted token.
   final TomSecretsRepositoryCreator? creator;
+
+  /// What creates one through the GitHub App sign-in.
+  final TomSecretsAppRepositories? appRepositories;
 
   @override
   State<TomSecretsControlLocationDialog> createState() =>
@@ -85,6 +95,39 @@ class _ControlLocationDialogState
   var _create = false;
   var _busy = false;
   String? _problem;
+
+  /// The accounts the App is installed on, once asked (null: not yet).
+  List<TomSecretsAppTarget>? _targets;
+
+  /// The user's choice to create it with the pasted token instead.
+  var _withToken = false;
+
+  bool get _signedIn => widget.appRepositories?.signedIn ?? false;
+
+  /// The typed repository's owner, or null.
+  String? get _owner {
+    final parts = _typed.text.trim().split('/');
+    return parts.length == 2 && parts.first.isNotEmpty ? parts.first : null;
+  }
+
+  /// The installation on the typed owner, or null.
+  TomSecretsAppTarget? get _target => _targets
+      ?.where((t) => t.owner.toLowerCase() == _owner?.toLowerCase())
+      .firstOrNull;
+
+  /// Whether it is created through the sign-in.
+  bool get _viaSignIn =>
+      _anotherRepository &&
+      _create &&
+      !_withToken &&
+      (_target?.canCreate ?? false);
+
+  Future<void> _loadTargets() async {
+    final app = widget.appRepositories;
+    if (app == null || !_signedIn || _targets != null) return;
+    final targets = await app.targets();
+    if (mounted) setState(() => _targets = targets);
+  }
 
   TomSecretsServerLayout get _recommended =>
       tomSecretsRecommendedLayout(severalInstances: _several);
@@ -108,8 +151,14 @@ class _ControlLocationDialogState
     });
     try {
       var slug = _anotherRepository ? _typed.text.trim() : _repository;
-      final token = _token.text.trim();
-      if (_anotherRepository && _create) {
+      final viaSignIn = _viaSignIn;
+      final token = viaSignIn ? '' : _token.text.trim();
+      if (viaSignIn) {
+        final [owner, name] = _ownerAndName(slug);
+        // The service creates it with the App's user token; the approvers
+        // reach it through the App, so no token is kept for it.
+        slug = await widget.appRepositories!.create(owner: owner, name: name);
+      } else if (_anotherRepository && _create) {
         final [owner, name] = _ownerAndName(slug);
         slug = await (widget.creator ?? TomSecretsRepositoryCreator()).create(
           owner: owner,
@@ -134,6 +183,8 @@ class _ControlLocationDialogState
       setState(() => _problem = 'repository');
     } on TomSecretsRepositoryCreateException catch (e) {
       setState(() => _problem = 'create:${e.status} ${e.message}');
+    } on TomSecretsAdminException catch (e) {
+      setState(() => _problem = 'create:${e.message}');
     } on Object catch (e) {
       setState(() => _problem = 'create:$e');
     } finally {
@@ -255,6 +306,7 @@ class _ControlLocationDialogState
                   key: const Key('tsm-control-repository-field'),
                   controller: _typed,
                   enabled: !_busy,
+                  onChanged: (_) => setState(() {}),
                 ),
                 TomCheckboxListTile(
                   tomId: 'controlLocation.createCheckbox',
@@ -264,19 +316,54 @@ class _ControlLocationDialogState
                   value: _create,
                   onChanged: _busy
                       ? null
-                      : (v) => setState(() => _create = v ?? false),
+                      : (v) {
+                          setState(() => _create = v ?? false);
+                          if (_create) unawaited(_loadTargets());
+                        },
                 ),
-                TomSecretsPasswordInput(
-                  tomId: 'controlLocation.tokenField',
-                  fieldKey: const Key('tsm-control-token'),
-                  controller: _token,
-                  enabled: !_busy,
-                ),
-                TomText(
-                  tomId: 'controlLocation.tokenText',
-                  params: {'create': _create},
-                  style: theme.textTheme.bodySmall,
-                ),
+                if (_create && _signedIn) ...[
+                  TomCheckboxListTile(
+                    tomId: 'controlLocation.signInCreateCheckbox',
+                    key: const Key('tsm-control-sign-in'),
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: _viaSignIn,
+                    onChanged: _busy || !(_target?.canCreate ?? false)
+                        ? null
+                        : (v) => setState(() => _withToken = !(v ?? false)),
+                  ),
+                  TomText(
+                    tomId: 'controlLocation.signInText',
+                    key: const Key('tsm-control-sign-in-hint'),
+                    params: {
+                      'state': _targets == null
+                          ? 'loading'
+                          : _owner == null
+                          ? 'owner'
+                          : _target == null
+                          ? 'notInstalled'
+                          : _target!.canCreate
+                          ? 'ready'
+                          : 'permission',
+                      'owner': _owner,
+                      'settingsUrl': _target?.settingsUrl,
+                    },
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+                if (!_viaSignIn) ...[
+                  TomSecretsPasswordInput(
+                    tomId: 'controlLocation.tokenField',
+                    fieldKey: const Key('tsm-control-token'),
+                    controller: _token,
+                    enabled: !_busy,
+                  ),
+                  TomText(
+                    tomId: 'controlLocation.tokenText',
+                    params: {'create': _create},
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
               ],
               TomTextField(
                 tomId: 'controlLocation.folderField',

@@ -5,8 +5,10 @@
 /// trade-offs, the recommended one marked and preselected (L2 for several
 /// instances of one application, else L1); a vault repository picked, or
 /// another one typed, or created on GitHub with a pasted token (private,
-/// Actions off); a folder in it; a malformed repository or the place it
-/// has now refused. Demo data only.
+/// Actions off), or through the GitHub App sign-in where the App may
+/// create repositories on the owner (a hint where it may not); a folder in
+/// it; a malformed repository or the place it has now refused. Demo data
+/// only.
 library;
 
 import 'dart:convert';
@@ -20,6 +22,39 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/scope.dart';
 
+/// The App sign-in as the service answers it: installed on `demo-owner`
+/// with Administration: write, on `demo-narrow` without.
+final class _FakeAppRepositories implements TomSecretsAppRepositories {
+  _FakeAppRepositories({this.signedIn = true});
+
+  @override
+  final bool signedIn;
+
+  final List<String> created = [];
+
+  @override
+  Future<List<TomSecretsAppTarget>> targets() async => const [
+    TomSecretsAppTarget(
+      owner: 'demo-owner',
+      organization: false,
+      canCreate: true,
+    ),
+    TomSecretsAppTarget(
+      owner: 'demo-narrow',
+      organization: true,
+      canCreate: false,
+      settingsUrl:
+          'https://github.com/organizations/demo-narrow/settings/installations/33',
+    ),
+  ];
+
+  @override
+  Future<String> create({String? owner, required String name}) async {
+    created.add('$owner/$name');
+    return '$owner/$name';
+  }
+}
+
 void main() {
   TomSecretsControlChoice? chosen;
   var closed = false;
@@ -29,6 +64,7 @@ void main() {
     List<String> repositories = const ['demo-owner/web-vaults'],
     String? current,
     TomSecretsRepositoryCreator? creator,
+    TomSecretsAppRepositories? appRepositories,
   }) async {
     chosen = null;
     closed = false;
@@ -51,6 +87,7 @@ void main() {
                       repositories: repositories,
                       current: current,
                       creator: creator,
+                      appRepositories: appRepositories,
                     ),
                   );
                   closed = true;
@@ -210,6 +247,108 @@ void main() {
     expect(requests[2], contains('{"enabled":false}'));
     expect(chosen!.control, 'github:demo-owner/web1-control');
     expect(chosen!.token, 'demo-admin-token');
+  });
+
+  testWidgets('signed in with the App: created through the sign-in where the '
+      'App may create repositories, no token asked or kept; elsewhere the '
+      'hint says how to give it the permission, and the token is used', (
+    tester,
+  ) async {
+    final app = _FakeAppRepositories();
+    await open(tester, repositories: const [], appRepositories: app);
+    final field = inner<TextField>(
+      find.byKey(const Key('tsm-control-repository-field')),
+    );
+    await tester.enterText(field, 'demo-narrow/web1-control');
+    await tester.tap(find.byKey(const Key('tsm-control-create')));
+    await tester.pumpAndSettle();
+    // Installed without Administration: write: the hint and the token.
+    expect(
+      text(tester, find.byKey(const Key('tsm-control-sign-in-hint'))),
+      allOf(
+        contains('without the permission to create repositories'),
+        contains('Administration: Read and write'),
+        contains('demo-narrow/settings/installations/33'),
+      ),
+    );
+    expect(find.byKey(const Key('tsm-control-token')), findsOneWidget);
+
+    // Not installed on the owner.
+    await tester.enterText(field, 'demo-elsewhere/web1-control');
+    await tester.pumpAndSettle();
+    expect(
+      text(tester, find.byKey(const Key('tsm-control-sign-in-hint'))),
+      contains('not installed on demo-elsewhere'),
+    );
+
+    // Where it may: created through the sign-in, no token field.
+    await tester.enterText(field, 'demo-owner/web1-control');
+    await tester.pumpAndSettle();
+    expect(
+      text(tester, find.byKey(const Key('tsm-control-sign-in-hint'))),
+      contains('no token is needed or kept'),
+    );
+    expect(find.byKey(const Key('tsm-control-token')), findsNothing);
+    await tester.tap(find.byKey(const Key('tsm-control-choose')));
+    await tester.pumpAndSettle();
+    expect(app.created, ['demo-owner/web1-control']);
+    expect(chosen!.control, 'github:demo-owner/web1-control');
+    expect(chosen!.token, isNull, reason: 'the approvers reach it by the App');
+  });
+
+  testWidgets('the sign-in option unticked: the pasted token creates it; not '
+      'signed in: no sign-in option', (tester) async {
+    final app = _FakeAppRepositories();
+    final requests = <String>[];
+    final creator = TomSecretsRepositoryCreator(
+      client: MockClient((r) async {
+        requests.add('${r.method} ${r.url.path}');
+        return switch ('${r.method} ${r.url.path}') {
+          'GET /user' => http.Response(
+            jsonEncode({'login': 'demo-owner'}),
+            200,
+          ),
+          'POST /user/repos' => http.Response(
+            jsonEncode({'full_name': 'demo-owner/web1-control'}),
+            201,
+          ),
+          _ => http.Response('', 204),
+        };
+      }),
+    );
+    await open(
+      tester,
+      repositories: const [],
+      creator: creator,
+      appRepositories: app,
+    );
+    await tester.enterText(
+      inner<TextField>(find.byKey(const Key('tsm-control-repository-field'))),
+      'demo-owner/web1-control',
+    );
+    await tester.tap(find.byKey(const Key('tsm-control-create')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-control-sign-in')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      inner<TextField>(find.byKey(const Key('tsm-control-token'))),
+      'demo-admin-token',
+    );
+    await tester.tap(find.byKey(const Key('tsm-control-choose')));
+    await tester.pumpAndSettle();
+    expect(app.created, isEmpty);
+    expect(requests, contains('POST /user/repos'));
+    expect(chosen!.token, 'demo-admin-token');
+
+    await open(
+      tester,
+      repositories: const [],
+      appRepositories: _FakeAppRepositories(signedIn: false),
+    );
+    await tester.tap(find.byKey(const Key('tsm-control-create')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tsm-control-sign-in')), findsNothing);
+    expect(find.byKey(const Key('tsm-control-token')), findsOneWidget);
   });
 
   testWidgets('GitHub refusing the creation is said, nothing chosen', (

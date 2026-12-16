@@ -1766,8 +1766,11 @@ unused for six months must be renewed with "Sign in again").
 1. **Once, for all your devices:** register the App on GitHub ("Register on
    GitHub…" opens the page): "Repository permissions › Contents: Read and
    write", "Enable Device Flow" on, no webhook; install it on the vault
-   repositories only. Enter its client id and "Save": it is kept in the
-   primary vault, so every device knows it.
+   repositories only. Add "Administration: Read and write" only if the app
+   is to create servers' control repositories through the sign-in (it then
+   may also rename or delete the repositories it is installed on). Enter
+   its client id and "Save": it is kept in the primary vault, so every
+   device knows it.
 2. **On each device:** "Sign in with GitHub" shows a code (also put on the
    clipboard) and opens github.com/login/device; enter the code there, on
    any device. The section then says "Signed in with the GitHub App as …".
@@ -2129,10 +2132,18 @@ what a stolen token reaches:
 
 Pick one of your vault repositories, or **"Another repository…"**: type
 `owner/name`, and tick **"Create it on GitHub"** to have it made (private,
-GitHub Actions off) with the token you paste, which needs Administration
-and Contents write. The token for a repository that holds no vault is
-kept in the primary vault, so each of your devices writes the control
-files there. "Folder in it" puts them in a folder of the repository.
+GitHub Actions off). While this device is signed in with your GitHub App
+(Keys › GitHub sign-in), **"Create it with my GitHub sign-in"** is offered
+for an account the App is installed on with Administration: Read and
+write: the service creates it with the App and no token is asked for or
+kept, as every device signed in with the App reaches it. Where the App is
+installed without that permission, the dialog says how to give it (in the
+App's settings on GitHub, then accepting it on the installation's page it
+names); where the App is not installed, how to install it. Otherwise, or
+with the sign-in option unticked, paste a token with Administration and
+Contents write: a token for a repository that holds no vault is kept in
+the primary vault, so each of your devices writes the control files
+there. "Folder in it" puts them in a folder of the repository.
 
 **A read-only server.** A server paired or made from now on is
 read-only: it writes to no repository, so the token it holds only needs to
