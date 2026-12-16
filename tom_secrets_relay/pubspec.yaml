@@ -16,7 +16,11 @@ executables:
 dependencies:
   # The server: endpoints and WebSocket endpoints, the configuration, the
   # rate limiter, the blob store, the scheduler (with tom_core_kernel).
-  tom_core_server: ^1.15.0
+  tom_core_server: ^1.20.0
+  # Its annotated classes (the service interface, the configuration) with
+  # their own reflection segment.
+  tom_secrets_relay_api:
+    path: ../tom_secrets_relay_api
   # [D] The object storage's credentials: the AWS role a server runs under;
   # the Google metadata server's token (K4).
   tom_core_cloud_credentials: ^1.2.0
@@ -25,8 +29,8 @@ dependencies:
   tom_core_secrets: ^1.0.0
   tom_core_secrets_providers: ^1.1.0
   http: ^1.6.0
-  tom_core_kernel: ^1.15.1
-  tom_reflection: ^1.0.2
+  tom_core_kernel: ^1.19.0
+  tom_reflection: ^1.2.0
   # The recipient proof: a nonce encrypted to the member's hybrid key. No
   # vault format (the relay imports no KDBX).
   tom_secrets_age: ^0.3.2

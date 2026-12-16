@@ -19,6 +19,9 @@
 ///
 /// Every endpoint is public in `tom_core_server`'s sense: the relay has no
 /// users. An instance token and a proof travel as `Authorization: Bearer`.
+///
+/// The annotated interface `TomSecretsRelayService` is in
+/// `tom_secrets_relay_api`; this library implements it.
 library;
 
 import 'dart:async';
@@ -31,204 +34,13 @@ import 'package:tom_core_server/tom_core_server.dart';
 import 'package:tom_secrets_age/tom_secrets_age.dart'
     show TomSecretsHandshakeChannel;
 
+import 'package:tom_secrets_relay_api/tom_secrets_relay_api.dart';
+
 import 'config.dart';
 import 'mailbox.dart';
 import 'relay_state.dart';
 import 'rendezvous.dart';
 import 'store/store_service.dart';
-
-/// The relay's API.
-@tomReflector
-@TomService(version: 1)
-abstract class TomSecretsRelayService {
-  /// Allocates a nameplate.
-  @TomPublicAccess()
-  @TomEndpoint(
-    methods: [TomHttpMethod.post],
-    uri: '/pair',
-    consumes: TomMimeType.octetStream,
-    produces: TomMimeType.json,
-  )
-  Future<Response> allocate(Request request);
-
-  /// A pairing channel under [nameplate] (`<number><ticket>`).
-  @TomPublicAccess()
-  @TomWebSocketEndpoint(uri: '/pair/{nameplate}')
-  Future<void> pair(TomWebSocketConnection socket, String nameplate);
-
-  /// An approval link under [linkId].
-  @TomPublicAccess()
-  @TomWebSocketEndpoint(uri: '/link/{linkId}')
-  Future<void> link(
-    TomWebSocketConnection socket,
-    Request request,
-    String linkId,
-  );
-
-  /// Stores a package for [recipient] as [itemId].
-  @TomPublicAccess()
-  @TomEndpoint(
-    methods: [TomHttpMethod.put],
-    uri: '/mailbox/{recipient}/{itemId}',
-    consumes: TomMimeType.octetStream,
-    produces: TomMimeType.json,
-  )
-  Future<Response> put(Request request, String recipient, String itemId);
-
-  /// The proof's challenge for [recipient].
-  @TomPublicAccess()
-  @TomEndpoint(
-    methods: [TomHttpMethod.post],
-    uri: '/mailbox/{recipient}/challenge',
-    consumes: TomMimeType.octetStream,
-    produces: TomMimeType.octetStream,
-  )
-  Future<Response> challenge(Request request, String recipient);
-
-  /// The items waiting for [recipient].
-  @TomPublicAccess()
-  @TomEndpoint(
-    methods: [TomHttpMethod.get],
-    uri: '/mailbox/{recipient}',
-    consumes: TomMimeType.octetStream,
-    produces: TomMimeType.json,
-  )
-  Future<Response> list(Request request, String recipient);
-
-  /// One item.
-  @TomPublicAccess()
-  @TomEndpoint(
-    methods: [TomHttpMethod.get],
-    uri: '/mailbox/{recipient}/{itemId}',
-    consumes: TomMimeType.octetStream,
-    produces: TomMimeType.octetStream,
-  )
-  Future<Response> fetch(Request request, String recipient, String itemId);
-
-  /// Deletes one item.
-  @TomPublicAccess()
-  @TomEndpoint(
-    methods: [TomHttpMethod.delete],
-    uri: '/mailbox/{recipient}/{itemId}',
-    consumes: TomMimeType.octetStream,
-    produces: TomMimeType.json,
-  )
-  Future<Response> delete(Request request, String recipient, String itemId);
-
-  /// **[D]** The server's identity key (protocol.md 6.16).
-  @TomPublicAccess()
-  @TomEndpoint(
-    methods: [TomHttpMethod.get],
-    uri: '/identity',
-    consumes: TomMimeType.octetStream,
-    produces: TomMimeType.json,
-  )
-  Future<Response> identity(Request request);
-
-  /// **[D]** A store challenge (`?clientNonce=`, protocol.md 6.17).
-  @TomPublicAccess()
-  @TomEndpoint(
-    methods: [TomHttpMethod.get],
-    uri: '/store/challenge',
-    consumes: TomMimeType.octetStream,
-    produces: TomMimeType.json,
-  )
-  Future<Response> storeChallenge(Request request);
-
-  /// **[D]** A store session from a signed `store.auth`.
-  @TomPublicAccess()
-  @TomEndpoint(
-    methods: [TomHttpMethod.post],
-    uri: '/store/session',
-    consumes: TomMimeType.octetStream,
-    produces: TomMimeType.json,
-  )
-  Future<Response> storeSession(Request request);
-
-  /// **[D]** One store operation or client-admin request.
-  @TomPublicAccess()
-  @TomEndpoint(
-    methods: [TomHttpMethod.post],
-    uri: '/store/ops',
-    consumes: TomMimeType.octetStream,
-    produces: TomMimeType.json,
-  )
-  Future<Response> storeOps(Request request);
-
-  /// **[D]** Uploads a blob of the session's realm.
-  @TomPublicAccess()
-  @TomEndpoint(
-    methods: [TomHttpMethod.put],
-    uri: '/store/blobs/{client}/{realm}/{blob}',
-    consumes: TomMimeType.octetStream,
-    produces: TomMimeType.json,
-  )
-  Future<Response> storePut(
-    Request request,
-    String client,
-    String realm,
-    String blob,
-  );
-
-  /// **[D]** Fetches a blob of the session's realm.
-  @TomPublicAccess()
-  @TomEndpoint(
-    methods: [TomHttpMethod.get],
-    uri: '/store/blobs/{client}/{realm}/{blob}',
-    consumes: TomMimeType.octetStream,
-    produces: TomMimeType.octetStream,
-  )
-  Future<Response> storeGet(
-    Request request,
-    String client,
-    String realm,
-    String blob,
-  );
-
-  /// **[D]** An owner request signed with the owner key (protocol.md 6.18).
-  @TomPublicAccess()
-  @TomEndpoint(
-    methods: [TomHttpMethod.post],
-    uri: '/owner',
-    consumes: TomMimeType.octetStream,
-    produces: TomMimeType.json,
-  )
-  Future<Response> owner(Request request);
-
-  /// **[D]** The identity key and the server link key's statement
-  /// (protocol.md 6.22).
-  @TomPublicAccess()
-  @TomEndpoint(
-    methods: [TomHttpMethod.get],
-    uri: '/server-key',
-    consumes: TomMimeType.octetStream,
-    produces: TomMimeType.json,
-  )
-  Future<Response> serverKey(Request request);
-
-  /// **[D]** A device's stream to the server [server] through its tunnel.
-  @TomPublicAccess()
-  @TomWebSocketEndpoint(uri: '/tunnel/{server}')
-  Future<void> tunnel(TomWebSocketConnection socket, String server);
-
-  /// **[D]** A server's tunnel, registered under [server].
-  @TomPublicAccess()
-  @TomWebSocketEndpoint(uri: '/tunnel/{server}/serve')
-  Future<void> tunnelServe(
-    TomWebSocketConnection socket,
-    Request request,
-    String server,
-  );
-
-  /// **[D]** An invitation's redemption (protocol.md 6.19).
-  @TomPublicAccess()
-  @TomWebSocketEndpoint(uri: '/invite/{invitation}')
-  Future<void> invite(
-    TomWebSocketConnection socket,
-    Request request,
-    String invitation,
-  );
-}
 
 /// The relay's API over a [TomSecretsRelayState].
 @tomReflector

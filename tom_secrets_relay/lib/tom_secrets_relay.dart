@@ -6,6 +6,8 @@
 /// server's store and its administration, over `tom_core_server`.
 library;
 
+// The annotated classes: the service interface and the configuration.
+export 'package:tom_secrets_relay_api/tom_secrets_relay_api.dart';
 export 'src/address_guard.dart';
 export 'src/config.dart';
 export 'src/mailbox.dart';

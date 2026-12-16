@@ -1,0 +1,10 @@
+# The context of tom_secrets_relay/Dockerfile is the repository's root:
+# only the relay and its path dependency go in.
+*
+!tom_secrets_relay/
+!tom_secrets_relay_api/
+**/.dart_tool/
+**/build/
+**/testlog/
+tom_secrets_relay/test/
+tom_secrets_relay_api/test/

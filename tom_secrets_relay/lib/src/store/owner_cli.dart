@@ -16,6 +16,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:tom_secrets_relay_api/tom_secrets_relay_api.dart';
 
 import '../relay_app.dart';
 import '../config.dart' show TomSecretsRelayConfigException;

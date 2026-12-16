@@ -1002,13 +1002,17 @@ extension on SecretsCiStages {
     final relay = p.join(workspace.repoRoot, 'tom_secrets_relay');
     final version = secretsPubspecVersion(p.join(relay, 'pubspec.yaml'));
     await run.step(stage, 'image', 'relay.image.log', [
+      // The repository's root is the context: the relay and its path
+      // dependency tom_secrets_relay_api (Dockerfile.dockerignore).
       CiCommand('docker', [
         'build',
         '--pull',
+        '-f',
+        p.join('tom_secrets_relay', 'Dockerfile'),
         '-t',
         secretsRelayImageTag(version),
         '.',
-      ], workingDirectory: relay),
+      ], workingDirectory: workspace.repoRoot),
     ]);
   }
 

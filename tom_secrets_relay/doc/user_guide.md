@@ -92,10 +92,12 @@ imports no vault format.
 **To build the container image:** from the `tom_app_secrets_manager`
 repository's `tom_secrets_build`, run `./ci.sh :relay` (needs a running
 Docker). It builds the package's `Dockerfile` and tags the image
-`tom_secrets_relay:<version>`. Or, in the `tom_secrets_relay` folder:
+`tom_secrets_relay:<version>`. Or, from the repository's root (the image
+needs the package and its path dependency `tom_secrets_relay_api`;
+`Dockerfile.dockerignore` keeps the rest out of the context):
 
 ```sh
-docker build -t tom_secrets_relay .
+docker build -f tom_secrets_relay/Dockerfile -t tom_secrets_relay .
 ```
 
 The image is the AOT-compiled relay and `tom_pqc`'s native library on

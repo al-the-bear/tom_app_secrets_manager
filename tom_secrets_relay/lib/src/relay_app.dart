@@ -15,6 +15,8 @@ import 'package:tom_github_api/tom_github_api.dart' show GitHubApiClient;
 import 'package:tom_secrets_client/hardening.dart'
     show tomSecretsHardenProcess, tomSecretsHardenServer;
 
+import 'package:tom_secrets_relay_api/tom_secrets_relay_api.dart';
+
 import 'config.dart';
 import 'relay_api.dart';
 import 'relay_state.dart';
@@ -42,78 +44,32 @@ import 'store/tunnel_client.dart';
   );
 }
 
-/// The port a relay listens on when nothing else is configured.
-const int tomSecretsRelayDefaultPort = 47910;
+/// The relay's parsed settings of a [TomSecretsRelayServerConfiguration]
+/// (the configuration class is the API package's, which does not know their
+/// types): read from its sections at first use, or set by a test or a
+/// program.
+extension TomSecretsRelaySettings on TomSecretsRelayServerConfiguration {
+  static final Expando<TomSecretsRelayConfig> _relay = Expando();
+  static final Expando<TomSecretsStoreConfig> _store = Expando();
 
-/// The relay's server configuration: `tom_core_server`'s keys (`port`,
-/// `host`, `logLevel`, ...) from the configuration file, the environment
-/// and the arguments, and the relay's own under `relay`.
-@tomReflector
-class TomSecretsRelayServerConfiguration extends TomBaseServerConfiguration {
-  /// The configuration from [args] (and the configuration file the
-  /// resource provider holds). Plain HTTP: the reverse proxy terminates TLS.
-  TomSecretsRelayServerConfiguration(super.args) {
-    if (appId.isEmpty) appId = 'tom_secrets_relay';
-    if (port == 0) port = tomSecretsRelayDefaultPort;
-    noSsl = true;
-    isolateLogging = false;
-    isolateCount = 1;
-  }
+  /// The relay's settings (`relay:`).
+  TomSecretsRelayConfig get relaySettings =>
+      _relay[this] ??= TomSecretsRelayConfig.fromMap(relay);
 
-  /// The `relay:` section of the configuration file, as read.
-  Map<String, dynamic> relay = {};
+  set relaySettings(TomSecretsRelayConfig settings) => _relay[this] = settings;
 
-  /// **[D]** The `store:` section of the configuration file, as read.
-  Map<String, dynamic> store = {};
+  /// **[D]** The store's settings (`store:`, `owner:`, `storage:`, `tunnel:`,
+  /// `keys:`).
+  TomSecretsStoreConfig get storeSettings =>
+      _store[this] ??= TomSecretsStoreConfig.fromMaps(
+        store: store,
+        owner: owner,
+        storage: storage,
+        tunnel: tunnel,
+        keys: keys,
+      );
 
-  /// **[D]** The `owner:` section of the configuration file, as read.
-  Map<String, dynamic> owner = {};
-
-  /// **[D]** The `storage:` section of the configuration file, as read.
-  Map<String, dynamic> storage = {};
-
-  /// **[D]** The `tunnel:` section of the configuration file, as read: the
-  /// relay this server keeps an outbound tunnel to (protocol.md 6.22).
-  Map<String, dynamic> tunnel = {};
-
-  /// **[D]** The `keys:` section of the configuration file, as read: the
-  /// KMS the server's key files are wrapped by (`keys.kms`, protocol.md
-  /// 6.26, K4).
-  Map<String, dynamic> keys = {};
-
-  /// The relay's settings (`relay:`); a test or a program may replace them.
-  TomSecretsRelayConfig relaySettings = const TomSecretsRelayConfig();
-
-  /// **[D]** The store's settings (`store:`, `owner:`, `storage:`).
-  TomSecretsStoreConfig storeSettings = const TomSecretsStoreConfig();
-
-  /// The relay's own sections of the configuration file.
-  static const Set<String> relaySections = {
-    'relay',
-    'store',
-    'owner',
-    'storage',
-    'tunnel',
-    'keys',
-  };
-
-  @override
-  void setValues(Map<String, dynamic> values) {
-    // A section whose entries are all commented out (`storage:` above
-    // `# directory: ...`) reads as null: it means its defaults.
-    tomReflectionInfo.setValues<TomSecretsRelayServerConfiguration>(this, {
-      for (final e in values.entries)
-        if (!(e.value == null && relaySections.contains(e.key))) e.key: e.value,
-    });
-    relaySettings = TomSecretsRelayConfig.fromMap(relay);
-    storeSettings = TomSecretsStoreConfig.fromMaps(
-      store: store,
-      owner: owner,
-      storage: storage,
-      tunnel: tunnel,
-      keys: keys,
-    );
-  }
+  set storeSettings(TomSecretsStoreConfig settings) => _store[this] = settings;
 }
 
 /// The expiry job's body.

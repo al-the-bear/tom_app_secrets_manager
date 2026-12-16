@@ -5,8 +5,12 @@ project_id: SECRELAY
 
 tom_reflection_generator:
   generate_for:
-    # The reflection root: the generator follows its import graph to
-    # the configuration class and the endpoint service, and through
-    # the tom_core_server barrel to the framework's own reflected
-    # types. Emits bin/tom_secrets_relay.reflection.dart.
+    # The reflection root: the program's file
+    # bin/tom_secrets_relay.reflection.dart, linked against the
+    # segments of tom_core_kernel, tom_core_server and
+    # tom_secrets_relay_api (the endpoint service interface and the
+    # configuration class). It holds only what no segment holds: the
+    # implementation TomSecretsRelayServer and the classes of packages
+    # without a segment. Regenerate it after the API package's segment
+    # changed (buildkit :reflectiongenerator there first).
     - bin/tom_secrets_relay.dart

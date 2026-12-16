@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../../../../../../.tom/json-schema/buildkit/buildkit.schema.json
+# buildkit configuration of tom_secrets_relay_api
+
+project_id: SECRELAYAPI
+
+tom_reflection_generator:
+  generate_for:
+    # The test's reflection root, linked against the segment below.
+    - test/reflection_root.dart
+  # The package's reflection segment: the mirror data of the endpoint
+  # service and the configuration class, in
+  # lib/src/tom_secrets_relay_api.reflection_segment.dart with its manifest.
+  # Regenerate (buildkit :reflectiongenerator here) when an annotated class
+  # changes; tom_secrets_relay then links against it.
+  reflection_segment: true

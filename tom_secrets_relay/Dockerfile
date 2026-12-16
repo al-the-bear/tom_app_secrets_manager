@@ -1,9 +1,11 @@
 # The relay server's container image (part-relay, DP-67): the bundle
 # `dart build cli` writes (the AOT executable and tom_pqc's native library)
 # on `scratch`, with the Dart image's /runtime (the C library both need).
-# Build it from this package's folder:
+# Build it from the repository's root (the package and its path
+# dependency tom_secrets_relay_api; Dockerfile.dockerignore beside this
+# file keeps everything else out of the context):
 #
-#   docker build -t tom_secrets_relay .
+#   docker build -f tom_secrets_relay/Dockerfile -t tom_secrets_relay .
 #
 # The configuration is mounted at /config/relay.yaml (relay.example.yaml
 # lists every setting); the storage directory (`relay.storage`) belongs on
@@ -15,10 +17,11 @@ FROM dart:3.13 AS build
 RUN apt-get update \
  && apt-get install -y --no-install-recommends clang \
  && rm -rf /var/lib/apt/lists/*
-WORKDIR /src
-COPY pubspec.yaml pubspec.lock ./
+WORKDIR /src/tom_secrets_relay
+COPY tom_secrets_relay_api/ /src/tom_secrets_relay_api/
+COPY tom_secrets_relay/pubspec.yaml tom_secrets_relay/pubspec.lock ./
 RUN dart pub get --enforce-lockfile
-COPY . .
+COPY tom_secrets_relay/ ./
 RUN dart build cli -t bin/tom_secrets_relay.dart -o /out
 
 FROM scratch

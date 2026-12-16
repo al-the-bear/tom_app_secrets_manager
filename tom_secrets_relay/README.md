@@ -134,7 +134,8 @@ image's `/runtime`, running as uid 65532, its health check the `health`
 mode above.
 
 ```text
-docker build -t tom_secrets_relay .
+# from the repository's root: the package and tom_secrets_relay_api
+docker build -f tom_secrets_relay/Dockerfile -t tom_secrets_relay .
 docker run -d --network host --read-only --cap-drop ALL \
   -v "$PWD/relay.yaml:/config/relay.yaml:ro" -v "$PWD/data:/data" \
   tom_secrets_relay
@@ -149,10 +150,16 @@ the proxy's requests arrive from inside the container instead.
 
 ## Development
 
-- `buildkit :reflectiongenerator` regenerates
-  `bin/tom_secrets_relay.reflection.dart` after a reflected type changes
-  (configured in the `tom_reflection_generator:` section of `buildkit.yaml`);
-  `buildkit :reflectiongenerator --check` verifies it and writes nothing.
+- The annotated classes (the endpoint service interface and the
+  configuration class) are in
+  [`tom_secrets_relay_api`](../tom_secrets_relay_api/README.md), with their
+  own reflection segment. After one of them changes, run
+  `buildkit :reflectiongenerator` there first, then here: this package's
+  `bin/tom_secrets_relay.reflection.dart` is linked against that segment and
+  tom_core's and holds only the implementation `TomSecretsRelayServer` and
+  the classes of packages without a segment. A change to the implementation
+  alone needs no regeneration. `buildkit :reflectiongenerator --check`
+  verifies it and writes nothing.
 - The tests (`testkit :test`) start the relay in the test's process:
   pairing, links, the mailbox with the proof, both modes, the filters and
   the blocks; with two real secrets services, the approval link through
