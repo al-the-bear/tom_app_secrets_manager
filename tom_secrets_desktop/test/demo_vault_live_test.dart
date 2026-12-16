@@ -27,6 +27,7 @@ import 'package:tom_core_storage/settings.dart' show TomInMemorySecretStore;
 import 'package:tom_secrets_desktop/tom_secrets_desktop.dart'
     show tomSecretsBootstrapOf, tomSecretsSetDemoAside;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
+import 'support/active_idle.dart';
 
 void main() {
   final live = Platform.environment['TSM_LIVE_DEMO_VAULT'] == '1';
@@ -74,6 +75,7 @@ void main() {
       final adminKey = tomSecretsRandomBytes();
       final service = await TomSecretsService.launch(
         TomSecretsServiceConfig(
+          idleSource: const ActiveUserIdle(),
           runtime: TomSecretsRuntime('${dir.path}/run', transport: transport),
           bootstrap: await TomSecretsBootstrap.read(firstRun.bootstrapPath),
           adminKey: adminKey,

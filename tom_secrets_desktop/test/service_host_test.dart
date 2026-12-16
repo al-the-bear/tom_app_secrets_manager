@@ -31,6 +31,7 @@ import 'package:tom_secrets_service/tom_secrets_service.dart'
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/scope.dart';
+import 'support/active_idle.dart';
 
 const _password = 'primary-demo-pw';
 
@@ -142,6 +143,7 @@ void main() {
   }) async {
     final service = await TomSecretsService.launch(
       TomSecretsServiceConfig(
+        idleSource: const ActiveUserIdle(),
         runtime: TomSecretsRuntime('${dir.path}/run', transport: transport),
         bootstrap: await TomSecretsBootstrap.read(
           '${dir.path}/data/bootstrap.yaml',
@@ -567,6 +569,7 @@ void main() {
     final adminKey = tomSecretsRandomBytes();
     final service = await TomSecretsService.launch(
       TomSecretsServiceConfig(
+        idleSource: const ActiveUserIdle(),
         runtime: TomSecretsRuntime('${dir.path}/run', transport: transport),
         bootstrap: await TomSecretsBootstrap.read(firstRun.bootstrapPath),
         adminKey: adminKey,
