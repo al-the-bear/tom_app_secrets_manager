@@ -75,6 +75,11 @@ abstract final class TomSecretsMobileKeys {
   /// The highest version this phone has seen of each vault, JSON (locator
   /// → version, protocol.md 6.8): no older file is taken as current.
   static const vaultVersions = 'mobile.vaultVersions';
+
+  /// **[D]** What this phone knows of the tsm server realms' head logs,
+  /// JSON (protocol.md 6.21): the tree heads verified, the heads seen, the
+  /// split views found. No secret.
+  static const headBook = 'mobile.headBook';
 }
 
 /// The mobile app's settings (device preferences, never synced).
@@ -212,11 +217,25 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
                 // **[D]** A vault on a tsm server opens like a github: one,
                 // in memory only, with the realm key the primary keeps for
                 // it; a realm is created from a desktop, never here.
-                tsm: TomSecretsTsmOpener(
+                tsm: _tsm = TomSecretsTsmOpener(
                   access: _tsmAccess,
                   admin: _noTsmAdmin,
                   slots: _slots,
                   clock: _clock,
+                  // **[D]** Split-view protection (protocol.md 6.21): the
+                  // book in the preferences; a phone has no approval link,
+                  // so its heads meet the others' in the server's log.
+                  book: TomSecretsHeadBook.fromJson(
+                    _jsonOrNull(
+                      preferences.read(TomSecretsMobileKeys.headBook),
+                    ),
+                  ),
+                  saveBook: (book) => preferences.write(
+                    TomSecretsMobileKeys.headBook,
+                    jsonEncode(book.toJson()),
+                  ),
+                  onSplitView: (split) =>
+                      _emit({'op': 'split_view', ..._splitViewJson(split)}),
                 ),
                 // **[D]** A repository adopted by a tsm server and made
                 // server-only is reached through the server (protocol.md
@@ -295,6 +314,51 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
 
   final DateTime Function() _clock;
   late final TomSecretsVaultSet _vaults;
+
+  /// **[D]** The `tsm:` opener.
+  late final TomSecretsTsmOpener _tsm;
+
+  static Object? _jsonOrNull(String? text) {
+    if (text == null || text.isEmpty) return null;
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// **[D]** The `tsm:` locator a store's [locator] is read through (its
+  /// own, or the server's for a routed repository), or null.
+  String? _tsmLocatorOf(String locator) {
+    final routed = _route(locator);
+    if (routed != null) return routed;
+    try {
+      return TomSecretsVaultLocator.parse(locator) is TomSecretsTsmLocator
+          ? locator
+          : null;
+    } on TomSecretsLocatorException {
+      return null;
+    }
+  }
+
+  /// **[D]** [split] as the `split_view` event and `status` name it.
+  Map<String, Object?> _splitViewJson(TomSecretsSplitView split) {
+    final stores = <String, String>{};
+    for (final s in _vaults.status) {
+      final tsm = s.locator == null ? null : _tsmLocatorOf(s.locator!);
+      if (tsm == null) continue;
+      final parsed = TomSecretsTsmLocator.parse(tsm);
+      if (parsed.client == split.client && parsed.realm == split.serverRealm) {
+        stores[parsed.path] = s.name;
+      }
+    }
+    return split.toWire(
+      stores: stores,
+      held: (store) =>
+          _vaults.status.where((s) => s.name == store).firstOrNull?.revision,
+    );
+  }
+
   final StreamController<Map<String, Object?>> _events =
       StreamController.broadcast();
 
@@ -1198,6 +1262,13 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
       'slotKeyId': key.keyIdHex,
     },
     'expiring': _expiring(),
+    if (!isLocked)
+      if ([
+            for (final s in _tsm.book.splitViews)
+              if (!s.resolved) _splitViewJson(s),
+          ]
+          case final open when open.isNotEmpty)
+        'splitViews': open,
     'admins': 1,
     'hardening': const <String, Object?>{},
     // A save GitHub cannot take waits in memory (part-mobile, Saving).
@@ -1386,6 +1457,51 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
           for (final s in _vaults.status) {
             if (s.name == store) _emit({'op': 'store_state', ..._stateOf(s)});
           }
+        }
+      case 'splitView.resolve':
+        // **[D]** A split view ended (protocol.md 6.21): the head kept, or
+        // this phone's copy, written over every other.
+        _unlocked();
+        final store = args['store'];
+        final keep = args['keep'];
+        if (store is! String || (keep != null && keep is! String)) {
+          _refuse('malformed', 'splitView.resolve names a store', {
+            'reason': store is! String ? 'store' : 'keep',
+          });
+        }
+        if (_isSystem(store)) {
+          _refuse('denied', 'a system vault is read-only on a phone', {
+            'reason': 'read_only',
+          });
+        }
+        final locator = _vaults.status
+            .where((s) => s.name == store)
+            .firstOrNull
+            ?.locator;
+        try {
+          final done = await tomSecretsResolveSplitView(
+            tsm: _tsm,
+            vaults: _vaults,
+            store: store,
+            tsmLocator: locator == null ? null : _tsmLocatorOf(locator),
+            keep: keep as String?,
+            refresh: () => refresh(force: true),
+            save: (kept, base) =>
+                _serial(() => _vaults.save(store, kept, baseRevision: base)),
+          );
+          _emit({
+            'op': 'split_view',
+            ..._splitViewJson(done.split),
+            'resolved': true,
+          });
+          _emit({
+            'op': 'store_changed',
+            'store': store,
+            'revision': done.result.revision,
+          });
+          return {'op': 'ok', 'store': store, 'revision': done.result.revision};
+        } on TomSecretsSaveException catch (e) {
+          _refuse(e.kind, e.message, {'reason': ?e.reason});
         }
       case 'vault.recipients':
         // A shared vault's recipients file (part-sharing): read so the

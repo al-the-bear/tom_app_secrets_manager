@@ -418,6 +418,25 @@ final class TomSecretsHostBridge {
       );
       return;
     }
+    if (op == 'split_view' && event['resolved'] != true) {
+      // A tsm server showed devices different heads (protocol.md 6.21):
+      // writes to the vault stop until the user chooses, so the user is
+      // told whether the window is open or not.
+      final notifier = host.notifier;
+      final window = host.window;
+      await notifier?.notify(
+        title: texts.text('notifications.splitViewTitleMessage.text'),
+        body: texts.text(
+          'notifications.splitViewMessage.text',
+          params: {
+            'store': event['store'],
+            'serverRealm': event['serverRealm'],
+          },
+        ),
+        onClick: window == null ? null : () => unawaited(window.show()),
+      );
+      return;
+    }
     if (op == 'security_profile') {
       // A device's security profile changed (protocol.md 6.12), here or on
       // another device: told whether the window is open or not.

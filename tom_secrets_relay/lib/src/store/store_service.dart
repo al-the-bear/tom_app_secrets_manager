@@ -25,6 +25,7 @@ import 'package:tom_secrets_client/admin.dart' show tomSecretsIdentityWordList;
 
 import '../config.dart' show TomSecretsRelayConfigException;
 import 'github_realms.dart';
+import 'head_log.dart';
 import 'key_wrap.dart';
 import 'object_storage.dart';
 import 'owner_set.dart';
@@ -694,6 +695,11 @@ final class TomSecretsStoreService {
         () => _delete(s, realm, body),
       ),
       'store.history' => _history(s, realm, body),
+      'store.log.proof' => _logProof(realm, body),
+      'store.heads.put' => _locked(
+        '${s.client}/${s.realm}',
+        () => _putHeads(s, realm, body),
+      ),
       'store.devices' => _devices(s, realm, body),
       'store.devices.set' => _setDevices(s, realm, body),
       'store.admins.set' => _setAdmins(s, body),
@@ -751,9 +757,110 @@ final class TomSecretsStoreService {
     return {
       'op': 'store.heads',
       'heads': heads,
+      'sth': await _treeHead(realm),
       'mode': realm.mode.name,
       if (realm.parallelAccess) 'parallel': true,
     };
+  }
+
+  // --- the head log (protocol.md 6.21) -------------------------------------
+
+  final Map<String, TomSecretsRealmHeadLog> _logs = {};
+
+  TomSecretsRealmHeadLog _log(TomSecretsRealmRecord realm) => _logs.putIfAbsent(
+    '${realm.client}/${realm.id}',
+    () => TomSecretsRealmHeadLog.open(directory, realm.client, realm.id),
+  );
+
+  Future<Map<String, Object?>> _treeHead(TomSecretsRealmRecord realm) =>
+      _log(realm).treeHead(keys.identity, server, _now);
+
+  /// `store.log.proof {from?, to?, leaves?}`: the consistency proof from
+  /// `from` leaves to `to` (default the log's size) and the audit path of
+  /// each of `leaves` (hex leaf hashes) in the tree of `to` leaves; a leaf
+  /// the log does not hold has none.
+  Future<Map<String, Object?>> _logProof(
+    TomSecretsRealmRecord realm,
+    Map<String, Object?> body,
+  ) async {
+    final log = _log(realm);
+    final to = body['to'] is int ? body['to']! as int : log.size;
+    final from = body['from'] is int ? body['from']! as int : 0;
+    if (to < 0 || to > log.size || from < 0 || from > to) {
+      throw _malformed('size', 'from and to within the log, from <= to');
+    }
+    return {
+      'op': 'store.log',
+      'sth': await _treeHead(realm),
+      'consistency': log.consistency(from, to),
+      'inclusion': [
+        for (final leaf in (body['leaves'] as List? ?? const []))
+          ?log.inclusion('$leaf', to),
+      ],
+    };
+  }
+
+  /// `store.heads.put {heads[]}`: signed heads devices of the realm took
+  /// (gossip, protocol.md 6.21), each checked (this server, this realm, a
+  /// device of the realm, its signatures) and appended to the head log;
+  /// answered with the log's tree head and their audit paths.
+  Future<Map<String, Object?>> _putHeads(
+    TomSecretsStoreSession s,
+    TomSecretsRealmRecord realm,
+    Map<String, Object?> body,
+  ) async {
+    final heads = body['heads'];
+    if (heads is! List || heads.length > 256) {
+      throw _malformed('heads', 'at most 256 signed heads');
+    }
+    final log = _log(realm);
+    final leaves = <String>[];
+    for (final h in heads) {
+      if (h is! Map) throw _malformed('heads', 'signed heads');
+      final head = h.cast<String, Object?>();
+      if (head['server'] != server ||
+          head['client'] != realm.client ||
+          head['realm'] != realm.id ||
+          head['vault'] is! String ||
+          !tomSecretsIsVaultPath(head['vault']! as String)) {
+        throw _malformed('heads', 'a head of another server or realm');
+      }
+      final device = '${head['device']}';
+      final keyId = _keyIdOf(head);
+      final key = keyId == null
+          ? null
+          : _listedKey(realm, device, keyId) ??
+                _adminKey(tenancy.clients[realm.client]!, device, keyId);
+      if (key == null ||
+          !await tomSecretsStoreSignedBy(
+            TomSecretsStoreLabels.head,
+            head,
+            key,
+          )) {
+        throw _denied('bad_signature', 'a head does not verify');
+      }
+      final leaf = tomSecretsHeadLeaf(head);
+      log.append(leaf);
+      leaves.add(leaf);
+    }
+    return {
+      'op': 'store.log',
+      'sth': await _treeHead(realm),
+      'consistency': <String>[],
+      'inclusion': [for (final l in leaves) ?log.inclusion(l, log.size)],
+    };
+  }
+
+  /// The key id a signed object's signatures name, or null.
+  static String? _keyIdOf(Map<String, Object?> object) {
+    final sigs = object['signatures'];
+    if (sigs is Map && sigs['keyId'] is String) return sigs['keyId']! as String;
+    if (sigs is List) {
+      for (final s in sigs) {
+        if (s is Map && s['keyId'] is String) return s['keyId']! as String;
+      }
+    }
+    return null;
   }
 
   /// **[D]** Remembers an outside write of [blob] to [vault] in the
@@ -898,6 +1005,17 @@ final class TomSecretsStoreService {
       throw _denied('stale_base', 'the vault moved on: fetch and merge');
     }
     if (upload.existsSync()) upload.deleteSync();
+    // The write record is its writer's signed head of the version it
+    // wrote: into the head log (protocol.md 6.21).
+    _log(realm).append(
+      tomSecretsHeadLeaf({
+        ...record,
+        'server': server,
+        'client': s.client,
+        'realm': s.realm,
+        'vault': vault,
+      }),
+    );
     return {
       'op': 'store.written',
       'vault': vault,

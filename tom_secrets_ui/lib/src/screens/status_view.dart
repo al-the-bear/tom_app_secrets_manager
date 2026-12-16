@@ -202,7 +202,20 @@ class TomSecretsStatusView extends TomStatelessWidget {
                   leading: Icon(
                     s.isOffline ? Icons.cloud_off : Icons.cloud_done,
                   ),
-                  trailing: s.rolledBack
+                  trailing: c.splitViewOf(s.name) != null
+                      ? TomFilledButton(
+                          tomId: 'status.vaults.splitViewButton',
+                          tonal: true,
+                          key: Key('tsm-status-split-view-${s.name}'),
+                          onPressed: actions.trigger(
+                            'status.vaults.splitViewButton',
+                            () => tomSecretsShowSplitViewQuestion(
+                              context,
+                              s.name,
+                            ),
+                          ),
+                        )
+                      : s.rolledBack
                       ? TomFilledButton(
                           tomId: 'status.vaults.rolledBackButton',
                           tonal: true,

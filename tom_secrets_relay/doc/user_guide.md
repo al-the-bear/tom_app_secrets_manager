@@ -593,6 +593,7 @@ the storage directory. Redemptions are limited per address
 | `clients/<client>/realms/<realm>/` | a `local` realm: `blobs/<sha256>` and `index/<vault>.json`, the last `store.keepVersions` versions |
 | `uploads/` | files uploaded for a write not yet made, removed after an hour |
 | `removed/` | `local` realms removed without `purge`, kept for you to delete |
+| `logs/<client>/<realm>.json` | each realm's head log: the leaf hashes of the write records and device-signed heads it accepted, append-only |
 
 A `github` realm keeps its vaults in its repository (in the folder its
 repository names, else `tsm/`), each write one commit with the vault file
@@ -740,6 +741,26 @@ server at all at its admission:
 A request that is used, expired or revoked is refused; importing the
 same file again is refused, as the invitation is used.
 
+## The head log
+
+Every realm has a **head log** (protocol.md 6.21): an append-only Merkle
+tree as Certificate Transparency builds it, over every write record the
+server accepted and every head a device signed and handed over
+(`store.heads.put`). The server signs its **tree head** (size, root, time)
+with its identity key after every append and at least every minute, and
+answers it with every head and every proof (`store.log.proof`: the
+consistency path between two sizes, the audit path of each head).
+
+Devices check it at every fetch and compare what they saw over their
+approval links. A server that shows two devices different heads of one
+vault, or rewrites its log, is found: the devices stop writing the vault
+(`split_view`) until their user keeps one head. Nothing is to configure;
+the log is kept in `logs/<client>/<realm>.json` under the storage
+directory and goes into its backups with the rest. Do not edit or prune
+it: a log that lost or changed a leaf no longer proves consistency with
+the tree heads devices verified, and every device of the realm stops
+writing.
+
 ## Vaults in object storage
 
 A tsm server in a cloud (S2, S3) or a client's MinIO (S4, S5) keeps its
@@ -868,7 +889,11 @@ holds the clients, realms, device lists and invitations it read at its
 start: give the instances the same storage directory (a shared volume),
 send owner and client-admin requests to one of them and restart the others
 after a change, and keep a device on the instance that opened its session
-(session affinity at the load balancer).
+(session affinity at the load balancer). The head log (above) is kept per
+instance too: two instances serving the devices of one realm keep two
+logs, which the devices take for a forked server and stop writing
+(`split_view`). Until the log moves into the shared database, let one
+instance serve each realm.
 
 What the cloud provider sees is in the security model's
 [Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).
@@ -1044,9 +1069,10 @@ vaults for clients. Its store and administration are built (the store
 section above), and so are invitations and the reach modes R3 (the
 outbound tunnel) and R5 (offline admission), described in the next
 section, the `object` storage and the owner-key options K3 and K4
-(above); R4 (a third-party tunnel), backups as files and the head log
-are specified and not built yet. The protocol document's sections 6.16 to
-6.26 describe them, and the security model compares the options in
+(above), and the head log (above); R4 (a third-party tunnel) and
+backups as files are specified and not built yet. The protocol document's
+sections 6.16 to 6.26 describe them, and the security model compares
+the options in
 [Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).
 Read it to plan a deployment; the commands will follow the description.
 

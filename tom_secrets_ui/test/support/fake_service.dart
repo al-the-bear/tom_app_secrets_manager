@@ -338,6 +338,12 @@ final class FakeService implements TomSecretsAdminChannel {
   /// The answers `history.resolve` got.
   final List<Map<String, Object?>> resolutions = [];
 
+  /// **[D]** The open split views `status` reports (protocol.md 6.21).
+  final List<Map<String, Object?>> splitViews = [];
+
+  /// The `splitView.resolve` requests it got.
+  final List<Map<String, Object?>> splitResolutions = [];
+
   /// GitHub's branch of [name] is force-pushed to [head] with [file]: the
   /// next save is refused as rewritten.
   void forcePush(String name, Uint8List file, String head) => store(name)
@@ -515,8 +521,30 @@ final class FakeService implements TomSecretsAdminChannel {
                 },
           ],
           if (!locked) 'links': links,
+          if (!locked && splitViews.isNotEmpty) 'splitViews': splitViews,
           if (!locked && keepsUnwritten) 'keepsUnwritten': true,
         };
+      case 'splitView.resolve':
+        _unlocked();
+        splitResolutions.add(args);
+        final ended = [
+          for (final v in splitViews)
+            if (v['store'] == args['store'] ||
+                (v['stores'] as List? ?? const []).contains(args['store']))
+              v,
+        ];
+        if (ended.isEmpty) {
+          throw TomSecretsAdminException(
+            'not_found',
+            'no split view',
+            details: {'reason': 'split_view'},
+          );
+        }
+        for (final v in ended) {
+          splitViews.remove(v);
+          emit({'op': 'split_view', ...v, 'resolved': true});
+        }
+        return {'op': 'ok', 'store': args['store'], 'revision': 'f' * 64};
       case 'unlock':
         if (args['password'] != masterPassword) {
           throw TomSecretsAdminException(

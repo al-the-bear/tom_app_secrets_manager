@@ -577,6 +577,9 @@ class _VaultHeader extends TomStatelessWidget {
     final offline = (state?.isOffline ?? false) || (state?.keyChanged ?? false);
     final rewritten = state?.rewrittenHead != null;
     final rolledBack = state?.rolledBack ?? false;
+    final splitView =
+        context.watch<TomSecretsServiceConnection>().splitViewOf(vault.store) !=
+        null;
 
     Future<void> newGroup() async {
       final name = await _ask(
@@ -637,7 +640,13 @@ class _VaultHeader extends TomStatelessWidget {
         vault.store,
         style: const TextStyle(fontWeight: FontWeight.w600),
       ),
-      subtitle: rolledBack
+      subtitle: splitView
+          ? TomText(
+              tomId: 'vaults.tree.splitViewText',
+              key: Key('tsm-split-view-${vault.store}'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            )
+          : rolledBack
           ? TomText(
               tomId: 'vaults.tree.rolledBackText',
               key: Key('tsm-rolled-back-${vault.store}'),
@@ -681,6 +690,11 @@ class _VaultHeader extends TomStatelessWidget {
               actions.trigger(
                 'vaults.vaultMenu.rewrittenMenuItem',
                 () => tomSecretsShowRewrittenQuestion(context, vault.store),
+              )();
+            case 'split-view':
+              actions.trigger(
+                'vaults.vaultMenu.splitViewMenuItem',
+                () => tomSecretsShowSplitViewQuestion(context, vault.store),
               )();
             case 'rolled-back':
               actions.trigger(
@@ -772,6 +786,12 @@ class _VaultHeader extends TomStatelessWidget {
                 tomId: 'vaults.vaultMenu.rewrittenMenuItem',
                 value: 'rewritten',
                 child: TomText(tomId: 'vaults.vaultMenu.rewrittenMenuItem'),
+              ),
+            if (splitView)
+              TomPopupMenuItem(
+                tomId: 'vaults.vaultMenu.splitViewMenuItem',
+                value: 'split-view',
+                child: TomText(tomId: 'vaults.vaultMenu.splitViewMenuItem'),
               ),
             if (rolledBack)
               TomPopupMenuItem(

@@ -545,6 +545,41 @@ void main() {
     },
   );
 
+  test('a split view this phone found is kept in its preferences, named in '
+      'status, and resolved only for a store on a tsm server '
+      '(protocol.md 6.21)', () async {
+    final preferences = TomSecretsMemoryPreferences();
+    final book = TomSecretsHeadBook()
+      ..raise('${'9e' * 32}/acme/main', '*', 'inconsistent', const []);
+    await preferences.write(
+      TomSecretsMobileKeys.headBook,
+      jsonEncode(book.toJson()),
+    );
+    final phone = TomSecretsMobileEngine(
+      primaryLocator: demoPrimary,
+      device: 'demo-phone',
+      platform: 'ios',
+      keychain: keychain,
+      preferences: preferences,
+      httpClient: server.client,
+      githubBaseUrl: FakeGitHubServer.baseUrl,
+      quickUnlockKdf: const TomSecretsPinKdf(memoryKiB: 256, iterations: 1),
+    );
+    addTearDown(phone.close);
+    expect((await phone.request('status'))['splitViews'], isNull);
+    await phone.request('unlock', {'password': demoPassword});
+    final split =
+        ((await phone.request('status'))['splitViews']! as List).single as Map;
+    expect(split['vault'], '*');
+    expect(split['serverRealm'], 'main');
+    expect(split['reason'], 'inconsistent');
+    expect(split['stores'], isEmpty);
+    await expectLater(
+      phone.request('splitView.resolve', {'store': 'team'}),
+      throwsA(refused('not_found', 'store')),
+    );
+  });
+
   test('a server-only realm the primary records is reached through its '
       'server, the phone\'s own GitHub token unused; the record kept in the '
       'keychain for the next unlock (protocol.md 6.20)', () async {

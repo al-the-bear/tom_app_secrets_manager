@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0
+
+- The head log of every realm (protocol.md 6.21): every write record and
+  every device-signed head the server accepts (`store.heads.put`, the
+  signer listed in the vault's device list) appended once to an
+  append-only Merkle tree (RFC 6962) kept in `logs/<client>/<realm>.json`;
+  its tree head signed with the identity key after every append and at
+  least every minute, answered with every head (`store.heads` `sth`);
+  `store.log.proof` answers the consistency path between two sizes and the
+  audit path of each leaf asked.
+
 ## 0.10.0
 
 - GitHub realms, adoption and migration (protocol.md 6.20):

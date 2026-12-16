@@ -4,7 +4,7 @@ description: >-
   application carrying pairing rendezvous, approval links and mailboxes of
   age packages between devices, seeing only ciphertext. License: BSD-3-Clause.
 publish_to: none
-version: 0.10.0
+version: 0.11.0
 repository: https://github.com/al-the-bear/tom_app_secrets_manager
 
 environment:
@@ -29,7 +29,7 @@ dependencies:
   tom_reflection: ^1.0.2
   # The recipient proof: a nonce encrypted to the member's hybrid key. No
   # vault format (the relay imports no KDBX).
-  tom_secrets_age: ^0.3.1
+  tom_secrets_age: ^0.3.2
   crypto: ^3.0.6
   # [D] The store (protocol.md 6.16-6.18): the composite identity and owner
   # keys, AES-GCM of the secret store, the GitHub realms' backend and token

@@ -205,6 +205,7 @@ class TomSecretsServiceConnection extends ChangeNotifier {
   final Map<String, Map<String, Object?>> _changeOutcomes = {};
   final Map<String, Map<String, Object?>> _compromised = {};
   final Map<String, Map<String, Object?>> _expiring = {};
+  final Map<String, Map<String, Object?>> _splitViews = {};
   final List<TomSecretsProposal> _proposals = [];
   int _nextProposal = 1;
   Map<String, Object?> _report = const {};
@@ -335,6 +336,30 @@ class TomSecretsServiceConnection extends ChangeNotifier {
   Map<String, Map<String, Object?>> get expiringKeys =>
       Map.unmodifiable(_expiring);
 
+  /// **[D]** The open split views of tsm server vaults (protocol.md 6.21):
+  /// `status.splitViews`, kept current by the `split_view` events.
+  List<Map<String, Object?>> get splitViews =>
+      List.unmodifiable(_splitViews.values);
+
+  /// **[D]** The open split view that stops writes to [store] (its vault's,
+  /// else its realm's), or null.
+  Map<String, Object?>? splitViewOf(String store) =>
+      _splitViews.values.where((s) => s['store'] == store).firstOrNull ??
+      _splitViews.values
+          .where((s) => (s['stores'] as List? ?? const []).contains(store))
+          .firstOrNull;
+
+  static String _splitKey(Map<String, Object?> s) =>
+      '${s['server']}/${s['client']}/${s['serverRealm']}/${s['vault']}';
+
+  /// **[D]** Ends the split view of [store] (`splitView.resolve`): the head
+  /// with the blob [keep] is written over every other, or without it the
+  /// copy this device verified last. Throws `TomSecretsAdminException`.
+  Future<void> resolveSplitView(String store, {String? keep}) async {
+    await request('splitView.resolve', {'store': store, 'keep': ?keep});
+    await refreshStatus();
+  }
+
   /// Whether a client waits for an unlock.
   bool get unlockNeeded => _unlockNeeded;
 
@@ -344,6 +369,7 @@ class TomSecretsServiceConnection extends ChangeNotifier {
       _unlockNeeded ||
       _approvals.isNotEmpty ||
       _expiring.isNotEmpty ||
+      _splitViews.isNotEmpty ||
       _stores.values.any((s) => s.rolledBack);
 
   /// The service's events, after the connection's own handling.
@@ -704,6 +730,12 @@ class TomSecretsServiceConnection extends ChangeNotifier {
         for (final k in (report['expiring'] as List? ?? const []).cast<Map>())
           MapEntry(k['key'] as String, k.cast<String, Object?>()),
       ]);
+    _splitViews
+      ..clear()
+      ..addEntries([
+        for (final s in (report['splitViews'] as List? ?? const []).cast<Map>())
+          MapEntry(_splitKey(s.cast()), s.cast<String, Object?>()),
+      ]);
     notifyListeners();
     if (_locked) {
       _devicesPinned = false;
@@ -850,6 +882,22 @@ class TomSecretsServiceConnection extends ChangeNotifier {
       case 'store_state':
         final state = TomSecretsStoreState.fromWire(event);
         _stores[state.name] = state;
+        notifyListeners();
+      case 'split_view':
+        final key = _splitKey(event);
+        if (event['resolved'] == true) {
+          _splitViews.remove(key);
+          // Resolving a vault's split view ends its realm's too.
+          _splitViews.removeWhere(
+            (_, s) =>
+                s['vault'] == '*' &&
+                s['server'] == event['server'] &&
+                s['client'] == event['client'] &&
+                s['serverRealm'] == event['serverRealm'],
+          );
+        } else {
+          _splitViews[key] = {...event}..remove('op');
+        }
         notifyListeners();
       case 'key_expiry':
         final key = event['key'];

@@ -4,7 +4,8 @@
 /// The force-push question (part-stores; protocol.md 6.4): a vault's branch
 /// on GitHub was rewritten without a compaction, so the service refused a
 /// save and waits for the user's choice — follow the rewritten branch, or
-/// merge this copy over it.
+/// merge this copy over it. The rolled-back question (6.8), and **[D]** the
+/// split-view question (6.21): a tsm server showed devices different heads.
 library;
 
 import 'package:flutter/material.dart';
@@ -326,6 +327,165 @@ class _RolledBackDialogState extends TomState<_RolledBackDialog> {
               : _actions.trigger(
                   'rewritten.rolledBack.keepButton',
                   () => _answer(keepLocal: true),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// **[D]** Shows the split view that stops writes to [store] (protocol.md
+/// 6.21): the heads the tsm server showed this device and the others, each
+/// with its device, version and blob, and lets the user keep one of them or
+/// this device's copy, which is written over every other as a new version.
+Future<void> tomSecretsShowSplitViewQuestion(
+  BuildContext context,
+  String store,
+) {
+  final connection = context.read<TomSecretsServiceConnection>();
+  return TomDialogs.showDialog<void>(
+    context: context,
+    builder: (_) => _SplitViewDialog(store: store, connection: connection),
+  );
+}
+
+class _SplitViewDialog extends TomStatefulWidget {
+  _SplitViewDialog({required this.store, required this.connection});
+
+  final String store;
+  final TomSecretsServiceConnection connection;
+
+  @override
+  State<_SplitViewDialog> createState() => _SplitViewDialogState();
+}
+
+class _SplitViewDialogState extends TomState<_SplitViewDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
+  bool _sending = false;
+  TomSecretsTextRef? _error;
+
+  static String? _short(Object? hex) =>
+      hex is String && hex.length > 12 ? hex.substring(0, 12) : hex as String?;
+
+  Future<void> _keep(String? blob) async {
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      await widget.connection.resolveSplitView(widget.store, keep: blob);
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      Navigator.of(context).pop();
+      messenger?.showSnackBar(
+        TomSnackBar(
+          tomId: 'rewritten.splitView.keptMessage',
+          scope: widget.constructionScope,
+          params: {'store': widget.store},
+        ),
+      );
+    } on TomSecretsAdminException catch (e) {
+      if (mounted) {
+        setState(() {
+          _sending = false;
+          _error = tomSecretsDescribeAdminError(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget buildContent(BuildContext context) {
+    final theme = Theme.of(context);
+    final split = widget.connection.splitViewOf(widget.store);
+    final realmWide = split?['vault'] == '*';
+    final held = split?['held'] as String?;
+    final heads = (split?['heads'] as List? ?? const []).cast<Map>();
+    return TomAlertDialog(
+      tomId: 'rewritten.splitView.questionDialog',
+      params: {'store': widget.store},
+      key: const Key('tsm-split-view-question'),
+      content: SizedBox(
+        width: 560,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TomText(
+                tomId: 'rewritten.splitView.explanationText',
+                params: {
+                  'store': widget.store,
+                  'realm': realmWide,
+                  'serverRealm': split?['serverRealm'],
+                  'reason': split?['reason'],
+                },
+              ),
+              SizedBox(height: TomSecretsSpacing.m),
+              TomText(
+                tomId: 'rewritten.splitView.headsTitleText',
+                style: theme.textTheme.titleSmall,
+              ),
+              for (final (i, h) in heads.indexed)
+                ListTile(
+                  key: Key('tsm-split-view-head-$i'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: TomText(
+                    tomId: 'rewritten.splitView.headText',
+                    params: {
+                      'device': h['device'],
+                      'writer': h['writer'],
+                      'version': h['version'],
+                      'blob': _short(h['blob']),
+                      'size': h['size'],
+                      'root': _short(h['root']),
+                      'time': h['time'] ?? h['written'],
+                      'held': h['blob'] != null && h['blob'] == held,
+                    },
+                  ),
+                  trailing: realmWide || h['blob'] is! String
+                      ? null
+                      : TomTextButton(
+                          tomId: 'rewritten.splitView.keepHeadButton',
+                          key: Key('tsm-split-view-keep-$i'),
+                          onPressed: _sending
+                              ? null
+                              : _actions.trigger(
+                                  'rewritten.splitView.keepHeadButton',
+                                  () => _keep(h['blob']! as String),
+                                ),
+                        ),
+                ),
+              SizedBox(height: TomSecretsSpacing.s),
+              TomText(tomId: 'rewritten.splitView.keepOwnText'),
+              if (_error != null)
+                Padding(
+                  padding: EdgeInsets.only(top: TomSecretsSpacing.s),
+                  child: TomSecretsErrorText(tomSecretsText(_error!)),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TomTextButton(
+          tomId: 'rewritten.splitView.laterButton',
+          onPressed: _sending
+              ? null
+              : _actions.trigger(
+                  'rewritten.splitView.laterButton',
+                  () => Navigator.of(context).pop(),
+                ),
+        ),
+        TomFilledButton(
+          tomId: 'rewritten.splitView.keepOwnButton',
+          key: const Key('tsm-split-view-keep-own'),
+          onPressed: _sending || split == null
+              ? null
+              : _actions.trigger(
+                  'rewritten.splitView.keepOwnButton',
+                  () => _keep(null),
                 ),
         ),
       ],
