@@ -117,7 +117,11 @@ terminates TLS and forwards the WebSockets; it trusts `X-Forwarded-For`
 only from the addresses in `relay.trustedProxies` (the loopback by
 default; in a container, the address the proxy's requests arrive from).
 Nameplates and channels live in memory; the mailbox in the storage
-directory, one file per item with a JSON index per recipient. The
+directory, one file per item with a JSON index per recipient. The store's
+tenancy is in a SQL database (`database:`): a SQLite file in the storage
+directory by default, a MariaDB or PostgreSQL database shared by several
+instances; an older server's `tenancy.json` and `secrets.json` are taken
+in at the first start. The
 framework's resource-key protection is on: only the relay's routes, all
 public, are served.
 
@@ -160,11 +164,21 @@ the proxy's requests arrive from inside the container instead.
   the classes of packages without a segment. A change to the implementation
   alone needs no regeneration. `buildkit :reflectiongenerator --check`
   verifies it and writes nothing.
+- The store's tables are `tom_secrets_relay_api`'s annotated entities and
+  the migration tree `migrations/` (canonical, MariaDB's spelling).
+  `migrations_postgresql/`, `migrations_sqlite/` and
+  `lib/src/store/store_migrations.g.dart` (all three embedded in the
+  server) are generated from it: after changing `migrations/`, run
+  `dart run tool/generate_migrations.dart`; `test/store_database_test.dart`
+  fails while they are behind.
 - The tests (`testkit :test`) start the relay in the test's process:
   pairing, links, the mailbox with the proof, both modes, the filters and
   the blocks; with two real secrets services, the approval link through
   the relay, and a share put by a service's `relay.put` into members'
-  mailboxes and read there with their keys.
+  mailboxes and read there with their keys. The store runs on SQLite;
+  `tom_secrets_build/ci.sh :object` runs the store tests on PostgreSQL and
+  the object storage against MinIO, two server instances as processes of
+  their own on one database and one bucket.
 
 ## Licence
 

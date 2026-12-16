@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- The store's tables as annotated entities: `TomSecretsRealmRow`
+  (`tsm_realm`), `TomSecretsDeviceListRow` (`tsm_device_list`),
+  `TomSecretsInvitationRow` (`tsm_invitation`), tenant tables of the
+  data source `tsm_store`; the configuration's `database` section.
+
 ## 0.1.0
 
 - The tsm server's annotated classes moved out of `tom_secrets_relay`: the

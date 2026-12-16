@@ -96,6 +96,19 @@ keys:
   # kmsAlgorithm: RSA-OAEP-256  # Azure; A256KW on a Managed HSM
 
 # [D] Where the store keeps its keys, tenancy, secret store and realms.
+# [D] The store's database (protocol.md 6.24): the clients (tenants), realms,
+# device lists, invitations, used nonces and the secret store. Default: the
+# SQLite file store.sqlite in the store's directory, for one instance;
+# several instances share a MariaDB or PostgreSQL database.
+database:
+  # type: postgresql            # sqlite (default), mariadb, postgresql
+  # host: db.example.org        # example, not a default
+  # port: 5432
+  # databaseName: tsm_store
+  # username: tsm_server
+  # password: <its password>
+  # sslMode: require            # PostgreSQL: disable, require, verifyFull
+
 storage:
   # directory: /srv/tsm/store   # default: <relay.storage>/store
   # [D] The server's bucket for `object` realms (protocol.md 6.24): S3,

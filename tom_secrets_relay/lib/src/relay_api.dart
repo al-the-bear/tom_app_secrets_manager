@@ -41,6 +41,7 @@ import 'mailbox.dart';
 import 'relay_state.dart';
 import 'rendezvous.dart';
 import 'store/store_service.dart';
+import 'store/tenancy.dart' show TomSecretsTenancyMovedException;
 
 /// The relay's API over a [TomSecretsRelayState].
 @tomReflector
@@ -307,6 +308,14 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
       return _json(answer);
     } on TomSecretsStoreError catch (e) {
       return _json(e.toJson(), status: e.status);
+    } on TomSecretsTenancyMovedException catch (e) {
+      final error = TomSecretsStoreError(
+        503,
+        'unavailable',
+        '$e',
+        reason: 'retry',
+      );
+      return _json(error.toJson(), status: error.status);
     } on TomSecretsRelayRefused catch (e) {
       return Response(
         e.status,
@@ -343,7 +352,7 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
     }
   }
 
-  TomSecretsStoreSession _session(Request request) {
+  Future<TomSecretsStoreSession> _session(Request request) {
     final h = request.headers['authorization'];
     final m = h == null ? null : RegExp(r'^\s*Tsm\s+(\S+)\s*$').firstMatch(h);
     return _store.session(m?.group(1));
@@ -422,7 +431,7 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
   Future<Response> storeOps(Request request) => _storeAnswer(() async {
     final body = await _jsonBody(request);
     if (body['op'] == 'store.signed') return _store.op(null, body);
-    final session = _session(request);
+    final session = await _session(request);
     await _limitSession(session);
     return _store.op(session, body);
   });
@@ -434,7 +443,7 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
     String realm,
     String blob,
   ) => _storeAnswer(() async {
-    final session = _session(request);
+    final session = await _session(request);
     await _limitSession(session);
     final bytes = await _readBody(request, _store.config.maxBlobBytes);
     await _store.putBlob(session, client, realm, blob, bytes);
@@ -448,7 +457,7 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
     String realm,
     String blob,
   ) => _storeAnswer(() async {
-    final session = _session(request);
+    final session = await _session(request);
     await _limitSession(session);
     if (request.headers['if-none-match'] == '"$blob"') {
       // Why: a blob's name is its hash; the client holds this blob.

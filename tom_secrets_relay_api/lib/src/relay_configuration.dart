@@ -4,7 +4,7 @@
 /// The tsm server's configuration class: `tom_core_server`'s keys (`port`,
 /// `host`, `logLevel`, ...) from the configuration file, the environment and
 /// the arguments, and the server's own sections as read (`relay:`, `store:`,
-/// `owner:`, `storage:`, `tunnel:`, `keys:`). The sections are
+/// `owner:`, `storage:`, `tunnel:`, `keys:`, `database:`). The sections are
 /// parsed into settings by `tom_secrets_relay` (`relaySettings`,
 /// `storeSettings`), which holds their types.
 library;
@@ -48,6 +48,11 @@ class TomSecretsRelayServerConfiguration extends TomBaseServerConfiguration {
   /// 6.26, K4).
   Map<String, dynamic> keys = {};
 
+  /// **[D]** The `database:` section of the configuration file, as read:
+  /// the SQL data source of the store's tenancy (SQLite by default; MariaDB
+  /// or PostgreSQL for several instances, protocol.md 6.24).
+  Map<String, dynamic> database = {};
+
   /// The relay's own sections of the configuration file.
   static const Set<String> relaySections = {
     'relay',
@@ -56,6 +61,7 @@ class TomSecretsRelayServerConfiguration extends TomBaseServerConfiguration {
     'storage',
     'tunnel',
     'keys',
+    'database',
   };
 
   @override

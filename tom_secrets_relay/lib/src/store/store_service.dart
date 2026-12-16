@@ -33,6 +33,7 @@ import 'realm_storage.dart';
 import 'secret_store.dart';
 import 'server_keys.dart';
 import 'store_config.dart';
+import 'store_database.dart';
 import 'tenancy.dart';
 
 /// A refused store or owner request: an `error` message of section 10.
@@ -106,7 +107,86 @@ final class TomSecretsStoreSession {
     required this.keyId,
     required this.admin,
     required this.expires,
+    required this.realmCreated,
+    required this.generation,
   });
+
+  /// The session a [token] carries, or null when it is not one this
+  /// server made with [key] (protocol.md 6.17: a token is the session's
+  /// fields under an HMAC keyed from the server's identity key, so every
+  /// instance of the server reads it without a shared table).
+  static TomSecretsStoreSession? read(String token, Uint8List key) {
+    final dot = token.indexOf('.');
+    if (dot <= 0) return null;
+    try {
+      final body = base64Url.decode(
+        base64Url.normalize(token.substring(0, dot)),
+      );
+      final mac = base64Url.decode(
+        base64Url.normalize(token.substring(dot + 1)),
+      );
+      if (!tomSecretsConstantTimeEqual(
+        mac,
+        tomSecretsHmacSha256(key, [..._tokenLabel, ...body]),
+      )) {
+        return null;
+      }
+      final j = (jsonDecode(utf8.decode(body)) as Map).cast<String, Object?>();
+      return TomSecretsStoreSession._(
+        token: token,
+        client: j['c']! as String,
+        realm: j['r']! as String,
+        device: j['d']! as String,
+        keyId: j['k']! as String,
+        admin: j['a'] == true,
+        expires: DateTime.fromMillisecondsSinceEpoch(
+          (j['e']! as num).toInt(),
+          isUtc: true,
+        ),
+        realmCreated: DateTime.fromMillisecondsSinceEpoch(
+          (j['rc']! as num).toInt(),
+          isUtc: true,
+        ),
+        generation: (j['g']! as num).toInt(),
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  static final List<int> _tokenLabel = utf8.encode('tsm-store-session-v1\n');
+
+  /// The token for a session of these fields, made with [key]; [nonce]
+  /// makes two sessions of one device differ.
+  static String issue({
+    required Uint8List key,
+    required String client,
+    required String realm,
+    required String device,
+    required String keyId,
+    required bool admin,
+    required DateTime expires,
+    required DateTime realmCreated,
+    required int generation,
+    required String nonce,
+  }) {
+    final body = utf8.encode(
+      jsonEncode({
+        'c': client,
+        'r': realm,
+        'd': device,
+        'k': keyId,
+        'a': admin,
+        'e': expires.millisecondsSinceEpoch,
+        'rc': realmCreated.millisecondsSinceEpoch,
+        'g': generation,
+        'n': nonce,
+      }),
+    );
+    final mac = tomSecretsHmacSha256(key, [..._tokenLabel, ...body]);
+    String b64(List<int> b) => base64Url.encode(b).replaceAll('=', '');
+    return '${b64(body)}.${b64(mac)}';
+  }
 
   /// The bearer token.
   final String token;
@@ -128,6 +208,13 @@ final class TomSecretsStoreSession {
 
   /// When it ends.
   final DateTime expires;
+
+  /// The realm's creation and storage generation it was made for: a realm
+  /// removed and made again, or moved to another storage, ends it.
+  final DateTime realmCreated;
+
+  /// See [realmCreated].
+  final int generation;
 }
 
 /// Builds the GitHub backend of a realm from its token.
@@ -183,25 +270,62 @@ final class TomSecretsStoreService {
       wrapper: kms == null ? null : TomSecretsKeyWrapper.of(kms, env),
     );
     if (keys.ownerSetNote case final note?) (warn ?? (_) {})(note);
-    final secrets = TomSecretsServerSecretStore.of(
-      keys,
-      File(p.join(directory, 'secrets.json')),
-    );
+    // The tenancy, the secrets and the nonces: the SQL data source
+    // (`database:`, a SQLite file here by default), migrated at each start;
+    // what an older server kept in files is taken in once (protocol.md
+    // 6.24).
+    final TomSecretsStoreDatabase database;
+    try {
+      database = await TomSecretsStoreDatabase.open(config.database, directory);
+    } on Object {
+      keys.dispose();
+      rethrow;
+    }
+    final secrets = TomSecretsServerSecretStore.of(keys, database);
+    final TomSecretsTenancy tenancy;
+    try {
+      final migratedSecrets = await TomSecretsServerSecretStore.migrateFile(
+        File(p.join(directory, 'secrets.json')),
+        database,
+      );
+      tenancy = await TomSecretsTenancy.open(database);
+      final migratedClients = await tenancy.migrateFile(
+        File(p.join(directory, 'tenancy.json')),
+      );
+      if (migratedSecrets > 0 || migratedClients > 0) {
+        (warn ?? (_) {})(
+          'store: tenancy.json and secrets.json taken into the database '
+          '($migratedClients clients, $migratedSecrets secrets); kept as '
+          '*.migrated',
+        );
+      }
+    } on Object {
+      await database.close();
+      keys.dispose();
+      rethrow;
+    }
     final object = config.object;
     // A bucket that is missing or refuses the credentials stops the start
     // with what to do (TomSecretsObjectStorageException).
-    final objectStore = object == null
-        ? null
-        : await tomSecretsOpenObjectStore(
-            object,
-            secrets,
-            environment: env,
-            warn: warn,
-          );
+    final TomS3BlobStore? objectStore;
+    try {
+      objectStore = object == null
+          ? null
+          : await tomSecretsOpenObjectStore(
+              object,
+              secrets,
+              environment: env,
+              warn: warn,
+            );
+    } on Object {
+      await database.close();
+      keys.dispose();
+      rethrow;
+    }
     return TomSecretsStoreService._(
       config,
       keys,
-      TomSecretsTenancy.load(File(p.join(directory, 'tenancy.json'))),
+      tenancy,
       secrets,
       directory,
       github,
@@ -214,6 +338,13 @@ final class TomSecretsStoreService {
         File(p.join(directory, tomSecretsOwnerProposalsFile)),
       ),
     );
+  }
+
+  /// Closes it: the database closed, the keys wiped.
+  Future<void> close() async {
+    await objectStore?.close();
+    await tenancy.database.close();
+    keys.dispose();
   }
 
   /// The settings.
@@ -253,9 +384,10 @@ final class TomSecretsStoreService {
   final DateTime Function() _clock;
   final _random = Random.secure();
 
-  final Map<String, ({String clientNonce, DateTime expires})> _nonces = {};
-  final Map<String, TomSecretsStoreSession> _sessions = {};
-  final Map<String, DateTime> _requestNonces = {};
+  /// The key the session tokens are made with.
+  late final Uint8List _sessionKey = keys.identity.derive(
+    'tsm-store-session-v1',
+  );
   final Map<String, Future<void>> _locks = {};
 
   /// The server identity key's fingerprint, the `server` of every store
@@ -263,9 +395,6 @@ final class TomSecretsStoreService {
   String get server => keys.identity.fingerprint;
 
   DateTime get _now => _clock().toUtc();
-
-  String _randomBase64(int n) =>
-      base64.encode([for (var i = 0; i < n; i++) _random.nextInt(256)]);
 
   String _randomToken() => base64Url
       .encode([for (var i = 0; i < 32; i++) _random.nextInt(256)])
@@ -325,12 +454,15 @@ final class TomSecretsStoreService {
     if (client.length != 32) {
       throw _malformed('clientNonce', 'clientNonce: 32 bytes, base64url');
     }
-    final nonce = _randomBase64(32);
     final time = _now.toIso8601String().replaceFirst(RegExp(r'\.\d+'), '');
     final clientB64 = base64.encode(client);
-    _nonces[nonce] = (
-      clientNonce: clientB64,
-      expires: _now.add(config.challengeLifetime),
+    final nonce = base64.encode([
+      for (var i = 0; i < 32; i++) _random.nextInt(256),
+    ]);
+    // In the database, so the auth may come to any instance.
+    await tenancy.database.offerNonce(
+      'challenge:$nonce|$clientB64',
+      _now.add(config.challengeLifetime),
     );
     final message = BytesBuilder()
       ..add(client)
@@ -356,13 +488,16 @@ final class TomSecretsStoreService {
       throw _malformed('op', 'a store.auth is expected');
     }
     final nonce = body['nonce'];
-    final held = nonce is String ? _nonces.remove(nonce) : null;
-    if (held == null || held.expires.isBefore(_now)) {
+    // Single use on every instance: the first to take it removes it. A
+    // challenge made for another clientNonce is not found.
+    if (nonce is! String ||
+        !await tenancy.database.takeNonce(
+          'challenge:$nonce|${body['clientNonce']}',
+          _now,
+        )) {
       throw _denied('nonce', 'the challenge is unknown, used or expired');
     }
-    if (body['clientNonce'] != held.clientNonce) {
-      throw _denied('nonce', 'the challenge was for another clientNonce');
-    }
+    await tenancy.refresh();
     final client = _activeClient(body['client']);
     final realm = _realmOf(client, body['realm']);
     final device = '${body['device']}';
@@ -381,16 +516,22 @@ final class TomSecretsStoreService {
     )) {
       throw _denied('bad_signature', 'the signatures do not verify');
     }
-    final session = TomSecretsStoreSession._(
-      token: _randomToken(),
-      client: client.id,
-      realm: realm.id,
-      device: device,
-      keyId: keyId,
-      admin: admin != null,
-      expires: _now.add(config.sessionLifetime),
-    );
-    _sessions[session.token] = session;
+    final ends = _now.add(config.sessionLifetime);
+    final session = TomSecretsStoreSession.read(
+      TomSecretsStoreSession.issue(
+        key: _sessionKey,
+        client: client.id,
+        realm: realm.id,
+        device: device,
+        keyId: keyId,
+        admin: admin != null,
+        expires: ends,
+        realmCreated: realm.created,
+        generation: realm.generation,
+        nonce: _randomToken(),
+      ),
+      _sessionKey,
+    )!;
     return {
       'op': 'store.session',
       'token': session.token,
@@ -400,10 +541,13 @@ final class TomSecretsStoreService {
   }
 
   /// The session [token] names, checked to be alive and its client served.
-  TomSecretsStoreSession session(String? token) {
-    final s = token == null ? null : _sessions[token];
+  /// The tenancy is read again first when another instance changed it.
+  Future<TomSecretsStoreSession> session(String? token) async {
+    await tenancy.refresh();
+    final s = token == null
+        ? null
+        : TomSecretsStoreSession.read(token, _sessionKey);
     if (s == null || s.expires.isBefore(_now)) {
-      if (token != null) _sessions.remove(token);
       throw const TomSecretsStoreError(
         401,
         'denied',
@@ -413,15 +557,18 @@ final class TomSecretsStoreService {
     }
     _activeClient(s.client);
     final realm = tenancy.realm(s.client, s.realm);
-    if (realm == null) throw _noRealm;
+    if (realm == null ||
+        realm.created.millisecondsSinceEpoch !=
+            s.realmCreated.millisecondsSinceEpoch ||
+        realm.generation != s.generation) {
+      throw _noRealm;
+    }
     // A device the lists no longer name has its sessions end at once.
     if (!s.admin && !_listedAnywhere(realm, s.device, s.keyId)) {
-      _sessions.remove(token);
       throw _denied('not_listed', 'this device is no longer listed');
     }
     if (s.admin &&
         _adminKey(tenancy.clients[s.client]!, s.device, s.keyId) == null) {
-      _sessions.remove(token);
       throw _denied('not_listed', 'this device is no longer a client admin');
     }
     return s;
@@ -624,10 +771,23 @@ final class TomSecretsStoreService {
         )) {
       throw _denied('not_listed', 'this device writes no vault of this realm');
     }
+    if (record.storage == TomSecretsStorageKind.object) {
+      // In the bucket, where every instance finds it for the write.
+      await (_storage(record) as TomSecretsObjectRealmStorage).upload(
+        blob,
+        bytes,
+      );
+      _objectUploads['${s.client}/${s.realm}'] = _now;
+      return;
+    }
     final file = File(_uploadPath(s, blob));
     file.parent.createSync(recursive: true);
     file.writeAsBytesSync(bytes, flush: true);
   }
+
+  /// The object realms this instance took uploads for (`<client>/<realm>`),
+  /// with the last one's time: cleaned up until their grace has passed.
+  final Map<String, DateTime> _objectUploads = {};
 
   /// `GET /v1/store/blobs/<client>/<realm>/<blob>`.
   Future<Uint8List> getBlob(
@@ -669,7 +829,10 @@ final class TomSecretsStoreService {
     Map<String, Object?> body,
   ) async {
     final op = body['op'];
-    if (op == 'store.signed') return _signedRequest(body);
+    if (op == 'store.signed') {
+      await tenancy.refresh();
+      return _signedRequest(body);
+    }
     if (s == null) {
       throw const TomSecretsStoreError(
         401,
@@ -1194,7 +1357,7 @@ final class TomSecretsStoreService {
 
   // --- client-admin requests -------------------------------------------------
 
-  void _checkRequestTime(Object? nonce, Object? time) {
+  Future<void> _checkRequestTime(Object? nonce, Object? time) async {
     final at = time is String ? DateTime.tryParse(time) : null;
     if (nonce is! String || nonce.isEmpty || at == null) {
       throw _malformed('request', 'nonce and time are expected');
@@ -1202,11 +1365,13 @@ final class TomSecretsStoreService {
     if (at.difference(_now).abs() > config.requestClockSkew) {
       throw _denied('time', 'the request\'s time is not the server\'s');
     }
-    _requestNonces.removeWhere((_, until) => until.isBefore(_now));
-    if (_requestNonces.containsKey(nonce)) {
+    // Single use on every instance: the first to take it records it.
+    if (!await tenancy.database.useNonce(
+      'request:$nonce',
+      _now.add(config.requestClockSkew * 2),
+    )) {
       throw _denied('nonce', 'the request\'s nonce was used');
     }
-    _requestNonces[nonce] = _now.add(config.requestClockSkew * 2);
   }
 
   Future<Map<String, Object?>> _signedRequest(
@@ -1221,7 +1386,7 @@ final class TomSecretsStoreService {
     if (key == null) {
       throw _denied('not_listed', 'this device is not a client admin');
     }
-    _checkRequestTime(envelope['nonce'], envelope['time']);
+    await _checkRequestTime(envelope['nonce'], envelope['time']);
     if (!await tomSecretsStoreSignedBy(TomSecretsStoreLabels.request, {
       ...envelope,
       'server': server,
@@ -1608,9 +1773,6 @@ final class TomSecretsStoreService {
       await tenancy.change(
         () => tenancy.realms['${client.id}/${realm.id}'] = moved,
       );
-      _sessions.removeWhere(
-        (_, x) => x.client == client.id && x.realm == realm.id,
-      );
       return {...await _realmList(client), ...answer};
     });
   }
@@ -1669,9 +1831,6 @@ final class TomSecretsStoreService {
     await tenancy.change(
       () => tenancy.realms.remove('${client.id}/${realm.id}'),
     );
-    _sessions.removeWhere(
-      (_, s) => s.client == client.id && s.realm == realm.id,
-    );
     return _realmList(client);
   }
 
@@ -1693,6 +1852,7 @@ final class TomSecretsStoreService {
     if (config.ownerLoopbackOnly && !loopback) {
       throw _denied('owner', 'owner requests only on the loopback address');
     }
+    await tenancy.refresh();
     if (envelope['op'] == 'owner.cosign') return _cosign(envelope);
     if (envelope['op'] != 'owner.request') {
       throw _malformed('op', 'an owner.request or owner.cosign is expected');
@@ -1717,7 +1877,7 @@ final class TomSecretsStoreService {
     }
     // The time and nonce are checked once, at the proposal: a cosignature
     // covers the same bytes and needs no envelope of its own.
-    _checkRequestTime(nonce, time);
+    await _checkRequestTime(nonce, time);
     final op = '${request['op']}';
     if (tomSecretsOwnerReadRequests.contains(op) ||
         signed.length >= keys.ownerSet.threshold) {
@@ -2138,8 +2298,11 @@ final class TomSecretsStoreService {
         );
       }
     }
-    await tenancy.change(() => tenancy.clients.remove(c.id));
-    _sessions.removeWhere((_, s) => s.client == c.id);
+    await tenancy.change(() {
+      tenancy.clients.remove(c.id);
+      // The tenant's rows go with a purge; else its record stays removed.
+      if (r['purge'] == true) tenancy.purgeOnRemove.add(c.id);
+    });
     return {'op': 'ok'};
   }
 
@@ -2579,6 +2742,7 @@ final class TomSecretsStoreService {
     String address, {
     Duration timeout = const Duration(seconds: 30),
   }) => _locked('invitation/$id', () async {
+    await tenancy.refresh();
     final holder = _InvitationHolder(this, id, address);
     try {
       await tomSecretsInvitationServe(
@@ -2725,17 +2889,30 @@ final class TomSecretsStoreService {
 
   // --- housekeeping ----------------------------------------------------------
 
-  /// Drops expired nonces, sessions and uploads.
+  /// Drops expired nonces and uploads (an object realm's, in the bucket,
+  /// past [tomSecretsObjectBlobGrace]) and ends expired invitations.
   Future<void> expire() async {
     final now = _now;
-    _nonces.removeWhere((_, n) => n.expires.isBefore(now));
-    _sessions.removeWhere((_, s) => s.expires.isBefore(now));
-    _requestNonces.removeWhere((_, until) => until.isBefore(now));
+    await tenancy.database.dropNonces(now);
+    await tenancy.refresh();
     for (final i in tenancy.invitations.values.toList()) {
       if (i.state == TomSecretsInvitationState.open &&
           !i.expires.isAfter(now)) {
         await _endInvitation(i, TomSecretsInvitationState.expired, 'expired');
       }
+    }
+    for (final MapEntry(:key, value: last) in _objectUploads.entries.toList()) {
+      if (now.difference(last) > tomSecretsObjectBlobGrace) {
+        _objectUploads.remove(key);
+      }
+      final slash = key.indexOf('/');
+      final realm = tenancy.realm(
+        key.substring(0, slash),
+        key.substring(slash + 1),
+      );
+      if (realm?.storage != TomSecretsStorageKind.object) continue;
+      await (_storage(realm!) as TomSecretsObjectRealmStorage)
+          .dropUnreferenced();
     }
     final uploads = Directory(p.join(directory, 'uploads'));
     if (!uploads.existsSync()) return;
@@ -2789,6 +2966,7 @@ final class TomSecretsStoreService {
   /// **[D]** Asks every watched repository for its head now (the timer's
   /// work, also for a test).
   Future<void> pollWatchedHeads() async {
+    await tenancy.refresh();
     for (final key in _watches.keys.toList()) {
       await _pollOne(key);
     }

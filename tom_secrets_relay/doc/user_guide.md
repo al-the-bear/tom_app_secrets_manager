@@ -589,11 +589,12 @@ the storage directory. Redemptions are limited per address
 | Path | Holds |
 | --- | --- |
 | `keys/` | the identity and owner keys |
-| `tenancy.json` | the clients (policy, state, admin list), realms (storage, device lists) and invitations (state, failures, who used them); no token, no key, no link secret or code |
+| `store.sqlite` | the store's database when `database:` names none ([The store's database](#the-stores-database)): the clients, realms, device lists and invitations, the used nonces and the secret store |
+| `migrations/` | the database's migration tree, written by the server at each start |
+| `tenancy.json.migrated`, `secrets.json.migrated` | an older server's files, taken into the database at the first start; delete them once the server runs |
 | `audit.jsonl` | the invitations made, used, burnt, revoked and expired, and every wrong code with its address |
-| `secrets.json` | the `github` realms' tokens and the open invitations' SPAKE2 password values, sealed with AES-256-GCM under a key derived from the identity key |
 | `clients/<client>/realms/<realm>/` | a `local` realm: `blobs/<sha256>` and `index/<vault>.json`, the last `store.keepVersions` versions |
-| `uploads/` | files uploaded for a write not yet made, removed after an hour |
+| `uploads/` | files uploaded for a write not yet made (not an `object` realm's: those go into its bucket), removed after an hour |
 | `removed/` | `local` realms removed without `purge`, kept for you to delete |
 | `logs/<client>/<realm>.json` | each realm's head log: the leaf hashes of the write records and device-signed heads it accepted, append-only |
 
@@ -605,12 +606,51 @@ out as a `local` realm's. Every path is made by the server from ids it
 checked, so two clients never share a directory.
 
 **Backups.** Everything the store holds is ciphertext or records, except
-`keys/` and `secrets.json`: back the storage directory up as a whole (a
-volume snapshot, or a copy while the server is stopped), and keep a copy
-of `keys/` where only you reach it, as a server restored without its
-identity key is a new server every device must pin again. Sealed backups
-written by the server itself are specified (protocol.md 6.25) and not
-built yet.
+`keys/` and the secret store (in the database, sealed under a key of the
+identity key): back the storage directory up as a whole (a volume
+snapshot, or a copy while the server is stopped), with a MariaDB or
+PostgreSQL database its own dump beside it, and keep a copy of `keys/`
+where only you reach it, as a server restored without its identity key is
+a new server every device must pin again. Sealed backups written by the
+server itself are specified (protocol.md 6.25) and not built yet.
+
+### The store's database
+
+The store keeps its tenancy in a SQL database (protocol.md 6.24): each
+client is a tenant of `tom_core_server`'s tenancy (its registry row holds
+the client's id, name, policy, admin list and state: active, suspended,
+removed or purged), and its realms, device lists and invitations are rows
+of that tenant (`tsm_realm`, `tsm_device_list`, `tsm_invitation`). A
+request never names its tenant: it is the client of the device that
+authenticated, or of the client admin or owner that signed. The same
+database holds the used nonces of challenges and signed requests
+(`tsm_nonce`), a change counter (`tsm_store_state`) and the secret store
+(`tsm_secret`: the `github` realms' tokens, the open invitations' SPAKE2
+password values and the object storage's access keys, sealed with
+AES-256-GCM under a key derived from the identity key).
+
+By default it is a SQLite file, `store.sqlite` in the storage directory:
+nothing to set up, for one instance. For several instances name a MariaDB
+or PostgreSQL database every instance reaches, in `relay.yaml`:
+
+```yaml
+database:
+  type: postgresql          # sqlite (default), mariadb, postgresql
+  host: db.internal
+  port: 5432
+  databaseName: tsm_store
+  username: tsm_server
+  password: ...             # keep relay.yaml readable by the server only
+  sslMode: require          # PostgreSQL: disable, require, verifyFull
+```
+
+The server migrates the database at every start (the tree it writes into
+`migrations/`, the same for every instance), so an upgraded server brings
+its tables along. A server that finds `tenancy.json` and `secrets.json`
+of an older version takes them in at its first start and renames them
+`*.migrated` (`store: tenancy.json and secrets.json taken into the
+database ...` in its log). `tom_secrets_relay health` reads the counts of
+clients and realms from the database.
 
 ## GitHub realms, adoption and migration
 
@@ -772,8 +812,8 @@ MinIO work alike. The server gets one bucket of its own; each realm is a
 prefix in it, `clients/<client>/realms/<realm>/`, holding the blobs
 (`blobs/<sha256>`) and one index per vault (`index/<vault>.json`, its kept
 versions). The bucket holds ciphertext and records only (hashes, sizes,
-ids and times); the server's keys, realm table and secret store stay in its
-storage directory.
+ids and times); the server's keys stay in its storage directory, its realm
+table and secret store in its database.
 
 **Configure it** in `relay.yaml`:
 
@@ -881,21 +921,41 @@ where `tsm-server-policy.json` allows `s3:*` on
 `arn:aws:s3:::tsm-acme-server` and `arn:aws:s3:::tsm-acme-server/*` only.
 Set `pathStyle: true` (the default) for MinIO.
 
-**Several instances on one bucket** are supported for the vaults: a vault's
-index is written with a conditional request (`If-Match` on the version
-read, `If-None-Match` for a new vault), so of two instances writing the
-same vault from the same head only one wins and the other answers
-`stale_base` (the device fetches and merges, as after any other device's
-write). Until the realm table moves into a shared database, each instance
-holds the clients, realms, device lists and invitations it read at its
-start: give the instances the same storage directory (a shared volume),
-send owner and client-admin requests to one of them and restart the others
-after a change, and keep a device on the instance that opened its session
-(session affinity at the load balancer). The head log (above) is kept per
-instance too: two instances serving the devices of one realm keep two
-logs, which the devices take for a forked server and stop writing
-(`split_view`). Until the log moves into the shared database, let one
-instance serve each realm.
+**Several instances** of one server serve one store when they share its
+database, its bucket and its keys: `database:` names a MariaDB or
+PostgreSQL database every instance reaches ([The store's
+database](#the-stores-database); the default SQLite file is for one
+instance), `storage.object` the same bucket, and every instance has the
+same `keys/` (one storage directory on a shared volume, or the same key
+files, or the same keys wrapped by one KMS). Then:
+
+- an owner or client-admin request goes to any instance and holds on every
+  other at once: each reads the tenancy again when another changed it (the
+  change counter), with no restart;
+- a session one instance opened is good at every other (its token is
+  signed with a key derived from the identity key), so the load balancer
+  needs no session affinity;
+- a challenge and a signed request's nonce are taken once across all
+  instances;
+- a blob uploaded to one instance lies in the bucket, so the write may come
+  to another;
+- a vault's index is written with a conditional request (`If-Match` on the
+  version read, `If-None-Match` for a new vault), so of two instances
+  writing the same vault from the same head only one wins and the other
+  answers `stale_base` (the device fetches and merges, as after any other
+  device's write);
+- a change that finds the tenancy changed by another instance since the
+  request read it is answered `unavailable` with reason `retry`, and the
+  device sends it again.
+
+Serve `object` and `github` realms this way; a `local` or `path` realm
+lives in one instance's directory and belongs to one instance. The head
+log (above) is still kept per instance: two instances serving the devices
+of one realm keep two logs, which the devices take for a forked server and
+stop writing (`split_view`). Until the log moves into the shared database,
+let one instance serve each realm. The invitation audit (`audit.jsonl`)
+and the owner proposals waiting for signatures (K3) are kept by the
+instance that took them: send the owner's requests to one instance.
 
 What the cloud provider sees is in the security model's
 [Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).

@@ -362,6 +362,17 @@ final class TomSecretsObjectRealmStorage extends TomSecretsRealmStorage {
     await _dropUnreferenced();
   }
 
+  /// A blob uploaded for a write, kept in the bucket among the realm's
+  /// blobs, so the instance the write comes to finds it. One no write
+  /// names is deleted with the other unreferenced blobs once older than
+  /// [tomSecretsObjectBlobGrace].
+  Future<void> upload(String blob, Uint8List bytes) =>
+      store.putBytes(key: _blobKey(blob), bytes: bytes);
+
+  /// Deletes the blobs no kept version names that are older than
+  /// [tomSecretsObjectBlobGrace] (uploads no write took among them).
+  Future<void> dropUnreferenced() => _dropUnreferenced();
+
   @override
   Future<void> delete(String vault) async {
     await store.delete(_indexKey(vault));

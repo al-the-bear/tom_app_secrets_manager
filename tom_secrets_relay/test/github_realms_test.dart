@@ -459,11 +459,12 @@ void main() {
                 as List)
             .cast<Map>();
     expect(writes.single['vault'], 'team/web.kdbx');
-    // The record survives a restart of the tenancy file's reader.
-    final tenancy = TomSecretsTenancy.load(
-      File(p.join(relay.storage.path, 'store', 'tenancy.json')),
+    // The record is in the database, as a restart reads it.
+    final rows = await relay.app.state.store!.tenancy.database.read();
+    expect(
+      TomSecretsRealmRecord.fromJson(rows.realms['acme/home']!).mode,
+      TomSecretsRealmMode.serverOnly,
     );
-    expect(tenancy.realm('acme', 'home')!.mode, TomSecretsRealmMode.serverOnly);
   });
 
   test('migration github -> local -> github keeps the newest content and '

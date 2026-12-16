@@ -13,9 +13,11 @@
 library;
 
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ffi/ffi.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:path/path.dart' as p;
 import 'package:tom_pqc/tom_pqc.dart';
@@ -481,9 +483,24 @@ final class TomSecretsServerKeys {
   }
 }
 
-/// Makes [path] readable and writable by its owner alone (POSIX; on
-/// Windows the storage directory's own permissions apply).
+/// Makes [path] readable and writable by its owner alone (POSIX, libc's
+/// `chmod`: a server image on `scratch` has no chmod program; on Windows
+/// the storage directory's own permissions apply). Throws when it fails.
 Future<void> tomSecretsOwnerOnly(String path, {bool directory = false}) async {
   if (Platform.isWindows) return;
-  await Process.run('chmod', [directory ? '700' : '600', path]);
+  final native = path.toNativeUtf8();
+  try {
+    final mode = directory ? 448 : 384; // 0700, 0600
+    if (_chmod(native, mode) != 0) {
+      throw FileSystemException('chmod ${mode.toRadixString(8)} failed', path);
+    }
+  } finally {
+    malloc.free(native);
+  }
 }
+
+final int Function(Pointer<Utf8>, int) _chmod = DynamicLibrary.process()
+    .lookupFunction<
+      Int32 Function(Pointer<Utf8>, Uint32),
+      int Function(Pointer<Utf8>, int)
+    >('chmod');

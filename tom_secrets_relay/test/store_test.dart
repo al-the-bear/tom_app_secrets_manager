@@ -689,7 +689,8 @@ void main() {
     final configuration = TomSecretsRelayServerConfiguration(['port=0'])
       ..port = relay.port
       ..host = '127.0.0.1'
-      ..relaySettings = _relay.withStorage(relay.storage.path);
+      ..relaySettings = _relay.withStorage(relay.storage.path)
+      ..database = relay.app.state.store!.config.database;
     final out = StringBuffer();
     final err = StringBuffer();
     expect(
@@ -743,7 +744,10 @@ void main() {
       isNot(0),
     );
     expect(
-      tomSecretsStoreHealthLine(tomSecretsStoreDirectoryOf(configuration)),
+      await tomSecretsStoreHealthLine(
+        tomSecretsStoreDirectoryOf(configuration),
+        database: configuration.database,
+      ),
       'store: 3 clients, 0 realms',
     );
   });

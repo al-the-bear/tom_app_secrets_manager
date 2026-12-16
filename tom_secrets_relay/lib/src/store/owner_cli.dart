@@ -23,9 +23,9 @@ import '../config.dart' show TomSecretsRelayConfigException;
 import 'key_wrap.dart';
 import 'object_storage.dart';
 import 'secret_store.dart';
+import 'store_database.dart';
 import 'server_keys.dart';
 import 'store_service.dart';
-import 'tenancy.dart';
 
 /// The commands the owner's command line knows.
 const Set<String> tomSecretsOwnerCommands = {
@@ -56,16 +56,14 @@ String tomSecretsStoreDirectoryOf(
 
 /// The store line `health` prints: its clients and realms, or null without
 /// a store.
-String? tomSecretsStoreHealthLine(String directory) {
-  final file = File(p.join(directory, 'tenancy.json'));
-  if (!file.existsSync()) {
-    return Directory(directory).existsSync()
-        ? 'store: 0 clients, 0 realms'
-        : null;
-  }
-  final tenancy = TomSecretsTenancy.load(file);
-  return 'store: ${tenancy.clients.length} clients, '
-      '${tenancy.realms.length} realms';
+Future<String?> tomSecretsStoreHealthLine(
+  String directory, {
+  Map<String, dynamic> database = const {},
+}) async {
+  if (!Directory(directory).existsSync()) return null;
+  final counts = await TomSecretsStoreDatabase.counts(database, directory);
+  return 'store: ${counts?.clients ?? 0} clients, '
+      '${counts?.realms ?? 0} realms';
 }
 
 /// The options of every owner command that are not the request's:
@@ -533,12 +531,17 @@ Future<int> _objectKeys(
     ownerPublicKey: configuration.storeSettings.ownerPublicKey,
   );
   try {
-    final secrets = TomSecretsServerSecretStore.of(
-      keys,
-      File(p.join(directory, 'secrets.json')),
+    final database = await TomSecretsStoreDatabase.open(
+      configuration.database,
+      directory,
     );
-    await secrets.write(tomSecretsObjectAccessKeyHandle, id);
-    await secrets.write(tomSecretsObjectSecretKeyHandle, secret);
+    try {
+      final secrets = TomSecretsServerSecretStore.of(keys, database);
+      await secrets.write(tomSecretsObjectAccessKeyHandle, id);
+      await secrets.write(tomSecretsObjectSecretKeyHandle, secret);
+    } finally {
+      await database.close();
+    }
   } finally {
     keys.dispose();
   }

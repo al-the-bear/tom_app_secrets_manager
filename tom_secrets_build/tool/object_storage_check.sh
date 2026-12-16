@@ -2,27 +2,36 @@
 # Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# The tsm server's `object` storage kind against MinIO (ci.sh :object starts
-# it): a throwaway MinIO container on a loopback port with access keys made
-# for this run, the bucket tsm-ci (versioning on) and tsm-ci-plain
-# (versioning off), made with the image's own mc, then tom_secrets_relay's
-# test/object_storage_test.dart with TSM_MINIO_ENDPOINT,
-# TSM_MINIO_ACCESS_KEY and TSM_MINIO_SECRET_KEY.
-# The container is removed at the end, red or green.
+# The tsm server's `object` storage kind against MinIO and its store on
+# PostgreSQL (ci.sh :object starts both): a throwaway MinIO container on a
+# loopback port with access keys made for this run, the bucket tsm-ci
+# (versioning on) and tsm-ci-plain (versioning off), made with the image's
+# own mc; a throwaway PostgreSQL container with a password made for this
+# run; then tom_secrets_relay's test/store_database_test.dart,
+# test/store_test.dart and test/object_storage_test.dart with
+# TSM_MINIO_ENDPOINT, TSM_MINIO_ACCESS_KEY, TSM_MINIO_SECRET_KEY and
+# TSM_POSTGRES_HOST, TSM_POSTGRES_PORT, TSM_POSTGRES_USER,
+# TSM_POSTGRES_PASSWORD (each harness in a database of its own; two server
+# processes on one database and one bucket).
+# The containers are removed at the end, red or green.
 # Never real cloud storage; demo data only.
 #
 # Argument: the tom_secrets_relay package folder. MINIO_IMAGE names another
-# image (it must carry `mc`, as minio/minio does).
+# image (it must carry `mc`, as minio/minio does), POSTGRES_IMAGE another
+# PostgreSQL image.
 set -u
 
 relay="${1:?the tom_secrets_relay folder}"
 minio_image="${MINIO_IMAGE:-minio/minio:latest}"
+postgres_image="${POSTGRES_IMAGE:-postgres:17}"
 run="tsm-object-$$"
+pg="tsm-postgres-$$"
 user="tsmci$(openssl rand -hex 4)"
 secret="$(openssl rand -hex 20)"
+pg_password="$(openssl rand -hex 20)"
 
 cleanup() {
-  docker rm -f "$run" >/dev/null 2>&1
+  docker rm -f "$run" "$pg" >/dev/null 2>&1
 }
 trap cleanup EXIT
 
@@ -46,14 +55,31 @@ docker exec "$run" /bin/sh -c "
   mc mb ci/tsm-ci ci/tsm-ci-plain &&
   mc version enable ci/tsm-ci" || { echo "FAIL: buckets"; exit 1; }
 
-echo "== test/object_storage_test.dart"
+echo "== PostgreSQL ($postgres_image)"
+docker run -d --name "$pg" -p 127.0.0.1::5432 \
+  -e "POSTGRES_PASSWORD=$pg_password" \
+  "$postgres_image" >/dev/null || { echo "FAIL: postgres"; exit 1; }
+pg_port="$(docker port "$pg" 5432/tcp | head -1 | sed 's/.*://')"
+for _ in $(seq 1 60); do
+  docker exec "$pg" pg_isready -U postgres -h 127.0.0.1 >/dev/null 2>&1 \
+    && break
+  sleep 1
+done
+docker exec "$pg" pg_isready -U postgres -h 127.0.0.1 >/dev/null \
+  || { echo "FAIL: PostgreSQL does not answer"; exit 1; }
+echo "PostgreSQL at 127.0.0.1:$pg_port"
+
+echo "== the store on PostgreSQL, object storage against MinIO"
 cd "$relay" || exit 1
 TSM_MINIO_ENDPOINT="$endpoint" TSM_MINIO_ACCESS_KEY="$user" \
   TSM_MINIO_SECRET_KEY="$secret" \
-  dart test test/object_storage_test.dart --reporter expanded
+  TSM_POSTGRES_HOST=127.0.0.1 TSM_POSTGRES_PORT="$pg_port" \
+  TSM_POSTGRES_USER=postgres TSM_POSTGRES_PASSWORD="$pg_password" \
+  dart test test/store_database_test.dart test/store_test.dart \
+  test/object_storage_test.dart --reporter expanded --concurrency 1
 status=$?
 if [ "$status" -ne 0 ]; then
-  echo "FAIL: the object storage tests"
+  echo "FAIL: the store and object storage tests"
   exit "$status"
 fi
-echo "PASS: object storage against MinIO"
+echo "PASS: the store on PostgreSQL, object storage against MinIO"

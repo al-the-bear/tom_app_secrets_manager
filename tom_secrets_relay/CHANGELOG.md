@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.12.0
+
+- The tenancy in a SQL database (protocol.md 6.24): each client a tenant
+  of `tom_core_server`'s `TomTenancy` (its registry row: id, name, policy,
+  admin list, state active, suspended, removed or purged), its realms,
+  device lists and invitations tenant rows; the used nonces, a change
+  counter and the secret store in the same database. `database:` names it:
+  a SQLite file `store.sqlite` in the store's directory by default
+  (`tom_core_datasource_sqlite`), MariaDB or PostgreSQL for several
+  instances. The migrations are embedded and run at every start; an older
+  server's `tenancy.json` and `secrets.json` are taken in once and kept as
+  `*.migrated`.
+- Several instances on one database and one bucket: each reads the
+  tenancy again when another changed it; session tokens are signed with a
+  key derived from the identity key and good at every instance;
+  challenges and signed requests' nonces are single use across them; an
+  `object` realm's uploads go into its bucket. A change that finds the
+  tenancy changed meanwhile is answered `unavailable` reason `retry`.
+- The annotated classes (the endpoint service interface, the
+  configuration, the store's tables) are in the package
+  `tom_secrets_relay_api` with its own reflection segment.
+- The store's files are made owner-only with libc's `chmod`, so the image
+  on `scratch` starts with the store on.
+- `health` reads the counts of clients and realms from the database.
+
 ## 0.11.0
 
 - The head log of every realm (protocol.md 6.21): every write record and

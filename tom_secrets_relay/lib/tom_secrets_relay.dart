@@ -24,6 +24,8 @@ export 'src/store/realm_storage.dart';
 export 'src/store/secret_store.dart';
 export 'src/store/server_keys.dart';
 export 'src/store/store_config.dart';
+export 'src/store/store_database.dart';
+export 'src/store/store_migrations.dart';
 export 'src/store/store_service.dart';
 export 'src/store/tenancy.dart';
 export 'src/store/tunnel_client.dart';

@@ -67,6 +67,7 @@ extension TomSecretsRelaySettings on TomSecretsRelayServerConfiguration {
         storage: storage,
         tunnel: tunnel,
         keys: keys,
+        database: database,
       );
 
   set storeSettings(TomSecretsStoreConfig settings) => _store[this] = settings;
@@ -218,7 +219,7 @@ final class TomSecretsRelayApp {
     TomEndpointCredentials.release(tomSecretsRelayCredentialPath);
     state.close();
     await http.close(force: true);
-    state.store?.keys.dispose();
+    await state.store?.close();
   }
 }
 

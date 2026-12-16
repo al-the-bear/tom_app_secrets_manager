@@ -6,7 +6,8 @@ server's reflection is generated again only when they change:
 | Class | What it is |
 | --- | --- |
 | `TomSecretsRelayService` | the endpoint service interface (`@TomService`, `@TomEndpoint`, `@TomWebSocketEndpoint`): the relay's mailbox, pairing and link endpoints and the store's endpoints under `/v1` |
-| `TomSecretsRelayServerConfiguration` | the server configuration (`tom_core_server`'s keys and the server's own sections `relay:`, `store:`, `owner:`, `storage:`, `tunnel:`, `keys:` as read) |
+| `TomSecretsRelayServerConfiguration` | the server configuration (`tom_core_server`'s keys and the server's own sections `relay:`, `store:`, `owner:`, `storage:`, `tunnel:`, `keys:`, `database:` as read) |
+| `TomSecretsRealmRow`, `TomSecretsDeviceListRow`, `TomSecretsInvitationRow` | the store's tenant tables `tsm_realm`, `tsm_device_list`, `tsm_invitation` of the data source `tsm_store` (`@TomTenantTable`): a client's realms, device lists and invitations, each row its record's JSON |
 
 The server endpoints take and answer `shelf` requests and responses
 directly, so the package holds no data-transfer classes.
@@ -19,10 +20,10 @@ against this package's segment and tom_core's.
 ## The reflection segment
 
 `lib/src/tom_secrets_relay_api.reflection_segment.dart` holds the mirror
-data of the two classes, with its fingerprint in the manifest beside it;
+data of these classes, with its fingerprint in the manifest beside it;
 both are generated and committed. **Regenerate it when an annotated class
 changes** (an endpoint added, renamed or annotated differently, a
-configuration field added), then the server's program file:
+configuration field or a table column added), then the server's program file:
 
 ```sh
 cd app_secrets_manager/tom_secrets_relay_api && buildkit :reflectiongenerator

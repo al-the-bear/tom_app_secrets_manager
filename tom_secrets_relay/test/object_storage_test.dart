@@ -26,6 +26,7 @@ import 'package:tom_secrets_age/tom_secrets_age.dart';
 import 'package:tom_secrets_relay/tom_secrets_relay.dart';
 
 import 'relay_harness.dart';
+import 'store_database_support.dart';
 
 const _relay = TomSecretsRelayConfig(
   mode: TomSecretsRelayMode.open,
@@ -63,19 +64,32 @@ String _nonce() {
 }
 
 /// A storage directory whose store keeps the MinIO access keys [id] and
-/// [secret] (as `tom_secrets_relay storage object-keys` writes them).
+/// [secret] (as `tom_secrets_relay storage object-keys` writes them), in
+/// the test's database (`database.json` names it: [_databaseOf]).
 Future<Directory> _storageWithKeys(String id, String secret) async {
+  RelayHarness.initialise();
   final dir = await Directory.systemTemp.createTemp('tom_secrets_relay_obj');
   final store = p.join(dir.path, 'store');
+  final settings = await testStoreDatabase();
+  File(
+    p.join(dir.path, 'database.json'),
+  ).writeAsStringSync(jsonEncode(settings));
   final keys = await TomSecretsServerKeys.load(p.join(store, 'keys'));
-  final secrets = TomSecretsServerSecretStore.of(
-    keys,
-    File(p.join(store, 'secrets.json')),
-  );
+  final database = await TomSecretsStoreDatabase.open(settings, store);
+  final secrets = TomSecretsServerSecretStore.of(keys, database);
   await secrets.write(tomSecretsObjectAccessKeyHandle, id);
   await secrets.write(tomSecretsObjectSecretKeyHandle, secret);
+  await database.close();
   keys.dispose();
   return dir;
+}
+
+/// The database settings [_storageWithKeys] chose for [dir].
+Map<String, dynamic> _databaseOf(Directory dir) {
+  final file = File(p.join(dir.path, 'database.json'));
+  return file.existsSync()
+      ? (jsonDecode(file.readAsStringSync()) as Map).cast<String, dynamic>()
+      : const {};
 }
 
 /// One relay instance seen from a test: requests signed by the store's
@@ -83,7 +97,7 @@ Future<Directory> _storageWithKeys(String id, String secret) async {
 final class _Instance {
   _Instance(this.relay, this.server, this.owner);
 
-  final RelayHarness relay;
+  final RelayEndpoint relay;
   final String server;
   final TomSecretsCompositeKey owner;
 
@@ -94,8 +108,32 @@ final class _Instance {
     final relay = await RelayHarness.start(
       _relay,
       storage: storage,
-      store: TomSecretsStoreConfig(object: object),
+      store: TomSecretsStoreConfig(
+        object: object,
+      ).withDatabase(_databaseOf(storage)),
     );
+    return _of(relay, storage);
+  }
+
+  /// An instance in a process of its own on [storage] (the store's keys
+  /// there), the bucket [bucket] and the database [_databaseOf] names.
+  static Future<_Instance> process(Directory storage, String bucket) async {
+    final relay = await RelayProcess.start(storage, {
+      'logLevel': 'ERRORS',
+      'relay': {
+        'mode': 'open',
+        'dos': {'perSecond': 1000, 'perMinute': 100000, 'perDay': 1000000},
+      },
+      'store': {'enabled': true},
+      'storage': {
+        'object': {'endpoint': _endpoint, 'bucket': bucket},
+      },
+      'database': _databaseOf(storage),
+    });
+    return _of(relay, storage);
+  }
+
+  static Future<_Instance> _of(RelayEndpoint relay, Directory storage) async {
     final identity =
         (RelayHarness.json((await relay.send('GET', '/v1/identity')).body)!
                 as Map)
@@ -142,6 +180,17 @@ final class _Instance {
     String device,
     String client,
     Map<String, Object?> body,
+  ) async => (await post(
+    '/v1/store/ops',
+    await signedRequest(admin, device, client, body),
+  )).json;
+
+  /// A client-admin request signed by [admin], as `store.signed`.
+  Future<Map<String, Object?>> signedRequest(
+    TomSecretsApproverKey admin,
+    String device,
+    String client,
+    Map<String, Object?> body,
   ) async {
     final env = <String, Object?>{
       'client': client,
@@ -156,10 +205,7 @@ final class _Instance {
       TomSecretsStoreLabels.request,
       {...env, 'server': server},
     );
-    return (await post(
-      '/v1/store/ops',
-      {'op': 'store.signed', ...signed}..remove('server'),
-    )).json;
+    return {'op': 'store.signed', ...signed}..remove('server');
   }
 
   Future<String> open(
@@ -167,7 +213,17 @@ final class _Instance {
     String device,
     String client,
     String realm,
-  ) async {
+  ) async => (await redeem(key, device, client, realm)).$1!;
+
+  /// A challenge asked here, its `store.auth` sent [to] (default here):
+  /// the session's token (null when refused) and the auth sent.
+  Future<(String?, Map<String, Object?>)> redeem(
+    TomSecretsApproverKey key,
+    String device,
+    String client,
+    String realm, {
+    _Instance? to,
+  }) async {
     final clientNonce = base64Url.encode(List.filled(32, 7));
     final c = await relay.send(
       'GET',
@@ -186,11 +242,9 @@ final class _Instance {
           'time': _time(),
           'server': server,
         });
-    final r = await post(
-      '/v1/store/session',
-      {'op': 'store.auth', ...signed}..remove('server'),
-    );
-    return r.json['token']! as String;
+    final auth = {'op': 'store.auth', ...signed}..remove('server');
+    final r = await (to ?? this).post('/v1/store/session', auth);
+    return (r.json['token'] as String?, auth);
   }
 
   Future<({int status, Map<String, Object?> json})> write(
@@ -203,6 +257,7 @@ final class _Instance {
     int version,
     List<int> bytes, {
     String previousBlob = '',
+    _Instance? through,
   }) async {
     final blob = tomSecretsBlobId(bytes);
     final put = await relay.send(
@@ -225,7 +280,7 @@ final class _Instance {
           'writer': device,
           'written': _time(),
         });
-    return post(
+    return (through ?? this).post(
       '/v1/store/ops',
       {'op': 'store.write', ...record}..remove('server'),
       session: session,
@@ -372,7 +427,9 @@ void main() {
             RelayHarness.start(
               _relay,
               storage: dir,
-              store: TomSecretsStoreConfig(object: _object('tsm-ci-missing')),
+              store: TomSecretsStoreConfig(
+                object: _object('tsm-ci-missing'),
+              ).withDatabase(_databaseOf(dir)),
             ),
             throwsA(
               isA<TomSecretsObjectStorageException>().having(
@@ -394,7 +451,9 @@ void main() {
             RelayHarness.start(
               _relay,
               storage: dir,
-              store: TomSecretsStoreConfig(object: _object(_versioned)),
+              store: TomSecretsStoreConfig(
+                object: _object(_versioned),
+              ).withDatabase(_databaseOf(dir)),
             ),
             throwsA(
               isA<TomSecretsObjectStorageException>().having(
@@ -441,10 +500,11 @@ void main() {
         final keys = await TomSecretsServerKeys.load(
           p.join(dir.path, 'store', 'keys'),
         );
-        final secrets = TomSecretsServerSecretStore.of(
-          keys,
-          File(p.join(dir.path, 'store', 'secrets.json')),
+        final database = await TomSecretsStoreDatabase.open(
+          _databaseOf(dir),
+          p.join(dir.path, 'store'),
         );
+        final secrets = TomSecretsServerSecretStore.of(keys, database);
         try {
           final warnings = <String>[];
           final plain = await tomSecretsOpenObjectStore(
@@ -463,6 +523,7 @@ void main() {
           await versioned.close();
           expect(warnings, isEmpty);
         } finally {
+          await database.close();
           keys.dispose();
           await dir.delete(recursive: true);
         }
@@ -570,21 +631,57 @@ void main() {
       });
 
       test(
-        'of two server instances on one bucket only one wins a write',
+        'two server instances on one PostgreSQL and one bucket share the '
+        'tenancy, the sessions and the uploads; only one wins a write',
+        skip: testsOnPostgres
+            ? null
+            : 'TSM_POSTGRES_HOST is not set (tom_secrets_build/ci.sh :object)',
         () async {
           final dir = await _storageWithKeys(_accessKey, _secretKey);
-          final one = await _Instance.start(dir, _object(_versioned));
+          // Two processes on the same keys, database and bucket, both
+          // started before anything is made: each sees what the other
+          // changes without a restart.
+          final one = await _Instance.process(dir, _versioned);
+          final two = await _Instance.process(dir, _versioned);
           final client = _unique('acme');
-          final admin = await _key(1);
-          await one.client(client, admin);
-          // The second instance shares the store's keys and tenancy (the same
-          // directory) and the bucket.
-          final two = await _Instance.start(dir, _object(_versioned));
-          final s1 = await one.open(admin, 'admin', client, 'main');
-          final s2 = await two.open(admin, 'admin', client, 'main');
-          final first = utf8.encode('demo vault v1');
-          expect(
-            (await one.write(
+          try {
+            expect(two.server, one.server);
+            final admin = await _key(1);
+            // A client and its realm made through one are the other's.
+            await one.client(client, admin);
+            final listed = await two.adminRequest(admin, 'admin', client, {
+              'op': 'store.realms',
+              'client': client,
+            });
+            expect(listed['op'], 'store.realmList', reason: '$listed');
+            // A challenge of one is redeemed at the other, once.
+            final s1 = await one.open(admin, 'admin', client, 'main');
+            final replayed = await one.redeem(
+              admin,
+              'admin',
+              client,
+              'main',
+              to: two,
+            );
+            expect(replayed.$1, isNotNull);
+            final again = await one.post('/v1/store/session', replayed.$2);
+            expect(again.status, 403, reason: '$again');
+            expect((again.json['details']! as Map)['reason'], 'nonce');
+            // A signed request's nonce is single use across both.
+            final request = await one.signedRequest(admin, 'admin', client, {
+              'op': 'store.realms',
+              'client': client,
+            });
+            expect(
+              (await one.post('/v1/store/ops', request)).json['op'],
+              'store.realmList',
+            );
+            final used = await two.post('/v1/store/ops', request);
+            expect((used.json['details']! as Map)['reason'], 'nonce');
+            // A session of one is good at the other; a blob uploaded to one
+            // is written through the other and read back from the first.
+            final first = utf8.encode('demo vault v1');
+            final written = await one.write(
               admin,
               'admin',
               s1,
@@ -593,70 +690,102 @@ void main() {
               'primary.kdbx',
               1,
               first,
-            )).json['op'],
-            'store.written',
-          );
-          var previous = tomSecretsBlobId(first);
-          for (var round = 2; round < 6; round++) {
-            final a = utf8.encode('demo vault v$round from one');
-            final b = utf8.encode('demo vault v$round from two');
-            final results = await Future.wait([
-              one.write(
-                admin,
-                'admin',
-                s1,
-                client,
-                'main',
-                'primary.kdbx',
-                round,
-                a,
-                previousBlob: previous,
-              ),
-              two.write(
-                admin,
-                'admin',
-                s2,
-                client,
-                'main',
-                'primary.kdbx',
-                round,
-                b,
-                previousBlob: previous,
-              ),
-            ]);
-            final won = [
-              for (final r in results)
-                if (r.json['op'] == 'store.written') r,
-            ];
-            expect(won, hasLength(1), reason: 'round $round: $results');
-            final lost = results.firstWhere(
-              (r) => r.json['op'] != 'store.written',
+              through: two,
             );
-            expect(lost.status, 409, reason: '$lost');
-            expect((lost.json['details']! as Map)['reason'], 'stale_base');
-            previous = won.single.json['blob']! as String;
+            expect(written.json['op'], 'store.written', reason: '$written');
+            expect(
+              await one.fetch(s1, client, 'main', tomSecretsBlobId(first)),
+              first,
+            );
+            // A suspension at one holds at the other at once.
+            await one.ownerRequest({
+              'op': 'owner.client.suspend',
+              'client': client,
+              'suspended': true,
+            });
+            final suspended = await two.post('/v1/store/ops', {
+              'op': 'store.head',
+              'vault': 'primary.kdbx',
+            }, session: s1);
+            expect(
+              (suspended.json['details']! as Map)['reason'],
+              'suspended',
+              reason: '$suspended',
+            );
+            await two.ownerRequest({
+              'op': 'owner.client.suspend',
+              'client': client,
+              'suspended': false,
+            });
+            // Two writes on the same head, one at each instance: one wins.
+            final s2 = await two.open(admin, 'admin', client, 'main');
+            var previous = tomSecretsBlobId(first);
+            for (var round = 2; round < 6; round++) {
+              final a = utf8.encode('demo vault v$round from one');
+              final b = utf8.encode('demo vault v$round from two');
+              final results = await Future.wait([
+                one.write(
+                  admin,
+                  'admin',
+                  s1,
+                  client,
+                  'main',
+                  'primary.kdbx',
+                  round,
+                  a,
+                  previousBlob: previous,
+                ),
+                two.write(
+                  admin,
+                  'admin',
+                  s2,
+                  client,
+                  'main',
+                  'primary.kdbx',
+                  round,
+                  b,
+                  previousBlob: previous,
+                ),
+              ]);
+              final won = [
+                for (final r in results)
+                  if (r.json['op'] == 'store.written') r,
+              ];
+              expect(won, hasLength(1), reason: 'round $round: $results');
+              final lost = results.firstWhere(
+                (r) => r.json['op'] != 'store.written',
+              );
+              expect(lost.status, 409, reason: '$lost');
+              expect((lost.json['details']! as Map)['reason'], 'stale_base');
+              previous = won.single.json['blob']! as String;
+            }
+          } finally {
+            await two.relay.stop(keepStorage: true);
+            await one.relay.stop();
+            await _direct(_versioned).deletePrefix('clients/$client');
           }
           // The realm storage itself: two instances read the same head, both
           // write; the conditional write lets one through.
+          final other = _unique('acme');
           final r1 = TomSecretsObjectRealmStorage(
             _direct(_versioned),
-            client,
+            other,
             'main',
           );
           final r2 = TomSecretsObjectRealmStorage(
             _direct(_versioned),
-            client,
+            other,
             'main',
           );
-          final i1 = (await r1.index('primary.kdbx'))!;
-          final i2 = (await r2.index('primary.kdbx'))!;
-          final x = utf8.encode('x');
-          final y = utf8.encode('y');
-          TomSecretsVaultIndex next(TomSecretsVaultIndex i, List<int> b) =>
+          TomSecretsVaultIndex next(TomSecretsVaultIndex? i, List<int> b) =>
               TomSecretsVaultIndex('primary.kdbx', [
                 {'blob': tomSecretsBlobId(b), 'size': b.length, 'version': '9'},
-                ...i.versions,
+                ...?i?.versions,
               ]);
+          final i1 = await r1.index('primary.kdbx');
+          final i2 = await r2.index('primary.kdbx');
+          final x = utf8.encode('x');
+          final y = utf8.encode('y');
           await r1.write(next(i1, x), Uint8List.fromList(x), 2);
           await expectLater(
             r2.write(next(i2, y), Uint8List.fromList(y), 2),
@@ -666,12 +795,11 @@ void main() {
             (await r2.index('primary.kdbx'))!.head!['blob'],
             tomSecretsBlobId(x),
           );
-          await r1.store.deletePrefix('clients/$client');
+          await r1.store.deletePrefix('clients/$other');
           await r1.store.close();
           await r2.store.close();
-          await two.relay.stop(keepStorage: true);
-          await one.relay.stop();
         },
+        timeout: const Timeout(Duration(minutes: 8)),
       );
     },
   );

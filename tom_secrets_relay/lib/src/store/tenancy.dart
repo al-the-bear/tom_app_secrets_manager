@@ -3,16 +3,18 @@
 
 /// **[D]** The tsm server's tenants (protocol.md 6.16): its clients with
 /// their policies, states and admin lists, and their realms with their
-/// storage and device lists. Kept in one JSON file of the storage
-/// directory (`tenancy.json`), written whole and atomically, one change at
-/// a time; no token or key is in it.
+/// storage and device lists, and their invitations. Kept in the store's
+/// SQL data source on `tom_core_server`'s tenancy (each client a tenant,
+/// [TomSecretsStoreDatabase]); no token or key is in it.
 library;
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'server_keys.dart';
+import 'package:tom_core_server/tom_core_server.dart' show TomTenantStatus;
+
+import 'store_database.dart';
 
 /// A client or realm id: `[a-z0-9][a-z0-9-]{2,31}` (protocol.md 6.16).
 final RegExp tomSecretsStoreIdPattern = RegExp(r'^[a-z0-9][a-z0-9-]{2,31}$');
@@ -214,6 +216,7 @@ final class TomSecretsRealmRecord {
     this.adopted,
     List<Map<String, Object?>>? outsideWrites,
     Set<String>? knownOutside,
+    this.generation = 0,
   }) : deviceLists = deviceLists ?? {},
        outsideWrites = outsideWrites ?? [],
        knownOutside = knownOutside ?? {};
@@ -235,6 +238,7 @@ final class TomSecretsRealmRecord {
     created: created,
     mode: mode,
     root: root,
+    generation: generation + 1,
   );
 
   /// From its JSON.
@@ -268,6 +272,7 @@ final class TomSecretsRealmRecord {
         knownOutside: {
           for (final b in (json['knownOutside'] as List?) ?? const []) '$b',
         },
+        generation: (json['generation'] as num?)?.toInt() ?? 0,
       );
 
   /// Its client.
@@ -311,6 +316,10 @@ final class TomSecretsRealmRecord {
   /// `outside_write`.
   final Set<String> knownOutside;
 
+  /// Raised by every move to another storage: a session is good for the
+  /// generation it was made in only, on every server instance.
+  final int generation;
+
   /// The most outside writes a realm remembers.
   static const int maxOutsideWrites = 50;
 
@@ -336,6 +345,7 @@ final class TomSecretsRealmRecord {
     'adopted': ?adopted?.toUtc().toIso8601String(),
     if (outsideWrites.isNotEmpty) 'outsideWrites': outsideWrites,
     if (knownOutside.isNotEmpty) 'knownOutside': knownOutside.toList(),
+    if (generation != 0) 'generation': generation,
   };
 }
 
@@ -471,42 +481,92 @@ final class TomSecretsInvitationRecord {
   };
 }
 
-/// Every client and realm of the server.
-final class TomSecretsTenancy {
-  TomSecretsTenancy._(this.file, this.clients, this.realms, this.invitations);
+/// A change refused because another instance of the server changed the
+/// tenancy after the request had read it (`unavailable`, reason `retry`:
+/// the device sends the request again).
+final class TomSecretsTenancyMovedException implements Exception {
+  /// The exception.
+  const TomSecretsTenancyMovedException();
 
-  /// The tenancy kept in [file] (an empty one when it is not there).
-  static TomSecretsTenancy load(File file) {
-    if (!file.existsSync()) return TomSecretsTenancy._(file, {}, {}, {});
-    final json = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
-    final clients = {
-      for (final c in (json['clients']! as List).cast<Map<String, Object?>>())
-        c['id']! as String: TomSecretsClientRecord.fromJson(c),
-    };
-    final realms = {
-      for (final r in (json['realms']! as List).cast<Map<String, Object?>>())
-        '${r['client']}/${r['id']}': TomSecretsRealmRecord.fromJson(r),
-    };
-    final invitations = {
-      for (final i
-          in ((json['invitations'] as List?) ?? const [])
-              .cast<Map<String, Object?>>())
-        i['invitation']! as String: TomSecretsInvitationRecord.fromJson(i),
-    };
-    return TomSecretsTenancy._(file, clients, realms, invitations);
+  @override
+  String toString() =>
+      'the store changed on another instance: send the request again';
+}
+
+/// Every client and realm of the server, held in memory as the store reads
+/// them and kept in its database ([TomSecretsStoreDatabase]): a change is
+/// made under the tenancy's lock across every instance, on the newest rows,
+/// and written in one transaction with the change counter, which tells the
+/// other instances to read them again ([refresh]).
+final class TomSecretsTenancy {
+  TomSecretsTenancy._(this.database);
+
+  /// The tenancy kept in [database], read.
+  static Future<TomSecretsTenancy> open(
+    TomSecretsStoreDatabase database,
+  ) async {
+    final tenancy = TomSecretsTenancy._(database);
+    await tenancy._reload();
+    return tenancy;
   }
 
-  /// The file.
-  final File file;
+  /// The database.
+  final TomSecretsStoreDatabase database;
 
-  /// The clients by id.
-  final Map<String, TomSecretsClientRecord> clients;
+  /// Takes the clients, realms and invitations of the file a server before
+  /// the database kept them in (`tenancy.json`) into the database, and keeps
+  /// the file as `tenancy.json.migrated`; answers how many clients. Nothing
+  /// when the file is not there; a client the database holds already is
+  /// kept as the database has it.
+  Future<int> migrateFile(File file) async {
+    if (!file.existsSync()) return 0;
+    final json = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+    final taken = await change(() {
+      var count = 0;
+      for (final c
+          in ((json['clients'] as List?) ?? const [])
+              .cast<Map<String, Object?>>()) {
+        final record = TomSecretsClientRecord.fromJson(c);
+        if (clients.containsKey(record.id)) continue;
+        clients[record.id] = record;
+        count++;
+      }
+      for (final r
+          in ((json['realms'] as List?) ?? const [])
+              .cast<Map<String, Object?>>()) {
+        final record = TomSecretsRealmRecord.fromJson(r);
+        realms.putIfAbsent('${record.client}/${record.id}', () => record);
+      }
+      for (final i
+          in ((json['invitations'] as List?) ?? const [])
+              .cast<Map<String, Object?>>()) {
+        final record = TomSecretsInvitationRecord.fromJson(i);
+        invitations.putIfAbsent(record.id, () => record);
+      }
+      return count;
+    });
+    file.renameSync('${file.path}.migrated');
+    return taken;
+  }
+
+  /// The clients by id: the active and suspended tenants.
+  final Map<String, TomSecretsClientRecord> clients = {};
 
   /// The realms by `<client>/<realm>`.
-  final Map<String, TomSecretsRealmRecord> realms;
+  final Map<String, TomSecretsRealmRecord> realms = {};
 
   /// The invitations by id.
-  final Map<String, TomSecretsInvitationRecord> invitations;
+  final Map<String, TomSecretsInvitationRecord> invitations = {};
+
+  /// The clients removed in the change being made whose rows are purged
+  /// with them (`owner.client.remove` with `purge`).
+  final Set<String> purgeOnRemove = {};
+
+  int _version = -1;
+  final Map<String, String> _clients = {};
+  final Map<String, String> _realms = {};
+  final Map<String, String> _lists = {};
+  final Map<String, String> _invitations = {};
 
   Future<void> _last = Future.value();
 
@@ -520,30 +580,171 @@ final class TomSecretsTenancy {
       if (r.client == client) r,
   ];
 
-  /// Runs [change] alone (one change at a time) and writes the file after
-  /// it.
+  /// Reads the rows again when another instance changed them since.
+  Future<void> refresh() async {
+    if (await database.version() != _version) await _reload();
+  }
+
+  Future<void> _reload() async {
+    final version = await database.version();
+    final rows = await database.read();
+    clients.clear();
+    _clients.clear();
+    for (final c in rows.clients) {
+      final state = switch (c.status) {
+        TomTenantStatus.removed || TomTenantStatus.purged => null,
+        TomTenantStatus.suspended => TomSecretsClientState.suspended,
+        _ => TomSecretsClientState.active,
+      };
+      if (state == null) continue;
+      final a = c.attributes;
+      final record = TomSecretsClientRecord(
+        id: c.client,
+        name: '${a['name'] ?? c.client}',
+        policy: TomSecretsClientPolicy.fromJson(a['policy']),
+        state: state,
+        admins: (a['admins'] as Map?)?.cast<String, Object?>(),
+        created: DateTime.parse('${a['created']}'),
+      );
+      clients[c.client] = record;
+      _clients[c.client] = _clientKey(record);
+    }
+    realms.clear();
+    _realms.clear();
+    _lists.clear();
+    for (final MapEntry(:key, :value) in rows.realms.entries) {
+      final lists = <String, Map<String, Object?>>{};
+      for (final l in rows.deviceLists.entries) {
+        if (l.key.startsWith('$key/')) {
+          lists[l.key.substring(key.length + 1)] = l.value;
+          _lists[l.key] = jsonEncode(l.value);
+        }
+      }
+      realms[key] = TomSecretsRealmRecord.fromJson({
+        ...value,
+        'deviceLists': lists,
+      });
+      _realms[key] = jsonEncode(value);
+    }
+    invitations.clear();
+    _invitations.clear();
+    for (final MapEntry(:key, :value) in rows.invitations.entries) {
+      invitations[key] = TomSecretsInvitationRecord.fromJson(value);
+      _invitations[key] = jsonEncode(value);
+    }
+    _version = version;
+  }
+
+  static Map<String, Object?> _attributesOf(TomSecretsClientRecord c) => {
+    'client': c.id,
+    'name': c.name,
+    'policy': c.policy.toJson(),
+    'admins': ?c.admins,
+    'created': c.created.toUtc().toIso8601String(),
+  };
+
+  static String _clientKey(TomSecretsClientRecord c) =>
+      jsonEncode({'attributes': _attributesOf(c), 'state': c.state.name});
+
+  static Map<String, Object?> _realmRow(TomSecretsRealmRecord r) =>
+      r.toJson()..remove('deviceLists');
+
+  /// Runs [change] alone (one change at a time, under the tenancy's lock
+  /// across every instance, on the newest rows) and writes what it changed.
   Future<T> change<T>(FutureOr<T> Function() change) {
-    final result = _last.then((_) async {
-      final value = await change();
-      await _save();
-      return value;
-    });
+    final result = _last.then(
+      (_) => database.locked(() async {
+        final seen = _version;
+        await refresh();
+        // Another instance changed the rows since this request read them:
+        // records it holds may be the replaced ones, so it is sent again.
+        if (_version != seen) throw const TomSecretsTenancyMovedException();
+        purgeOnRemove.clear();
+        final value = await change();
+        await _write();
+        return value;
+      }),
+    );
     _last = result.then((_) {}, onError: (_) {});
     return result;
   }
 
-  Future<void> _save() async {
-    final temp = File('${file.path}.tmp');
-    temp.writeAsStringSync(
-      const JsonEncoder.withIndent(' ').convert({
-        'version': 1,
-        'clients': [for (final c in clients.values) c.toJson()],
-        'realms': [for (final r in realms.values) r.toJson()],
-        'invitations': [for (final i in invitations.values) i.toJson()],
-      }),
-      flush: true,
+  Future<void> _write() async {
+    // The clients: tenants of the registry.
+    for (final c in clients.values) {
+      final key = _clientKey(c);
+      final before = _clients[c.id];
+      if (before == key) continue;
+      final previous = before == null
+          ? null
+          : (jsonDecode(before) as Map)['state'] as String?;
+      await database.putClient(c.id, _attributesOf(c), exists: before != null);
+      final suspended = c.state == TomSecretsClientState.suspended;
+      if ((previous == TomSecretsClientState.suspended.name) != suspended &&
+          (before != null || suspended)) {
+        await database.setSuspended(c.id, suspended);
+      }
+      _clients[c.id] = key;
+    }
+    for (final id in _clients.keys.toList()) {
+      if (clients.containsKey(id)) continue;
+      await database.removeClient(id, purge: purgeOnRemove.contains(id));
+      _clients.remove(id);
+    }
+    // The tenant rows.
+    final realmRows = <String, Map<String, Object?>?>{};
+    final listRows = <String, Map<String, Object?>?>{};
+    final lists = <String, String>{};
+    for (final MapEntry(:key, value: r) in realms.entries) {
+      final row = _realmRow(r);
+      final text = jsonEncode(row);
+      if (_realms[key] != text) realmRows[key] = row;
+      for (final l in r.deviceLists.entries) {
+        final listKey = '$key/${l.key}';
+        final listText = jsonEncode(l.value);
+        lists[listKey] = listText;
+        if (_lists[listKey] != listText) listRows[listKey] = l.value;
+      }
+    }
+    for (final key in _realms.keys) {
+      if (!realms.containsKey(key)) realmRows[key] = null;
+    }
+    for (final key in _lists.keys) {
+      if (!lists.containsKey(key)) listRows[key] = null;
+    }
+    final invitationRows =
+        <String, ({String client, Map<String, Object?>? record})>{};
+    final invitationTexts = <String, String>{};
+    for (final MapEntry(:key, value: i) in invitations.entries) {
+      final record = i.toJson();
+      final text = jsonEncode(record);
+      invitationTexts[key] = text;
+      if (_invitations[key] != text) {
+        invitationRows[key] = (client: i.client, record: record);
+      }
+    }
+    for (final key in _invitations.keys) {
+      if (!invitations.containsKey(key)) {
+        invitationRows[key] = (client: '', record: null);
+      }
+    }
+    await database.writeRows(
+      realms: realmRows,
+      deviceLists: listRows,
+      invitations: invitationRows,
     );
-    await tomSecretsOwnerOnly(temp.path);
-    temp.renameSync(file.path);
+    _realms
+      ..clear()
+      ..addAll({
+        for (final MapEntry(:key, value: r) in realms.entries)
+          key: jsonEncode(_realmRow(r)),
+      });
+    _lists
+      ..clear()
+      ..addAll(lists);
+    _invitations
+      ..clear()
+      ..addAll(invitationTexts);
+    _version = await database.version();
   }
 }

@@ -34,7 +34,35 @@ final class TomSecretsStoreConfig {
     this.ownerKeys,
     this.kms,
     this.githubApi,
+    this.database = const {},
   });
+
+  /// These settings with the data source [database] (the `database:`
+  /// section).
+  TomSecretsStoreConfig withDatabase(Map<String, dynamic> database) =>
+      TomSecretsStoreConfig(
+        enabled: enabled,
+        directory: directory,
+        keepVersions: keepVersions,
+        maxBlobBytes: maxBlobBytes,
+        challengeLifetime: challengeLifetime,
+        sessionLifetime: sessionLifetime,
+        challengesPerMinute: challengesPerMinute,
+        requestsPerMinute: requestsPerMinute,
+        invitationOpensPerHour: invitationOpensPerHour,
+        uploadLifetime: uploadLifetime,
+        ownerPublicKey: ownerPublicKey,
+        ownerLoopbackOnly: ownerLoopbackOnly,
+        requestClockSkew: requestClockSkew,
+        tunnelRelay: tunnelRelay,
+        tunnelToken: tunnelToken,
+        tunnelMaxBackoff: tunnelMaxBackoff,
+        object: object,
+        ownerKeys: ownerKeys,
+        kms: kms,
+        githubApi: githubApi,
+        database: database,
+      );
 
   /// The settings of the configuration's `store`, `owner` and `storage`
   /// sections (null: defaults).
@@ -44,8 +72,26 @@ final class TomSecretsStoreConfig {
     Map<Object?, Object?>? storage,
     Map<Object?, Object?>? tunnel,
     Map<Object?, Object?>? keys,
+    Map<Object?, Object?>? database,
   }) {
     const d = TomSecretsStoreConfig();
+    final db = <String, dynamic>{
+      for (final e in (database ?? const {}).entries) '${e.key}': e.value,
+    };
+    final dbType = db['type']?.toString();
+    if (dbType != null &&
+        !const {
+          'sqlite',
+          'mariadb',
+          'mariadb_xa',
+          'postgresql',
+          'postgresql_xa',
+        }.contains(dbType)) {
+      throw TomSecretsRelayConfigException(
+        'database.type',
+        'sqlite, mariadb or postgresql is expected, not "$dbType"',
+      );
+    }
     final t = tunnel ?? const {};
     final relay = t['relay']?.toString();
     if (relay != null && !RegExp(r'^tsm:https?://[^/]+/?$').hasMatch(relay)) {
@@ -97,6 +143,7 @@ final class TomSecretsStoreConfig {
 
     return TomSecretsStoreConfig(
       githubApi: githubApi,
+      database: db,
       enabled: flag(s, 'enabled', d.enabled),
       directory: g['directory']?.toString(),
       object: TomSecretsObjectStorageConfig.fromMap(switch (g['object']) {
@@ -180,6 +227,14 @@ final class TomSecretsStoreConfig {
   /// Versions kept per vault in `local`, `path` and `object` realms, unless a
   /// client's policy says fewer.
   final int keepVersions;
+
+  /// **[D]** The `database:` section: the SQL data source of the store's
+  /// tenancy, secrets and nonces, in `tom_core_server`'s data-source
+  /// settings (`type`: `sqlite`, the default, with `databaseName` a file in
+  /// the store's directory, `store.sqlite` unless named; `mariadb` or
+  /// `postgresql` with `host`, `port`, `databaseName`, `username`,
+  /// `password`, for several instances, protocol.md 6.24).
+  final Map<String, dynamic> database;
 
   /// **[D]** The GitHub API the `github` realms are reached through
   /// (`store.githubApi`): GitHub Enterprise Server's `https://<host>/api/v3`;

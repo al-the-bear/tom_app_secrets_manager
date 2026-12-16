@@ -49,10 +49,15 @@ Future<void> main(List<String> args) async {
       tomSecretsRelayHealthUrl(configuration),
       err: stderr,
     );
-    final store = tomSecretsStoreHealthLine(
-      tomSecretsStoreDirectoryOf(configuration),
-    );
-    if (code == 0 && store != null) stdout.writeln(store);
+    // The health check prints its lines only, not the data source's log.
+    tomLog.setLogLevelByName('ERRORS');
+    final store = code == 0
+        ? await tomSecretsStoreHealthLine(
+            tomSecretsStoreDirectoryOf(configuration),
+            database: configuration.database,
+          )
+        : null;
+    if (store != null) stdout.writeln(store);
     exit(code);
   }
   tomLog.setLogLevelByName(configuration.logLevel);

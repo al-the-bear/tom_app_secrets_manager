@@ -244,13 +244,15 @@ const Map<String, String> secretsCiStageDescriptions = {
       'another user, a service answering as another user: protocol.md 3.3); '
       'needs a running Docker',
   'object':
-      'the tsm server\'s object storage against MinIO in a throwaway '
-      'container (not part of :all; tool/object_storage_check.sh): the '
-      'buckets tsm-ci (versioned) and tsm-ci-plain, then '
-      'tom_secrets_relay\'s test/object_storage_test.dart (a missing bucket '
-      'and wrong credentials refused at the start, the versioning warning, '
-      'two clients apart by prefix, two server instances on one bucket); '
-      'needs a running Docker',
+      'the tsm server\'s object storage against MinIO and its store on '
+      'PostgreSQL, each in a throwaway container (not part of :all; '
+      'tool/object_storage_check.sh): the buckets tsm-ci (versioned) and '
+      'tsm-ci-plain, then tom_secrets_relay\'s store tests on PostgreSQL '
+      '(test/store_database_test.dart, test/store_test.dart) and '
+      'test/object_storage_test.dart (a missing bucket and wrong '
+      'credentials refused at the start, the versioning warning, two '
+      'clients apart by prefix, two server instances as processes of their '
+      'own on one database and one bucket); needs a running Docker',
   'all':
       'every stage above but :release, :macos-dist, :store, :deb, :mobile, '
       ':ios-store, '

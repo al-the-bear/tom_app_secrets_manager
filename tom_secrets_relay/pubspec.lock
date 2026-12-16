@@ -202,7 +202,7 @@ packages:
     source: hosted
     version: "2.1.0"
   ffi:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: ffi
       sha256: "6d7fd89431262d8f3125e81b50d3847a091d846eafcd4fdb88dd06f36d705a45"
@@ -617,6 +617,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.10.2"
+  sqlite3:
+    dependency: transitive
+    description:
+      name: sqlite3
+      sha256: "8efa54b108f59226dbbadde218c7949e87ebccbe29eb9fa69d3dede486cb1e7d"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.9.3"
   stack_trace:
     dependency: transitive
     description:
@@ -705,6 +713,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.2.0"
+  tom_core_datasource_sqlite:
+    dependency: "direct main"
+    description:
+      name: tom_core_datasource_sqlite
+      sha256: d4a249010573e360eeb2d18869628b29ea88278a222e10cb13556ecaea0696fa
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   tom_core_kernel:
     dependency: "direct main"
     description:
@@ -863,7 +879,7 @@ packages:
       path: "../tom_secrets_relay_api"
       relative: true
     source: path
-    version: "0.1.0"
+    version: "0.2.0"
   tom_secrets_service:
     dependency: "direct dev"
     description:
