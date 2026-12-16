@@ -56,3 +56,25 @@ relay:
     challengesPerHour: 120   # per caller address; one per mailbox request
     minutes: 5               # a proof is good for one request within this
   expiryMinutes: 10
+
+# [D] The tsm server's store (protocol.md 6.16-6.18): clients, their realms
+# and vaults. Every value shown is the default.
+store:
+  enabled: true
+  keepVersions: 20         # versions kept per vault in local and path realms
+  maxBlobBytes: 67108864   # 64 MiB; a client's policy may say less
+  challengeSeconds: 60     # a store challenge is single use within this
+  sessionMinutes: 15
+  challengesPerMinute: 60  # per address
+  requestsPerMinute: 1200  # per session
+
+# [D] The owner key administers clients, policies and realms. Made at the
+# first start in the store's keys/ folder unless publicKey names a key the
+# owner keeps elsewhere (a composite ML-DSA-65 + Ed25519 key, base64).
+owner:
+  # publicKey: <base64>    # example, not a default
+  loopbackOnly: false      # owner requests only from the loopback address
+
+# [D] Where the store keeps its keys, tenancy, secret store and realms.
+storage:
+  # directory: /srv/tsm/store   # default: <relay.storage>/store

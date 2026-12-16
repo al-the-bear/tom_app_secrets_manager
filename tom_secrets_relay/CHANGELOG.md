@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0
+
+- The tsm server's store and administration (protocol.md 6.16 to 6.18):
+  the identity and owner keys made at the first start (`/v1/identity`,
+  `owner show`); clients with policies (`maxRealms`, `storageKinds`,
+  quotas), states and admin lists; realms in `local`, `github` (through
+  `TomGitHubStorage`, the token checked by a short-lived branch and kept
+  sealed in the server's secret store) or owner-mapped `path` storage;
+  the signed single-use challenge (`/v1/store/challenge`, 60 s), sessions
+  checked against the device lists, `store.head`, `store.write` (signed,
+  newer, fast-forward, limits and quotas), `store.delete`,
+  `store.history`, `store.devices(.set)`, `store.admins.set`, blobs up
+  and down; client-admin requests (`store.realms`, `store.realm.create`,
+  `store.realm.remove`) and owner requests signed one by one; the owner's
+  command line (`clients`, `realms`, `owner show`); `health` reports the
+  store's clients and realms. `relay.yaml` gains `store:`, `owner:` and
+  `storage:`.
+
 ## 0.4.2
 
 - A device's mailbox (tom_secrets_manager tsm_next0c): a read-only server's

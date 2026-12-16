@@ -101,6 +101,16 @@ export const settingSources = [
       /\bnumber\(\s*\w+,\s*'[\w.]*',\s*\n\s*'([A-Za-z]+)'/g,
     ],
   },
+  {
+    // relay.yaml: the tsm server's store, owner and storage sections.
+    file: 'tom_secrets_relay/lib/src/store/store_config.dart',
+    patterns: [
+      /\bnumber\(\s*\w+,\s*'[\w.]*',\s*'([A-Za-z]+)'/g,
+      /\bnumber\(\s*\w+,\s*\n\s*'[\w.]*',\s*\n\s*'([A-Za-z]+)'/g,
+      /\bflag\(\s*\w+,\s*'([A-Za-z]+)'/g,
+      /\b[og]\[\s*'([A-Za-z]+)'\s*\]/g,
+    ],
+  },
 ];
 
 /** This check's own files, whose comments name example variables. */

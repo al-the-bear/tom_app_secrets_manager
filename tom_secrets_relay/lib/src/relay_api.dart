@@ -28,6 +28,7 @@ import 'config.dart';
 import 'mailbox.dart';
 import 'relay_state.dart';
 import 'rendezvous.dart';
+import 'store/store_service.dart';
 
 /// The relay's API.
 @tomReflector
@@ -106,6 +107,86 @@ abstract class TomSecretsRelayService {
     produces: TomMimeType.json,
   )
   Future<Response> delete(Request request, String recipient, String itemId);
+
+  /// **[D]** The server's identity key (protocol.md 6.16).
+  @TomPublicAccess()
+  @TomEndpoint(
+    methods: [TomHttpMethod.get],
+    uri: '/identity',
+    consumes: TomMimeType.octetStream,
+    produces: TomMimeType.json,
+  )
+  Future<Response> identity(Request request);
+
+  /// **[D]** A store challenge (`?clientNonce=`, protocol.md 6.17).
+  @TomPublicAccess()
+  @TomEndpoint(
+    methods: [TomHttpMethod.get],
+    uri: '/store/challenge',
+    consumes: TomMimeType.octetStream,
+    produces: TomMimeType.json,
+  )
+  Future<Response> storeChallenge(Request request);
+
+  /// **[D]** A store session from a signed `store.auth`.
+  @TomPublicAccess()
+  @TomEndpoint(
+    methods: [TomHttpMethod.post],
+    uri: '/store/session',
+    consumes: TomMimeType.octetStream,
+    produces: TomMimeType.json,
+  )
+  Future<Response> storeSession(Request request);
+
+  /// **[D]** One store operation or client-admin request.
+  @TomPublicAccess()
+  @TomEndpoint(
+    methods: [TomHttpMethod.post],
+    uri: '/store/ops',
+    consumes: TomMimeType.octetStream,
+    produces: TomMimeType.json,
+  )
+  Future<Response> storeOps(Request request);
+
+  /// **[D]** Uploads a blob of the session's realm.
+  @TomPublicAccess()
+  @TomEndpoint(
+    methods: [TomHttpMethod.put],
+    uri: '/store/blobs/{client}/{realm}/{blob}',
+    consumes: TomMimeType.octetStream,
+    produces: TomMimeType.json,
+  )
+  Future<Response> storePut(
+    Request request,
+    String client,
+    String realm,
+    String blob,
+  );
+
+  /// **[D]** Fetches a blob of the session's realm.
+  @TomPublicAccess()
+  @TomEndpoint(
+    methods: [TomHttpMethod.get],
+    uri: '/store/blobs/{client}/{realm}/{blob}',
+    consumes: TomMimeType.octetStream,
+    produces: TomMimeType.octetStream,
+  )
+  Future<Response> storeGet(
+    Request request,
+    String client,
+    String realm,
+    String blob,
+  );
+
+  /// **[D]** An owner request signed with the owner key (protocol.md 6.18).
+  @TomPublicAccess()
+  @TomEndpoint(
+    methods: [TomHttpMethod.post],
+    uri: '/owner',
+    consumes: TomMimeType.octetStream,
+    produces: TomMimeType.json,
+  )
+  Future<Response> owner(Request request);
 }
 
 /// The relay's API over a [TomSecretsRelayState].
@@ -350,6 +431,160 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
         );
         return Response(204);
       });
+
+  // --- [D] the store (protocol.md 6.16-6.18) --------------------------------
+
+  TomSecretsStoreService get _store {
+    final store = state.store;
+    if (store == null) {
+      throw const TomSecretsStoreError(
+        404,
+        'unsupported',
+        'this server keeps no vaults (store.enabled is false)',
+        reason: 'store',
+      );
+    }
+    return store;
+  }
+
+  Future<Response> _storeAnswer(Future<Object> Function() body) async {
+    try {
+      final answer = await body();
+      if (answer is Response) return answer;
+      return _json(answer);
+    } on TomSecretsStoreError catch (e) {
+      return _json(e.toJson(), status: e.status);
+    } on TomSecretsRelayRefused catch (e) {
+      return Response(
+        e.status,
+        body: jsonEncode({
+          'op': 'error',
+          'kind': 'rate_limited',
+          'message': e.message,
+          'details': {
+            'retryAfterMs':
+                (e.retryAfter ?? const Duration(seconds: 1)).inMilliseconds,
+          },
+        }),
+        headers: {
+          'content-type': 'application/json',
+          if (e.retryAfter != null)
+            'retry-after':
+                '${e.retryAfter!.inSeconds < 1 ? 1 : e.retryAfter!.inSeconds}',
+        },
+      );
+    }
+  }
+
+  Future<Map<String, Object?>> _jsonBody(Request request) async {
+    final bytes = await _readBody(request, 1024 * 1024);
+    try {
+      return (jsonDecode(utf8.decode(bytes)) as Map).cast<String, Object?>();
+    } on Object {
+      throw const TomSecretsStoreError(
+        400,
+        'malformed',
+        'the body is no JSON object',
+        reason: 'frame',
+      );
+    }
+  }
+
+  TomSecretsStoreSession _session(Request request) {
+    final h = request.headers['authorization'];
+    final m = h == null ? null : RegExp(r'^\s*Tsm\s+(\S+)\s*$').firstMatch(h);
+    return _store.session(m?.group(1));
+  }
+
+  Future<void> _limitSession(TomSecretsStoreSession s) => state.limit(
+    'storeRequests',
+    s.token,
+    _store.config.requestsPerMinute,
+    const Duration(minutes: 1),
+    'store requests per session per minute',
+  );
+
+  @override
+  Future<Response> identity(Request request) =>
+      _storeAnswer(() async => _store.identity());
+
+  @override
+  Future<Response> storeChallenge(Request request) => _storeAnswer(() async {
+    await state.limit(
+      'storeChallenges',
+      state.addressOf(request),
+      _store.config.challengesPerMinute,
+      const Duration(minutes: 1),
+      'store challenges per address per minute',
+    );
+    return _store.challenge(
+      request.url.queryParameters['clientNonce'] ?? '',
+      state.originOf(request),
+    );
+  });
+
+  @override
+  Future<Response> storeSession(Request request) =>
+      _storeAnswer(() async => _store.auth(await _jsonBody(request)));
+
+  @override
+  Future<Response> storeOps(Request request) => _storeAnswer(() async {
+    final body = await _jsonBody(request);
+    if (body['op'] == 'store.signed') return _store.op(null, body);
+    final session = _session(request);
+    await _limitSession(session);
+    return _store.op(session, body);
+  });
+
+  @override
+  Future<Response> storePut(
+    Request request,
+    String client,
+    String realm,
+    String blob,
+  ) => _storeAnswer(() async {
+    final session = _session(request);
+    await _limitSession(session);
+    final bytes = await _readBody(request, _store.config.maxBlobBytes);
+    await _store.putBlob(session, client, realm, blob, bytes);
+    return {'op': 'store.uploaded', 'blob': blob};
+  });
+
+  @override
+  Future<Response> storeGet(
+    Request request,
+    String client,
+    String realm,
+    String blob,
+  ) => _storeAnswer(() async {
+    final session = _session(request);
+    await _limitSession(session);
+    if (request.headers['if-none-match'] == '"$blob"') {
+      // Why: a blob's name is its hash; the client holds this blob.
+      await _store.getBlob(session, client, realm, blob);
+      return Response(304);
+    }
+    final bytes = await _store.getBlob(session, client, realm, blob);
+    return Response.ok(
+      bytes,
+      headers: {'content-type': 'application/octet-stream', 'etag': '"$blob"'},
+    );
+  });
+
+  @override
+  Future<Response> owner(Request request) => _storeAnswer(() async {
+    await state.limit(
+      'ownerRequests',
+      state.addressOf(request),
+      60,
+      const Duration(minutes: 1),
+      'owner requests per address per minute',
+    );
+    return _store.owner(
+      await _jsonBody(request),
+      loopback: state.isLoopback(request),
+    );
+  });
 
   /// Reads and drops [request]'s body when it is at most [limit] bytes, so
   /// the client, still sending, reads the refusal instead of a closed

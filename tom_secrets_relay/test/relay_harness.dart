@@ -27,6 +27,8 @@ final class RelayHarness {
     TomSecretsRelayConfig config, {
     Directory? storage,
     DateTime Function()? clock,
+    TomSecretsGitHubClientFactory github = tomSecretsGitHubClient,
+    TomSecretsStoreConfig store = const TomSecretsStoreConfig(),
   }) async {
     initialise();
     TomBean.resetBeanContext();
@@ -42,8 +44,13 @@ final class RelayHarness {
       ..host = '127.0.0.1'
       ..listenToAnyIp = false
       ..exitOnShutdownSignal = false
-      ..relaySettings = config.withStorage(dir.path);
-    final app = await TomSecretsRelayApp.start(configuration, clock: clock);
+      ..relaySettings = config.withStorage(dir.path)
+      ..storeSettings = store;
+    final app = await TomSecretsRelayApp.start(
+      configuration,
+      clock: clock,
+      github: github,
+    );
     return RelayHarness._(app, dir);
   }
 

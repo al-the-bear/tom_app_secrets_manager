@@ -23,6 +23,7 @@ package's tests, shown as `curl -i` against `https://relay.example.org`.
 - [Storage and expiry](#storage-and-expiry)
 - [Logs](#logs)
 - [Upgrading](#upgrading)
+- [The store: a tsm server](#the-store-a-tsm-server)
 - [Choosing a setup](#choosing-a-setup)
 - [The alternative: a magic-wormhole server](#the-alternative-a-magic-wormhole-server)
 
@@ -470,12 +471,91 @@ ends the pairings in progress (their WebSockets close with 4503, the relay
 stops) and the open links, which the approving devices open again. Upgrade
 when no one is pairing.
 
+## The store: a tsm server
+
+The relay also keeps vaults for **clients** (a person, a family, a team,
+a company): the **tsm server** of protocol.md 6.16 to 6.18. It keeps
+ciphertext only: the vault files the clients' devices encrypt, and the
+records that say which device wrote what. Turn it off with
+`store.enabled: false`.
+
+**The two keys.** At its first start the server makes, in the store's
+`keys/` folder (readable by the server's account only):
+
+- the **identity key** (`server-identity.json`), which devices pin, as
+  they pin a service's (it signs every store challenge);
+- the **owner key** (`owner-key.json`), which alone administers clients,
+  policies and realms.
+
+Both are composite ML-DSA-65 + Ed25519 keys. The server logs both
+fingerprints and their eight words at every start;
+`tom_secrets_relay owner show` prints them, and the owner key's public
+half. To keep the owner key off the server, make it on your own machine
+and set `owner.publicKey` to its public half: the server then holds only
+that, and owner requests are signed where the key is.
+
+**Clients and policies.** Owner requests are signed with the owner key on
+the server's host and sent to the running server:
+
+```text
+tom_secrets_relay clients create acme name="Acme Demo" maxRealms=3 \
+    storageKinds=local,github quotaBytes=1073741824 \
+    adminDevice=mbp adminKey=mbp-approver.json
+tom_secrets_relay clients list
+tom_secrets_relay clients policy acme maxRealms=5 storageKinds=local
+tom_secrets_relay clients suspend acme        # "off" ends it
+tom_secrets_relay clients remove acme         # "purge" deletes its realms
+tom_secrets_relay realms list [acme]
+tom_secrets_relay realms map-path acme legacy /srv/nas/acme
+```
+
+A policy says how many realms a client may have (`maxRealms`), the storage
+kinds its admins may choose (`storageKinds`: `local`, `github`), its quota
+in bytes over every realm and kept version (`quotaBytes`), and optionally
+`maxVaults`, `maxBlobBytes` and `keepVersions` below the server's. A
+suspended client's every request is refused; nothing is deleted. Until
+invitations are served, a client's first admin device is named when the
+client is created (`adminDevice`, and `adminKey`: the device's approver
+public key as `{ed25519, mlDsa65}` JSON). The client's admins then create
+their realms (`local` or `github`, within the policy) and sign the device
+lists themselves; you never hold a realm's key or master password, and
+you see ids, names, sizes and times only.
+
+**The storage layout**, all under `storage.directory` (default
+`<relay.storage>/store`):
+
+| Path | Holds |
+| --- | --- |
+| `keys/` | the identity and owner keys |
+| `tenancy.json` | the clients (policy, state, admin list) and realms (storage, device lists); no token, no key |
+| `secrets.json` | the `github` realms' tokens, sealed with AES-256-GCM under a key derived from the identity key |
+| `clients/<client>/realms/<realm>/` | a `local` realm: `blobs/<sha256>` and `index/<vault>.json`, the last `store.keepVersions` versions |
+| `uploads/` | files uploaded for a write not yet made, removed after an hour |
+| `removed/` | `local` realms removed without `purge`, kept for you to delete |
+
+A `github` realm keeps its vaults in its repository (in the folder its
+repository names, else `tsm/`), each write one commit with the vault file
+and its record (`.tsm/store/<vault>.json`); the repository's history
+keeps the older versions. A `path` realm is a directory you mapped, laid
+out as a `local` realm's. Every path is made by the server from ids it
+checked, so two clients never share a directory.
+
+**Backups.** Everything the store holds is ciphertext or records, except
+`keys/` and `secrets.json`: back the storage directory up as a whole (a
+volume snapshot, or a copy while the server is stopped), and keep a copy
+of `keys/` where only you reach it, as a server restored without its
+identity key is a new server every device must pin again. Sealed backups
+written by the server itself are specified (protocol.md 6.25) and not
+built yet.
+
 ## Choosing a setup
 
 This section is about the relay grown into a **tsm server** that keeps
-vaults for clients. That server is specified and not built yet: the
-protocol document's sections 6.16 to 6.26 describe it, and the security
-model compares the options in
+vaults for clients. Its store and administration are built (the store
+section above); the reach modes R3 to R5, invitations, the `object`
+storage, backups as files, several owner keys and the head log are
+specified and not built yet. The protocol document's sections 6.16 to
+6.26 describe them, and the security model compares the options in
 [Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).
 Read it to plan a deployment; the commands will follow the description.
 

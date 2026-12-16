@@ -12,6 +12,11 @@
 /// relay's own under `relay:`; the environment and `key=value` arguments
 /// override it.
 ///
+/// **[D]** `tom_secrets_relay owner show`, `clients ...`, `realms ...` and
+/// `invitations ...` are the owner's command line (protocol.md 6.18): each
+/// request signed with the owner key in the store's directory and sent to
+/// the running server; `health` also prints the store's clients and realms.
+///
 /// This file is the reflection root (`buildkit.yaml`): regenerate
 /// `tom_secrets_relay.reflection.dart` with `buildkit :reflectiongenerator`
 /// after changing a reflected type.
@@ -27,16 +32,25 @@ import 'tom_secrets_relay.reflection.dart';
 Future<void> main(List<String> args) async {
   final health = args.isNotEmpty && args.first == 'health';
   if (health) args = args.sublist(1);
+  final owner = args.isNotEmpty && tomSecretsOwnerCommands.contains(args.first);
   initializeReflection();
   tomSecretsRelayInitialize(configFile: tomSecretsRelayConfigFile(args));
-  final configuration = TomSecretsRelayServerConfiguration(args);
+  final configuration = TomSecretsRelayServerConfiguration(
+    owner ? tomSecretsConfigurationArgs(args) : args,
+  );
+  if (owner) {
+    exit(await tomSecretsOwnerCommand(args, configuration));
+  }
   if (health) {
-    exit(
-      await tomSecretsRelayHealthCheck(
-        tomSecretsRelayHealthUrl(configuration),
-        err: stderr,
-      ),
+    final code = await tomSecretsRelayHealthCheck(
+      tomSecretsRelayHealthUrl(configuration),
+      err: stderr,
     );
+    final store = tomSecretsStoreHealthLine(
+      tomSecretsStoreDirectoryOf(configuration),
+    );
+    if (code == 0 && store != null) stdout.writeln(store);
+    exit(code);
   }
   tomLog.setLogLevelByName(configuration.logLevel);
   await TomSecretsRelayApp.start(configuration);

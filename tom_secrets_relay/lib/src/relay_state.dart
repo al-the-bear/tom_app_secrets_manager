@@ -18,11 +18,12 @@ import 'address_guard.dart';
 import 'config.dart';
 import 'mailbox.dart';
 import 'rendezvous.dart';
+import 'store/store_service.dart';
 
 /// A running relay's state.
 final class TomSecretsRelayState {
   /// The state of a relay with [config], the time read from [clock].
-  TomSecretsRelayState(this.config, {DateTime Function()? clock})
+  TomSecretsRelayState(this.config, {DateTime Function()? clock, this.store})
     : clock = clock ?? DateTime.now {
     final dir = Directory(config.storageDirectory);
     guard = TomSecretsRelayAddressGuard(
@@ -42,6 +43,9 @@ final class TomSecretsRelayState {
 
   /// The settings.
   final TomSecretsRelayConfig config;
+
+  /// **[D]** The store and its administration, or null when it is off.
+  final TomSecretsStoreService? store;
 
   /// The time.
   final DateTime Function() clock;
@@ -86,6 +90,33 @@ final class TomSecretsRelayState {
       return tomSecretsRelayAuthority(forwarded.split(',').first);
     }
     return tomSecretsRelayAuthority(request.requestedUri.authority);
+  }
+
+  /// **[D]** The server's origin as the client reached it
+  /// (`https://host[:port]`), which a store challenge signs:
+  /// `relay.publicUrl`'s when set, else the trusted proxy's
+  /// `X-Forwarded-Proto` and host, else the request's.
+  String originOf(Request request) {
+    final configured = config.publicUrl;
+    if (configured != null) {
+      final u = Uri.parse(configured);
+      return '${u.scheme}://${tomSecretsRelayAuthority(u.authority)}';
+    }
+    final info = request.context['shelf.io.connection_info'];
+    final peer = info is HttpConnectionInfo ? info.remoteAddress.address : null;
+    final proto = request.headers['x-forwarded-proto'];
+    final scheme =
+        peer != null && config.trustedProxies.contains(peer) && proto != null
+        ? proto.split(',').first.trim().toLowerCase()
+        : request.requestedUri.scheme;
+    return '$scheme://${authorityOf(request)}';
+  }
+
+  /// **[D]** Whether [request] came from the loopback address (owner
+  /// requests may be limited to it).
+  bool isLoopback(Request request) {
+    final info = request.context['shelf.io.connection_info'];
+    return info is HttpConnectionInfo && info.remoteAddress.isLoopback;
   }
 
   /// The name of the instance token [request] carries
@@ -139,9 +170,13 @@ final class TomSecretsRelayState {
     }
     if (segments.isEmpty || segments[0] != 'v1') return false;
     return switch (segments.length) {
-      2 => segments[1] == 'pair',
-      3 => const {'pair', 'link', 'mailbox'}.contains(segments[1]),
+      2 => const {'pair', 'identity', 'owner'}.contains(segments[1]),
+      3 =>
+        const {'pair', 'link', 'mailbox'}.contains(segments[1]) ||
+            (segments[1] == 'store' &&
+                const {'challenge', 'session', 'ops'}.contains(segments[2])),
       4 => segments[1] == 'mailbox',
+      6 => segments[1] == 'store' && segments[2] == 'blobs',
       _ => false,
     };
   }
@@ -216,6 +251,7 @@ final class TomSecretsRelayState {
     final nameplates = rendezvous.expire();
     proofs.expire();
     guard.expire();
+    await store?.expire();
     if (items > 0 || nameplates > 0) {
       tomLog.info(
         'relay: expired $items mailbox items and $nameplates nameplates',

@@ -15,6 +15,9 @@ import 'package:tom_core_server/tom_core_server.dart';
 import 'config.dart';
 import 'relay_api.dart';
 import 'relay_state.dart';
+import 'store/github_realms.dart';
+import 'store/store_config.dart';
+import 'store/store_service.dart';
 
 /// The port a relay listens on when nothing else is configured.
 const int tomSecretsRelayDefaultPort = 47910;
@@ -37,8 +40,20 @@ class TomSecretsRelayServerConfiguration extends TomBaseServerConfiguration {
   /// The `relay:` section of the configuration file, as read.
   Map<String, dynamic> relay = {};
 
+  /// **[D]** The `store:` section of the configuration file, as read.
+  Map<String, dynamic> store = {};
+
+  /// **[D]** The `owner:` section of the configuration file, as read.
+  Map<String, dynamic> owner = {};
+
+  /// **[D]** The `storage:` section of the configuration file, as read.
+  Map<String, dynamic> storage = {};
+
   /// The relay's settings (`relay:`); a test or a program may replace them.
   TomSecretsRelayConfig relaySettings = const TomSecretsRelayConfig();
+
+  /// **[D]** The store's settings (`store:`, `owner:`, `storage:`).
+  TomSecretsStoreConfig storeSettings = const TomSecretsStoreConfig();
 
   @override
   void setValues(Map<String, dynamic> values) {
@@ -47,6 +62,11 @@ class TomSecretsRelayServerConfiguration extends TomBaseServerConfiguration {
       values,
     );
     relaySettings = TomSecretsRelayConfig.fromMap(relay);
+    storeSettings = TomSecretsStoreConfig.fromMaps(
+      store: store,
+      owner: owner,
+      storage: storage,
+    );
   }
 }
 
@@ -71,13 +91,25 @@ final class TomSecretsRelayApp {
   TomSecretsRelayApp._(this.state, this.server, this.http, this._scheduler);
 
   /// Starts a relay with [configuration] (reflection initialised by the
-  /// caller), the time read from [clock].
+  /// caller), the time read from [clock]. [github] builds the GitHub API
+  /// client of a `github` realm's token (a test's fake).
   static Future<TomSecretsRelayApp> start(
     TomSecretsRelayServerConfiguration configuration, {
     DateTime Function()? clock,
+    TomSecretsGitHubClientFactory github = tomSecretsGitHubClient,
   }) async {
     final settings = configuration.relaySettings;
-    final state = TomSecretsRelayState(settings, clock: clock);
+    final storeSettings = configuration.storeSettings;
+    final store = storeSettings.enabled
+        ? await TomSecretsStoreService.open(
+            storeSettings,
+            defaultDirectory: tomSecretsStoreDirectory(settings),
+            github: tomSecretsGitHubStorage(github),
+            checkToken: tomSecretsGitHubTokenCheck(github),
+            clock: clock,
+          )
+        : null;
+    final state = TomSecretsRelayState(settings, clock: clock, store: store);
     TomBean.withType<TomSecretsRelayServer>(TomSecretsRelayServer(state));
     TomBean.withType<TomHealthServer>(TomHealthServer());
     configuration.authenticationMiddleware = state.guardMiddleware();
@@ -121,6 +153,15 @@ final class TomSecretsRelayApp {
       'relay: listening on port ${http.port} (${settings.mode.name} mode, '
       '${settings.tokens.length} instance tokens)',
     );
+    if (store != null) {
+      tomLog.info(
+        'store: identity ${store.keys.identity.fingerprint} '
+        '(${store.keys.identity.words}); owner key '
+        '${store.keys.owner.fingerprint} (${store.keys.owner.words}); '
+        '${store.tenancy.clients.length} clients, '
+        '${store.tenancy.realms.length} realms',
+      );
+    }
     return TomSecretsRelayApp._(state, server, http, scheduler);
   }
 
@@ -144,8 +185,14 @@ final class TomSecretsRelayApp {
     TomEndpointCredentials.release(tomSecretsRelayCredentialPath);
     state.close();
     await http.close(force: true);
+    state.store?.keys.dispose();
   }
 }
+
+/// **[D]** The store's directory when `storage.directory` names none:
+/// `store` below the relay's storage directory.
+String tomSecretsStoreDirectory(TomSecretsRelayConfig settings) =>
+    '${settings.storageDirectory}${Platform.pathSeparator}store';
 
 /// The relay's environment, the root of its one-level hierarchy.
 const TomEnvironment tomSecretsRelayEnvironment = TomEnvironment('prod');

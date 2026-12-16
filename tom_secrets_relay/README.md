@@ -7,6 +7,12 @@ sees only ciphertext: the pairing's and the link's own handshakes run inside
 its channels, and a mailbox item is an `age` package. It imports no vault
 format.
 
+**[D]** It is also the **tsm server**, a store that keeps vaults for
+clients (protocol.md 6.16 to 6.18): clients with policies, realms with
+their own storage (`local`, `github`, `path`), devices authenticated by a
+signed challenge against the device lists the clients' admins sign, and
+an owner key that alone administers clients. It keeps ciphertext only.
+
 The apps reach it as the relay `tsm:<url>` (`tom_secrets_core`'s
 `TomSecretsServerRelay`), listed in the desktop app's Sharing › Relays.
 
@@ -26,6 +32,12 @@ is the [operator's guide](doc/user_guide.md).
 | `GET /v1/mailbox/<recipient>` | the items waiting: `{items: [{id, size, received, expires}]}`; needs the proof |
 | `GET` / `DELETE /v1/mailbox/<recipient>/<item-id>` | one item, or deletes it; needs the proof |
 | `GET /health`, `GET /ready` | the container's probes |
+| **[D]** `GET /v1/identity` | the server's identity key, fingerprint and words, and the owner key's |
+| **[D]** `GET /v1/store/challenge?clientNonce=` | a single-use nonce for 60 s, signed with the identity key (`store.challenged`) |
+| **[D]** `POST /v1/store/session` | a signed `store.auth` answered with a session (`store.session`, 15 minutes) |
+| **[D]** `POST /v1/store/ops` | one store operation in a session (`Authorization: Tsm <token>`): `store.head`, `store.write`, `store.delete`, `store.history`, `store.devices`, `store.devices.set`, `store.admins.set`; or a client-admin request signed by itself (`store.signed`: `store.realms`, `store.realm.create`, `store.realm.remove`) |
+| **[D]** `PUT` / `GET /v1/store/blobs/<client>/<realm>/<blob>` | uploads a vault file before its write, or fetches one (`If-None-Match: "<blob>"` answered 304); the session's realm only |
+| **[D]** `POST /v1/owner` | an owner request signed with the owner key (`owner.request`) |
 
 - `<recipient>` is the member's fingerprint: the base32 SHA-256 of the
   hybrid recipient string, 52 lower-case characters.
@@ -36,7 +48,9 @@ is the [operator's guide](doc/user_guide.md).
   `Host`), so a relay that passes another relay's challenge on gets nothing
   it could use there. The relay claims the header under `/v1/`,
   so `tom_core_server` never reads it as one of its own JWTs.
-- A refusal answers `{"error": "…"}` with its status; a 429 carries
+- A refusal of the relay answers `{"error": "…"}` with its status, a store
+  or owner refusal the protocol's `error` message (`kind`, `message`,
+  `details.reason`); a 429 carries
   `Retry-After`. A WebSocket the relay ends gets a close code from 4000: 4000
   the other side left, 4400 a frame that is not binary, 4401 no token, 4404 no
   pairing waits under that nameplate (unknown, expired, taken, or without its

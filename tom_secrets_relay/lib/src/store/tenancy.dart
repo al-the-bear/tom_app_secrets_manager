@@ -1,0 +1,314 @@
+// Copyright (c) 2026 Peter Nicolai Alexis Kyaw
+// SPDX-License-Identifier: BSD-3-Clause
+
+/// **[D]** The tsm server's tenants (protocol.md 6.16): its clients with
+/// their policies, states and admin lists, and their realms with their
+/// storage and device lists. Kept in one JSON file of the storage
+/// directory (`tenancy.json`), written whole and atomically, one change at
+/// a time; no token or key is in it.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'server_keys.dart';
+
+/// A client or realm id: `[a-z0-9][a-z0-9-]{2,31}` (protocol.md 6.16).
+final RegExp tomSecretsStoreIdPattern = RegExp(r'^[a-z0-9][a-z0-9-]{2,31}$');
+
+/// A vault path inside a realm (protocol.md 6.16).
+bool tomSecretsIsVaultPath(String path) {
+  if (path.isEmpty || path.length > 255) return false;
+  for (final segment in path.split('/')) {
+    if (segment.isEmpty || segment == '.' || segment == '..') return false;
+    if (!RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(segment)) return false;
+  }
+  return true;
+}
+
+/// The storage kinds of a realm.
+enum TomSecretsStorageKind {
+  /// A directory the server makes.
+  local,
+
+  /// A GitHub repository the server reaches with its own token.
+  github,
+
+  /// A directory the owner maps.
+  path,
+}
+
+/// A client's policy (protocol.md 6.16).
+final class TomSecretsClientPolicy {
+  /// A policy.
+  const TomSecretsClientPolicy({
+    this.maxRealms = 1,
+    this.storageKinds = const {TomSecretsStorageKind.local},
+    this.quotaBytes,
+    this.maxVaults = 256,
+    this.maxBlobBytes,
+    this.keepVersions,
+  });
+
+  /// From its JSON; throws [FormatException] for one that does not read.
+  factory TomSecretsClientPolicy.fromJson(Object? json) {
+    if (json is! Map) throw const FormatException('policy: an object');
+    int? positive(String key) {
+      final v = json[key];
+      if (v == null) return null;
+      if (v is! int || v < 1) {
+        throw FormatException('policy.$key: a positive whole number');
+      }
+      return v;
+    }
+
+    final kinds = json['storageKinds'];
+    if (kinds is! List || kinds.isEmpty) {
+      throw const FormatException('policy.storageKinds: a list');
+    }
+    final parsed = <TomSecretsStorageKind>{};
+    for (final k in kinds) {
+      final kind = TomSecretsStorageKind.values
+          .where((v) => v.name == k && v != TomSecretsStorageKind.path)
+          .firstOrNull;
+      if (kind == null) {
+        throw FormatException('policy.storageKinds: $k is no storage kind');
+      }
+      parsed.add(kind);
+    }
+    return TomSecretsClientPolicy(
+      maxRealms: positive('maxRealms') ?? 1,
+      storageKinds: parsed,
+      quotaBytes: positive('quotaBytes'),
+      maxVaults: positive('maxVaults') ?? 256,
+      maxBlobBytes: positive('maxBlobBytes'),
+      keepVersions: positive('keepVersions'),
+    );
+  }
+
+  /// How many realms the client may have.
+  final int maxRealms;
+
+  /// The storage kinds a client admin may choose (`path` only the owner).
+  final Set<TomSecretsStorageKind> storageKinds;
+
+  /// All the client's realms' stored bytes, the kept versions included;
+  /// null: no quota.
+  final int? quotaBytes;
+
+  /// Vaults per realm.
+  final int maxVaults;
+
+  /// The largest blob; null: the server's.
+  final int? maxBlobBytes;
+
+  /// Versions kept per vault in `local` and `path` realms; null: the
+  /// server's.
+  final int? keepVersions;
+
+  /// Its JSON.
+  Map<String, Object?> toJson() => {
+    'maxRealms': maxRealms,
+    'storageKinds': [for (final k in storageKinds) k.name],
+    'quotaBytes': ?quotaBytes,
+    'maxVaults': maxVaults,
+    'maxBlobBytes': ?maxBlobBytes,
+    'keepVersions': ?keepVersions,
+  };
+}
+
+/// A client's state.
+enum TomSecretsClientState {
+  /// Served.
+  active,
+
+  /// Every request refused.
+  suspended,
+}
+
+/// A client (a tenant).
+final class TomSecretsClientRecord {
+  /// A client.
+  TomSecretsClientRecord({
+    required this.id,
+    required this.name,
+    required this.policy,
+    this.state = TomSecretsClientState.active,
+    this.admins,
+    required this.created,
+  });
+
+  /// From its JSON.
+  factory TomSecretsClientRecord.fromJson(Map<String, Object?> json) =>
+      TomSecretsClientRecord(
+        id: json['id']! as String,
+        name: json['name']! as String,
+        policy: TomSecretsClientPolicy.fromJson(json['policy']),
+        state: TomSecretsClientState.values.byName(json['state']! as String),
+        admins: (json['admins'] as Map?)?.cast<String, Object?>(),
+        created: DateTime.parse(json['created']! as String),
+      );
+
+  /// Its id.
+  final String id;
+
+  /// Its name.
+  String name;
+
+  /// Its policy.
+  TomSecretsClientPolicy policy;
+
+  /// Whether it is served.
+  TomSecretsClientState state;
+
+  /// Its admin list (`tsm-store-admins-v1`, protocol.md 6.17), or null
+  /// before a device was admitted.
+  Map<String, Object?>? admins;
+
+  /// When it was added.
+  final DateTime created;
+
+  /// Its JSON.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'policy': policy.toJson(),
+    'state': state.name,
+    'admins': ?admins,
+    'created': created.toUtc().toIso8601String(),
+  };
+}
+
+/// A realm on the server.
+final class TomSecretsRealmRecord {
+  /// A realm.
+  TomSecretsRealmRecord({
+    required this.client,
+    required this.id,
+    required this.storage,
+    this.repository,
+    this.path,
+    Map<String, Map<String, Object?>>? deviceLists,
+    required this.created,
+  }) : deviceLists = deviceLists ?? {};
+
+  /// From its JSON.
+  factory TomSecretsRealmRecord.fromJson(Map<String, Object?> json) =>
+      TomSecretsRealmRecord(
+        client: json['client']! as String,
+        id: json['id']! as String,
+        storage: TomSecretsStorageKind.values.byName(
+          json['storage']! as String,
+        ),
+        repository: json['repository'] as String?,
+        path: json['path'] as String?,
+        deviceLists: {
+          for (final e in ((json['deviceLists'] as Map?) ?? const {}).entries)
+            '${e.key}': (e.value as Map).cast<String, Object?>(),
+        },
+        created: DateTime.parse(json['created']! as String),
+      );
+
+  /// Its client.
+  final String client;
+
+  /// Its id, unique within the client.
+  final String id;
+
+  /// Its storage kind.
+  final TomSecretsStorageKind storage;
+
+  /// `github`: `owner/name`.
+  final String? repository;
+
+  /// `path`: the directory the owner mapped.
+  final String? path;
+
+  /// The device list of each vault (`tsm-store-devices-v1`), by vault path.
+  final Map<String, Map<String, Object?>> deviceLists;
+
+  /// When it was created.
+  final DateTime created;
+
+  /// The handle of its GitHub token in the secret store.
+  String get tokenHandle => 'github-token/$client/$id';
+
+  /// Its JSON.
+  Map<String, Object?> toJson() => {
+    'client': client,
+    'id': id,
+    'storage': storage.name,
+    'repository': ?repository,
+    'path': ?path,
+    'deviceLists': deviceLists,
+    'created': created.toUtc().toIso8601String(),
+  };
+}
+
+/// Every client and realm of the server.
+final class TomSecretsTenancy {
+  TomSecretsTenancy._(this.file, this.clients, this.realms);
+
+  /// The tenancy kept in [file] (an empty one when it is not there).
+  static TomSecretsTenancy load(File file) {
+    if (!file.existsSync()) return TomSecretsTenancy._(file, {}, {});
+    final json = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+    final clients = {
+      for (final c in (json['clients']! as List).cast<Map<String, Object?>>())
+        c['id']! as String: TomSecretsClientRecord.fromJson(c),
+    };
+    final realms = {
+      for (final r in (json['realms']! as List).cast<Map<String, Object?>>())
+        '${r['client']}/${r['id']}': TomSecretsRealmRecord.fromJson(r),
+    };
+    return TomSecretsTenancy._(file, clients, realms);
+  }
+
+  /// The file.
+  final File file;
+
+  /// The clients by id.
+  final Map<String, TomSecretsClientRecord> clients;
+
+  /// The realms by `<client>/<realm>`.
+  final Map<String, TomSecretsRealmRecord> realms;
+
+  Future<void> _last = Future.value();
+
+  /// The realm [realm] of [client], or null.
+  TomSecretsRealmRecord? realm(String client, String realm) =>
+      realms['$client/$realm'];
+
+  /// The realms of [client].
+  List<TomSecretsRealmRecord> realmsOf(String client) => [
+    for (final r in realms.values)
+      if (r.client == client) r,
+  ];
+
+  /// Runs [change] alone (one change at a time) and writes the file after
+  /// it.
+  Future<T> change<T>(FutureOr<T> Function() change) {
+    final result = _last.then((_) async {
+      final value = await change();
+      await _save();
+      return value;
+    });
+    _last = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
+  Future<void> _save() async {
+    final temp = File('${file.path}.tmp');
+    temp.writeAsStringSync(
+      const JsonEncoder.withIndent(' ').convert({
+        'version': 1,
+        'clients': [for (final c in clients.values) c.toJson()],
+        'realms': [for (final r in realms.values) r.toJson()],
+      }),
+      flush: true,
+    );
+    await tomSecretsOwnerOnly(temp.path);
+    temp.renameSync(file.path);
+  }
+}

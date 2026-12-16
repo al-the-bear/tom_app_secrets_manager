@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// The Tom Secrets Manager's relay server (part-relay): pairing rendezvous,
-/// approval links and mailboxes of `age` packages, over `tom_core_server`.
+/// approval links and mailboxes of `age` packages, and **[D]** the tsm
+/// server's store and its administration, over `tom_core_server`.
 library;
 
 export 'src/address_guard.dart';
@@ -12,3 +13,11 @@ export 'src/relay_api.dart';
 export 'src/relay_app.dart';
 export 'src/relay_state.dart';
 export 'src/rendezvous.dart';
+export 'src/store/github_realms.dart';
+export 'src/store/owner_cli.dart';
+export 'src/store/realm_storage.dart';
+export 'src/store/secret_store.dart';
+export 'src/store/server_keys.dart';
+export 'src/store/store_config.dart';
+export 'src/store/store_service.dart';
+export 'src/store/tenancy.dart';
