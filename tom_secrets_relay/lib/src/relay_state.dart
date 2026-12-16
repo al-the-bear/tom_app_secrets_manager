@@ -7,6 +7,7 @@
 /// middleware, `tom_core_server`'s own inside it).
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -18,6 +19,7 @@ import 'address_guard.dart';
 import 'config.dart';
 import 'mailbox.dart';
 import 'rendezvous.dart';
+import 'tunnel_relay.dart';
 import 'store/store_service.dart';
 
 /// A running relay's state.
@@ -32,6 +34,10 @@ final class TomSecretsRelayState {
       clock: this.clock,
     );
     rendezvous = TomSecretsRelayRendezvous(config, clock: this.clock);
+    tunnels = TomSecretsTunnelRelay(
+      streamsPerServer: config.tunnelStreamsPerServer,
+      clock: this.clock,
+    );
     mailbox = TomSecretsRelayMailbox(
       TomDirectoryBlobStore(Directory(p.join(dir.path, 'mailbox'))),
       config,
@@ -55,6 +61,10 @@ final class TomSecretsRelayState {
 
   /// The nameplates and links.
   late final TomSecretsRelayRendezvous rendezvous;
+
+  /// **[D]** The tunnels of servers without inbound access (protocol.md
+  /// 6.22).
+  late final TomSecretsTunnelRelay tunnels;
 
   /// The mailboxes.
   late final TomSecretsRelayMailbox mailbox;
@@ -170,12 +180,25 @@ final class TomSecretsRelayState {
     }
     if (segments.isEmpty || segments[0] != 'v1') return false;
     return switch (segments.length) {
-      2 => const {'pair', 'identity', 'owner'}.contains(segments[1]),
+      2 => const {
+        'pair',
+        'identity',
+        'owner',
+        'server-key',
+      }.contains(segments[1]),
       3 =>
-        const {'pair', 'link', 'mailbox', 'invite'}.contains(segments[1]) ||
+        const {
+              'pair',
+              'link',
+              'mailbox',
+              'invite',
+              'tunnel',
+            }.contains(segments[1]) ||
             (segments[1] == 'store' &&
                 const {'challenge', 'session', 'ops'}.contains(segments[2])),
-      4 => segments[1] == 'mailbox',
+      4 =>
+        segments[1] == 'mailbox' ||
+            (segments[1] == 'tunnel' && segments[3] == 'serve'),
       6 => segments[1] == 'store' && segments[2] == 'blobs',
       _ => false,
     };
@@ -224,6 +247,31 @@ final class TomSecretsRelayState {
             return jsonError(e.status, e.message, retryAfter: e.retryAfter);
           }
         }
+        if (segments.length >= 3 && segments[1] == 'tunnel') {
+          // Every tunnel connection counts, refused or not.
+          try {
+            await limit(
+              'tunnelOpens',
+              addressOf(request),
+              config.tunnelOpensPerHour,
+              const Duration(hours: 1),
+              'tunnel connections per address per hour',
+            );
+          } on TomSecretsRelayRefused catch (e) {
+            return jsonError(e.status, e.message, retryAfter: e.retryAfter);
+          }
+          // A server registers with an instance token (token mode); a
+          // device needs none: it is authenticated end to end.
+          if (segments.length == 4 &&
+              config.mode == TomSecretsRelayMode.token &&
+              tokenOf(request) == null) {
+            return jsonError(
+              401,
+              'a server registers its tunnel with an instance token of this '
+              'relay (tunnel.token)',
+            );
+          }
+        }
         if (segments.length == 3 && segments[1] == 'invite') {
           // Every redemption connection counts, refused or not: the
           // fifth wrong code burns an invitation, and an address may not
@@ -260,7 +308,10 @@ final class TomSecretsRelayState {
   }
 
   /// Closes every channel (the server stops).
-  void close() => rendezvous.closeAll();
+  void close() {
+    rendezvous.closeAll();
+    unawaited(tunnels.closeAll());
+  }
 
   /// The expiry job: expired mailbox items, nameplates, proofs and old block
   /// records.

@@ -236,6 +236,25 @@ final class TomSecretsStoreService {
     },
   };
 
+  /// **[D]** The server link key with its statement (protocol.md 6.22).
+  Future<({TomSecretsServerLinkKey key, Map<String, Object?> statement})>
+  linkKey() => keys.linkKey(p.join(directory, 'keys'));
+
+  /// **[D]** `GET /v1/server-key`: the identity key and the link key's
+  /// statement.
+  Future<Map<String, Object?>> serverKey() async => {
+    'op': 'store.serverKey',
+    'identity': base64.encode(keys.identity.publicKey),
+    'serverKey': (await linkKey()).statement,
+  };
+
+  /// The address the store's challenges are signed for: the server's public
+  /// URL when one is configured ([origin] is then it), else its tunnel
+  /// address (`tunnel+https://<relay>/<server>`) when it keeps a tunnel,
+  /// else [origin], the address the request came to.
+  String challengeAddress(String origin) =>
+      publicUrl != null ? origin : (config.tunnelAddress(server) ?? origin);
+
   /// `GET /v1/store/challenge`: a single-use nonce signed with the identity
   /// key together with the device's [clientNonce] (base64url, 32 bytes) and
   /// the server's [address].
@@ -266,6 +285,7 @@ final class TomSecretsStoreService {
       ..add(tomSecretsLps(address));
     return {
       'op': 'store.challenged',
+      'address': address,
       'nonce': nonce,
       'clientNonce': clientB64,
       'time': time,
@@ -1165,6 +1185,7 @@ final class TomSecretsStoreService {
       'owner.invite.create' => _inviteCreate(request),
       'owner.invites' => _invites(request),
       'owner.invite.revoke' => _inviteRevoke(request),
+      'owner.admission.import' => _admissionImport(request),
       _ => throw TomSecretsStoreError(
         400,
         'unsupported',
@@ -1405,6 +1426,7 @@ final class TomSecretsStoreService {
     String reason,
   ) async {
     await secrets.delete(i.wHandle);
+    await secrets.delete(i.proofKeyHandle);
     await tenancy.change(() {
       i
         ..state = state
@@ -1437,22 +1459,39 @@ final class TomSecretsStoreService {
   Future<Map<String, Object?>> _inviteCreate(Map<String, Object?> r) async {
     final client = _ownedClient(r['client']);
     final via = r['via'] ?? 'direct';
-    if (via != 'direct') {
+    final String linkAddress;
+    String? relay;
+    if (via == 'tunnel') {
+      relay = (r['relay'] as String?) ?? config.tunnelRelay;
+      if (relay == null || !RegExp(r'^tsm:https://[^/]+$').hasMatch(relay)) {
+        throw const TomSecretsStoreError(
+          400,
+          'unsupported',
+          'an invitation through a tunnel names its relay, tsm:https://<relay> '
+              '(relay, else tunnel.relay)',
+          reason: 'relay',
+        );
+      }
+      linkAddress = relay.substring('tsm:'.length);
+    } else if (via == 'direct') {
+      final address = publicUrl;
+      if (address == null || !address.startsWith('https://')) {
+        throw const TomSecretsStoreError(
+          400,
+          'unsupported',
+          'set relay.publicUrl to the https address devices reach this '
+              'server at: an invitation link names it (or invite through the '
+              'tunnel)',
+          reason: 'publicUrl',
+        );
+      }
+      linkAddress = address;
+    } else {
       throw TomSecretsStoreError(
         400,
         'unsupported',
-        'invitations through a tunnel ($via) come with the tunnel support',
+        'invitations through a third-party tunnel ($via) are not served yet',
         reason: 'via',
-      );
-    }
-    final address = publicUrl;
-    if (address == null || !address.startsWith('https://')) {
-      throw const TomSecretsStoreError(
-        400,
-        'unsupported',
-        'set relay.publicUrl to the https address devices reach this server '
-            'at: an invitation link names it',
-        reason: 'publicUrl',
       );
     }
     final days = (r['expiresDays'] as num?)?.toInt() ?? 7;
@@ -1500,7 +1539,8 @@ final class TomSecretsStoreService {
       code,
       tomSecretsIdentityWordList.toSet(),
     )!;
-    final w = tomSecretsInvitationW(base64Url.decode('$secret=='), normal);
+    final secretBytes = base64Url.decode('$secret==');
+    final w = tomSecretsInvitationW(secretBytes, normal);
     final record = TomSecretsInvitationRecord(
       id: id,
       client: client.id,
@@ -1509,8 +1549,16 @@ final class TomSecretsStoreService {
       code: codeKind as String,
       firstRealm: firstRealm,
       note: r['note'] as String?,
+      via: via as String,
+      relay: relay,
     );
     await secrets.write(record.wHandle, w.toRadixString(16));
+    // The proof key of an offline admission (protocol.md 6.23), kept as `w`
+    // is: neither reveals the link secret or the code.
+    await secrets.write(
+      record.proofKeyHandle,
+      base64.encode(tomSecretsAdmissionKey(secretBytes, normal)),
+    );
     await tenancy.change(() => tenancy.invitations[id] = record);
     await _audit({
       'event': 'invitation_created',
@@ -1518,8 +1566,10 @@ final class TomSecretsStoreService {
       'client': client.id,
     });
     final link = TomSecretsInvitationLink(
-      via: TomSecretsInvitationVia.direct,
-      address: 'https://${Uri.parse(address).authority.toLowerCase()}',
+      via: via == 'tunnel'
+          ? TomSecretsInvitationVia.tunnel
+          : TomSecretsInvitationVia.direct,
+      address: 'https://${Uri.parse(linkAddress).authority.toLowerCase()}',
       invitation: id,
       fingerprint: server,
       secret: secret,
@@ -1532,8 +1582,10 @@ final class TomSecretsStoreService {
       'expires': record.expires.toIso8601String(),
       'fingerprint': server,
       'words': keys.identity.words,
-      'serverKey': base64.encode(keys.identity.publicKey),
-      'via': 'direct',
+      'identity': base64.encode(keys.identity.publicKey),
+      'serverKey': (await linkKey()).statement,
+      'via': via,
+      'relay': ?relay,
     };
   }
 
@@ -1560,6 +1612,172 @@ final class TomSecretsStoreService {
     }
     await _endInvitation(i, TomSecretsInvitationState.revoked, 'revoked');
     return {'op': 'ok'};
+  }
+
+  /// Counts a wrong code (or a wrong proof) for [i] from [address];
+  /// answers the tries left, burning it at the last.
+  Future<int> _wrongCode(TomSecretsInvitationRecord i, String address) async {
+    await tenancy.change(() => i.failures++);
+    await _audit({
+      'event': 'invitation_wrong_code',
+      'invitation': i.id,
+      'client': i.client,
+      'address': address,
+      'failures': i.failures,
+    });
+    final left = tomSecretsInvitationTries - i.failures;
+    if (left <= 0) {
+      await _endInvitation(i, TomSecretsInvitationState.burnt, 'wrong_code');
+      return 0;
+    }
+    return left;
+  }
+
+  /// **[D]** `owner.admission.import {file}` (protocol.md 6.23): an
+  /// admission request file opened with the server link key, its invitation
+  /// checked open and this server's, its proof (a wrong one counts as a
+  /// wrong code), its signatures and time; the device admitted as a
+  /// redemption admits it, the invitation used; answered with the answer
+  /// file, signed by the identity key and sealed to the device's slot key.
+  Future<Map<String, Object?>> _admissionImport(Map<String, Object?> r) async {
+    final text = r['file'];
+    if (text is! String || text.isEmpty) {
+      throw _malformed('file', 'the admission request file is expected');
+    }
+    final link = await linkKey();
+    final seed = link.key.seed;
+    final member = await TomSecretsMemberKey.fromSeed(seed);
+    seed.fillRange(0, seed.length, 0);
+    final Map<String, Object?> request;
+    try {
+      final plain = await tomSecretsAgeDecrypt(
+        Uint8List.fromList(utf8.encode(text)),
+        [TomSecretsAgeHybridIdentity(member)],
+      );
+      request = (jsonDecode(utf8.decode(plain)) as Map).cast<String, Object?>();
+    } on Object {
+      throw _malformed(
+        'file',
+        'the file is no admission request sealed to this server',
+      );
+    } finally {
+      member.dispose();
+    }
+    if (request['format'] != 'tsm-admission-request' ||
+        request['version'] != 1 ||
+        request['server'] != server) {
+      throw _malformed(
+        'file',
+        'the file is no admission request for this server',
+      );
+    }
+    final i = tenancy.invitations[request['invitation']];
+    if (i == null) {
+      throw const TomSecretsStoreError(
+        404,
+        'not_found',
+        'no such invitation',
+        reason: 'invitation',
+      );
+    }
+    if (i.state == TomSecretsInvitationState.open && !i.expires.isAfter(_now)) {
+      await _endInvitation(i, TomSecretsInvitationState.expired, 'expired');
+    }
+    if (i.state != TomSecretsInvitationState.open) {
+      throw _denied(i.state.name, 'the invitation is ${i.state.name}');
+    }
+    final key = await secrets.read(i.proofKeyHandle);
+    if (key == null ||
+        !tomSecretsAdmissionMacValid(
+          base64.decode(key),
+          tomSecretsAdmissionRequestLabel,
+          request,
+        )) {
+      final left = await _wrongCode(i, 'file');
+      throw TomSecretsStoreError(
+        403,
+        'denied',
+        left == 0
+            ? 'the proof is wrong (the link or the code); the invitation is '
+                  'burnt now'
+            : 'the proof is wrong (the link or the code); $left tries are left',
+        reason: 'wrong_code',
+        details: {'left': left},
+      );
+    }
+    if (!await tomSecretsAdmissionRequestSigned(request)) {
+      throw _denied('bad_signature', 'the request is not signed by its key');
+    }
+    final created = DateTime.tryParse('${request['created']}');
+    if (created == null ||
+        created.isBefore(i.created.subtract(config.requestClockSkew)) ||
+        created.isAfter(_now.add(config.requestClockSkew))) {
+      throw _denied(
+        'time',
+        'the request was not made while the invitation ran',
+      );
+    }
+    final decision = await _enrol(i, {
+      'device': request['device'],
+      'platform': request['platform'],
+      'approverKey': request['approverKey'],
+      'slotKey': request['slotKey'],
+      if (request['create'] != null) 'create': request['create'],
+    }, 'file');
+    final enrolled = decision.enrolled;
+    if (enrolled == null) {
+      throw _denied(decision.reason!, decision.message ?? decision.reason!);
+    }
+    final realm = enrolled['realm']! as String;
+    final tunnel = i.via == 'tunnel';
+    final relayHost = tunnel
+        ? Uri.parse(i.relay!.substring('tsm:'.length)).authority
+        : null;
+    final publicHost = publicUrl == null
+        ? null
+        : Uri.parse(publicUrl!).authority;
+    final locator = tunnel
+        ? 'tsm:tunnel+https://$relayHost/$server/${i.client}/$realm/primary.kdbx'
+        : 'tsm:https://$publicHost/${i.client}/$realm/primary.kdbx';
+    final answer = <String, Object?>{
+      'format': 'tsm-admission-answer',
+      'version': 1,
+      'invitation': i.id,
+      'server': server,
+      'device': request['device'],
+      'client': i.client,
+      'clientName': enrolled['clientName'],
+      'realm': realm,
+      'locator': locator,
+      'reach': tunnel
+          ? {'via': 'tunnel', 'relay': i.relay}
+          : {'via': 'direct', 'address': 'https://$publicHost'},
+      'admins': enrolled['admins'],
+      'created': _now.toIso8601String().replaceFirst(RegExp(r'\.\d+'), ''),
+      'identity': base64.encode(keys.identity.publicKey),
+    };
+    final bytes = tomSecretsAdmissionSignedBytes(
+      tomSecretsAdmissionAnswerLabel,
+      answer,
+    );
+    answer['mac'] = base64.encode(
+      tomSecretsHmacSha256(base64.decode(key), bytes),
+    );
+    answer['signature'] = base64.encode(
+      await keys.identity.sign(bytes, tomSecretsAdmissionAnswerLabel),
+    );
+    final sealed = await tomSecretsAgeEncrypt(utf8.encode(jsonEncode(answer)), [
+      TomSecretsAgeRecipient.hybrid(
+        base64.decode(request['slotKey']! as String),
+      ),
+    ]);
+    return {
+      'op': 'owner.admission',
+      'invitation': i.id,
+      'client': i.client,
+      'device': request['device'],
+      'file': tomSecretsAgeArmor(sealed),
+    };
   }
 
   /// Serves one redemption of invitation [id] over [channel], the device
@@ -1690,6 +1908,7 @@ final class TomSecretsStoreService {
       'realm': realm.id,
     };
     await secrets.delete(i.wHandle);
+    await secrets.delete(i.proofKeyHandle);
     await tenancy.change(() {
       client.admins = admins;
       i
@@ -1834,27 +2053,7 @@ final class _InvitationHolder implements TomSecretsInvitationHolder {
   }
 
   @override
-  Future<int> wrongCode() async {
-    final i = _record!;
-    await store.tenancy.change(() => i.failures++);
-    await store._audit({
-      'event': 'invitation_wrong_code',
-      'invitation': id,
-      'client': i.client,
-      'address': address,
-      'failures': i.failures,
-    });
-    final left = tomSecretsInvitationTries - i.failures;
-    if (left <= 0) {
-      await store._endInvitation(
-        i,
-        TomSecretsInvitationState.burnt,
-        'wrong_code',
-      );
-      return 0;
-    }
-    return left;
-  }
+  Future<int> wrongCode() => store._wrongCode(_record!, address);
 
   @override
   Uint8List get identity => store.keys.identity.publicKey;

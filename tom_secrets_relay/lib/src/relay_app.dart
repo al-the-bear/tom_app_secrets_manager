@@ -18,6 +18,7 @@ import 'relay_state.dart';
 import 'store/github_realms.dart';
 import 'store/store_config.dart';
 import 'store/store_service.dart';
+import 'store/tunnel_client.dart';
 
 /// The port a relay listens on when nothing else is configured.
 const int tomSecretsRelayDefaultPort = 47910;
@@ -49,6 +50,10 @@ class TomSecretsRelayServerConfiguration extends TomBaseServerConfiguration {
   /// **[D]** The `storage:` section of the configuration file, as read.
   Map<String, dynamic> storage = {};
 
+  /// **[D]** The `tunnel:` section of the configuration file, as read: the
+  /// relay this server keeps an outbound tunnel to (protocol.md 6.22).
+  Map<String, dynamic> tunnel = {};
+
   /// The relay's settings (`relay:`); a test or a program may replace them.
   TomSecretsRelayConfig relaySettings = const TomSecretsRelayConfig();
 
@@ -66,6 +71,7 @@ class TomSecretsRelayServerConfiguration extends TomBaseServerConfiguration {
       store: store,
       owner: owner,
       storage: storage,
+      tunnel: tunnel,
     );
   }
 }
@@ -88,7 +94,16 @@ const String tomSecretsRelayCredentialPath = '/v1/';
 
 /// A running relay.
 final class TomSecretsRelayApp {
-  TomSecretsRelayApp._(this.state, this.server, this.http, this._scheduler);
+  TomSecretsRelayApp._(
+    this.state,
+    this.server,
+    this.http,
+    this._scheduler,
+    this.tunnel,
+  );
+
+  /// **[D]** The outbound tunnel to `tunnel.relay`, or null.
+  final TomSecretsTunnelClient? tunnel;
 
   /// Starts a relay with [configuration] (reflection initialised by the
   /// caller), the time read from [clock]. [github] builds the GitHub API
@@ -163,7 +178,14 @@ final class TomSecretsRelayApp {
         '${store.tenancy.realms.length} realms',
       );
     }
-    return TomSecretsRelayApp._(state, server, http, scheduler);
+    TomSecretsTunnelClient? tunnel;
+    if (store != null && store.config.tunnelRelay != null) {
+      // R3 (protocol.md 6.22): no inbound access; the devices come through
+      // the relay this server keeps a tunnel to.
+      tunnel = TomSecretsTunnelClient(store, localPort: http.port, clock: clock)
+        ..start();
+    }
+    return TomSecretsRelayApp._(state, server, http, scheduler, tunnel);
   }
 
   /// What it holds.
@@ -182,6 +204,7 @@ final class TomSecretsRelayApp {
 
   /// Stops it: the channels closed, the socket closed.
   Future<void> stop() async {
+    await tunnel?.stop();
     await _scheduler.close();
     TomEndpointCredentials.release(tomSecretsRelayCredentialPath);
     state.close();

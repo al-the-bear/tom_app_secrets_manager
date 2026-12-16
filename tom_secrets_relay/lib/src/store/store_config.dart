@@ -24,6 +24,9 @@ final class TomSecretsStoreConfig {
     this.ownerPublicKey,
     this.ownerLoopbackOnly = false,
     this.requestClockSkew = const Duration(minutes: 5),
+    this.tunnelRelay,
+    this.tunnelToken,
+    this.tunnelMaxBackoff = const Duration(seconds: 60),
   });
 
   /// The settings of the configuration's `store`, `owner` and `storage`
@@ -32,8 +35,18 @@ final class TomSecretsStoreConfig {
     Map<Object?, Object?>? store,
     Map<Object?, Object?>? owner,
     Map<Object?, Object?>? storage,
+    Map<Object?, Object?>? tunnel,
   }) {
     const d = TomSecretsStoreConfig();
+    final t = tunnel ?? const {};
+    final relay = t['relay']?.toString();
+    if (relay != null && !RegExp(r'^tsm:https?://[^/]+/?$').hasMatch(relay)) {
+      throw TomSecretsRelayConfigException(
+        'tunnel.relay',
+        'a relay server, tsm:https://<host>[:<port>], is expected, not '
+            '"$relay"',
+      );
+    }
     final s = store ?? const {};
     final o = owner ?? const {};
     final g = storage ?? const {};
@@ -99,6 +112,16 @@ final class TomSecretsStoreConfig {
       ),
       ownerPublicKey: o['publicKey']?.toString(),
       ownerLoopbackOnly: flag(o, 'loopbackOnly', d.ownerLoopbackOnly),
+      tunnelRelay: relay?.replaceFirst(RegExp(r'/$'), ''),
+      tunnelToken: t['token']?.toString(),
+      tunnelMaxBackoff: Duration(
+        seconds: number(
+          t,
+          'tunnel',
+          'maxBackoffSeconds',
+          d.tunnelMaxBackoff.inSeconds,
+        ),
+      ),
     );
   }
 
@@ -141,6 +164,25 @@ final class TomSecretsStoreConfig {
 
   /// Owner requests only on the loopback address.
   final bool ownerLoopbackOnly;
+
+  /// **[D]** The relay the server keeps its outbound tunnel to
+  /// (`tunnel.relay`, `tsm:https://<relay>`, protocol.md 6.22 R3), or null.
+  final String? tunnelRelay;
+
+  /// The relay's instance token the tunnel registers with
+  /// (`tunnel.token`).
+  final String? tunnelToken;
+
+  /// The longest wait before the tunnel connects again
+  /// (`tunnel.maxBackoffSeconds`; 1, 2, 4 ... up to it).
+  final Duration tunnelMaxBackoff;
+
+  /// The address of this server through its tunnel,
+  /// `tunnel+https://<relay>/<server>` for the server id [server], or null
+  /// without a tunnel.
+  String? tunnelAddress(String server) => tunnelRelay == null
+      ? null
+      : 'tunnel+${tunnelRelay!.substring('tsm:'.length)}/$server';
 
   /// How far a signed request's time may be from the server's.
   final Duration requestClockSkew;

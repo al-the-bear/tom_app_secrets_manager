@@ -282,6 +282,8 @@ final class TomSecretsInvitationRecord {
     this.redeemed,
     this.ended,
     this.endReason,
+    this.via = 'direct',
+    this.relay,
   });
 
   /// From its JSON.
@@ -303,6 +305,8 @@ final class TomSecretsInvitationRecord {
             ? null
             : DateTime.parse(json['ended']! as String),
         endReason: json['endReason'] as String?,
+        via: json['via'] as String? ?? 'direct',
+        relay: json['relay'] as String?,
       );
 
   /// Its id: 16 characters of lower-case base32.
@@ -342,8 +346,18 @@ final class TomSecretsInvitationRecord {
   /// Why it ended that way (`wrong_code`, `client_removed`, ...).
   String? endReason;
 
+  /// How its link reaches the server: `direct` or `tunnel`.
+  final String via;
+
+  /// With [via] `tunnel`: the relay, `tsm:https://<relay>`.
+  final String? relay;
+
   /// The handle of its `w` in the secret store.
   String get wHandle => 'invitation-w/$id';
+
+  /// The handle of its offline admission's proof key K in the secret store
+  /// (protocol.md 6.23).
+  String get proofKeyHandle => 'invitation-k/$id';
 
   /// Its JSON.
   Map<String, Object?> toJson() => {
@@ -359,6 +373,8 @@ final class TomSecretsInvitationRecord {
     'redeemed': ?redeemed,
     'ended': ?ended?.toUtc().toIso8601String(),
     'endReason': ?endReason,
+    'via': via,
+    'relay': ?relay,
   };
 }
 

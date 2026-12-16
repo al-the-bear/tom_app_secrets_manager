@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.7.0
+
+- R3, the outbound tunnel (protocol.md 6.22): as a relay, the tunnels of
+  servers without inbound access (`/v1/tunnel/<server>/serve`, registered
+  with an instance token and the signed `tunnel.register`;
+  `/v1/tunnel/<server>`, one device stream each, bytes only; the limits
+  `relay.tunnels.streamsPerServer` and `relay.tunnels.opensPerHour`). As a
+  tsm server, `tunnel.relay` / `tunnel.token`: the tunnel kept open and
+  reconnected with backoff, each stream end to end to the server link key
+  (`keys/server-link-key.json`, `GET /v1/server-key`) and carried to the
+  server's own listener. Invitations through the tunnel (`--via tunnel`).
+- R5, offline admission (6.23): `owner.admission.import` and `invitations
+  import <file>`, the answer file signed by the identity key and sealed to
+  the device; `invitations create --file` writes the invitation file; a
+  wrong proof counts as a wrong code.
+- `store.challenged` names the address it signs for (the public URL, else
+  the tunnel address); `owner.invitation` answers the identity key and the
+  link key statement.
+
 ## 0.6.0
 
 - Invitations (protocol.md 6.19): the owner requests

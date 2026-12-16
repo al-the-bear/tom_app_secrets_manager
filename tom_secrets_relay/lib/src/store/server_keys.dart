@@ -18,7 +18,8 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:path/path.dart' as p;
 import 'package:tom_pqc/tom_pqc.dart';
-import 'package:tom_secrets_age/tom_secrets_age.dart' show tomSecretsHkdf;
+import 'package:tom_secrets_age/tom_secrets_age.dart'
+    show TomSecretsServerLinkKey, tomSecretsHkdf, tomSecretsServerKeyStatement;
 import 'package:tom_secrets_client/admin.dart' show tomSecretsIdentityWords;
 
 /// The file of the server identity key in the storage directory.
@@ -26,6 +27,9 @@ const String tomSecretsServerIdentityFile = 'server-identity.json';
 
 /// The file of the owner key in the storage directory.
 const String tomSecretsOwnerKeyFile = 'owner-key.json';
+
+/// **[D]** The file of the server link key (protocol.md 6.22).
+const String tomSecretsServerLinkKeyFile = 'server-link-key.json';
 
 /// A composite key whose file could not be read.
 final class TomSecretsServerKeyException implements Exception {
@@ -159,10 +163,62 @@ final class TomSecretsServerKeys {
   /// The owner key (its public half at least).
   final TomSecretsCompositeKey owner;
 
+  TomSecretsServerLinkKey? _link;
+  Map<String, Object?>? _linkStatement;
+
+  /// **[D]** The server link key (protocol.md 6.22), made at the first use
+  /// in [directory] and kept there (`server-link-key.json`), with its
+  /// statement signed by the identity key.
+  Future<({TomSecretsServerLinkKey key, Map<String, Object?> statement})>
+  linkKey(String directory) async {
+    final held = _link;
+    if (held != null) return (key: held, statement: _linkStatement!);
+    final file = File(p.join(directory, tomSecretsServerLinkKeyFile));
+    final TomSecretsServerLinkKey key;
+    final String created;
+    if (file.existsSync()) {
+      final json = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+      final seed = base64.decode(json['seed']! as String);
+      key = await TomSecretsServerLinkKey.fromSeed(seed);
+      seed.fillRange(0, seed.length, 0);
+      created = json['created']! as String;
+    } else {
+      key = await TomSecretsServerLinkKey.generate();
+      created = DateTime.now().toUtc().toIso8601String().replaceFirst(
+        RegExp(r'\.\d+'),
+        '',
+      );
+      final seed = key.seed;
+      final temp = File('${file.path}.tmp')
+        ..writeAsStringSync(
+          jsonEncode({
+            'version': 1,
+            'seed': base64.encode(seed),
+            'publicKey': base64.encode(key.publicKey),
+            'created': created,
+          }),
+          flush: true,
+        );
+      seed.fillRange(0, seed.length, 0);
+      await tomSecretsOwnerOnly(temp.path);
+      temp.renameSync(file.path);
+    }
+    final statement = await tomSecretsServerKeyStatement(
+      server: identity.fingerprint,
+      key: key.publicKey,
+      created: created,
+      sign: (bytes) => identity.sign(bytes, 'tsm-server-key-v1'),
+    );
+    _link = key;
+    _linkStatement = statement;
+    return (key: key, statement: statement);
+  }
+
   /// Forgets the secrets.
   void dispose() {
     identity.dispose();
     owner.dispose();
+    _link?.dispose();
   }
 
   static Future<TomSecretsCompositeKey> _loadOrMake(String path) async {

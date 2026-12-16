@@ -24,6 +24,7 @@ package's tests, shown as `curl -i` against `https://relay.example.org`.
 - [Logs](#logs)
 - [Upgrading](#upgrading)
 - [The store: a tsm server](#the-store-a-tsm-server)
+- [Behind a firewall: the tunnel and offline admission](#behind-a-firewall-the-tunnel-and-offline-admission)
 - [Choosing a setup](#choosing-a-setup)
 - [The alternative: a magic-wormhole server](#the-alternative-a-magic-wormhole-server)
 
@@ -530,6 +531,8 @@ link names it.
 ```text
 tom_secrets_relay invitations create --client acme [--expires 7d]
     [--first-realm local|github] [--note "Alice's laptop"] [--words]
+    [--via tunnel [--relay tsm:https://<relay>]] [--file [--out <folder>]]
+tom_secrets_relay invitations import <invitation>.tsm-admission [--out <folder>]
 tom_secrets_relay invitations list [--client acme]
 tom_secrets_relay invitations revoke <invitation>
 ```
@@ -599,13 +602,96 @@ identity key is a new server every device must pin again. Sealed backups
 written by the server itself are specified (protocol.md 6.25) and not
 built yet.
 
+## Behind a firewall: the tunnel and offline admission
+
+A tsm server needs no inbound port. It can keep an **outbound tunnel** to
+a relay (reach mode R3), and devices that cannot reach it at all can be
+admitted by **files** (R5).
+
+**Running behind a firewall (R3).** Give the server a relay and one of
+that relay's instance tokens:
+
+```yaml
+tunnel:
+  relay: tsm:https://relay.example.org   # the relay the tunnel goes to
+  token: replace-with-the-relay-instance-token
+  maxBackoffSeconds: 60                  # reconnect after 1, 2, 4 ... 60 s
+```
+
+At its start the server opens a WebSocket to
+`wss://relay.example.org/v1/tunnel/<server>/serve` and registers with a
+statement its identity key signs; it reconnects by itself when the relay
+restarts or the line drops (`tunnel: registered at …` in its log). It
+needs only outbound HTTPS to the relay. Devices then reach it through the
+relay: invite them with `--via tunnel` (the link reads
+`tsm-invite:tunnel+https://relay.example.org/…`) and their vault
+locators name the tunnel (`tsm:tunnel+https://relay.example.org/<server>/…`).
+
+Each device connection is one stream end to end to the server: a Noise
+handshake with ML-KEM-768 to the server's **link key**
+(`keys/server-link-key.json`, an X-Wing key signed by the identity key),
+then the store API inside. The
+relay checks the registration's signature and tells the device the
+server's keys, which the device checks against the link before it sends
+anything; a relay that changes a byte breaks the stream. The relay learns
+which server, when and how much, never a client, a realm or a vault.
+
+**Choosing or running a relay.** Any `tom_secrets_relay` can carry
+tunnels: it needs nothing configured for it beyond instance tokens (a
+server registers only with one, in token mode). Its limits are
+`relay.tunnels.streamsPerServer` (64 device streams per server at once)
+and `relay.tunnels.opensPerHour` (600 tunnel connections per address).
+Using the operator's relay means the operator sees the metadata above;
+to keep the operator out entirely, the client runs the relay package
+itself (any host with a public HTTPS address, as in "Behind a reverse
+proxy") and points `tunnel.relay` at it.
+
+**Offline admission, step by step (R5).** When a device cannot reach the
+server at all at its admission:
+
+1. Make the invitation with a file:
+
+   ```text
+   tom_secrets_relay invitations create --client acme --file --out /tmp/acme
+   ```
+
+   Besides the link, code and words it writes
+   `<invitation>.tsm-invite` (the link, the server's identity key and its
+   link key statement). Hand the file to the user, the code by another
+   channel.
+2. The user runs `tsm invite --offline <invitation>.tsm-invite`, compares
+   the words, types the code, and gets back `<invitation>.tsm-admission`:
+   sealed to your server's link key, with the device's new public keys
+   and a proof made from the link secret and the code. They bring it to
+   you.
+3. Import it on the server:
+
+   ```text
+   tom_secrets_relay invitations import <invitation>.tsm-admission --out /tmp/acme
+   ```
+
+   The server checks the proof (a wrong one counts as a wrong code, five
+   burn the invitation), the device's signature and that the invitation
+   is still open, admits the device, creates its first realm, burns the
+   invitation, and writes `<invitation>.tsm-admitted`: signed by the
+   identity key and sealed to the device.
+4. The user runs `tsm invite --import <invitation>.tsm-admitted` and types
+   the code again; the device checks the answer against the key from the
+   invitation file and writes its realm the first time it reaches the
+   server (directly, or through the tunnel).
+
+A request that is used, expired or revoked is refused; importing the
+same file again is refused, as the invitation is used.
+
 ## Choosing a setup
 
 This section is about the relay grown into a **tsm server** that keeps
 vaults for clients. Its store and administration are built (the store
-section above); the reach modes R3 to R5, invitations, the `object`
-storage, backups as files, several owner keys and the head log are
-specified and not built yet. The protocol document's sections 6.16 to
+section above), and so are invitations and the reach modes R3 (the
+outbound tunnel) and R5 (offline admission), described in the next
+section; R4 (a third-party tunnel), the `object` storage, backups as
+files, several owner keys and the head log are specified and not built
+yet. The protocol document's sections 6.16 to
 6.26 describe them, and the security model compares the options in
 [Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).
 Read it to plan a deployment; the commands will follow the description.

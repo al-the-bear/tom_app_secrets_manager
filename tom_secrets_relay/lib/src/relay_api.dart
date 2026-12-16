@@ -13,6 +13,9 @@
 /// | `GET /v1/mailbox/<recipient>` | the items waiting (with the proof) |
 /// | `GET` / `DELETE /v1/mailbox/<recipient>/<item-id>` | one item (with the proof) |
 /// | `GET /v1/invite/<invitation>` | **[D]** WebSocket: an invitation's redemption (protocol.md 6.19) |
+/// | `GET /v1/server-key` | **[D]** the identity key and the server link key's statement |
+/// | `GET /v1/tunnel/<server>` | **[D]** WebSocket: a device's stream through a server's tunnel |
+/// | `GET /v1/tunnel/<server>/serve` | **[D]** WebSocket: a server's tunnel (an instance token) |
 ///
 /// Every endpoint is public in `tom_core_server`'s sense: the relay has no
 /// users. An instance token and a proof travel as `Authorization: Bearer`.
@@ -191,6 +194,31 @@ abstract class TomSecretsRelayService {
     produces: TomMimeType.json,
   )
   Future<Response> owner(Request request);
+
+  /// **[D]** The identity key and the server link key's statement
+  /// (protocol.md 6.22).
+  @TomPublicAccess()
+  @TomEndpoint(
+    methods: [TomHttpMethod.get],
+    uri: '/server-key',
+    consumes: TomMimeType.octetStream,
+    produces: TomMimeType.json,
+  )
+  Future<Response> serverKey(Request request);
+
+  /// **[D]** A device's stream to the server [server] through its tunnel.
+  @TomPublicAccess()
+  @TomWebSocketEndpoint(uri: '/tunnel/{server}')
+  Future<void> tunnel(TomWebSocketConnection socket, String server);
+
+  /// **[D]** A server's tunnel, registered under [server].
+  @TomPublicAccess()
+  @TomWebSocketEndpoint(uri: '/tunnel/{server}/serve')
+  Future<void> tunnelServe(
+    TomWebSocketConnection socket,
+    Request request,
+    String server,
+  );
 
   /// **[D]** An invitation's redemption (protocol.md 6.19).
   @TomPublicAccess()
@@ -522,6 +550,21 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
       _storeAnswer(() async => _store.identity());
 
   @override
+  Future<Response> serverKey(Request request) =>
+      _storeAnswer(() => _store.serverKey());
+
+  @override
+  Future<void> tunnel(TomWebSocketConnection socket, String server) =>
+      state.tunnels.join(socket, server);
+
+  @override
+  Future<void> tunnelServe(
+    TomWebSocketConnection socket,
+    Request request,
+    String server,
+  ) => state.tunnels.serve(socket, server, state.originOf(request));
+
+  @override
   Future<void> invite(
     TomWebSocketConnection socket,
     Request request,
@@ -555,7 +598,7 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
     );
     return _store.challenge(
       request.url.queryParameters['clientNonce'] ?? '',
-      state.originOf(request),
+      _store.challengeAddress(state.originOf(request)),
     );
   });
 

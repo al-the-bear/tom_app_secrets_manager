@@ -58,6 +58,8 @@ final class TomSecretsRelayConfig {
     this.pairingChannelBytes = 1024 * 1024,
     this.linksPerToken = 10,
     this.linkOpensPerHour = 120,
+    this.tunnelOpensPerHour = 600,
+    this.tunnelStreamsPerServer = 64,
     this.linkFrameBytes = 64 * 1024,
     this.linkAloneTimeout = const Duration(hours: 24),
     this.keepaliveInterval = const Duration(seconds: 30),
@@ -156,6 +158,7 @@ final class TomSecretsRelayConfig {
     final dos = section('dos');
     final pairing = section('pairing');
     final link = section('link');
+    final tunnels = section('tunnels');
     final mailbox = section('mailbox');
     final proof = section('proof');
     final blocks = dos['blockHours'];
@@ -230,6 +233,18 @@ final class TomSecretsRelayConfig {
         d.linkOpensPerHour,
       ),
       linkFrameBytes: number(link, 'link.', 'frameBytes', d.linkFrameBytes),
+      tunnelOpensPerHour: number(
+        tunnels,
+        'tunnels.',
+        'opensPerHour',
+        d.tunnelOpensPerHour,
+      ),
+      tunnelStreamsPerServer: number(
+        tunnels,
+        'tunnels.',
+        'streamsPerServer',
+        d.tunnelStreamsPerServer,
+      ),
       linkAloneTimeout: Duration(
         hours: number(link, 'link.', 'aloneHours', d.linkAloneTimeout.inHours),
       ),
@@ -354,6 +369,13 @@ final class TomSecretsRelayConfig {
   /// Approval links one address may open (or try to) per hour.
   final int linkOpensPerHour;
 
+  /// **[D]** Tunnel connections (`/v1/tunnel/...`, protocol.md 6.22) one
+  /// address may open in an hour, devices' and servers' alike.
+  final int tunnelOpensPerHour;
+
+  /// **[D]** Device streams one registered server may have open at once.
+  final int tunnelStreamsPerServer;
+
   /// The largest frame on an approval link.
   final int linkFrameBytes;
 
@@ -420,6 +442,8 @@ final class TomSecretsRelayConfig {
     pairingChannelBytes: pairingChannelBytes,
     linksPerToken: linksPerToken,
     linkOpensPerHour: linkOpensPerHour,
+    tunnelOpensPerHour: tunnelOpensPerHour,
+    tunnelStreamsPerServer: tunnelStreamsPerServer,
     linkFrameBytes: linkFrameBytes,
     linkAloneTimeout: linkAloneTimeout,
     keepaliveInterval: keepaliveInterval,

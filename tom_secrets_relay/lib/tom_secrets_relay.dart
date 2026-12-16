@@ -21,3 +21,5 @@ export 'src/store/server_keys.dart';
 export 'src/store/store_config.dart';
 export 'src/store/store_service.dart';
 export 'src/store/tenancy.dart';
+export 'src/store/tunnel_client.dart';
+export 'src/tunnel_relay.dart';

@@ -144,7 +144,9 @@ Future<int> tomSecretsOwnerCommand(
     final body = await utf8.decodeStream(res);
     final json = jsonDecode(body);
     if (res.statusCode == 200 && json is Map) {
-      final shown = _showInvitations(json.cast<String, Object?>());
+      final answer = json.cast<String, Object?>();
+      final written = _writeFiles(answer, words);
+      final shown = _showInvitations(answer, written);
       if (shown != null) {
         out.write(shown);
         return 0;
@@ -176,7 +178,7 @@ Map<String, String> _flags(List<String> words, int from) {
     final w = words[i];
     if (!w.startsWith('--')) throw FormatException('unexpected "$w"');
     final name = w.substring(2);
-    if (const {'words', 'again'}.contains(name)) {
+    if (const {'words', 'again', 'file'}.contains(name)) {
       flags[name] = 'true';
     } else if (i + 1 < words.length && !words[i + 1].startsWith('--')) {
       flags[name] = words[++i];
@@ -212,6 +214,18 @@ Map<String, Object?> _request(List<String> w, Map<String, String> o) {
         if (f['first-realm'] != null) 'firstRealm': f['first-realm'],
         if (f['note'] != null) 'note': f['note'],
         if (f['again'] == 'true') 'again': true,
+        if (f['via'] != null) 'via': f['via'],
+        if (f['relay'] != null) 'relay': f['relay'],
+      };
+    case 'invitations import':
+      final path = at(
+        2,
+        'the admission request file (<invitation>.tsm-admission)',
+      );
+      _flags(w, 3);
+      return {
+        'op': 'owner.admission.import',
+        'file': File(path).readAsStringSync(),
       };
     case 'invitations list':
       final f = _flags(w, 2);
@@ -273,9 +287,45 @@ Map<String, Object?> _request(List<String> w, Map<String, String> o) {
 
 /// The answer of an invitation request as the owner reads it, or null for
 /// another answer (printed as JSON).
-String? _showInvitations(Map<String, Object?> answer) {
+/// The `--out <folder>` of [words] (default the working directory).
+String _outFolder(List<String> words) {
+  final at = words.indexOf('--out');
+  return at >= 0 && at + 1 < words.length ? words[at + 1] : '.';
+}
+
+/// Writes the files an answer carries (protocol.md 6.23): the invitation
+/// file `<invitation>.tsm-invite` of `invitations create --file`, the
+/// admission answer `<invitation>.tsm-admitted` of `invitations import`.
+/// Answers the path written, or null.
+String? _writeFiles(Map<String, Object?> answer, List<String> words) {
+  final folder = _outFolder(words);
+  switch (answer['op']) {
+    case 'owner.invitation' when words.contains('--file'):
+      final file = File(p.join(folder, '${answer['invitation']}.tsm-invite'))
+        ..writeAsStringSync(
+          '${const JsonEncoder.withIndent('  ').convert({'format': 'tsm-invite', 'version': 1, 'link': answer['link'], 'serverKey': answer['serverKey'], 'identity': answer['identity']})}\n',
+        );
+      return file.path;
+    case 'owner.admission':
+      final file = File(p.join(folder, '${answer['invitation']}.tsm-admitted'))
+        ..writeAsStringSync('${answer['file']}');
+      return file.path;
+  }
+  return null;
+}
+
+String? _showInvitations(Map<String, Object?> answer, String? written) {
   final out = StringBuffer();
   switch (answer['op']) {
+    case 'owner.admission':
+      out
+        ..writeln(
+          'Admitted ${answer['device']} to ${answer['client']} by invitation '
+          '${answer['invitation']} (the invitation is used now).',
+        )
+        ..writeln('The answer file, for the device (tsm invite --import):')
+        ..writeln('   $written');
+      return out.toString();
     case 'owner.invitation':
       out
         ..writeln(
@@ -304,6 +354,15 @@ String? _showInvitations(Map<String, Object?> answer) {
           'is asked for).',
         )
         ..writeln('Five wrong codes burn the invitation.');
+      if (written != null) {
+        out
+          ..writeln()
+          ..writeln(
+            'The invitation file, for a device that cannot reach this server '
+            '(tsm invite --offline):',
+          )
+          ..writeln('   $written');
+      }
       return out.toString();
     case 'owner.invitationList':
       final list = (answer['invitations'] as List? ?? const []).cast<Map>();
@@ -344,6 +403,8 @@ tom_secrets_relay realms list [<client>]
 tom_secrets_relay realms map-path <client> <realm> <directory>
 tom_secrets_relay invitations create --client <client> [--expires 7d]
     [--first-realm local|github] [--note <text>] [--words] [--again]
+    [--via tunnel [--relay tsm:https://<relay>]] [--file [--out <folder>]]
+tom_secrets_relay invitations import <invitation>.tsm-admission [--out <folder>]
 tom_secrets_relay invitations list [--client <client>]
 tom_secrets_relay invitations revoke <invitation>
 (each with [config=<file>] as the server's; owner requests go to the

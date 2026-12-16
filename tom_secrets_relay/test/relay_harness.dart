@@ -29,6 +29,7 @@ final class RelayHarness {
     DateTime Function()? clock,
     TomSecretsGitHubClientFactory github = tomSecretsGitHubClient,
     TomSecretsStoreConfig store = const TomSecretsStoreConfig(),
+    int port = 0,
   }) async {
     initialise();
     TomBean.resetBeanContext();
@@ -36,11 +37,11 @@ final class RelayHarness {
         storage ??
         await Directory.systemTemp.createTemp('tom_secrets_relay_test');
     final configuration = TomSecretsRelayServerConfiguration([
-      'port=0',
+      'port=$port',
       'host=127.0.0.1',
     ]);
     configuration
-      ..port = 0
+      ..port = port
       ..host = '127.0.0.1'
       ..listenToAnyIp = false
       ..exitOnShutdownSignal = false

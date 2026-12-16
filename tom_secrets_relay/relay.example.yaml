@@ -79,3 +79,11 @@ owner:
 # [D] Where the store keeps its keys, tenancy, secret store and realms.
 storage:
   # directory: /srv/tsm/store   # default: <relay.storage>/store
+
+# [D] The outbound tunnel (protocol.md 6.22, R3): a server with no inbound
+# access keeps a tunnel to a relay; devices reach it through the relay, end
+# to end encrypted to the server. Off unless relay is set.
+tunnel:
+  # relay: tsm:https://relay.example.org   # example, not a default
+  # token: <an instance token of that relay>
+  maxBackoffSeconds: 60
