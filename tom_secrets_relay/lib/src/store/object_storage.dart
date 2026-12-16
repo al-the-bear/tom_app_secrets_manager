@@ -1,0 +1,431 @@
+// Copyright (c) 2026 Peter Nicolai Alexis Kyaw
+// SPDX-License-Identifier: BSD-3-Clause
+
+/// **[D]** The `object` storage kind (protocol.md 6.24): a tsm server's
+/// realms in S3-compatible object storage — Amazon S3, Google Cloud
+/// Storage through its XML API with HMAC keys, MinIO on premises — one
+/// bucket per server, each realm under `clients/<client>/realms/<realm>/`
+/// (`blobs/<sha256>`, `index/<vault>.json`).
+///
+/// A vault's index is written with a conditional request (`If-Match` on the
+/// index read, `If-None-Match: *` for a new vault), so of two server
+/// instances writing the same vault from the same head only one wins; the
+/// other answers `stale_base`. Requests are signed with SigV4, with the
+/// access keys kept in the server's secret store or the credentials of the
+/// AWS role the server runs under.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+import 'package:tom_core_cloud_credentials/tom_core_cloud_credentials.dart'
+    show TomAwsCredentials, TomAwsRoleCredentials;
+import 'package:tom_core_server/tom_core_server.dart'
+    show TomS3BlobStore, TomStorageException;
+
+import '../config.dart' show TomSecretsRelayConfigException;
+import 'realm_storage.dart';
+import 'secret_store.dart';
+
+/// The secret-store handle of the object storage's access key id.
+const String tomSecretsObjectAccessKeyHandle = 'object.accessKeyId';
+
+/// The secret-store handle of the object storage's secret access key.
+const String tomSecretsObjectSecretKeyHandle = 'object.secretAccessKey';
+
+/// Where the object storage's credentials come from.
+enum TomSecretsObjectCredentials {
+  /// Access keys kept in the server's secret store
+  /// (`tom_secrets_relay storage object-keys`).
+  keys,
+
+  /// The AWS role the server runs under: an ECS task's or an EC2
+  /// instance's.
+  role,
+}
+
+/// The `storage.object` settings.
+final class TomSecretsObjectStorageConfig {
+  /// The settings.
+  const TomSecretsObjectStorageConfig({
+    required this.endpoint,
+    required this.bucket,
+    this.region = 'us-east-1',
+    this.pathStyle = true,
+    this.credentials = TomSecretsObjectCredentials.keys,
+  });
+
+  /// From the `storage.object` map, or null without one.
+  static TomSecretsObjectStorageConfig? fromMap(Map<Object?, Object?>? m) {
+    if (m == null) return null;
+    String required(String key) {
+      final v = m[key]?.toString();
+      if (v == null || v.isEmpty) {
+        throw TomSecretsRelayConfigException(
+          'storage.object.$key',
+          'is required with storage.object',
+        );
+      }
+      return v;
+    }
+
+    final endpoint = Uri.tryParse(required('endpoint'));
+    if (endpoint == null ||
+        !(endpoint.isScheme('https') || endpoint.isScheme('http')) ||
+        endpoint.host.isEmpty) {
+      throw TomSecretsRelayConfigException(
+        'storage.object.endpoint',
+        'an http(s) address is expected, not "${m['endpoint']}"',
+      );
+    }
+    final bucket = required('bucket');
+    if (!RegExp(r'^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$').hasMatch(bucket)) {
+      throw TomSecretsRelayConfigException(
+        'storage.object.bucket',
+        'a bucket name (3 to 63 lower-case letters, digits, dots and '
+            'hyphens) is expected, not "$bucket"',
+      );
+    }
+    final style = m['pathStyle'];
+    if (style != null &&
+        style is! bool &&
+        style != 'true' &&
+        style != 'false') {
+      throw TomSecretsRelayConfigException(
+        'storage.object.pathStyle',
+        'true or false is expected',
+      );
+    }
+    final credentials = m['credentials']?.toString() ?? 'keys';
+    final kind = TomSecretsObjectCredentials.values
+        .where((k) => k.name == credentials)
+        .firstOrNull;
+    if (kind == null) {
+      throw TomSecretsRelayConfigException(
+        'storage.object.credentials',
+        'keys or role is expected, not "$credentials"',
+      );
+    }
+    return TomSecretsObjectStorageConfig(
+      endpoint: endpoint,
+      bucket: bucket,
+      region: m['region']?.toString() ?? 'us-east-1',
+      pathStyle: style == null ? true : style == true || style == 'true',
+      credentials: kind,
+    );
+  }
+
+  /// The service root, without the bucket.
+  final Uri endpoint;
+
+  /// The server's bucket.
+  final String bucket;
+
+  /// The region the signatures name (`auto` for Google Cloud Storage).
+  final String region;
+
+  /// `<endpoint>/<bucket>/<key>` (MinIO, most self-hosted stores) rather
+  /// than `<bucket>.<endpoint host>/<key>`.
+  final bool pathStyle;
+
+  /// Where the credentials come from.
+  final TomSecretsObjectCredentials credentials;
+}
+
+/// A store that cannot be used at start: no bucket, refused credentials,
+/// no keys kept.
+final class TomSecretsObjectStorageException implements Exception {
+  /// The exception with [message].
+  const TomSecretsObjectStorageException(this.message);
+
+  /// What is wrong and what to do.
+  final String message;
+
+  @override
+  String toString() => 'object storage: $message';
+}
+
+/// The server's object store for [config]: its credentials read from
+/// [secrets] (or the AWS role, [environment] naming a container endpoint),
+/// the bucket checked (a missing bucket or refused credentials throw
+/// [TomSecretsObjectStorageException]), and [warn] told when the bucket
+/// keeps no versions.
+Future<TomS3BlobStore> tomSecretsOpenObjectStore(
+  TomSecretsObjectStorageConfig config,
+  TomSecretsServerSecretStore secrets, {
+  Map<String, String>? environment,
+  http.Client? client,
+  void Function(String warning)? warn,
+}) async {
+  final TomS3BlobStore store;
+  switch (config.credentials) {
+    case TomSecretsObjectCredentials.keys:
+      final id = await secrets.read(tomSecretsObjectAccessKeyHandle);
+      final secret = await secrets.read(tomSecretsObjectSecretKeyHandle);
+      if (id == null || secret == null) {
+        throw const TomSecretsObjectStorageException(
+          'no access keys are kept: run `tom_secrets_relay storage '
+          'object-keys` on the server\'s host (the keys read from '
+          'TSM_OBJECT_ACCESS_KEY_ID and TSM_OBJECT_SECRET_ACCESS_KEY), or '
+          'set storage.object.credentials: role in AWS',
+        );
+      }
+      store = TomS3BlobStore(
+        endpoint: config.endpoint,
+        bucket: config.bucket,
+        region: config.region,
+        pathStyle: config.pathStyle,
+        credentials: TomAwsCredentials(
+          accessKeyId: id,
+          secretAccessKey: secret,
+        ),
+        client: client,
+      );
+    case TomSecretsObjectCredentials.role:
+      final role = TomAwsRoleCredentials(
+        environment: environment ?? Platform.environment,
+      );
+      store = TomS3BlobStore(
+        endpoint: config.endpoint,
+        bucket: config.bucket,
+        region: config.region,
+        pathStyle: config.pathStyle,
+        credentialsSource: role.source,
+        client: client,
+      );
+  }
+  final where = '${config.bucket} at ${config.endpoint}';
+  try {
+    await store.checkBucket();
+  } on TomStorageException catch (e) {
+    await store.close();
+    throw TomSecretsObjectStorageException(switch (e.key) {
+      'storage.s3.no_such_bucket' =>
+        'the bucket $where does not exist: create it (one bucket per '
+            'server, versioning on)',
+      'storage.s3.access_denied' =>
+        'the credentials are refused for $where: check the access keys or '
+            'the role\'s bucket policy',
+      _ => '$where cannot be reached: ${e.defaultUserMessage}',
+    });
+  } on Object catch (e) {
+    await store.close();
+    throw TomSecretsObjectStorageException('$where cannot be reached: $e');
+  }
+  await _checkConditionalWrites(store, where);
+  final versioning = await store.bucketVersioning().catchError(
+    (Object _) => 'unknown',
+  );
+  if (versioning != 'Enabled') {
+    (warn ?? (_) {})(
+      'object storage: versioning is ${versioning ?? 'off'} on the bucket '
+      '$where: a vault overwritten or removed by mistake cannot be brought '
+      'back from the bucket. Turn versioning on.',
+    );
+  }
+  return store;
+}
+
+/// Writes a probe object twice with `If-None-Match: *`: a store that takes
+/// the second write ignores the condition, and two server instances could
+/// then both win a vault's write, so the start is refused.
+Future<void> _checkConditionalWrites(TomS3BlobStore store, String where) async {
+  final r = Random.secure();
+  final key =
+      'server/conditional-probe-'
+      '${[for (var i = 0; i < 8; i++) r.nextInt(256).toRadixString(16).padLeft(2, '0')].join()}';
+  try {
+    await store.putConditional(key, const [1], ifAbsent: true);
+    try {
+      await store.putConditional(key, const [2], ifAbsent: true);
+    } on TomStorageException catch (e) {
+      if (e.key == 'storage.s3.precondition_failed') return;
+      rethrow;
+    }
+    await store.close();
+    throw TomSecretsObjectStorageException(
+      '$where ignores conditional writes (If-None-Match): two server '
+      'instances could both win a write. Use a store that honours them '
+      '(Amazon S3, MinIO, Google Cloud Storage).',
+    );
+  } on TomStorageException catch (e) {
+    await store.close();
+    throw TomSecretsObjectStorageException(
+      'a conditional write to $where failed: ${e.defaultUserMessage}',
+    );
+  } finally {
+    await store.delete(key).catchError((Object _) => false);
+  }
+}
+
+/// A [TomSecretsRealmStorage] index write that lost to another writer.
+final class TomSecretsRealmWriteConflict implements Exception {
+  /// The conflict on [vault].
+  const TomSecretsRealmWriteConflict(this.vault);
+
+  /// The vault written.
+  final String vault;
+
+  @override
+  String toString() => 'the index of $vault was written by another server';
+}
+
+/// How old an unreferenced blob is before it is deleted: a younger one may
+/// belong to a write another server instance has not finished.
+const Duration tomSecretsObjectBlobGrace = Duration(hours: 1);
+
+/// A realm in the server's bucket, under
+/// `clients/<client>/realms/<realm>/`.
+final class TomSecretsObjectRealmStorage extends TomSecretsRealmStorage {
+  /// The realm [realm] of [client] in [store]; [clock] dates the blobs'
+  /// grace.
+  TomSecretsObjectRealmStorage(
+    this.store,
+    String client,
+    String realm, {
+    DateTime Function()? clock,
+  }) : prefix = tomSecretsObjectRealmPrefix(client, realm),
+       _clock = clock ?? DateTime.now;
+
+  /// The server's bucket.
+  final TomS3BlobStore store;
+
+  /// `clients/<client>/realms/<realm>/`.
+  final String prefix;
+
+  final DateTime Function() _clock;
+
+  /// The `ETag` of each index this instance read (null: read as absent), the
+  /// precondition of its write.
+  final Map<String, String?> _read = {};
+
+  String _indexKey(String vault) => '${prefix}index/$vault.json';
+  String _blobKey(String blob) => '${prefix}blobs/$blob';
+
+  @override
+  Future<TomSecretsVaultIndex?> index(String vault) async {
+    final got = await store.getVersioned(_indexKey(vault));
+    _read[vault] = got?.etag;
+    if (got == null) return null;
+    return TomSecretsVaultIndex.fromJson(
+      (jsonDecode(utf8.decode(got.bytes)) as Map).cast<String, Object?>(),
+    );
+  }
+
+  /// [prefix] as a path segment: listings and prefix deletes match whole
+  /// segments (`.../main` never lists `.../main2`).
+  String get _segment => prefix.substring(0, prefix.length - 1);
+
+  @override
+  Future<List<String>> vaults() async {
+    final index = '${prefix}index';
+    return [
+      for (final k in await store.listKeys(index))
+        if (k.endsWith('.json'))
+          k.substring(index.length + 1, k.length - '.json'.length),
+    ]..sort();
+  }
+
+  @override
+  Future<Uint8List?> blob(String vault, String blob) async {
+    final key = _blobKey(blob);
+    if (!await store.exists(key)) return null;
+    return store.getBytes(key);
+  }
+
+  @override
+  Future<bool> hasBlob(String vault, String blob) =>
+      store.exists(_blobKey(blob));
+
+  @override
+  Future<void> write(
+    TomSecretsVaultIndex index,
+    Uint8List bytes,
+    int keep,
+  ) async {
+    final head = index.head!['blob']! as String;
+    // Written every time, never skipped when it exists: the write renews
+    // the blob's date, so another instance's clean-up leaves it alone.
+    await store.putBytes(key: _blobKey(head), bytes: bytes);
+    final kept = TomSecretsVaultIndex(
+      index.vault,
+      index.versions.take(keep).toList(),
+    );
+    if (!_read.containsKey(index.vault)) await this.index(index.vault);
+    final etag = _read[index.vault];
+    try {
+      _read[index.vault] = await store.putConditional(
+        _indexKey(index.vault),
+        utf8.encode(jsonEncode(kept.toJson())),
+        ifMatch: etag,
+        ifAbsent: etag == null,
+        mediaType: 'application/json',
+      );
+    } on TomStorageException catch (e) {
+      if (e.key == 'storage.s3.precondition_failed') {
+        _read.remove(index.vault);
+        throw TomSecretsRealmWriteConflict(index.vault);
+      }
+      rethrow;
+    }
+    await _dropUnreferenced();
+  }
+
+  @override
+  Future<void> delete(String vault) async {
+    await store.delete(_indexKey(vault));
+    _read.remove(vault);
+    await _dropUnreferenced();
+  }
+
+  /// Deletes the blobs no kept version of any vault names, once they are
+  /// older than [tomSecretsObjectBlobGrace].
+  Future<void> _dropUnreferenced() async {
+    final used = <String>{};
+    for (final vault in await vaults()) {
+      for (final v in (await index(vault))?.versions ?? const []) {
+        used.add(v['blob']! as String);
+      }
+    }
+    final blobs = '${prefix}blobs';
+    final before = _clock().toUtc().subtract(tomSecretsObjectBlobGrace);
+    for (final key in await store.listKeys(blobs)) {
+      if (used.contains(key.substring(blobs.length + 1))) continue;
+      final described = await store.describe(key);
+      if (described == null || described.storedAt.isAfter(before)) continue;
+      await store.delete(key);
+    }
+  }
+
+  @override
+  Future<int> bytes() async {
+    final sizes = <String, int>{};
+    for (final vault in await vaults()) {
+      for (final v in (await index(vault))?.versions ?? const []) {
+        sizes[v['blob']! as String] = (v['size']! as num).toInt();
+      }
+    }
+    return sizes.values.fold<int>(0, (a, b) => a + b);
+  }
+
+  @override
+  Future<void> removeAll() async {
+    await store.deletePrefix(_segment);
+  }
+
+  /// Copies the realm under [to] (a realm removed without purge), then
+  /// removes it here.
+  Future<void> moveTo(String to) async {
+    for (final key in await store.listKeys(_segment)) {
+      await store.copy(key, '$to${key.substring(prefix.length)}');
+    }
+    await removeAll();
+  }
+}
+
+/// The prefix of a realm in the server's bucket.
+String tomSecretsObjectRealmPrefix(String client, String realm) =>
+    'clients/$client/realms/$realm/';

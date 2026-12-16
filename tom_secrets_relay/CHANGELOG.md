@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.8.0
+
+- The `object` storage kind (protocol.md 6.24): a tsm server's realms in
+  S3-compatible object storage (Amazon S3, Google Cloud Storage with HMAC
+  keys, MinIO), `storage.object: {endpoint, bucket, region, pathStyle,
+  credentials}`, one bucket per server, each realm under
+  `clients/<client>/realms/<realm>/` (`blobs/<sha256>`,
+  `index/<vault>.json`). A vault's index is written conditionally
+  (`If-Match` / `If-None-Match: *`), so of two server instances on one
+  bucket only one wins a write and the other answers `stale_base`.
+- The credentials: access keys sealed in the store's secret store
+  (`tom_secrets_relay storage object-keys`, from the environment), or the
+  AWS role the server runs under (`credentials: role`).
+- At the start a missing bucket, refused credentials, no kept access keys
+  and a store that ignores conditional writes stop the server with what to
+  do; versioning off is a warning.
+- Policies allow `object` (`storageKinds`), realms are created with it
+  (also as an invitation's first realm), and a realm removed without
+  `purge` moves to `removed/<client>/<realm>-<time>/` in the bucket.
+- Tested against MinIO in a container (`tom_secrets_build/ci.sh :object`).
+
 ## 0.7.0
 
 - R3, the outbound tunnel (protocol.md 6.22): as a relay, the tunnels of

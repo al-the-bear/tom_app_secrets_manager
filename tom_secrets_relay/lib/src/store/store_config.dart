@@ -6,6 +6,7 @@
 library;
 
 import '../config.dart' show TomSecretsRelayConfigException;
+import 'object_storage.dart';
 
 /// The tsm server's store settings.
 final class TomSecretsStoreConfig {
@@ -27,6 +28,7 @@ final class TomSecretsStoreConfig {
     this.tunnelRelay,
     this.tunnelToken,
     this.tunnelMaxBackoff = const Duration(seconds: 60),
+    this.object,
   });
 
   /// The settings of the configuration's `store`, `owner` and `storage`
@@ -74,6 +76,15 @@ final class TomSecretsStoreConfig {
     return TomSecretsStoreConfig(
       enabled: flag(s, 'enabled', d.enabled),
       directory: g['directory']?.toString(),
+      object: TomSecretsObjectStorageConfig.fromMap(switch (g['object']) {
+        null => null,
+        final Map m => m.cast<Object?, Object?>(),
+        final v => throw TomSecretsRelayConfigException(
+          'storage.object',
+          'a map (endpoint, bucket, region, pathStyle, credentials) is '
+              'expected, not "$v"',
+        ),
+      }),
       keepVersions: number(s, 'store', 'keepVersions', d.keepVersions),
       maxBlobBytes: number(s, 'store', 'maxBlobBytes', d.maxBlobBytes),
       challengeLifetime: Duration(
@@ -132,7 +143,11 @@ final class TomSecretsStoreConfig {
   /// null: `store` below the relay's storage directory.
   final String? directory;
 
-  /// Versions kept per vault in `local` and `path` realms, unless a
+  /// **[D]** The server's bucket for `object` realms (`storage.object`,
+  /// protocol.md 6.24), or null: the server keeps no `object` realm.
+  final TomSecretsObjectStorageConfig? object;
+
+  /// Versions kept per vault in `local`, `path` and `object` realms, unless a
   /// client's policy says fewer.
   final int keepVersions;
 

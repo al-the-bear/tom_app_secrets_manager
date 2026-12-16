@@ -123,6 +123,7 @@ final class TomSecretsRelayApp {
             checkToken: tomSecretsGitHubTokenCheck(github),
             clock: clock,
             publicUrl: settings.publicUrl,
+            warn: tomLog.warn,
           )
         : null;
     final state = TomSecretsRelayState(settings, clock: clock, store: store);
@@ -177,6 +178,9 @@ final class TomSecretsRelayApp {
         '${store.tenancy.clients.length} clients, '
         '${store.tenancy.realms.length} realms',
       );
+      if (store.objectStore case final o?) {
+        tomLog.info('store: object storage ${o.bucket} at ${o.endpoint}');
+      }
     }
     TomSecretsTunnelClient? tunnel;
     if (store != null && store.config.tunnelRelay != null) {

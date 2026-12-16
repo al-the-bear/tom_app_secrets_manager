@@ -42,6 +42,7 @@ void main() {
       expect(resolve(['credential']), [
         'credential',
       ], reason: 'only when named');
+      expect(resolve(['object']), ['object'], reason: 'only when named');
       expect(resolve(['licences', 'analyze', 'licences']), [
         'licences',
         'analyze',

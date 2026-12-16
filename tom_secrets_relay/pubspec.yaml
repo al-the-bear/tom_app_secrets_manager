@@ -4,7 +4,7 @@ description: >-
   application carrying pairing rendezvous, approval links and mailboxes of
   age packages between devices, seeing only ciphertext. License: BSD-3-Clause.
 publish_to: none
-version: 0.7.0
+version: 0.8.0
 repository: https://github.com/al-the-bear/tom_app_secrets_manager
 
 environment:
@@ -16,7 +16,10 @@ executables:
 dependencies:
   # The server: endpoints and WebSocket endpoints, the configuration, the
   # rate limiter, the blob store, the scheduler (with tom_core_kernel).
-  tom_core_server: ^1.13.0
+  tom_core_server: ^1.15.0
+  # [D] The object storage's credentials: the AWS role a server runs under.
+  tom_core_cloud_credentials: ^1.1.0
+  http: ^1.6.0
   tom_core_kernel: ^1.15.1
   tom_reflection: ^1.0.2
   # The recipient proof: a nonce encrypted to the member's hybrid key. No

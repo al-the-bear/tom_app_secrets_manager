@@ -9,7 +9,9 @@ format.
 
 **[D]** It is also the **tsm server**, a store that keeps vaults for
 clients (protocol.md 6.16 to 6.18): clients with policies, realms with
-their own storage (`local`, `github`, `path`), devices authenticated by a
+their own storage (`local`, `github`, `path`, or `object`: an
+S3-compatible bucket, several server instances on one bucket, protocol.md
+6.24), devices authenticated by a
 signed challenge against the device lists the clients' admins sign, and
 an owner key that alone administers clients. It keeps ciphertext only.
 

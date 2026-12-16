@@ -14,6 +14,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../relay_app.dart';
+import 'object_storage.dart';
+import 'secret_store.dart';
 import 'server_keys.dart';
 import 'store_service.dart';
 import 'tenancy.dart';
@@ -24,6 +26,7 @@ const Set<String> tomSecretsOwnerCommands = {
   'clients',
   'realms',
   'invitations',
+  'storage',
 };
 
 /// The arguments of [args] the server's configuration reads (`config=`,
@@ -106,6 +109,9 @@ Future<int> tomSecretsOwnerCommand(
     keys.dispose();
     return 0;
   }
+  if (words.first == 'storage') {
+    return _objectKeys(words, directory, keysDir, configuration, out, err);
+  }
   final Map<String, Object?> request;
   try {
     request = _request(words, options);
@@ -160,6 +166,63 @@ Future<int> tomSecretsOwnerCommand(
   } finally {
     client.close(force: true);
   }
+}
+
+/// `storage object-keys [--access-key-id-env VAR] [--secret-env VAR]`:
+/// the object storage's access keys, read from the environment (never an
+/// argument), sealed into the store's secret store on the server's host.
+/// The server reads them at its next start.
+Future<int> _objectKeys(
+  List<String> words,
+  String directory,
+  String keysDir,
+  TomSecretsRelayServerConfiguration configuration,
+  StringSink out,
+  StringSink err,
+) async {
+  if (words.length < 2 || words[1] != 'object-keys') {
+    err.writeln(_usage);
+    return 64;
+  }
+  final Map<String, String> f;
+  try {
+    f = _flags(words, 2);
+  } on FormatException catch (e) {
+    err
+      ..writeln(e.message)
+      ..writeln(_usage);
+    return 64;
+  }
+  final idVar = f['access-key-id-env'] ?? 'TSM_OBJECT_ACCESS_KEY_ID';
+  final secretVar = f['secret-env'] ?? 'TSM_OBJECT_SECRET_ACCESS_KEY';
+  final id = Platform.environment[idVar]?.trim() ?? '';
+  final secret = Platform.environment[secretVar]?.trim() ?? '';
+  if (id.isEmpty || secret.isEmpty) {
+    err.writeln(
+      'the environment variables $idVar and $secretVar hold the access key '
+      'id and the secret access key',
+    );
+    return 64;
+  }
+  final keys = await TomSecretsServerKeys.load(
+    keysDir,
+    ownerPublicKey: configuration.storeSettings.ownerPublicKey,
+  );
+  try {
+    final secrets = TomSecretsServerSecretStore.of(
+      keys,
+      File(p.join(directory, 'secrets.json')),
+    );
+    await secrets.write(tomSecretsObjectAccessKeyHandle, id);
+    await secrets.write(tomSecretsObjectSecretKeyHandle, secret);
+  } finally {
+    keys.dispose();
+  }
+  out.writeln(
+    'object storage: the access keys ($id) are kept in the store\'s secret '
+    'store; the server reads them at its next start',
+  );
+  return 0;
 }
 
 Map<String, Object?> _policy(Map<String, String> o) => {
@@ -393,7 +456,7 @@ String? _showInvitations(Map<String, Object?> answer, String? written) {
 const String _usage = '''
 tom_secrets_relay owner show
 tom_secrets_relay clients create <client> [name=<name>] [maxRealms=<n>]
-    [storageKinds=local,github] [quotaBytes=<n>] [keepVersions=<n>]
+    [storageKinds=local,github,object] [quotaBytes=<n>] [keepVersions=<n>]
     [adminDevice=<device> adminKey=<approver key JSON file>]
 tom_secrets_relay clients list
 tom_secrets_relay clients policy <client> [maxRealms=<n>] [storageKinds=...] ...
@@ -402,10 +465,13 @@ tom_secrets_relay clients remove <client> [purge]
 tom_secrets_relay realms list [<client>]
 tom_secrets_relay realms map-path <client> <realm> <directory>
 tom_secrets_relay invitations create --client <client> [--expires 7d]
-    [--first-realm local|github] [--note <text>] [--words] [--again]
+    [--first-realm local|github|object] [--note <text>] [--words] [--again]
     [--via tunnel [--relay tsm:https://<relay>]] [--file [--out <folder>]]
 tom_secrets_relay invitations import <invitation>.tsm-admission [--out <folder>]
 tom_secrets_relay invitations list [--client <client>]
 tom_secrets_relay invitations revoke <invitation>
+tom_secrets_relay storage object-keys [--access-key-id-env <VAR>]
+    [--secret-env <VAR>]   (default TSM_OBJECT_ACCESS_KEY_ID,
+    TSM_OBJECT_SECRET_ACCESS_KEY; read at the server's next start)
 (each with [config=<file>] as the server's; owner requests go to the
 running server on its configured host and port)''';

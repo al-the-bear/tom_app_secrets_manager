@@ -79,6 +79,15 @@ owner:
 # [D] Where the store keeps its keys, tenancy, secret store and realms.
 storage:
   # directory: /srv/tsm/store   # default: <relay.storage>/store
+  # [D] The server's bucket for `object` realms (protocol.md 6.24): S3,
+  # Google Cloud Storage (HMAC keys), MinIO. Keys: `tom_secrets_relay
+  # storage object-keys` on this host; role: the AWS role it runs under.
+  # object:
+  #   endpoint: https://s3.eu-central-1.amazonaws.com   # example
+  #   bucket: tsm-example-server
+  #   region: eu-central-1        # default us-east-1; "auto" for GCS
+  #   pathStyle: true             # default true
+  #   credentials: keys           # keys (default) or role
 
 # [D] The outbound tunnel (protocol.md 6.22, R3): a server with no inbound
 # access keeps a tunnel to a relay; devices reach it through the relay, end

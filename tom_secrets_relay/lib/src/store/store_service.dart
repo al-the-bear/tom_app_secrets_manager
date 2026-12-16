@@ -16,12 +16,14 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
-import 'package:tom_core_server/tom_core_server.dart' show tomLog;
+import 'package:tom_core_server/tom_core_server.dart'
+    show TomS3BlobStore, tomLog;
 import 'package:tom_core_storage/tom_core_storage.dart' show TomStorage;
 import 'package:tom_pqc/tom_pqc.dart' show MlKem768X25519;
 import 'package:tom_secrets_age/tom_secrets_age.dart';
 import 'package:tom_secrets_client/admin.dart' show tomSecretsIdentityWordList;
 
+import 'object_storage.dart';
 import 'realm_storage.dart';
 import 'secret_store.dart';
 import 'server_keys.dart';
@@ -144,6 +146,7 @@ final class TomSecretsStoreService {
     this._checkToken,
     this._clock,
     this.publicUrl,
+    this.objectStore,
   );
 
   /// Opens the store in [config]'s directory (or [defaultDirectory]): its
@@ -155,6 +158,8 @@ final class TomSecretsStoreService {
     required TomSecretsGitHubTokenCheck checkToken,
     DateTime Function()? clock,
     String? publicUrl,
+    Map<String, String>? environment,
+    void Function(String warning)? warn,
   }) async {
     final directory = config.directory ?? defaultDirectory;
     Directory(directory).createSync(recursive: true);
@@ -163,19 +168,32 @@ final class TomSecretsStoreService {
       p.join(directory, 'keys'),
       ownerPublicKey: config.ownerPublicKey,
     );
+    final secrets = TomSecretsServerSecretStore.of(
+      keys,
+      File(p.join(directory, 'secrets.json')),
+    );
+    final object = config.object;
+    // A bucket that is missing or refuses the credentials stops the start
+    // with what to do (TomSecretsObjectStorageException).
+    final objectStore = object == null
+        ? null
+        : await tomSecretsOpenObjectStore(
+            object,
+            secrets,
+            environment: environment,
+            warn: warn,
+          );
     return TomSecretsStoreService._(
       config,
       keys,
       TomSecretsTenancy.load(File(p.join(directory, 'tenancy.json'))),
-      TomSecretsServerSecretStore.of(
-        keys,
-        File(p.join(directory, 'secrets.json')),
-      ),
+      secrets,
       directory,
       github,
       checkToken,
       clock ?? DateTime.now,
       publicUrl,
+      objectStore,
     );
   }
 
@@ -188,8 +206,12 @@ final class TomSecretsStoreService {
   /// The clients and realms.
   final TomSecretsTenancy tenancy;
 
-  /// The realms' GitHub tokens.
+  /// The realms' GitHub tokens (and the object storage's access keys).
   final TomSecretsServerSecretStore secrets;
+
+  /// **[D]** The server's bucket for `object` realms (protocol.md 6.24), or
+  /// null without `storage.object`.
+  final TomS3BlobStore? objectStore;
 
   /// The store's directory.
   final String directory;
@@ -490,6 +512,18 @@ final class TomSecretsStoreService {
           Directory(realm.path!),
         ),
         TomSecretsStorageKind.github => _GitHubRealm(this, realm),
+        TomSecretsStorageKind.object => TomSecretsObjectRealmStorage(
+          objectStore ??
+              (throw const TomSecretsStoreError(
+                503,
+                'unavailable',
+                'this server keeps no object storage (storage.object)',
+                reason: 'storage',
+              )),
+          realm.client,
+          realm.id,
+          clock: _clock,
+        ),
       };
 
   Future<T> _locked<T>(String key, Future<T> Function() body) {
@@ -770,14 +804,20 @@ final class TomSecretsStoreService {
       ])
         k: body[k],
     };
-    await storage.write(
-      TomSecretsVaultIndex(vault, [
-        record,
-        ...?index?.versions.where((v) => v['outside'] != true),
-      ]),
-      bytes,
-      realm.storage == TomSecretsStorageKind.github ? 1 << 30 : _keep(client),
-    );
+    try {
+      await storage.write(
+        TomSecretsVaultIndex(vault, [
+          record,
+          ...?index?.versions.where((v) => v['outside'] != true),
+        ]),
+        bytes,
+        realm.storage == TomSecretsStorageKind.github ? 1 << 30 : _keep(client),
+      );
+    } on TomSecretsRealmWriteConflict {
+      // Another server instance wrote the vault since its index was read
+      // (object storage's conditional write, protocol.md 6.24).
+      throw _denied('stale_base', 'the vault moved on: fetch and merge');
+    }
     if (upload.existsSync()) upload.deleteSync();
     return {
       'op': 'store.written',
@@ -1032,9 +1072,15 @@ final class TomSecretsStoreService {
           (k) => k.name == body['storage'] && k != TomSecretsStorageKind.path,
         )
         .firstOrNull;
-    if (kind == null) throw _malformed('storage', 'local or github');
+    if (kind == null) throw _malformed('storage', 'local, github or object');
     if (!client.policy.storageKinds.contains(kind)) {
       throw _denied('policy', 'the policy does not allow ${kind.name} storage');
+    }
+    if (kind == TomSecretsStorageKind.object && objectStore == null) {
+      throw _denied(
+        'policy',
+        'this server keeps no object storage (storage.object)',
+      );
     }
     if (tenancy.realm(client.id, id) != null) {
       throw _denied('exists', 'the realm $id exists');
@@ -1083,7 +1129,7 @@ final class TomSecretsStoreService {
     }
     if (kind == TomSecretsStorageKind.github) {
       await secrets.write(realm.tokenHandle, body['token']! as String);
-    } else {
+    } else if (kind == TomSecretsStorageKind.local) {
       final dir = Directory(_realmDirectory(client.id, id))
         ..createSync(recursive: true);
       await tomSecretsOwnerOnly(dir.path, directory: true);
@@ -1113,6 +1159,16 @@ final class TomSecretsStoreService {
         );
         to.parent.createSync(recursive: true);
         dir.renameSync(to.path);
+      }
+    }
+    if (realm.storage == TomSecretsStorageKind.object) {
+      final storage = _storage(realm) as TomSecretsObjectRealmStorage;
+      if (body['purge'] == true) {
+        await storage.removeAll();
+      } else {
+        await storage.moveTo(
+          'removed/${client.id}/${realm.id}-${_now.millisecondsSinceEpoch}/',
+        );
       }
     }
     if (realm.storage == TomSecretsStorageKind.github) {
@@ -1506,8 +1562,9 @@ final class TomSecretsStoreService {
       throw _malformed('code', 'digits or words');
     }
     final firstRealm = r['firstRealm'] as String?;
-    if (firstRealm != null && firstRealm != 'local' && firstRealm != 'github') {
-      throw _malformed('firstRealm', 'local or github');
+    if (firstRealm != null &&
+        !const {'local', 'github', 'object'}.contains(firstRealm)) {
+      throw _malformed('firstRealm', 'local, github or object');
     }
     if (firstRealm != null &&
         !client.policy.storageKinds.any((k) => k.name == firstRealm)) {

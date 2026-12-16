@@ -42,6 +42,7 @@ const List<String> secretsCiStages = [
   'system',
   'credential',
   'conformance-root',
+  'object',
   'signing',
 ];
 
@@ -59,6 +60,7 @@ const Set<String> secretsCiStagesNotInAll = {
   'system',
   'credential',
   'conformance-root',
+  'object',
   'signing',
 };
 
@@ -241,10 +243,19 @@ const Map<String, String> secretsCiStageDescriptions = {
       'cases that need a second user (a runtime directory or client.sock of '
       'another user, a service answering as another user: protocol.md 3.3); '
       'needs a running Docker',
+  'object':
+      'the tsm server\'s object storage against MinIO in a throwaway '
+      'container (not part of :all; tool/object_storage_check.sh): the '
+      'buckets tsm-ci (versioned) and tsm-ci-plain, then '
+      'tom_secrets_relay\'s test/object_storage_test.dart (a missing bucket '
+      'and wrong credentials refused at the start, the versioning warning, '
+      'two clients apart by prefix, two server instances on one bucket); '
+      'needs a running Docker',
   'all':
       'every stage above but :release, :macos-dist, :store, :deb, :mobile, '
       ':ios-store, '
-      ':relay, :system, :credential and :conformance-root, in that order, '
+      ':relay, :system, :credential, :conformance-root and :object, in that '
+      'order, '
       'continuing past a red',
 };
 
@@ -775,6 +786,8 @@ class SecretsCiStages {
         await _sealedCredential(run);
       case 'conformance-root':
         await _conformanceRoot(run);
+      case 'object':
+        await _objectStorage(run);
       case 'signing':
         await _signing(run);
       default:
@@ -968,6 +981,18 @@ extension on SecretsCiStages {
         secretsSystemCheckImage,
         'bash',
         '/mnt/tool/conformance_root_check.sh',
+      ], workingDirectory: workspace.buildPackageDir),
+    ]);
+  }
+
+  /// The tsm server's `object` storage against MinIO in a throwaway
+  /// container (never real cloud storage).
+  Future<void> _objectStorage(CiRun run) async {
+    const stage = 'object';
+    await run.step(stage, 'minio', 'object.minio.log', [
+      CiCommand('bash', [
+        p.join(workspace.buildPackageDir, 'tool', 'object_storage_check.sh'),
+        p.join(workspace.repoRoot, 'tom_secrets_relay'),
       ], workingDirectory: workspace.buildPackageDir),
     ]);
   }

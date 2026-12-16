@@ -37,6 +37,10 @@ enum TomSecretsStorageKind {
 
   /// A directory the owner maps.
   path,
+
+  /// **[D]** The server's bucket in S3-compatible object storage
+  /// (`storage.object`, protocol.md 6.24).
+  object,
 }
 
 /// A client's policy (protocol.md 6.16).

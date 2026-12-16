@@ -14,6 +14,7 @@ export 'src/relay_app.dart';
 export 'src/relay_state.dart';
 export 'src/rendezvous.dart';
 export 'src/store/github_realms.dart';
+export 'src/store/object_storage.dart';
 export 'src/store/owner_cli.dart';
 export 'src/store/realm_storage.dart';
 export 'src/store/secret_store.dart';

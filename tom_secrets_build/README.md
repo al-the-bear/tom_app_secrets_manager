@@ -155,6 +155,8 @@ Log and step names are paths relative to the folder that holds all three.
   systemd credential on a real systemd in a container, below.
 - `:conformance-root`: not part of `:all`: the conformance suite as root in
   a container, below.
+- `:object`: not part of `:all`: the tsm server's object storage against
+  MinIO in a container, below.
 
 The packages are found, never listed: every directory with a `pubspec.yaml`
 (an npm package: a `package.json` with its `package-lock.json`; a Cargo
@@ -863,6 +865,24 @@ need one run too: a runtime directory or `client.sock` of another user, and
 a fake service answering as another user, each refused as
 `service_untrusted` (protocol.md 3.3). `RUNNERS` narrows the runners when
 the script is started by hand.
+
+## The object storage check
+
+`./ci.sh :object` checks the tsm server's `object` storage kind against
+MinIO, never against real cloud storage. A running Docker is needed.
+`tool/object_storage_check.sh` starts a throwaway MinIO container on a
+loopback port with access keys made for the run, creates the bucket `tsm-ci`
+with versioning and `tsm-ci-plain` without (with the image's own `mc`),
+and
+runs `tom_secrets_relay`'s `test/object_storage_test.dart` with
+`TSM_MINIO_ENDPOINT`, `TSM_MINIO_ACCESS_KEY` and `TSM_MINIO_SECRET_KEY`: a
+missing bucket, wrong credentials and no kept access keys stop the server's
+start with what to do; a bucket without versioning is warned about; two
+clients' realms stay under their own prefixes; and of two server instances
+on one bucket writing the same vault from the same head, only one wins
+(the other answers `stale_base`). The container is removed at the end. `MINIO_IMAGE` names another image carrying `mc` when the script
+is started by hand. Without the variables the MinIO tests are skipped, so
+`:test` passes on a machine without Docker.
 
 ## The relay image
 

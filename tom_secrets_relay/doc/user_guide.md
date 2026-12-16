@@ -25,6 +25,7 @@ package's tests, shown as `curl -i` against `https://relay.example.org`.
 - [Upgrading](#upgrading)
 - [The store: a tsm server](#the-store-a-tsm-server)
 - [Behind a firewall: the tunnel and offline admission](#behind-a-firewall-the-tunnel-and-offline-admission)
+- [Vaults in object storage](#vaults-in-object-storage)
 - [Choosing a setup](#choosing-a-setup)
 - [The alternative: a magic-wormhole server](#the-alternative-a-magic-wormhole-server)
 
@@ -511,7 +512,8 @@ tom_secrets_relay realms map-path acme legacy /srv/nas/acme
 ```
 
 A policy says how many realms a client may have (`maxRealms`), the storage
-kinds its admins may choose (`storageKinds`: `local`, `github`), its quota
+kinds its admins may choose (`storageKinds`: `local`, `github`, `object`
+where the server has a bucket), its quota
 in bytes over every realm and kept version (`quotaBytes`), and optionally
 `maxVaults`, `maxBlobBytes` and `keepVersions` below the server's. A
 suspended client's every request is refused; nothing is deleted. A
@@ -683,15 +685,148 @@ server at all at its admission:
 A request that is used, expired or revoked is refused; importing the
 same file again is refused, as the invitation is used.
 
+## Vaults in object storage
+
+A tsm server in a cloud (S2, S3) or a client's MinIO (S4, S5) keeps its
+realms in **S3-compatible object storage**: the storage kind `object`.
+Amazon S3, Google Cloud Storage (through its XML API with HMAC keys) and
+MinIO work alike. The server gets one bucket of its own; each realm is a
+prefix in it, `clients/<client>/realms/<realm>/`, holding the blobs
+(`blobs/<sha256>`) and one index per vault (`index/<vault>.json`, its kept
+versions). The bucket holds ciphertext and records only (hashes, sizes,
+ids and times); the server's keys, realm table and secret store stay in its
+storage directory.
+
+**Configure it** in `relay.yaml`:
+
+```yaml
+storage:
+  object:
+    endpoint: https://s3.eu-central-1.amazonaws.com  # or https://storage.googleapis.com, http://minio.lan:9000
+    bucket: tsm-acme-server       # one bucket per server
+    region: eu-central-1          # "auto" for Google Cloud Storage; default us-east-1
+    pathStyle: true               # <endpoint>/<bucket>/<key>; false: <bucket>.<host>
+    credentials: keys             # keys (default) or role
+```
+
+With `credentials: keys` the access keys are kept in the server's secret
+store (sealed under a key of its identity key, never in `relay.yaml`).
+Put them there on the server's host before the start, from the
+environment, never as arguments:
+
+```text
+TSM_OBJECT_ACCESS_KEY_ID=... TSM_OBJECT_SECRET_ACCESS_KEY=... \
+    tom_secrets_relay storage object-keys
+```
+
+(`--access-key-id-env <VAR>` and `--secret-env <VAR>` name other variables;
+the server reads them at its next start.) With `credentials: role` the
+server uses the AWS role it runs under, an ECS task's or an EC2 instance's,
+and keeps no key. A GCP workload identity is not supported yet: in Google
+Cloud, give the server an HMAC key of a service account and use `keys`.
+
+A client's policy allows the kind (`storageKinds=local,object`), and its
+admins create `object` realms (`tsm invite --storage object` for the first
+one, or an invitation `--first-realm object`). A realm removed without
+`purge` is moved to `removed/<client>/<realm>-<time>/` in the bucket.
+
+**At the start** the server checks the bucket and stops with what to do
+when it is missing, when the credentials are refused, when no access keys
+are kept, or when the store ignores conditional writes. It warns when the
+bucket keeps no versions: turn **versioning on**, so a vault overwritten or
+removed by mistake can be brought back from the bucket. The server still
+keeps only `keepVersions` versions of each vault itself.
+
+**Restrict the bucket to the server.** Only the server's identity reads
+and writes the bucket. On AWS, a bucket policy for the server's role (or
+its IAM user):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "TsmServerOnly",
+      "Effect": "Deny",
+      "NotPrincipal": {"AWS": "arn:aws:iam::111122223333:role/tsm-acme-server"},
+      "Action": "s3:*",
+      "Resource": [
+        "arn:aws:s3:::tsm-acme-server",
+        "arn:aws:s3:::tsm-acme-server/*"
+      ]
+    },
+    {
+      "Sid": "TsmServer",
+      "Effect": "Allow",
+      "Principal": {"AWS": "arn:aws:iam::111122223333:role/tsm-acme-server"},
+      "Action": [
+        "s3:GetObject", "s3:PutObject", "s3:DeleteObject",
+        "s3:ListBucket", "s3:GetBucketLocation", "s3:GetBucketVersioning"
+      ],
+      "Resource": [
+        "arn:aws:s3:::tsm-acme-server",
+        "arn:aws:s3:::tsm-acme-server/*"
+      ]
+    }
+  ]
+}
+```
+
+(A `NotPrincipal` deny also shuts out the account's administrators' own
+roles; keep a break-glass role in it if you need one.) On Google Cloud,
+uniform bucket-level access with the server's service account as the only
+member:
+
+```text
+gcloud storage buckets create gs://tsm-acme-server --uniform-bucket-level-access
+gcloud storage buckets update gs://tsm-acme-server --versioning
+gcloud storage buckets add-iam-policy-binding gs://tsm-acme-server \
+    --member=serviceAccount:tsm-server@acme-demo.iam.gserviceaccount.com \
+    --role=roles/storage.objectUser
+gcloud storage hmac create tsm-server@acme-demo.iam.gserviceaccount.com
+```
+
+and no other member bound on the bucket or inherited from the project.
+
+**MinIO on the premises** (S4, S5): a user of its own for the server with a
+policy on its bucket only, and versioning on:
+
+```text
+mc mb local/tsm-acme-server
+mc version enable local/tsm-acme-server
+mc admin user add local tsm-server <secret>
+mc admin policy create local tsm-server tsm-server-policy.json
+mc admin policy attach local tsm-server --user tsm-server
+```
+
+where `tsm-server-policy.json` allows `s3:*` on
+`arn:aws:s3:::tsm-acme-server` and `arn:aws:s3:::tsm-acme-server/*` only.
+Set `pathStyle: true` (the default) for MinIO.
+
+**Several instances on one bucket** are supported for the vaults: a vault's
+index is written with a conditional request (`If-Match` on the version
+read, `If-None-Match` for a new vault), so of two instances writing the
+same vault from the same head only one wins and the other answers
+`stale_base` (the device fetches and merges, as after any other device's
+write). Until the realm table moves into a shared database, each instance
+holds the clients, realms, device lists and invitations it read at its
+start: give the instances the same storage directory (a shared volume),
+send owner and client-admin requests to one of them and restart the others
+after a change, and keep a device on the instance that opened its session
+(session affinity at the load balancer).
+
+What the cloud provider sees is in the security model's
+[Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).
+
 ## Choosing a setup
 
 This section is about the relay grown into a **tsm server** that keeps
 vaults for clients. Its store and administration are built (the store
 section above), and so are invitations and the reach modes R3 (the
 outbound tunnel) and R5 (offline admission), described in the next
-section; R4 (a third-party tunnel), the `object` storage, backups as
-files, several owner keys and the head log are specified and not built
-yet. The protocol document's sections 6.16 to
+section, and the `object` storage (above); R4 (a third-party tunnel),
+backups as files, several owner keys and the head log are specified and
+not built yet. The protocol document's sections 6.16 to
 6.26 describe them, and the security model compares the options in
 [Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).
 Read it to plan a deployment; the commands will follow the description.
