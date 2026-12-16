@@ -23,6 +23,7 @@ package's tests, shown as `curl -i` against `https://relay.example.org`.
 - [Storage and expiry](#storage-and-expiry)
 - [Logs](#logs)
 - [Upgrading](#upgrading)
+- [Choosing a setup](#choosing-a-setup)
 - [The alternative: a magic-wormhole server](#the-alternative-a-magic-wormhole-server)
 
 ## What a relay does and does not see
@@ -468,6 +469,85 @@ The mailbox and the block list survive in the storage folder. A restart
 ends the pairings in progress (their WebSockets close with 4503, the relay
 stops) and the open links, which the approving devices open again. Upgrade
 when no one is pairing.
+
+## Choosing a setup
+
+This section is about the relay grown into a **tsm server** that keeps
+vaults for clients. That server is specified and not built yet: the
+protocol document's sections 6.16 to 6.26 describe it, and the security
+model compares the options in
+[Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).
+Read it to plan a deployment; the commands will follow the description.
+
+A setup is five choices. Whatever you choose, devices pin the server's
+identity key and are admitted by an invitation's link and code, and no
+one but the client's own devices can read a vault.
+
+1. **Where the server runs:**
+   - S1: an internet-facing host you run (a VM, a machine like bigbeast);
+   - S2: your account in a public cloud;
+   - S3: the client's own cloud account, run by the client;
+   - S4: the client's premises, not reachable from outside;
+   - S5: your server placed in the client's network, managed remotely.
+2. **How devices reach it:**
+   - R1: direct HTTPS;
+   - R2: a VPN or the LAN only;
+   - R3: an outbound tunnel the server keeps to a relay (yours or one the
+     client runs), end to end encrypted to the server;
+   - R4: a third-party tunnel (Cloudflare Tunnel, Tailscale Funnel), end
+     to end encrypted to the server;
+   - R5: offline admission by files carried by a person, then R1 to R4.
+3. **Where vaults are stored:** `local` (the server's disk), `object`
+   (an S3-compatible bucket: AWS S3, Google Cloud Storage, MinIO),
+   `github` (a repository per realm) or `path` (a directory or NAS share
+   you map).
+4. **Backups:**
+   - B1: a trusted machine pulls the export over the VPN into a private
+     repository;
+   - B2: cloud snapshots or bucket versioning, with a copy in another
+     account or region;
+   - B3: the export sealed to your backup keys, kept anywhere; the backup
+     key goes on your emergency sheet;
+   - B4: each realm mirrored to GitHub;
+   - B5: (S5) backups into the client's storage only, optionally a sealed
+     copy for you.
+5. **Who holds the owner key:** K1 you, K2 the client, K3 both (two of
+   two signatures for every change), K4 wrapped by a cloud KMS.
+
+**Families and small teams:** S1 or S2, R1, `local` or `object`, B3 and
+B4, K1. You run one server for several households; each is a client with
+its own realms. Sealed backups (B3) can lie on any storage without
+showing even who your clients are, and each realm's GitHub mirror (B4)
+lets a family read its vaults if your server is gone. You hold the owner
+key: you can admit and suspend clients, never read them.
+
+**A company that wants control:** S3, R1 or R2, `object`, B2 and B3, K2
+or K4. The company runs the server in its own cloud account, so nothing
+leaves it; R2 keeps the server off the internet where every device has the
+VPN. A bucket with versioning and a copy in another account (B2) is the
+cloud's own recovery, a sealed export (B3) the one that survives losing
+the account. The company holds the owner key (K2), or lets its cloud
+KMS hold it (K4) so a copied server cannot start elsewhere.
+
+**Closed networks:** S4, R2 with R3 through a relay the client runs for
+phones, `path`, B1 or B3, K2. The server is not reachable from outside;
+laptops reach it on the LAN or VPN, phones through a relay the client
+also runs, so no outside operator sees even the metadata. Devices that
+cannot reach it when they are admitted use offline admission (R5).
+Vaults live on the client's NAS (`path`), backups are pulled over the VPN
+(B1) or sealed (B3).
+
+**A managed service at a client:** S5, R3, `path` or `object`, B5 (and
+B3), K3. Your server runs in the client's network and keeps an outbound
+tunnel to your relay, so it needs no inbound port; the client's data stays
+in the client's storage (B5), and a sealed copy for you (B3) shows you
+nothing. The owner is both of you (K3): neither admits or removes a
+client, or changes a policy, without the other.
+
+**What each choice exposes** is in the security model's table: the
+network path, the relay operator, the tunnel provider, the cloud
+provider, the NAS's administrators and GitHub each see metadata or
+ciphertext, never content, and each can deny service.
 
 ## The alternative: a magic-wormhole server
 
