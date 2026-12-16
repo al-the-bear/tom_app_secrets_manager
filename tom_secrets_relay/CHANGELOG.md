@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.0
+
+- Invitations (protocol.md 6.19): the owner requests
+  `owner.invite.create` (`firstRealm`, `note`, `again`; one invitation per
+  client's first device unless `again`), `owner.invites` (state, failures,
+  who used it) and `owner.invite.revoke`; the owner's command line
+  `invitations create|list|revoke`. The redemption's WebSocket
+  `/v1/invite/<invitation>`: SPAKE2 over the link secret and the code with
+  ML-KEM-768 inside (`tom_secrets_age` 0.3.0), the server's identity key
+  proven, the device recorded as the client's admin and the first realm
+  created within the policy. Five wrong codes burn an invitation; expired,
+  revoked and used ones open nothing. The server keeps neither the link
+  secret nor the code, only the password value, sealed under its identity
+  key until the invitation ends. Invitations are audited in
+  `audit.jsonl`; `store.invitationOpensPerHour` limits redemptions per
+  address. An invitation needs `relay.publicUrl`.
+
 ## 0.5.0
 
 - The tsm server's store and administration (protocol.md 6.16 to 6.18):

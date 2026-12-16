@@ -16,8 +16,11 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
+import 'package:tom_core_server/tom_core_server.dart' show tomLog;
 import 'package:tom_core_storage/tom_core_storage.dart' show TomStorage;
+import 'package:tom_pqc/tom_pqc.dart' show MlKem768X25519;
 import 'package:tom_secrets_age/tom_secrets_age.dart';
+import 'package:tom_secrets_client/admin.dart' show tomSecretsIdentityWordList;
 
 import 'realm_storage.dart';
 import 'secret_store.dart';
@@ -140,6 +143,7 @@ final class TomSecretsStoreService {
     this._github,
     this._checkToken,
     this._clock,
+    this.publicUrl,
   );
 
   /// Opens the store in [config]'s directory (or [defaultDirectory]): its
@@ -150,6 +154,7 @@ final class TomSecretsStoreService {
     required TomSecretsGitHubStorageFactory github,
     required TomSecretsGitHubTokenCheck checkToken,
     DateTime Function()? clock,
+    String? publicUrl,
   }) async {
     final directory = config.directory ?? defaultDirectory;
     Directory(directory).createSync(recursive: true);
@@ -170,6 +175,7 @@ final class TomSecretsStoreService {
       github,
       checkToken,
       clock ?? DateTime.now,
+      publicUrl,
     );
   }
 
@@ -187,6 +193,10 @@ final class TomSecretsStoreService {
 
   /// The store's directory.
   final String directory;
+
+  /// The address devices reach the server at (`relay.publicUrl`): the
+  /// address of an invitation link. Without it no invitation is made.
+  final String? publicUrl;
 
   final TomSecretsGitHubStorageFactory _github;
   final TomSecretsGitHubTokenCheck _checkToken;
@@ -1152,6 +1162,9 @@ final class TomSecretsStoreService {
       'owner.clients' => _ownerClients(),
       'owner.realms' => _ownerRealms(request),
       'owner.realm.map' => _ownerMap(request),
+      'owner.invite.create' => _inviteCreate(request),
+      'owner.invites' => _invites(request),
+      'owner.invite.revoke' => _inviteRevoke(request),
       _ => throw TomSecretsStoreError(
         400,
         'unsupported',
@@ -1305,6 +1318,15 @@ final class TomSecretsStoreService {
     for (final realm in tenancy.realmsOf(c.id)) {
       await _removeRealm(c, {'realm': realm.id, 'purge': r['purge'] == true});
     }
+    for (final i in tenancy.invitations.values) {
+      if (i.client == c.id && i.state == TomSecretsInvitationState.open) {
+        await _endInvitation(
+          i,
+          TomSecretsInvitationState.burnt,
+          'client_removed',
+        );
+      }
+    }
     await tenancy.change(() => tenancy.clients.remove(c.id));
     _sessions.removeWhere((_, s) => s.client == c.id);
     return {'op': 'ok'};
@@ -1361,6 +1383,336 @@ final class TomSecretsStoreService {
     return {'op': 'ok'};
   }
 
+  // --- invitations (protocol.md 6.19) ----------------------------------------
+
+  /// Appends [entry] to the store's audit log (`audit.jsonl`): who was
+  /// admitted, which invitation burnt or was revoked; never a secret.
+  Future<void> _audit(Map<String, Object?> entry) async {
+    final file = File(p.join(directory, 'audit.jsonl'));
+    final fresh = !file.existsSync();
+    file.writeAsStringSync(
+      '${jsonEncode({'at': _now.toIso8601String(), ...entry})}\n',
+      mode: FileMode.append,
+      flush: true,
+    );
+    if (fresh) await tomSecretsOwnerOnly(file.path);
+  }
+
+  /// Ends [i] in [state] for [reason]: its `w` forgotten.
+  Future<void> _endInvitation(
+    TomSecretsInvitationRecord i,
+    TomSecretsInvitationState state,
+    String reason,
+  ) async {
+    await secrets.delete(i.wHandle);
+    await tenancy.change(() {
+      i
+        ..state = state
+        ..ended = _now
+        ..endReason = reason;
+    });
+    await _audit({
+      'event': 'invitation_${state.name}',
+      'invitation': i.id,
+      'client': i.client,
+      'reason': reason,
+    });
+  }
+
+  Map<String, Object?> _invitationInfo(TomSecretsInvitationRecord i) => {
+    'invitation': i.id,
+    'client': i.client,
+    'created': i.created.toIso8601String(),
+    'expires': i.expires.toIso8601String(),
+    'state': i.state.name,
+    'failures': i.failures,
+    'code': i.code,
+    'firstRealm': ?i.firstRealm,
+    'note': ?i.note,
+    'redeemed': ?i.redeemed,
+    'ended': ?i.ended?.toIso8601String(),
+    'endReason': ?i.endReason,
+  };
+
+  Future<Map<String, Object?>> _inviteCreate(Map<String, Object?> r) async {
+    final client = _ownedClient(r['client']);
+    final via = r['via'] ?? 'direct';
+    if (via != 'direct') {
+      throw TomSecretsStoreError(
+        400,
+        'unsupported',
+        'invitations through a tunnel ($via) come with the tunnel support',
+        reason: 'via',
+      );
+    }
+    final address = publicUrl;
+    if (address == null || !address.startsWith('https://')) {
+      throw const TomSecretsStoreError(
+        400,
+        'unsupported',
+        'set relay.publicUrl to the https address devices reach this server '
+            'at: an invitation link names it',
+        reason: 'publicUrl',
+      );
+    }
+    final days = (r['expiresDays'] as num?)?.toInt() ?? 7;
+    if (days < 1 || days > tomSecretsInvitationMaxDays) {
+      throw _malformed(
+        'expiresDays',
+        'an invitation is valid 1 to $tomSecretsInvitationMaxDays days',
+      );
+    }
+    final codeKind = r['code'] ?? 'digits';
+    if (codeKind != 'digits' && codeKind != 'words') {
+      throw _malformed('code', 'digits or words');
+    }
+    final firstRealm = r['firstRealm'] as String?;
+    if (firstRealm != null && firstRealm != 'local' && firstRealm != 'github') {
+      throw _malformed('firstRealm', 'local or github');
+    }
+    if (firstRealm != null &&
+        !client.policy.storageKinds.any((k) => k.name == firstRealm)) {
+      throw _denied('policy', 'the policy does not allow $firstRealm storage');
+    }
+    // One invitation for a client's first device; another only when the
+    // owner asks for it (a lost first device before a second joined).
+    final earlier = [
+      for (final i in tenancy.invitations.values)
+        if (i.client == client.id &&
+            (i.state == TomSecretsInvitationState.open ||
+                i.state == TomSecretsInvitationState.used))
+          i,
+    ];
+    if ((earlier.isNotEmpty || client.admins != null) && r['again'] != true) {
+      throw _denied(
+        'exists',
+        'the client has an admitted device or an open invitation: invite '
+            'again only on purpose (again)',
+      );
+    }
+    final id = tomSecretsInvitationNewId(random: _random);
+    final secret = tomSecretsInvitationNewSecret(random: _random);
+    final code = tomSecretsInvitationNewCode(
+      words: codeKind == 'words' ? tomSecretsIdentityWordList : null,
+      random: _random,
+    );
+    final normal = tomSecretsInvitationCode(
+      code,
+      tomSecretsIdentityWordList.toSet(),
+    )!;
+    final w = tomSecretsInvitationW(base64Url.decode('$secret=='), normal);
+    final record = TomSecretsInvitationRecord(
+      id: id,
+      client: client.id,
+      created: _now,
+      expires: _now.add(Duration(days: days)),
+      code: codeKind as String,
+      firstRealm: firstRealm,
+      note: r['note'] as String?,
+    );
+    await secrets.write(record.wHandle, w.toRadixString(16));
+    await tenancy.change(() => tenancy.invitations[id] = record);
+    await _audit({
+      'event': 'invitation_created',
+      'invitation': id,
+      'client': client.id,
+    });
+    final link = TomSecretsInvitationLink(
+      via: TomSecretsInvitationVia.direct,
+      address: 'https://${Uri.parse(address).authority.toLowerCase()}',
+      invitation: id,
+      fingerprint: server,
+      secret: secret,
+    );
+    return {
+      'op': 'owner.invitation',
+      'invitation': id,
+      'link': link.text,
+      'code': code,
+      'expires': record.expires.toIso8601String(),
+      'fingerprint': server,
+      'words': keys.identity.words,
+      'serverKey': base64.encode(keys.identity.publicKey),
+      'via': 'direct',
+    };
+  }
+
+  Future<Map<String, Object?>> _invites(Map<String, Object?> r) async => {
+    'op': 'owner.invitationList',
+    'invitations': [
+      for (final i in tenancy.invitations.values)
+        if (r['client'] == null || r['client'] == i.client) _invitationInfo(i),
+    ],
+  };
+
+  Future<Map<String, Object?>> _inviteRevoke(Map<String, Object?> r) async {
+    final i = tenancy.invitations[r['invitation']];
+    if (i == null) {
+      throw const TomSecretsStoreError(
+        404,
+        'not_found',
+        'no such invitation',
+        reason: 'invitation',
+      );
+    }
+    if (i.state != TomSecretsInvitationState.open) {
+      throw _denied('closed', 'the invitation is ${i.state.name}');
+    }
+    await _endInvitation(i, TomSecretsInvitationState.revoked, 'revoked');
+    return {'op': 'ok'};
+  }
+
+  /// Serves one redemption of invitation [id] over [channel], the device
+  /// connecting from [address]. One redemption of an invitation at a time.
+  Future<void> serveInvitation(
+    TomSecretsHandshakeChannel channel,
+    String id,
+    String address, {
+    Duration timeout = const Duration(seconds: 30),
+  }) => _locked('invitation/$id', () async {
+    final holder = _InvitationHolder(this, id, address);
+    try {
+      await tomSecretsInvitationServe(
+        channel,
+        invitation: id,
+        holder: holder,
+        timeout: timeout,
+      );
+    } on TomSecretsInvitationException catch (e) {
+      tomLog.info('invitation $id: ${e.reason ?? e.failure.name}');
+    }
+  });
+
+  /// The enrolment of [enrol] by invitation [i], the device at [address].
+  Future<TomSecretsInvitationDecision> _enrol(
+    TomSecretsInvitationRecord i,
+    Map<String, Object?> enrol,
+    String address,
+  ) async {
+    final device = enrol['device'];
+    final platform = enrol['platform'];
+    if (device is! String ||
+        device.isEmpty ||
+        device.length > 64 ||
+        device == 'server' ||
+        platform is! String) {
+      return const TomSecretsInvitationDecision.refused(
+        'malformed',
+        'device and platform are expected',
+      );
+    }
+    final TomSecretsApproverPublicKey approver;
+    try {
+      approver = TomSecretsApproverPublicKey.fromJson(
+        (enrol['approverKey']! as Map).cast<String, Object?>(),
+      );
+      final slot = base64.decode(enrol['slotKey']! as String);
+      if (slot.length != MlKem768X25519.publicKeyLength) {
+        throw const FormatException('slotKey');
+      }
+    } on Object {
+      return const TomSecretsInvitationDecision.refused(
+        'malformed',
+        'approverKey {ed25519, mlDsa65} and slotKey (X-Wing) are expected',
+      );
+    }
+    final client = tenancy.clients[i.client];
+    if (client == null || client.state != TomSecretsClientState.active) {
+      return const TomSecretsInvitationDecision.refused(
+        'policy',
+        'the client is not served',
+      );
+    }
+    final create = enrol['create'];
+    TomSecretsRealmRecord realm;
+    if (create is Map) {
+      final storage = create['storage'] ?? 'local';
+      if (i.firstRealm != null && storage != i.firstRealm) {
+        return TomSecretsInvitationDecision.refused(
+          'storage',
+          'the owner chose ${i.firstRealm} storage for the first realm',
+        );
+      }
+      final realmId = create['realm'] ?? 'main';
+      try {
+        await _createRealm(client, {
+          'realm': realmId,
+          'storage': storage,
+          'repository': create['repository'],
+          'token': create['token'],
+        });
+      } on TomSecretsStoreError catch (e) {
+        return TomSecretsInvitationDecision.refused(switch (e.reason) {
+          'policy' || 'exists' || 'token' => e.reason!,
+          _ => 'storage',
+        }, e.message);
+      }
+      realm = tenancy.realm(client.id, '$realmId')!;
+    } else {
+      final prepared = tenancy.realmsOf(client.id);
+      if (prepared.isEmpty) {
+        return const TomSecretsInvitationDecision.refused(
+          'storage',
+          'the owner prepared no realm: create the first one',
+        );
+      }
+      realm = prepared.first;
+    }
+    final entry = {
+      'device': device,
+      'approverKey': approver.toJson(),
+      'approverKeyId': approver.keyId,
+    };
+    final held = client.admins;
+    final version = held == null ? 1 : int.parse('${held['version']}') + 1;
+    // The server writes the admin list only here, at an invitation (the one
+    // exception to admin-signed lists, protocol.md 6.19 step 7).
+    final admins = <String, Object?>{
+      'server': server,
+      'client': client.id,
+      'version': '$version',
+      'admins': [
+        ...?(held?['admins'] as List?)?.where(
+          (a) => a is Map && a['device'] != device,
+        ),
+        entry,
+      ],
+      'writer': 'server',
+      'issued': _now.toIso8601String(),
+      'signatures': <Object?>[],
+    };
+    final redeemed = {
+      'device': device,
+      'platform': platform,
+      'keyId': approver.keyId,
+      'address': address,
+      'at': _now.toIso8601String(),
+      'realm': realm.id,
+    };
+    await secrets.delete(i.wHandle);
+    await tenancy.change(() {
+      client.admins = admins;
+      i
+        ..state = TomSecretsInvitationState.used
+        ..redeemed = redeemed
+        ..ended = _now
+        ..endReason = 'used';
+    });
+    await _audit({
+      'event': 'invitation_used',
+      'invitation': i.id,
+      'client': client.id,
+      ...redeemed,
+    });
+    return TomSecretsInvitationDecision.enrolled({
+      'client': client.id,
+      'clientName': client.name,
+      'realm': realm.id,
+      'storage': realm.storage.name,
+      'admins': admins,
+    });
+  }
+
   // --- housekeeping ----------------------------------------------------------
 
   /// Drops expired nonces, sessions and uploads.
@@ -1369,6 +1721,12 @@ final class TomSecretsStoreService {
     _nonces.removeWhere((_, n) => n.expires.isBefore(now));
     _sessions.removeWhere((_, s) => s.expires.isBefore(now));
     _requestNonces.removeWhere((_, until) => until.isBefore(now));
+    for (final i in tenancy.invitations.values.toList()) {
+      if (i.state == TomSecretsInvitationState.open &&
+          !i.expires.isAfter(now)) {
+        await _endInvitation(i, TomSecretsInvitationState.expired, 'expired');
+      }
+    }
     final uploads = Directory(p.join(directory, 'uploads'));
     if (!uploads.existsSync()) return;
     for (final f in uploads.listSync(recursive: true).whereType<File>()) {
@@ -1442,4 +1800,72 @@ final class _GitHubRealm extends TomSecretsRealmStorage {
 
   @override
   Future<void> removeAll() async {}
+}
+
+/// One invitation's side of a redemption.
+final class _InvitationHolder implements TomSecretsInvitationHolder {
+  _InvitationHolder(this.store, this.id, this.address);
+
+  final TomSecretsStoreService store;
+  final String id;
+  final String address;
+
+  TomSecretsInvitationRecord? get _record => store.tenancy.invitations[id];
+
+  @override
+  Future<String?> closedReason() async {
+    final i = _record;
+    if (i == null) return 'unknown';
+    if (i.state == TomSecretsInvitationState.open &&
+        !i.expires.isAfter(store._now)) {
+      await store._endInvitation(
+        i,
+        TomSecretsInvitationState.expired,
+        'expired',
+      );
+    }
+    return i.state == TomSecretsInvitationState.open ? null : i.state.name;
+  }
+
+  @override
+  Future<BigInt> w() async {
+    final hex = await store.secrets.read(_record!.wHandle);
+    return BigInt.parse(hex!, radix: 16);
+  }
+
+  @override
+  Future<int> wrongCode() async {
+    final i = _record!;
+    await store.tenancy.change(() => i.failures++);
+    await store._audit({
+      'event': 'invitation_wrong_code',
+      'invitation': id,
+      'client': i.client,
+      'address': address,
+      'failures': i.failures,
+    });
+    final left = tomSecretsInvitationTries - i.failures;
+    if (left <= 0) {
+      await store._endInvitation(
+        i,
+        TomSecretsInvitationState.burnt,
+        'wrong_code',
+      );
+      return 0;
+    }
+    return left;
+  }
+
+  @override
+  Uint8List get identity => store.keys.identity.publicKey;
+
+  @override
+  Future<Uint8List> sign(Uint8List transcriptHash) => store.keys.identity.sign(
+    transcriptHash,
+    tomSecretsInvitationServerContext,
+  );
+
+  @override
+  Future<TomSecretsInvitationDecision> enrol(Map<String, Object?> enrol) =>
+      store._enrol(_record!, enrol, address);
 }

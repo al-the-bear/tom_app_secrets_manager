@@ -172,7 +172,7 @@ final class TomSecretsRelayState {
     return switch (segments.length) {
       2 => const {'pair', 'identity', 'owner'}.contains(segments[1]),
       3 =>
-        const {'pair', 'link', 'mailbox'}.contains(segments[1]) ||
+        const {'pair', 'link', 'mailbox', 'invite'}.contains(segments[1]) ||
             (segments[1] == 'store' &&
                 const {'challenge', 'session', 'ops'}.contains(segments[2])),
       4 => segments[1] == 'mailbox',
@@ -219,6 +219,24 @@ final class TomSecretsRelayState {
               pair
                   ? 'pairing connections per address per hour'
                   : 'approval link connections per address per hour',
+            );
+          } on TomSecretsRelayRefused catch (e) {
+            return jsonError(e.status, e.message, retryAfter: e.retryAfter);
+          }
+        }
+        if (segments.length == 3 && segments[1] == 'invite') {
+          // Every redemption connection counts, refused or not: the
+          // fifth wrong code burns an invitation, and an address may not
+          // try many.
+          final store = this.store;
+          if (store == null) return jsonError(404, 'not found');
+          try {
+            await limit(
+              'invitationOpens',
+              addressOf(request),
+              store.config.invitationOpensPerHour,
+              const Duration(hours: 1),
+              'invitation connections per address per hour',
             );
           } on TomSecretsRelayRefused catch (e) {
             return jsonError(e.status, e.message, retryAfter: e.retryAfter);

@@ -12,6 +12,7 @@
 /// | `POST /v1/mailbox/<recipient>/challenge` | the recipient's proof (one request) |
 /// | `GET /v1/mailbox/<recipient>` | the items waiting (with the proof) |
 /// | `GET` / `DELETE /v1/mailbox/<recipient>/<item-id>` | one item (with the proof) |
+/// | `GET /v1/invite/<invitation>` | **[D]** WebSocket: an invitation's redemption (protocol.md 6.19) |
 ///
 /// Every endpoint is public in `tom_core_server`'s sense: the relay has no
 /// users. An instance token and a proof travel as `Authorization: Bearer`.
@@ -23,6 +24,9 @@ import 'dart:typed_data';
 
 import 'package:shelf/shelf.dart';
 import 'package:tom_core_server/tom_core_server.dart';
+
+import 'package:tom_secrets_age/tom_secrets_age.dart'
+    show TomSecretsHandshakeChannel;
 
 import 'config.dart';
 import 'mailbox.dart';
@@ -187,6 +191,15 @@ abstract class TomSecretsRelayService {
     produces: TomMimeType.json,
   )
   Future<Response> owner(Request request);
+
+  /// **[D]** An invitation's redemption (protocol.md 6.19).
+  @TomPublicAccess()
+  @TomWebSocketEndpoint(uri: '/invite/{invitation}')
+  Future<void> invite(
+    TomWebSocketConnection socket,
+    Request request,
+    String invitation,
+  );
 }
 
 /// The relay's API over a [TomSecretsRelayState].
@@ -509,6 +522,29 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
       _storeAnswer(() async => _store.identity());
 
   @override
+  Future<void> invite(
+    TomWebSocketConnection socket,
+    Request request,
+    String invitation,
+  ) async {
+    final store = state.store;
+    if (store == null) {
+      await socket.close(4404, 'no store');
+      return;
+    }
+    final channel = _InviteChannel(socket);
+    try {
+      await store.serveInvitation(
+        channel,
+        invitation,
+        state.addressOf(request),
+      );
+    } finally {
+      await channel.close();
+    }
+  }
+
+  @override
   Future<Response> storeChallenge(Request request) => _storeAnswer(() async {
     await state.limit(
       'storeChallenges',
@@ -616,6 +652,82 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
       throw TomSecretsRelayRefused(413, 'at most $limit bytes');
     }
     return builder.takeBytes();
+  }
+}
+
+/// A redemption's WebSocket as a frame channel: each binary message one
+/// approval-link frame (a 4-byte length, then the frame).
+final class _InviteChannel implements TomSecretsHandshakeChannel {
+  _InviteChannel(this.socket) {
+    _subscription = socket.messages.listen(
+      (m) {
+        if (m is! List<int>) return;
+        final bytes = Uint8List.fromList(m);
+        if (bytes.length < 4 ||
+            ByteData.sublistView(bytes).getUint32(0) != bytes.length - 4) {
+          _end();
+          return;
+        }
+        _frames.add(bytes.sublist(4));
+        _wake();
+      },
+      onDone: _end,
+      onError: (Object _) => _end(),
+      cancelOnError: true,
+    );
+  }
+
+  final TomWebSocketConnection socket;
+  late final StreamSubscription<Object?> _subscription;
+  final List<Uint8List> _frames = [];
+  Completer<void>? _waiting;
+  bool _ended = false;
+
+  void _end() {
+    _ended = true;
+    _wake();
+  }
+
+  void _wake() {
+    final w = _waiting;
+    _waiting = null;
+    if (w != null && !w.isCompleted) w.complete();
+  }
+
+  @override
+  void send(Uint8List frame) {
+    if (_ended) return;
+    final out = Uint8List(4 + frame.length);
+    ByteData.sublistView(out).setUint32(0, frame.length);
+    out.setRange(4, out.length, frame);
+    try {
+      socket.sendBytes(out);
+    } on Object {
+      _end();
+    }
+  }
+
+  @override
+  Future<Uint8List?> next(Duration timeout) async {
+    while (_frames.isEmpty) {
+      if (_ended) return null;
+      final w = _waiting = Completer<void>();
+      try {
+        await w.future.timeout(timeout);
+      } on TimeoutException {
+        return null;
+      }
+    }
+    return _frames.removeAt(0);
+  }
+
+  Future<void> close() async {
+    await _subscription.cancel();
+    try {
+      await socket.close(1000, 'done');
+    } on Object {
+      // Gone already.
+    }
   }
 }
 

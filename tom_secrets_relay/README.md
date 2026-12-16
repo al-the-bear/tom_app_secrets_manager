@@ -37,7 +37,8 @@ is the [operator's guide](doc/user_guide.md).
 | **[D]** `POST /v1/store/session` | a signed `store.auth` answered with a session (`store.session`, 15 minutes) |
 | **[D]** `POST /v1/store/ops` | one store operation in a session (`Authorization: Tsm <token>`): `store.head`, `store.write`, `store.delete`, `store.history`, `store.devices`, `store.devices.set`, `store.admins.set`; or a client-admin request signed by itself (`store.signed`: `store.realms`, `store.realm.create`, `store.realm.remove`) |
 | **[D]** `PUT` / `GET /v1/store/blobs/<client>/<realm>/<blob>` | uploads a vault file before its write, or fetches one (`If-None-Match: "<blob>"` answered 304); the session's realm only |
-| **[D]** `POST /v1/owner` | an owner request signed with the owner key (`owner.request`) |
+| **[D]** `POST /v1/owner` | an owner request signed with the owner key (`owner.request`), invitations among them (`owner.invite.create`, `owner.invites`, `owner.invite.revoke`) |
+| **[D]** `GET /v1/invite/<invitation>` | WebSocket: an invitation's redemption (protocol.md 6.19), approval-link frames, at most `store.invitationOpensPerHour` per address |
 
 - `<recipient>` is the member's fingerprint: the base32 SHA-256 of the
   hybrid recipient string, 52 lower-case characters.

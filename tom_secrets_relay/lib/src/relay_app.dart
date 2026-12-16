@@ -107,6 +107,7 @@ final class TomSecretsRelayApp {
             github: tomSecretsGitHubStorage(github),
             checkToken: tomSecretsGitHubTokenCheck(github),
             clock: clock,
+            publicUrl: settings.publicUrl,
           )
         : null;
     final state = TomSecretsRelayState(settings, clock: clock, store: store);

@@ -83,13 +83,6 @@ Future<int> tomSecretsOwnerCommand(
     err.writeln(_usage);
     return 64;
   }
-  if (words.first == 'invitations') {
-    err.writeln(
-      'invitations: not served yet by this version; owner requests for '
-      'invitations (protocol.md 6.19) come with the invitation support.',
-    );
-    return 69;
-  }
   if (words.first == 'owner') {
     if (words.length < 2 || words[1] != 'show') {
       err.writeln(_usage);
@@ -150,6 +143,13 @@ Future<int> tomSecretsOwnerCommand(
     final res = await req.close();
     final body = await utf8.decodeStream(res);
     final json = jsonDecode(body);
+    if (res.statusCode == 200 && json is Map) {
+      final shown = _showInvitations(json.cast<String, Object?>());
+      if (shown != null) {
+        out.write(shown);
+        return 0;
+      }
+    }
     out.writeln(const JsonEncoder.withIndent('  ').convert(json));
     return res.statusCode == 200 ? 0 : 1;
   } on Object catch (e) {
@@ -169,11 +169,61 @@ Map<String, Object?> _policy(Map<String, String> o) => {
   if (o['maxBlobBytes'] != null) 'maxBlobBytes': int.parse(o['maxBlobBytes']!),
 };
 
+/// The `--name value` and `--flag` options of [words] from [from] on.
+Map<String, String> _flags(List<String> words, int from) {
+  final flags = <String, String>{};
+  for (var i = from; i < words.length; i++) {
+    final w = words[i];
+    if (!w.startsWith('--')) throw FormatException('unexpected "$w"');
+    final name = w.substring(2);
+    if (const {'words', 'again'}.contains(name)) {
+      flags[name] = 'true';
+    } else if (i + 1 < words.length && !words[i + 1].startsWith('--')) {
+      flags[name] = words[++i];
+    } else {
+      throw FormatException('--$name needs a value');
+    }
+  }
+  return flags;
+}
+
+/// `7d`, `7` (days) or `2w` as days.
+int _days(String text) {
+  final m = RegExp(r'^(\d+)([dw]?)$').firstMatch(text.trim());
+  if (m == null) throw FormatException('--expires: <n>d or <n>w, not $text');
+  final n = int.parse(m.group(1)!);
+  return m.group(2) == 'w' ? n * 7 : n;
+}
+
 Map<String, Object?> _request(List<String> w, Map<String, String> o) {
   String at(int i, String what) =>
       w.length > i ? w[i] : throw FormatException('$what is missing');
   final command = '${w.first} ${w.length > 1 ? w[1] : ''}'.trim();
   switch (command) {
+    case 'invitations create':
+      final f = _flags(w, 2);
+      final client =
+          f['client'] ?? (throw const FormatException('--client is missing'));
+      return {
+        'op': 'owner.invite.create',
+        'client': client,
+        if (f['expires'] != null) 'expiresDays': _days(f['expires']!),
+        'code': f['words'] == 'true' ? 'words' : 'digits',
+        if (f['first-realm'] != null) 'firstRealm': f['first-realm'],
+        if (f['note'] != null) 'note': f['note'],
+        if (f['again'] == 'true') 'again': true,
+      };
+    case 'invitations list':
+      final f = _flags(w, 2);
+      return {
+        'op': 'owner.invites',
+        if (f['client'] != null) 'client': f['client'],
+      };
+    case 'invitations revoke':
+      return {
+        'op': 'owner.invite.revoke',
+        'invitation': at(2, 'the invitation id'),
+      };
     case 'clients create':
       final admin = o['adminKey'];
       return {
@@ -221,6 +271,66 @@ Map<String, Object?> _request(List<String> w, Map<String, String> o) {
   throw FormatException('no command "$command"');
 }
 
+/// The answer of an invitation request as the owner reads it, or null for
+/// another answer (printed as JSON).
+String? _showInvitations(Map<String, Object?> answer) {
+  final out = StringBuffer();
+  switch (answer['op']) {
+    case 'owner.invitation':
+      out
+        ..writeln(
+          'Invitation ${answer['invitation']} (valid until '
+          '${answer['expires']})',
+        )
+        ..writeln()
+        ..writeln('1. The link (send it to the client\'s first user):')
+        ..writeln('   ${answer['link']}')
+        ..writeln()
+        ..writeln(
+          '2. The verification code, shown only now. Send it by '
+          'ANOTHER channel than',
+        )
+        ..writeln('   the link (a call, a text message, in person):')
+        ..writeln('   ${answer['code']}')
+        ..writeln()
+        ..writeln(
+          '3. This server\'s words, which the device shows and the '
+          'user compares:',
+        )
+        ..writeln('   ${answer['words']}')
+        ..writeln()
+        ..writeln(
+          'Redeemed on the device with: tsm invite <link> (the code '
+          'is asked for).',
+        )
+        ..writeln('Five wrong codes burn the invitation.');
+      return out.toString();
+    case 'owner.invitationList':
+      final list = (answer['invitations'] as List? ?? const []).cast<Map>();
+      if (list.isEmpty) return 'no invitations\n';
+      for (final i in list) {
+        final redeemed = i['redeemed'];
+        final state = switch (i['state']) {
+          'used' when redeemed is Map =>
+            'used ${redeemed['at']} by ${redeemed['device']} '
+                '(${redeemed['platform']}, key ${redeemed['keyId']}, from '
+                '${redeemed['address']}) into realm ${redeemed['realm']}',
+          'burnt' => 'burnt ${i['ended']} (${i['endReason']})',
+          'expired' => 'expired ${i['ended'] ?? i['expires']}',
+          'revoked' => 'revoked ${i['ended']}',
+          _ => 'open until ${i['expires']}',
+        };
+        out.writeln(
+          '${i['invitation']}  ${i['client']}  $state'
+          '${(i['failures'] as num? ?? 0) > 0 ? '  ${i['failures']} wrong codes' : ''}'
+          '${i['note'] == null ? '' : '  "${i['note']}"'}',
+        );
+      }
+      return out.toString();
+  }
+  return null;
+}
+
 const String _usage = '''
 tom_secrets_relay owner show
 tom_secrets_relay clients create <client> [name=<name>] [maxRealms=<n>]
@@ -232,6 +342,9 @@ tom_secrets_relay clients suspend <client> [off]
 tom_secrets_relay clients remove <client> [purge]
 tom_secrets_relay realms list [<client>]
 tom_secrets_relay realms map-path <client> <realm> <directory>
-tom_secrets_relay invitations ...
+tom_secrets_relay invitations create --client <client> [--expires 7d]
+    [--first-realm local|github] [--note <text>] [--words] [--again]
+tom_secrets_relay invitations list [--client <client>]
+tom_secrets_relay invitations revoke <invitation>
 (each with [config=<file>] as the server's; owner requests go to the
 running server on its configured host and port)''';

@@ -67,6 +67,7 @@ store:
   sessionMinutes: 15
   challengesPerMinute: 60  # per address
   requestsPerMinute: 1200  # per session
+  invitationOpensPerHour: 10  # redemption connections per address
 
 # [D] The owner key administers clients, policies and realms. Made at the
 # first start in the store's keys/ folder unless publicKey names a key the

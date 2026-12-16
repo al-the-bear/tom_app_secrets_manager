@@ -513,13 +513,63 @@ A policy says how many realms a client may have (`maxRealms`), the storage
 kinds its admins may choose (`storageKinds`: `local`, `github`), its quota
 in bytes over every realm and kept version (`quotaBytes`), and optionally
 `maxVaults`, `maxBlobBytes` and `keepVersions` below the server's. A
-suspended client's every request is refused; nothing is deleted. Until
-invitations are served, a client's first admin device is named when the
-client is created (`adminDevice`, and `adminKey`: the device's approver
-public key as `{ed25519, mlDsa65}` JSON). The client's admins then create
+suspended client's every request is refused; nothing is deleted. A
+client's first admin device comes by an **invitation** (below), or is
+named when the client is created (`adminDevice`, and `adminKey`: the
+device's approver public key as `{ed25519, mlDsa65}` JSON), for a setup
+without invitations. The client's admins then create
 their realms (`local` or `github`, within the policy) and sign the device
 lists themselves; you never hold a realm's key or master password, and
 you see ids, names, sizes and times only.
+
+**Inviting a client.** An invitation admits a client's first device
+without you ever handling its keys (protocol.md 6.19). It needs
+`relay.publicUrl`, the `https` address devices reach the server at: the
+link names it.
+
+```text
+tom_secrets_relay invitations create --client acme [--expires 7d]
+    [--first-realm local|github] [--note "Alice's laptop"] [--words]
+tom_secrets_relay invitations list [--client acme]
+tom_secrets_relay invitations revoke <invitation>
+```
+
+`create` prints three things:
+
+1. **The link**,
+   `tsm-invite:https://<server>/<invitation>?k=<fingerprint>#<secret>`:
+   send it to the client's first user (an e-mail is fine). It names the
+   server and its identity key; its secret (128 bits) is never stored on
+   the server.
+2. **The verification code**, 8 digits (`--words`: 4 words), shown only
+   this once: send it by **another channel** than the link (a call, a text
+   message, in person). The server keeps neither it nor the link secret,
+   only the SPAKE2 password value made from both, sealed under its
+   identity key, until the invitation ends.
+3. **The server's words**, which the device shows: tell them to the user
+   with the code, so they compare them.
+
+The user runs `tsm invite <link>` (or the manager app's redemption) and
+types the code when asked. Link and code are proven together without
+either crossing the network; the server proves its identity key to the
+device; the device sends the public keys it made for the realm and is
+recorded as the client's first admin; the first realm is created within
+the policy (`--first-realm` fixes its storage kind) or the realm you
+mapped is taken.
+
+An invitation is valid 7 days by default (`--expires`, at most 30) and
+used once. Five wrong codes **burn** it; it then opens nothing and you
+make a new one. One invitation per client's first device: another, for
+example after a lost first device, only with `--again`. Further devices
+join through the client's own devices, without you.
+
+`invitations list` shows each invitation's state: `open` (until when, and
+the wrong codes so far), `used` (when, by which device, its platform,
+approver key id and address, into which realm), `burnt`, `expired`,
+`revoked`. Every invitation made, used, burnt, revoked or expired, and
+every wrong code with its address, is also written to `audit.jsonl` in
+the storage directory. Redemptions are limited per address
+(`store.invitationOpensPerHour`, 10 by default), refused or not.
 
 **The storage layout**, all under `storage.directory` (default
 `<relay.storage>/store`):
@@ -527,8 +577,9 @@ you see ids, names, sizes and times only.
 | Path | Holds |
 | --- | --- |
 | `keys/` | the identity and owner keys |
-| `tenancy.json` | the clients (policy, state, admin list) and realms (storage, device lists); no token, no key |
-| `secrets.json` | the `github` realms' tokens, sealed with AES-256-GCM under a key derived from the identity key |
+| `tenancy.json` | the clients (policy, state, admin list), realms (storage, device lists) and invitations (state, failures, who used them); no token, no key, no link secret or code |
+| `audit.jsonl` | the invitations made, used, burnt, revoked and expired, and every wrong code with its address |
+| `secrets.json` | the `github` realms' tokens and the open invitations' SPAKE2 password values, sealed with AES-256-GCM under a key derived from the identity key |
 | `clients/<client>/realms/<realm>/` | a `local` realm: `blobs/<sha256>` and `index/<vault>.json`, the last `store.keepVersions` versions |
 | `uploads/` | files uploaded for a write not yet made, removed after an hour |
 | `removed/` | `local` realms removed without `purge`, kept for you to delete |

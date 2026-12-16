@@ -246,13 +246,129 @@ final class TomSecretsRealmRecord {
   };
 }
 
+/// An invitation's state (protocol.md 6.19).
+enum TomSecretsInvitationState {
+  /// Waiting for its device.
+  open,
+
+  /// Redeemed: its device was admitted.
+  used,
+
+  /// Burnt by the fifth wrong code, or its client was removed.
+  burnt,
+
+  /// Past its validity.
+  expired,
+
+  /// Revoked by the owner.
+  revoked,
+}
+
+/// An invitation (protocol.md 6.19): never its link secret or code; its
+/// password scalar `w` is kept sealed in the secret store under [wHandle]
+/// while it is open.
+final class TomSecretsInvitationRecord {
+  /// An invitation.
+  TomSecretsInvitationRecord({
+    required this.id,
+    required this.client,
+    required this.created,
+    required this.expires,
+    this.state = TomSecretsInvitationState.open,
+    this.failures = 0,
+    this.code = 'digits',
+    this.firstRealm,
+    this.note,
+    this.redeemed,
+    this.ended,
+    this.endReason,
+  });
+
+  /// From its JSON.
+  factory TomSecretsInvitationRecord.fromJson(Map<String, Object?> json) =>
+      TomSecretsInvitationRecord(
+        id: json['invitation']! as String,
+        client: json['client']! as String,
+        created: DateTime.parse(json['created']! as String),
+        expires: DateTime.parse(json['expires']! as String),
+        state: TomSecretsInvitationState.values.byName(
+          json['state']! as String,
+        ),
+        failures: (json['failures'] as num?)?.toInt() ?? 0,
+        code: json['code'] as String? ?? 'digits',
+        firstRealm: json['firstRealm'] as String?,
+        note: json['note'] as String?,
+        redeemed: (json['redeemed'] as Map?)?.cast<String, Object?>(),
+        ended: json['ended'] == null
+            ? null
+            : DateTime.parse(json['ended']! as String),
+        endReason: json['endReason'] as String?,
+      );
+
+  /// Its id: 16 characters of lower-case base32.
+  final String id;
+
+  /// The client it admits a device of.
+  final String client;
+
+  /// When it was made.
+  final DateTime created;
+
+  /// When it ends unless redeemed.
+  final DateTime expires;
+
+  /// Its state.
+  TomSecretsInvitationState state;
+
+  /// The wrong codes so far.
+  int failures;
+
+  /// `digits` or `words`.
+  final String code;
+
+  /// The storage kind the owner chose for the client's first realm, or null
+  /// (the device's choice within the policy).
+  final String? firstRealm;
+
+  /// The owner's note.
+  final String? note;
+
+  /// Once used: `{device, platform, keyId, address, at, realm}`.
+  Map<String, Object?>? redeemed;
+
+  /// When it was used, burnt, revoked or expired.
+  DateTime? ended;
+
+  /// Why it ended that way (`wrong_code`, `client_removed`, ...).
+  String? endReason;
+
+  /// The handle of its `w` in the secret store.
+  String get wHandle => 'invitation-w/$id';
+
+  /// Its JSON.
+  Map<String, Object?> toJson() => {
+    'invitation': id,
+    'client': client,
+    'created': created.toUtc().toIso8601String(),
+    'expires': expires.toUtc().toIso8601String(),
+    'state': state.name,
+    'failures': failures,
+    'code': code,
+    'firstRealm': ?firstRealm,
+    'note': ?note,
+    'redeemed': ?redeemed,
+    'ended': ?ended?.toUtc().toIso8601String(),
+    'endReason': ?endReason,
+  };
+}
+
 /// Every client and realm of the server.
 final class TomSecretsTenancy {
-  TomSecretsTenancy._(this.file, this.clients, this.realms);
+  TomSecretsTenancy._(this.file, this.clients, this.realms, this.invitations);
 
   /// The tenancy kept in [file] (an empty one when it is not there).
   static TomSecretsTenancy load(File file) {
-    if (!file.existsSync()) return TomSecretsTenancy._(file, {}, {});
+    if (!file.existsSync()) return TomSecretsTenancy._(file, {}, {}, {});
     final json = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
     final clients = {
       for (final c in (json['clients']! as List).cast<Map<String, Object?>>())
@@ -262,7 +378,13 @@ final class TomSecretsTenancy {
       for (final r in (json['realms']! as List).cast<Map<String, Object?>>())
         '${r['client']}/${r['id']}': TomSecretsRealmRecord.fromJson(r),
     };
-    return TomSecretsTenancy._(file, clients, realms);
+    final invitations = {
+      for (final i
+          in ((json['invitations'] as List?) ?? const [])
+              .cast<Map<String, Object?>>())
+        i['invitation']! as String: TomSecretsInvitationRecord.fromJson(i),
+    };
+    return TomSecretsTenancy._(file, clients, realms, invitations);
   }
 
   /// The file.
@@ -273,6 +395,9 @@ final class TomSecretsTenancy {
 
   /// The realms by `<client>/<realm>`.
   final Map<String, TomSecretsRealmRecord> realms;
+
+  /// The invitations by id.
+  final Map<String, TomSecretsInvitationRecord> invitations;
 
   Future<void> _last = Future.value();
 
@@ -305,6 +430,7 @@ final class TomSecretsTenancy {
         'version': 1,
         'clients': [for (final c in clients.values) c.toJson()],
         'realms': [for (final r in realms.values) r.toJson()],
+        'invitations': [for (final i in invitations.values) i.toJson()],
       }),
       flush: true,
     );

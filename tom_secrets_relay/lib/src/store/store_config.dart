@@ -19,6 +19,7 @@ final class TomSecretsStoreConfig {
     this.sessionLifetime = const Duration(minutes: 15),
     this.challengesPerMinute = 60,
     this.requestsPerMinute = 1200,
+    this.invitationOpensPerHour = 10,
     this.uploadLifetime = const Duration(hours: 1),
     this.ownerPublicKey,
     this.ownerLoopbackOnly = false,
@@ -90,6 +91,12 @@ final class TomSecretsStoreConfig {
         'requestsPerMinute',
         d.requestsPerMinute,
       ),
+      invitationOpensPerHour: number(
+        s,
+        'store',
+        'invitationOpensPerHour',
+        d.invitationOpensPerHour,
+      ),
       ownerPublicKey: o['publicKey']?.toString(),
       ownerLoopbackOnly: flag(o, 'loopbackOnly', d.ownerLoopbackOnly),
     );
@@ -120,6 +127,10 @@ final class TomSecretsStoreConfig {
 
   /// Requests one session may make in a minute.
   final int requestsPerMinute;
+
+  /// Redemption connections (`/v1/invite/<invitation>`) one address may
+  /// open in an hour, refused or not (protocol.md 6.19).
+  final int invitationOpensPerHour;
 
   /// How long an upload waits for the write that takes it.
   final Duration uploadLifetime;
