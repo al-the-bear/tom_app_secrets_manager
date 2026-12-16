@@ -218,6 +218,10 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
                   slots: _slots,
                   clock: _clock,
                 ),
+                // **[D]** A repository adopted by a tsm server and made
+                // server-only is reached through the server (protocol.md
+                // 6.20): the phone's own token for it is revoked.
+                route: _route,
               ),
               limit: kdfMemoryLimit,
             ),
@@ -460,9 +464,89 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
     return null;
   }
 
+  /// **[D]** The server-only realms this phone reaches through their
+  /// server: those kept in its keychain, read before the primary opens.
+  final Map<String, TomSecretsServerRealm> _serverRealms = {};
+
+  /// The server-only realms of the open primary and of the keychain.
+  List<TomSecretsServerRealm> get _routedRealms => [
+    ..._serverRealms.values,
+    if (_vaults.primary case final primary?)
+      for (final r in TomSecretsServerRealms(primary.file).list())
+        if (r.serverOnly) r,
+  ];
+
+  /// The `tsm:` locator a `github:` vault of a server-only realm is served
+  /// under, or null when it is reached directly.
+  String? _route(String locator) {
+    for (final r in _routedRealms) {
+      if (r.tsmLocatorFor(locator) case final routed?) return routed;
+    }
+    return null;
+  }
+
+  Future<void> _loadServerRealms() async {
+    _serverRealms.clear();
+    try {
+      final index = await keychain.read(_serverRealmsIndex);
+      if (index == null || index.isEmpty) return;
+      for (final repository in (jsonDecode(index) as List).cast<String>()) {
+        final text = await keychain.read(
+          tomSecretsServerRealmHandle(repository),
+        );
+        if (text == null || text.isEmpty) continue;
+        _serverRealms[repository] = TomSecretsServerRealm.fromJson(
+          (jsonDecode(text) as Map).cast<String, Object?>(),
+        );
+      }
+    } on Object {
+      // An unreadable record: the repository is reached directly.
+    }
+  }
+
+  /// Keeps the open primary's server-only realms in the keychain, so the
+  /// next unlock fetches the primary through the server when it is one of
+  /// their vaults; a realm no longer server-only is dropped.
+  Future<void> _keepServerOnlyRealms() async {
+    final primary = _vaults.primary;
+    if (primary == null) return;
+    final only = {
+      for (final r in TomSecretsServerRealms(primary.file).list())
+        if (r.serverOnly) r.repository: r,
+    };
+    for (final gone in _serverRealms.keys.toSet().difference(
+      only.keys.toSet(),
+    )) {
+      await keychain.delete(tomSecretsServerRealmHandle(gone));
+    }
+    _serverRealms
+      ..clear()
+      ..addAll(only);
+    for (final r in only.values) {
+      await keychain.write(
+        tomSecretsServerRealmHandle(r.repository),
+        jsonEncode(r.toJson()),
+      );
+    }
+    await keychain.write(_serverRealmsIndex, jsonEncode(only.keys.toList()));
+  }
+
+  static const String _serverRealmsIndex = 'tsm.server-realms';
+
   /// **[D]** The realm access the primary keeps for the `tsm:` vault
-  /// [vault]: its own entry, else another vault's of the same realm.
+  /// [vault]: an adopted realm's record, its own entry, else another
+  /// vault's of the same realm.
   Future<TomSecretsTsmAccess?> _tsmAccess(TomSecretsTsmLocator vault) async {
+    for (final r in [
+      ..._routedRealms,
+      if (_vaults.primary case final primary?)
+        ...TomSecretsServerRealms(primary.file).list(),
+    ]) {
+      if (r.realmLocator == vault.repositoryIdentity) {
+        final access = TomSecretsTsmAccess.ofServerRealm(r);
+        if (access != null) return access;
+      }
+    }
     TomSecretsTsmAccess? ofRealm;
     for (final v in _vaults.listed) {
       final TomSecretsVaultLocator at;
@@ -476,7 +560,8 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
         final own = TomSecretsTsmAccess.of(v);
         if (own != null) return own;
       }
-      if (ofRealm == null && at.repositoryIdentity == vault.repositoryIdentity) {
+      if (ofRealm == null &&
+          at.repositoryIdentity == vault.repositoryIdentity) {
         ofRealm = TomSecretsTsmAccess.of(v);
       }
     }
@@ -590,6 +675,9 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
 
   Future<void> _unlock(TomSecretsHeldKeys given, {bool bundle = false}) async {
     final keys = await _withKeychainKeys(given);
+    // The server-only realms seen before: the primary may be one of their
+    // vaults, fetched through the server (protocol.md 6.20).
+    await _loadServerRealms();
     _slots.selfSecret = await _keychainSlotSecret();
     if (_slots.selfSecret case final secret?) {
       _slotPublicKey = (await TomSecretsSlotKeyPair.fromSecret(
@@ -648,6 +736,7 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
     }
     _retry?.cancel();
     _retry = null;
+    await _keepServerOnlyRealms();
     await _takeNextKeys();
     await _recordSizes();
     _emit({'op': 'unlocked'});

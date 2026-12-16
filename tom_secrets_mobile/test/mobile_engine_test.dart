@@ -545,6 +545,51 @@ void main() {
     },
   );
 
+  test('a server-only realm the primary records is reached through its '
+      'server, the phone\'s own GitHub token unused; the record kept in the '
+      'keychain for the next unlock (protocol.md 6.20)', () async {
+    HttpOverrides.global = null;
+    final asked = <String>[];
+    final tsm = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => tsm.close(force: true));
+    tsm.listen((request) {
+      asked.add('${request.method} ${request.uri.path}');
+      request.response
+        ..statusCode = 503
+        ..close();
+    });
+    final primary = await demo.fetch(demoPrimary, primaryCredentials());
+    final realm = tomSecretsNewRealmKey();
+    final repository =
+        TomSecretsVaultLocator.parse(demoTeam) as TomSecretsGitHubLocator;
+    TomSecretsServerRealms(primary).put(
+      TomSecretsServerRealm(
+        repository: repository.repositorySlug,
+        address: 'http://127.0.0.1:${tsm.port}',
+        client: 'acme',
+        realm: 'home',
+        serverIdentity: base64.encode(List<int>.filled(64, 7)),
+        realmDevice: realm.device,
+        realmKey: realm.seeds,
+        serverOnly: true,
+      ),
+    );
+    await demo.put(demoPrimary, primary);
+    await engine.request('unlock', {'password': demoPassword});
+    expect(asked, contains('GET /v1/store/challenge'));
+    final status = await engine.request('status');
+    final team = (status['stores']! as List).cast<Map>().firstWhere(
+      (s) => s['name'] == 'team',
+    );
+    expect(team['state'], isNot('current'), reason: 'the server answers 503');
+    expect(
+      await keychain.read(
+        tomSecretsServerRealmHandle(repository.repositorySlug),
+      ),
+      contains('"serverOnly":true'),
+    );
+  });
+
   test('a system vault is read-only on a phone', () async {
     await engine.request('unlock', {'password': demoPassword});
     final file = await engine.request('vaultFile', {'store': 'fleet'});

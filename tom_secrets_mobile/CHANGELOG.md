@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
+- A repository adopted by a tsm server and made server-only is reached
+  through the server (protocol.md 6.20): the primary's record routes its
+  vaults, and the record kept in the keychain routes the primary itself at
+  the next unlock.
+
 - The engine opens, refreshes and saves `tsm:` vaults (protocol.md 6.16)
   with the realm key the primary keeps, like `github:` ones, in memory
   only; a vault on a tsm server is created from a desktop.
