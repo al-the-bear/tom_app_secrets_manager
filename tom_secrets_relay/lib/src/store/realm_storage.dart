@@ -25,7 +25,7 @@ import 'package:path/path.dart' as p;
 import 'package:tom_core_server/tom_core_server.dart'
     show TomDirectoryBlobStore;
 import 'package:tom_core_storage/tom_core_storage.dart'
-    show TomChangeset, TomStorage;
+    show TomCasConflictException, TomChangeset, TomStorage;
 
 /// One kept version of a vault: its write record (protocol.md 6.17).
 typedef TomSecretsWriteRecord = Map<String, Object?>;
@@ -53,6 +53,20 @@ final class TomSecretsVaultIndex {
 
   /// Its JSON.
   Map<String, Object?> toJson() => {'vault': vault, 'versions': versions};
+}
+
+/// A [TomSecretsRealmStorage] write that lost to another writer: another
+/// server instance wrote the index (object storage), or a device committed
+/// to the repository directly (a `github` realm under parallel access).
+final class TomSecretsRealmWriteConflict implements Exception {
+  /// The conflict on [vault].
+  const TomSecretsRealmWriteConflict(this.vault);
+
+  /// The vault written.
+  final String vault;
+
+  @override
+  String toString() => 'the vault $vault was written by another writer';
 }
 
 /// The SHA-256 of [bytes], lower-case hex (a blob's name).
@@ -208,10 +222,26 @@ final class TomSecretsDirectoryRealmStorage extends TomSecretsRealmStorage {
 const String tomSecretsGitHubRealmFolder = 'tsm';
 
 /// A realm in a GitHub repository, written through [storage].
+///
+/// A realm the server made keeps its vaults in one folder (`tsm`, or the
+/// folder its repository names), each write one commit of the vault file
+/// and its write records. An adopted direct-access realm ([root]) keeps
+/// them where the devices put them, at the repository's root: each vault
+/// file is then committed as a file of its own (GitHub refuses the commit
+/// when the file is not the one it replaces) and its write records under
+/// `.tsm/store/` in a second commit.
 final class TomSecretsGitHubRealmStorage extends TomSecretsRealmStorage {
   /// The realm in [repository] (`owner/name`, or `owner/name/folder`; the
-  /// folder `tsm` when it names none), written through [storage].
-  TomSecretsGitHubRealmStorage(this.storage, this.repository);
+  /// folder `tsm` when it names none, the repository's root with [root]:
+  /// an adopted direct-access realm), written through [storage]; [known]
+  /// names the vaults of an adopted realm the server has not written yet
+  /// (those its device lists name).
+  TomSecretsGitHubRealmStorage(
+    this.storage,
+    this.repository, {
+    this.root = false,
+    Iterable<String> Function()? known,
+  }) : _known = known ?? (() => const []);
 
   /// The GitHub backend, authenticated with the realm's token.
   final TomStorage storage;
@@ -219,13 +249,28 @@ final class TomSecretsGitHubRealmStorage extends TomSecretsRealmStorage {
   /// `owner/name[/folder]`.
   final String repository;
 
+  /// **[D]** Whether the vaults are at the repository's root (adopted).
+  final bool root;
+
+  final Iterable<String> Function() _known;
+
+  bool get _atRoot => root && repository.split('/').length == 2;
+
   /// The folder of the repository the realm keeps its vaults in.
   String get _container {
     final parts = repository.split('/');
-    return parts.length > 2
+    return parts.length > 2 || root
         ? 'github:$repository'
         : 'github:$repository/$tomSecretsGitHubRealmFolder';
   }
+
+  String get _indexContainer => '$_container/.tsm/store';
+
+  /// Whether [path] (relative to the folder) is a vault file a device
+  /// wrote directly: a `.kdbx` or `.kdbx.tsmx` file outside `.tsm/`.
+  static bool _isVaultFile(String path) =>
+      !path.startsWith('.tsm/') &&
+      (path.endsWith('.kdbx') || path.endsWith('.kdbx.tsmx'));
 
   static String _indexPath(String vault) => '.tsm/store/$vault.json';
 
@@ -263,23 +308,42 @@ final class TomSecretsGitHubRealmStorage extends TomSecretsRealmStorage {
     ]);
   }
 
+  /// The vaults whose write records are under `.tsm/store/`.
+  Future<Set<String>> _indexed() async {
+    try {
+      return {
+        for (final e in await storage.list(_indexContainer))
+          if (e.isFile && e.path.endsWith('.json'))
+            e.path.substring(0, e.path.length - '.json'.length),
+      };
+    } on Object {
+      return {};
+    }
+  }
+
   @override
   Future<List<String>> vaults() async {
-    // The listing names every file below the folder by its path.
-    try {
-      return [
-        for (final e in await storage.list(_container))
-          if (e.isFile &&
-              e.path.startsWith('.tsm/store/') &&
-              e.path.endsWith('.json'))
-            e.path.substring(
-              '.tsm/store/'.length,
-              e.path.length - '.json'.length,
-            ),
-      ]..sort();
-    } on Object {
-      return [];
+    final found = await _indexed();
+    if (_atRoot) {
+      // The repository's root is no folder the storage lists: the vaults
+      // are those the server wrote and those the device lists name.
+      for (final vault in _known()) {
+        if (!found.contains(vault) && await _read(vault) != null) {
+          found.add(vault);
+        }
+      }
+      return found.toList()..sort();
     }
+    // The listing names every file below the folder by its path: under
+    // parallel access also the vault files devices wrote directly.
+    try {
+      for (final e in await storage.list(_container)) {
+        if (e.isFile && _isVaultFile(e.path)) found.add(e.path);
+      }
+    } on Object {
+      // An empty folder: only what the index names.
+    }
+    return found.toList()..sort();
   }
 
   @override
@@ -299,24 +363,74 @@ final class TomSecretsGitHubRealmStorage extends TomSecretsRealmStorage {
     Uint8List bytes,
     int keep,
   ) async {
-    final head = await storage.headOf(_container);
-    await storage.commit(
-      _container,
-      TomChangeset(
-        writes: {
-          index.vault: bytes,
-          _indexPath(index.vault): Uint8List.fromList(
-            utf8.encode(jsonEncode(index.toJson())),
-          ),
-        },
-      ),
-      expectedHead: head,
-      message: 'tsm: ${index.vault} version ${index.head!['version']}',
-    );
+    // The non-fast-forward rule under parallel access (protocol.md 6.20):
+    // the commit goes on the file that is the write's previous blob; a
+    // device that committed directly since the index was read (or while
+    // this commit is made) refuses it, and the writer merges.
+    final vault = index.vault;
+    final records = Uint8List.fromList(utf8.encode(jsonEncode(index.toJson())));
+    final message = 'tsm: $vault version ${index.head!['version']}';
+    final fileLocator = '$_container/$vault';
+    final head = await storage.headOf(_atRoot ? fileLocator : _container);
+    final previous = '${index.head!['previousBlob'] ?? ''}';
+    final now = await _read(vault);
+    if ((now == null ? '' : tomSecretsBlobId(now)) != previous) {
+      throw TomSecretsRealmWriteConflict(vault);
+    }
+    try {
+      if (_atRoot) {
+        await storage.commit(
+          fileLocator,
+          TomChangeset.singleFile(bytes),
+          expectedHead: head,
+          message: message,
+        );
+        await storage.commit(
+          _indexContainer,
+          TomChangeset(writes: {'$vault.json': records}),
+          expectedHead: await storage.headOf(_indexContainer),
+          message: message,
+        );
+        return;
+      }
+      await storage.commit(
+        _container,
+        TomChangeset(writes: {vault: bytes, _indexPath(vault): records}),
+        expectedHead: head,
+        message: message,
+      );
+    } on TomCasConflictException {
+      throw TomSecretsRealmWriteConflict(vault);
+    }
   }
 
   @override
   Future<void> delete(String vault) async {
+    if (_atRoot) {
+      final slash = vault.lastIndexOf('/');
+      if (slash < 0) {
+        // GitHub's storage commits no deletion of a file at the root alone.
+        throw UnsupportedError(
+          'a vault at the root of an adopted repository is removed there',
+        );
+      }
+      final folder = '$_container/${vault.substring(0, slash)}';
+      await storage.commit(
+        folder,
+        TomChangeset(deletes: {vault.substring(slash + 1)}),
+        expectedHead: await storage.headOf(folder),
+        message: 'tsm: remove $vault',
+      );
+      if ((await _indexed()).contains(vault)) {
+        await storage.commit(
+          _indexContainer,
+          TomChangeset(deletes: {'$vault.json'}),
+          expectedHead: await storage.headOf(_indexContainer),
+          message: 'tsm: remove $vault',
+        );
+      }
+      return;
+    }
     final head = await storage.headOf(_container);
     await storage.commit(
       _container,

@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.10.0
+
+- GitHub realms, adoption and migration (protocol.md 6.20):
+  `store.realm.adopt` registers an existing direct-access realm's
+  repository (the token checked, the heads read and answered, the device
+  lists of its vaults taken; nothing copied, its vaults kept at the
+  repository's root, each written as the vault file and then its write
+  records under `.tsm/store/`); `store.realm.serverOnly` ends parallel
+  access (the heads written directly until then are its start; a later
+  commit the server did not make is served with `alert: outside_write`
+  and kept in the realm's `outsideWrites`); `store.realm.migrate` moves a
+  realm between `github` and `local` (`dryRun` answers what is left behind
+  as `store.migration` `loss`; writes are refused `unavailable`, reason
+  `migrating`, while the newest version of each vault is copied; the old
+  repository is left, an old directory set aside under `removed/`).
+- Parallel access: a write through the server goes only on the file that
+  is its previous blob (a direct commit before or during it is
+  `stale_base`); `store.heads` names the realm's `mode` and `parallel`;
+  `store.realmList` and the owner's realm list name the mode, and
+  `parallel`, `adopted`, `outsideWrites`.
+- `watchRealmHeads`: a watched realm's repository is asked for its head
+  conditionally every 60 seconds while it has watchers.
+- `store.githubApi`: the GitHub API of the `github` realms (GitHub
+  Enterprise Server).
+
 ## 0.9.0
 
 - K3, several owner keys (protocol.md 6.26): `owner.keys` and

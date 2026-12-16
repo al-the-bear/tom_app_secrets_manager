@@ -261,18 +261,6 @@ Future<void> _checkConditionalWrites(TomS3BlobStore store, String where) async {
   }
 }
 
-/// A [TomSecretsRealmStorage] index write that lost to another writer.
-final class TomSecretsRealmWriteConflict implements Exception {
-  /// The conflict on [vault].
-  const TomSecretsRealmWriteConflict(this.vault);
-
-  /// The vault written.
-  final String vault;
-
-  @override
-  String toString() => 'the index of $vault was written by another server';
-}
-
 /// How old an unreferenced blob is before it is deleted: a younger one may
 /// belong to a write another server instance has not finished.
 const Duration tomSecretsObjectBlobGrace = Duration(hours: 1);

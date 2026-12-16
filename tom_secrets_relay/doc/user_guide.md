@@ -24,6 +24,7 @@ package's tests, shown as `curl -i` against `https://relay.example.org`.
 - [Logs](#logs)
 - [Upgrading](#upgrading)
 - [The store: a tsm server](#the-store-a-tsm-server)
+- [GitHub realms, adoption and migration](#github-realms-adoption-and-migration)
 - [Behind a firewall: the tunnel and offline admission](#behind-a-firewall-the-tunnel-and-offline-admission)
 - [Vaults in object storage](#vaults-in-object-storage)
 - [Who holds the owner key](#who-holds-the-owner-key)
@@ -607,6 +608,56 @@ of `keys/` where only you reach it, as a server restored without its
 identity key is a new server every device must pin again. Sealed backups
 written by the server itself are specified (protocol.md 6.25) and not
 built yet.
+
+## GitHub realms, adoption and migration
+
+A client's realm can keep its vaults in a GitHub repository instead of a
+directory of the server (protocol.md 6.20). The client's admin gives the
+repository and a fine-grained token for it (Contents read and write,
+Metadata read); the server checks the token by making and deleting a
+short-lived branch, keeps it sealed in its secret store, and from then on
+writes every vault there, one commit per write. Allow it with
+`storageKinds=...,github` in the client's policy. For GitHub Enterprise
+Server, name its API:
+
+```yaml
+store:
+  githubApi: https://github.example.org/api/v3
+```
+
+**Adopting a direct-access realm.** A client whose vaults are in a GitHub
+repository already (the devices read and write it with their own tokens)
+keeps them there: its admin registers the repository with
+`tsm realms adopt`, and nothing is copied. The server reads the heads
+(the files' hashes, never their content) and takes the device lists the
+admin signed. Its vaults stay where the devices put them, at the
+repository's root, with the server's write records under `.tsm/store/`.
+
+**Parallel access.** Until the client's admin makes the realm
+server-only, devices that have not switched to the server keep writing the
+repository directly. The server takes a commit it did not make as an
+outside write: it serves it, and a write through the server that finds
+the file moved is refused (`stale_base`), so the device merges. Your
+guarantees as the server's operator hold only on your own path: the device
+lists, the audit of fetches and the signed writes do not cover a device
+writing GitHub directly. `tom_secrets_relay realms list` shows the realm's
+mode; while devices may write directly the store answers `parallel`. A
+watched realm's repository is asked for its head conditionally every 60
+seconds (an unchanged branch costs no GitHub quota).
+
+**Server only.** The client's admin ends parallel access
+(`tsm realms server-only`): from then on only the server's token should
+write, the devices drop their own tokens, and a commit the server did not
+make is marked `outside_write` and remembered (the last 50) for the
+client's admins.
+
+**Migration.** A realm moves between `github` and `local` storage
+(`tsm realms migrate --to local|github`): the server refuses writes to it
+while it copies each vault's newest version with its write record, then
+switches it. Older history is not carried (the tool says so first). The
+old repository is left as it is (the server forgets its token); an old
+directory is set aside under the store's `removed/` folder until you
+delete it.
 
 ## Behind a firewall: the tunnel and offline admission
 

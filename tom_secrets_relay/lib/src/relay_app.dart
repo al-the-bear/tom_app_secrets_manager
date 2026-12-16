@@ -11,6 +11,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:tom_core_server/tom_core_server.dart';
+import 'package:tom_github_api/tom_github_api.dart' show GitHubApiClient;
 import 'package:tom_secrets_client/hardening.dart'
     show tomSecretsHardenProcess, tomSecretsHardenServer;
 
@@ -155,12 +156,19 @@ final class TomSecretsRelayApp {
   }) async {
     final settings = configuration.relaySettings;
     final storeSettings = configuration.storeSettings;
+    // GitHub Enterprise Server (store.githubApi): the realms' tokens reach
+    // that API instead of api.github.com.
+    final api = storeSettings.githubApi;
+    if (api != null && identical(github, tomSecretsGitHubClient)) {
+      github = (token) => GitHubApiClient(token: token, baseUrl: api);
+    }
     final store = storeSettings.enabled
         ? await TomSecretsStoreService.open(
             storeSettings,
             defaultDirectory: tomSecretsStoreDirectory(settings),
             github: tomSecretsGitHubStorage(github),
             checkToken: tomSecretsGitHubTokenCheck(github),
+            githubClients: github,
             clock: clock,
             publicUrl: settings.publicUrl,
             warn: tomLog.warn,

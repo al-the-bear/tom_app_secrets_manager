@@ -184,6 +184,20 @@ final class TomSecretsClientRecord {
   };
 }
 
+/// **[D]** How a realm is reached (protocol.md 6.18, 6.20).
+enum TomSecretsRealmMode {
+  /// Through the server, and for a `github` realm also directly
+  /// (parallel access).
+  direct,
+
+  /// A `github` realm only through the server: a commit the server did
+  /// not make raises `outside_write`.
+  serverOnly,
+
+  /// Being moved to another storage kind: writes are refused.
+  migrating,
+}
+
 /// A realm on the server.
 final class TomSecretsRealmRecord {
   /// A realm.
@@ -195,7 +209,33 @@ final class TomSecretsRealmRecord {
     this.path,
     Map<String, Map<String, Object?>>? deviceLists,
     required this.created,
-  }) : deviceLists = deviceLists ?? {};
+    this.mode = TomSecretsRealmMode.direct,
+    this.root = false,
+    this.adopted,
+    List<Map<String, Object?>>? outsideWrites,
+    Set<String>? knownOutside,
+  }) : deviceLists = deviceLists ?? {},
+       outsideWrites = outsideWrites ?? [],
+       knownOutside = knownOutside ?? {};
+
+  /// **[D]** This realm moved to [storage] (in [repository] for `github`,
+  /// at the repository's root with [root]), its device lists kept; mode
+  /// [mode].
+  TomSecretsRealmRecord movedTo(
+    TomSecretsStorageKind storage, {
+    String? repository,
+    bool root = false,
+    TomSecretsRealmMode mode = TomSecretsRealmMode.direct,
+  }) => TomSecretsRealmRecord(
+    client: client,
+    id: id,
+    storage: storage,
+    repository: repository,
+    deviceLists: deviceLists,
+    created: created,
+    mode: mode,
+    root: root,
+  );
 
   /// From its JSON.
   factory TomSecretsRealmRecord.fromJson(Map<String, Object?> json) =>
@@ -212,6 +252,22 @@ final class TomSecretsRealmRecord {
             '${e.key}': (e.value as Map).cast<String, Object?>(),
         },
         created: DateTime.parse(json['created']! as String),
+        mode:
+            TomSecretsRealmMode.values
+                .where((m) => m.name == json['mode'])
+                .firstOrNull ??
+            TomSecretsRealmMode.direct,
+        root: json['root'] == true,
+        adopted: json['adopted'] == null
+            ? null
+            : DateTime.parse(json['adopted']! as String),
+        outsideWrites: [
+          for (final w in (json['outsideWrites'] as List?) ?? const [])
+            (w as Map).cast<String, Object?>(),
+        ],
+        knownOutside: {
+          for (final b in (json['knownOutside'] as List?) ?? const []) '$b',
+        },
       );
 
   /// Its client.
@@ -235,6 +291,34 @@ final class TomSecretsRealmRecord {
   /// When it was created.
   final DateTime created;
 
+  /// **[D]** How it is reached.
+  TomSecretsRealmMode mode;
+
+  /// **[D]** A `github` realm whose vaults are at the root of its
+  /// repository (an adopted direct-access realm), not in the folder `tsm`.
+  final bool root;
+
+  /// **[D]** When an existing direct-access realm was adopted, or null.
+  final DateTime? adopted;
+
+  /// **[D]** The commits the server did not make seen while the realm was
+  /// server-only (`outside_write`): `{vault, blob, seen}` each, newest
+  /// last, at most [maxOutsideWrites].
+  final List<Map<String, Object?>> outsideWrites;
+
+  /// **[D]** The blobs of the heads devices had written directly when the
+  /// realm became server-only: their last direct saves, which raise no
+  /// `outside_write`.
+  final Set<String> knownOutside;
+
+  /// The most outside writes a realm remembers.
+  static const int maxOutsideWrites = 50;
+
+  /// Whether devices may still reach its repository directly.
+  bool get parallelAccess =>
+      storage == TomSecretsStorageKind.github &&
+      mode != TomSecretsRealmMode.serverOnly;
+
   /// The handle of its GitHub token in the secret store.
   String get tokenHandle => 'github-token/$client/$id';
 
@@ -247,6 +331,11 @@ final class TomSecretsRealmRecord {
     'path': ?path,
     'deviceLists': deviceLists,
     'created': created.toUtc().toIso8601String(),
+    if (mode != TomSecretsRealmMode.direct) 'mode': mode.name,
+    if (root) 'root': true,
+    'adopted': ?adopted?.toUtc().toIso8601String(),
+    if (outsideWrites.isNotEmpty) 'outsideWrites': outsideWrites,
+    if (knownOutside.isNotEmpty) 'knownOutside': knownOutside.toList(),
   };
 }
 

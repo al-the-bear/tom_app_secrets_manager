@@ -33,6 +33,7 @@ final class TomSecretsStoreConfig {
     this.object,
     this.ownerKeys,
     this.kms,
+    this.githubApi,
   });
 
   /// The settings of the configuration's `store`, `owner` and `storage`
@@ -55,6 +56,22 @@ final class TomSecretsStoreConfig {
       );
     }
     final s = store ?? const {};
+    final githubApi = s['githubApi']?.toString();
+    if (githubApi != null) {
+      final u = Uri.tryParse(githubApi);
+      final loopback =
+          u != null &&
+          (u.host == '127.0.0.1' || u.host == 'localhost' || u.host == '::1');
+      if (u == null ||
+          u.host.isEmpty ||
+          !(u.scheme == 'https' || (u.scheme == 'http' && loopback))) {
+        throw TomSecretsRelayConfigException(
+          'store.githubApi',
+          'the GitHub API address, https://<host>[/api/v3] (http only on '
+              'the loopback address), is expected, not "$githubApi"',
+        );
+      }
+    }
     final o = owner ?? const {};
     final g = storage ?? const {};
     int number(Map<Object?, Object?> m, String path, String key, int def) {
@@ -79,6 +96,7 @@ final class TomSecretsStoreConfig {
     }
 
     return TomSecretsStoreConfig(
+      githubApi: githubApi,
       enabled: flag(s, 'enabled', d.enabled),
       directory: g['directory']?.toString(),
       object: TomSecretsObjectStorageConfig.fromMap(switch (g['object']) {
@@ -162,6 +180,11 @@ final class TomSecretsStoreConfig {
   /// Versions kept per vault in `local`, `path` and `object` realms, unless a
   /// client's policy says fewer.
   final int keepVersions;
+
+  /// **[D]** The GitHub API the `github` realms are reached through
+  /// (`store.githubApi`): GitHub Enterprise Server's `https://<host>/api/v3`;
+  /// null: `https://api.github.com`.
+  final String? githubApi;
 
   /// The largest blob, unless a client's policy says less.
   final int maxBlobBytes;

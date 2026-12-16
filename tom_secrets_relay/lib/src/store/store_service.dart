@@ -24,6 +24,7 @@ import 'package:tom_secrets_age/tom_secrets_age.dart';
 import 'package:tom_secrets_client/admin.dart' show tomSecretsIdentityWordList;
 
 import '../config.dart' show TomSecretsRelayConfigException;
+import 'github_realms.dart';
 import 'key_wrap.dart';
 import 'object_storage.dart';
 import 'owner_set.dart';
@@ -147,6 +148,7 @@ final class TomSecretsStoreService {
     this.directory,
     this._github,
     this._checkToken,
+    this._githubClients,
     this._clock,
     this.publicUrl,
     this.objectStore,
@@ -160,6 +162,7 @@ final class TomSecretsStoreService {
     required String defaultDirectory,
     required TomSecretsGitHubStorageFactory github,
     required TomSecretsGitHubTokenCheck checkToken,
+    TomSecretsGitHubClientFactory? githubClients,
     DateTime Function()? clock,
     String? publicUrl,
     Map<String, String>? environment,
@@ -202,6 +205,7 @@ final class TomSecretsStoreService {
       directory,
       github,
       checkToken,
+      githubClients,
       clock ?? DateTime.now,
       publicUrl,
       objectStore,
@@ -240,6 +244,11 @@ final class TomSecretsStoreService {
 
   final TomSecretsGitHubStorageFactory _github;
   final TomSecretsGitHubTokenCheck _checkToken;
+
+  /// **[D]** The GitHub API clients of the realms' tokens, for what the
+  /// storage does not do (a repository's history counted, its head asked
+  /// conditionally); null where the server has none.
+  final TomSecretsGitHubClientFactory? _githubClients;
   final DateTime Function() _clock;
   final _random = Random.secure();
 
@@ -727,9 +736,49 @@ final class TomSecretsStoreService {
     for (final vault in vaults) {
       if (_accessTo(realm, s, vault) == null) continue;
       final head = (await storage.index(vault))?.head;
-      if (head != null) heads.add(_headJson(head, vault));
+      if (head == null) continue;
+      final json = _headJson(head, vault);
+      if (head['outside'] == true &&
+          realm.mode == TomSecretsRealmMode.serverOnly &&
+          !realm.knownOutside.contains(head['blob'])) {
+        // A commit the server did not make while only the server may
+        // write: served marked until a signed write follows (6.20).
+        json['alert'] = 'outside_write';
+        await _noteOutsideWrite(realm, vault, '${head['blob']}');
+      }
+      heads.add(json);
     }
-    return {'op': 'store.heads', 'heads': heads};
+    return {
+      'op': 'store.heads',
+      'heads': heads,
+      'mode': realm.mode.name,
+      if (realm.parallelAccess) 'parallel': true,
+    };
+  }
+
+  /// **[D]** Remembers an outside write of [blob] to [vault] in the
+  /// server-only [realm], once per blob (protocol.md 6.20).
+  Future<void> _noteOutsideWrite(
+    TomSecretsRealmRecord realm,
+    String vault,
+    String blob,
+  ) async {
+    if (realm.outsideWrites.any(
+      (w) => w['vault'] == vault && w['blob'] == blob,
+    )) {
+      return;
+    }
+    await tenancy.change(() {
+      realm.outsideWrites.add({
+        'vault': vault,
+        'blob': blob,
+        'seen': _now.toIso8601String(),
+      });
+      while (realm.outsideWrites.length >
+          TomSecretsRealmRecord.maxOutsideWrites) {
+        realm.outsideWrites.removeAt(0);
+      }
+    });
   }
 
   Future<Map<String, Object?>> _history(
@@ -767,6 +816,14 @@ final class TomSecretsStoreService {
       throw _denied(
         'bad_signature',
         'the writer is not this session\'s device',
+      );
+    }
+    if (realm.mode == TomSecretsRealmMode.migrating) {
+      throw const TomSecretsStoreError(
+        503,
+        'unavailable',
+        'the realm is moving to another storage kind: write again later',
+        reason: 'migrating',
       );
     }
     final key =
@@ -889,7 +946,16 @@ final class TomSecretsStoreService {
     if (_version(body['version']) <= _version(head['version'])) {
       throw _denied('rolled_back', 'the version is not above the head\'s');
     }
-    await storage.delete(vault);
+    try {
+      await storage.delete(vault);
+    } on UnsupportedError catch (e) {
+      throw TomSecretsStoreError(
+        400,
+        'unsupported',
+        '${e.message}',
+        reason: 'adopted',
+      );
+    }
     await tenancy.change(() => realm.deviceLists.remove(vault));
     return {'op': 'store.deleted', 'vault': vault};
   }
@@ -1055,6 +1121,9 @@ final class TomSecretsStoreService {
       'store.realms' => _realmList(client),
       'store.realm.create' => _createRealm(client, body),
       'store.realm.remove' => _removeRealm(client, body),
+      'store.realm.adopt' => _adoptRealm(client, body),
+      'store.realm.serverOnly' => _serverOnly(client, body),
+      'store.realm.migrate' => _migrateRealm(client, body),
       _ => throw TomSecretsStoreError(
         400,
         'unsupported',
@@ -1073,10 +1142,13 @@ final class TomSecretsStoreService {
         {
           'realm': r.id,
           'storage': r.storage.name,
-          'mode': 'direct',
+          'mode': r.mode.name,
           'vaults': (await _storage(r).vaults()).length,
           'bytes': await _storage(r).bytes(),
           'repository': ?r.repository,
+          if (r.parallelAccess) 'parallel': true,
+          if (r.adopted != null) 'adopted': r.adopted!.toIso8601String(),
+          if (r.outsideWrites.isNotEmpty) 'outsideWrites': r.outsideWrites,
         },
     ],
   };
@@ -1112,30 +1184,7 @@ final class TomSecretsStoreService {
     }
     String? repository;
     if (kind == TomSecretsStorageKind.github) {
-      repository = body['repository'] as String?;
-      final token = body['token'] as String?;
-      if (repository == null ||
-          !RegExp(
-            r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$',
-          ).hasMatch(repository) ||
-          repository.split('/').any((s) => s == '.' || s == '..') ||
-          token == null ||
-          token.isEmpty) {
-        throw _malformed('repository', 'a repository owner/name and its token');
-      }
-      final problem = await _checkToken(
-        token,
-        repository.split('/').take(2).join('/'),
-      );
-      if (problem != null) {
-        throw TomSecretsStoreError(
-          400,
-          'malformed',
-          'the token does not fit the repository ($problem)',
-          reason: 'token',
-          details: {'problem': problem},
-        );
-      }
+      repository = await _checkedRepository(body);
     }
     final realm = TomSecretsRealmRecord(
       client: client.id,
@@ -1158,6 +1207,309 @@ final class TomSecretsStoreService {
     }
     await tenancy.change(() => tenancy.realms['${client.id}/$id'] = realm);
     return _realmList(client);
+  }
+
+  /// **[D]** The repository `owner/name[/folder]` of [body] after its
+  /// token was checked: it sees the repository and may write there, shown
+  /// by a short-lived branch (protocol.md 6.20); refused `malformed`,
+  /// reason `token`, with the problem.
+  Future<String> _checkedRepository(Map<String, Object?> body) async {
+    final repository = body['repository'];
+    final token = body['token'];
+    if (repository is! String ||
+        !RegExp(
+          r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$',
+        ).hasMatch(repository) ||
+        repository.split('/').any((s) => s == '.' || s == '..') ||
+        token is! String ||
+        token.isEmpty) {
+      throw _malformed('repository', 'a repository owner/name and its token');
+    }
+    final problem = await _checkToken(
+      token,
+      repository.split('/').take(2).join('/'),
+    );
+    if (problem != null) {
+      throw TomSecretsStoreError(
+        400,
+        'malformed',
+        'the token does not fit the repository ($problem)',
+        reason: 'token',
+        details: {'problem': problem},
+      );
+    }
+    return repository;
+  }
+
+  /// **[D]** `store.realm.adopt` (protocol.md 6.20): an existing
+  /// direct-access realm's repository registered as a `github` realm,
+  /// nothing copied. The token is checked, the current heads are read
+  /// (the files' hashes, never their content), and the device lists the
+  /// client admins signed for its vaults are taken. Answers the realm list
+  /// and the heads found.
+  Future<Map<String, Object?>> _adoptRealm(
+    TomSecretsClientRecord client,
+    Map<String, Object?> body,
+  ) async {
+    final id = body['realm'];
+    if (id is! String || !tomSecretsStoreIdPattern.hasMatch(id)) {
+      throw _malformed('realm', 'a realm id: [a-z0-9][a-z0-9-]{2,31}');
+    }
+    if (!client.policy.storageKinds.contains(TomSecretsStorageKind.github)) {
+      throw _denied('policy', 'the policy does not allow github storage');
+    }
+    if (tenancy.realm(client.id, id) != null) {
+      throw _denied('exists', 'the realm $id exists');
+    }
+    if (tenancy.realmsOf(client.id).length >= client.policy.maxRealms) {
+      throw _denied('policy', 'at most ${client.policy.maxRealms} realms');
+    }
+    final repository = await _checkedRepository(body);
+    final token = body['token']! as String;
+    final realm = TomSecretsRealmRecord(
+      client: client.id,
+      id: id,
+      storage: TomSecretsStorageKind.github,
+      repository: repository,
+      created: _now,
+      root: true,
+      adopted: _now,
+    );
+    final lists = switch (body['devices']) {
+      final List<Object?> l => l,
+      final Map<Object?, Object?> m => [m],
+      null => const <Object?>[],
+      _ => throw _malformed('devices', 'device lists'),
+    };
+    for (final list in lists) {
+      await _checkDeviceList(client, realm, list);
+      final l = (list! as Map).cast<String, Object?>();
+      realm.deviceLists[l['vault']! as String] = l;
+    }
+    final storage = TomSecretsGitHubRealmStorage(
+      _github(token),
+      repository,
+      root: true,
+      known: () => realm.deviceLists.keys,
+    );
+    final heads = <Map<String, Object?>>[];
+    for (final vault in await storage.vaults()) {
+      final head = (await storage.index(vault))?.head;
+      if (head != null) heads.add(_headJson(head, vault));
+    }
+    if (heads.isEmpty) {
+      throw _denied(
+        'empty',
+        'the repository holds no vault (.kdbx or .kdbx.tsmx file) to adopt',
+      );
+    }
+    await secrets.write(realm.tokenHandle, token);
+    await tenancy.change(() => tenancy.realms['${client.id}/$id'] = realm);
+    return {...await _realmList(client), 'heads': heads};
+  }
+
+  /// **[D]** `store.realm.serverOnly` (protocol.md 6.20): parallel access
+  /// to a `github` realm ended (or allowed again).
+  Future<Map<String, Object?>> _serverOnly(
+    TomSecretsClientRecord client,
+    Map<String, Object?> body,
+  ) async {
+    final realm = _realmOf(client, body['realm']);
+    if (realm.storage != TomSecretsStorageKind.github) {
+      throw _malformed('realm', 'only a github realm has parallel access');
+    }
+    if (body['on'] is! bool) throw _malformed('on', 'true or false');
+    if (realm.mode == TomSecretsRealmMode.migrating) {
+      throw const TomSecretsStoreError(
+        503,
+        'unavailable',
+        'the realm is moving to another storage kind',
+        reason: 'migrating',
+      );
+    }
+    // The devices' last direct saves are where server-only starts from.
+    final known = <String>{};
+    if (body['on'] == true) {
+      final storage = _storage(realm);
+      for (final vault in await storage.vaults()) {
+        final head = (await storage.index(vault))?.head;
+        if (head != null && head['outside'] == true) {
+          known.add('${head['blob']}');
+        }
+      }
+    }
+    await tenancy.change(() {
+      realm.mode = body['on'] == true
+          ? TomSecretsRealmMode.serverOnly
+          : TomSecretsRealmMode.direct;
+      realm.outsideWrites.clear();
+      realm.knownOutside
+        ..clear()
+        ..addAll(known);
+    });
+    return _realmList(client);
+  }
+
+  /// **[D]** What moving [realm] to another storage kind leaves behind:
+  /// `{storage, commits}` for a `github` realm (its history stays in the
+  /// repository, unused; `commits` null when it could not be counted),
+  /// `{storage, versions}` for a directory (the kept versions older than
+  /// each vault's head).
+  Future<Map<String, Object?>> _migrationLoss(
+    TomSecretsRealmRecord realm,
+  ) async {
+    final storage = _storage(realm);
+    if (realm.storage == TomSecretsStorageKind.github) {
+      final token = await secrets.read(realm.tokenHandle);
+      final clients = _githubClients;
+      final commits = token == null || clients == null
+          ? null
+          : await tomSecretsGitHubCommitCount(
+              clients(token),
+              realm.repository!,
+            );
+      return {'storage': 'github', 'commits': commits};
+    }
+    var older = 0;
+    for (final vault in await storage.vaults()) {
+      final versions = (await storage.index(vault))?.versions.length ?? 0;
+      if (versions > 1) older += versions - 1;
+    }
+    return {'storage': realm.storage.name, 'versions': older};
+  }
+
+  /// **[D]** `store.realm.migrate` (protocol.md 6.20): a realm moved
+  /// between `github` and `local`. With `dryRun` it answers only what
+  /// would be left behind (`store.migration`). Otherwise the realm is
+  /// marked `migrating` (writes refused, reads from the old storage), each
+  /// vault's head copied with its write record (an outside write flagged
+  /// as it was), the realm switched to the new storage, the mark ended.
+  /// The old storage is left as it was: the repository untouched, a
+  /// directory kept under `removed/` until the owner purges it.
+  Future<Map<String, Object?>> _migrateRealm(
+    TomSecretsClientRecord client,
+    Map<String, Object?> body,
+  ) async {
+    final realm = _realmOf(client, body['realm']);
+    final to = TomSecretsStorageKind.values
+        .where(
+          (k) =>
+              k.name == body['storage'] &&
+              (k == TomSecretsStorageKind.github ||
+                  k == TomSecretsStorageKind.local),
+        )
+        .firstOrNull;
+    if (to == null) throw _malformed('storage', 'github or local');
+    if (realm.storage != TomSecretsStorageKind.github &&
+        realm.storage != TomSecretsStorageKind.local) {
+      throw _malformed('realm', 'only a github or local realm migrates');
+    }
+    if (to == realm.storage) {
+      throw _malformed('storage', 'the realm is in ${to.name} storage already');
+    }
+    if (!client.policy.storageKinds.contains(to)) {
+      throw _denied('policy', 'the policy does not allow ${to.name} storage');
+    }
+    if (realm.mode == TomSecretsRealmMode.migrating) {
+      throw const TomSecretsStoreError(
+        503,
+        'unavailable',
+        'the realm is already moving',
+        reason: 'migrating',
+      );
+    }
+    final repository = to == TomSecretsStorageKind.github
+        ? await _checkedRepository(body)
+        : null;
+    final from = _storage(realm);
+    final vaults = await from.vaults();
+    final loss = await _migrationLoss(realm);
+    final answer = <String, Object?>{
+      'op': 'store.migration',
+      'realm': realm.id,
+      'from': realm.storage.name,
+      'to': to.name,
+      'vaults': vaults.length,
+      'loss': loss,
+    };
+    if (body['dryRun'] == true) return answer;
+    return _locked('${client.id}/${realm.id}', () async {
+      final before = realm.mode;
+      await tenancy.change(() => realm.mode = TomSecretsRealmMode.migrating);
+      final moved = realm.movedTo(to, repository: repository);
+      try {
+        if (to == TomSecretsStorageKind.github) {
+          await secrets.write(moved.tokenHandle, body['token']! as String);
+        } else {
+          final dir = Directory(_realmDirectory(client.id, realm.id));
+          if (dir.existsSync()) _setAside(client.id, realm.id, dir);
+          dir.createSync(recursive: true);
+          await tomSecretsOwnerOnly(dir.path, directory: true);
+        }
+        final target = to == TomSecretsStorageKind.github
+            ? TomSecretsGitHubRealmStorage(
+                _github(body['token']! as String),
+                repository!,
+              )
+            : TomSecretsDirectoryRealmStorage(
+                Directory(_realmDirectory(client.id, realm.id)),
+              );
+        for (final vault in vaults) {
+          final head = (await from.index(vault))?.head;
+          if (head == null) continue;
+          final bytes = await from.blob(vault, '${head['blob']}');
+          if (bytes == null) continue;
+          final previous = await target.index(vault);
+          final record = <String, Object?>{
+            ...head,
+            // The new storage holds this version as its first: the write
+            // record keeps its signed fields, the previous blob is the
+            // new storage's own (empty for a new vault).
+            'previousBlob': previous?.head?['blob'] ?? '',
+            'migrated': realm.storage.name,
+          };
+          await target.write(
+            TomSecretsVaultIndex(vault, [record]),
+            bytes,
+            to == TomSecretsStorageKind.github ? 1 << 30 : _keep(client),
+          );
+        }
+      } on Object {
+        await tenancy.change(() => realm.mode = before);
+        rethrow;
+      }
+      if (realm.storage == TomSecretsStorageKind.local &&
+          to == TomSecretsStorageKind.github) {
+        final old = Directory(_realmDirectory(client.id, realm.id));
+        if (old.existsSync()) _setAside(client.id, realm.id, old);
+      }
+      if (realm.storage == TomSecretsStorageKind.github) {
+        // The repository stays as it is; the server forgets its token.
+        await secrets.delete(realm.tokenHandle);
+      }
+      await tenancy.change(
+        () => tenancy.realms['${client.id}/${realm.id}'] = moved,
+      );
+      _sessions.removeWhere(
+        (_, x) => x.client == client.id && x.realm == realm.id,
+      );
+      return {...await _realmList(client), ...answer};
+    });
+  }
+
+  /// Moves [dir] (a realm's directory) under `removed/`, kept until the
+  /// owner purges it.
+  void _setAside(String client, String realm, Directory dir) {
+    final to = Directory(
+      p.join(
+        directory,
+        'removed',
+        client,
+        '$realm-${_now.millisecondsSinceEpoch}',
+      ),
+    );
+    to.parent.createSync(recursive: true);
+    dir.renameSync(to.path);
   }
 
   Future<Map<String, Object?>> _removeRealm(
@@ -1693,7 +2045,7 @@ final class TomSecretsStoreService {
             'storage': realm.storage.name,
             'vaults': (await _storage(realm).vaults()).length,
             'bytes': await _storage(realm).bytes(),
-            'mode': 'direct',
+            'mode': realm.mode.name,
           },
     ],
   };
@@ -2277,6 +2629,73 @@ final class TomSecretsStoreService {
     }
   }
 
+  // --- watching a github realm's repository (protocol.md 6.20) -------------
+
+  /// How often a watched `github` realm's repository is asked for its head.
+  static const Duration headPollInterval = Duration(seconds: 60);
+
+  final Map<String, _HeadWatch> _watches = {};
+
+  /// **[D]** Watches the repository of the `github` realm [realm] of
+  /// [client] for heads the server did not make (parallel access): every
+  /// [headPollInterval] while at least one watcher is registered, the
+  /// branch head is asked conditionally (a `304` costs no quota), and
+  /// [onMove] is called with each new head. The push to subscribed devices
+  /// (protocol.md 6.17's subscribe) registers here. Answers the function
+  /// that ends this watch.
+  void Function() watchRealmHeads(
+    String client,
+    String realm,
+    void Function(String head) onMove,
+  ) {
+    final record = tenancy.realm(client, realm);
+    final clients = _githubClients;
+    if (record == null ||
+        record.storage != TomSecretsStorageKind.github ||
+        clients == null) {
+      return () {};
+    }
+    final key = '$client/$realm';
+    final watch = _watches.putIfAbsent(key, () => _HeadWatch(record));
+    watch.listeners.add(onMove);
+    watch.timer ??= Timer.periodic(headPollInterval, (_) => _pollOne(key));
+    return () {
+      watch.listeners.remove(onMove);
+      if (watch.listeners.isEmpty) {
+        watch.timer?.cancel();
+        _watches.remove(key);
+      }
+    };
+  }
+
+  /// **[D]** Asks every watched repository for its head now (the timer's
+  /// work, also for a test).
+  Future<void> pollWatchedHeads() async {
+    for (final key in _watches.keys.toList()) {
+      await _pollOne(key);
+    }
+  }
+
+  Future<void> _pollOne(String key) async {
+    final watch = _watches[key];
+    final clients = _githubClients;
+    if (watch == null || clients == null) return;
+    final token = await secrets.read(watch.realm.tokenHandle);
+    if (token == null) return;
+    final probe = watch.probe ??= TomSecretsGitHubHeadProbe(
+      clients(token),
+      watch.realm.repository!,
+    );
+    final head = await probe.head();
+    if (head == null || head == watch.head) return;
+    final first = watch.head == null;
+    watch.head = head;
+    if (first) return;
+    for (final l in watch.listeners.toList()) {
+      l(head);
+    }
+  }
+
   /// What `tom_secrets_relay health` reports.
   Map<String, Object?> health() => {
     'clients': tenancy.clients.length,
@@ -2307,6 +2726,8 @@ final class _GitHubRealm extends TomSecretsRealmStorage {
     return _inner = TomSecretsGitHubRealmStorage(
       service._github(token),
       realm.repository!,
+      root: realm.root,
+      known: () => realm.deviceLists.keys,
     );
   }
 
@@ -2388,4 +2809,15 @@ final class _InvitationHolder implements TomSecretsInvitationHolder {
   @override
   Future<TomSecretsInvitationDecision> enrol(Map<String, Object?> enrol) =>
       store._enrol(_record!, enrol, address);
+}
+
+/// One watched `github` realm.
+final class _HeadWatch {
+  _HeadWatch(this.realm);
+
+  final TomSecretsRealmRecord realm;
+  final List<void Function(String head)> listeners = [];
+  TomSecretsGitHubHeadProbe? probe;
+  Timer? timer;
+  String? head;
 }
