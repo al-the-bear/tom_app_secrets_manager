@@ -13,7 +13,9 @@ their own storage (`local`, `github`, `path`, or `object`: an
 S3-compatible bucket, several server instances on one bucket, protocol.md
 6.24), devices authenticated by a
 signed challenge against the device lists the clients' admins sign, and
-an owner key that alone administers clients. It keeps ciphertext only.
+an owner key that alone administers clients, or several owner keys
+with a threshold, the server's keys optionally wrapped by a cloud KMS
+(protocol.md 6.26). It keeps ciphertext only.
 
 The apps reach it as the relay `tsm:<url>` (`tom_secrets_core`'s
 `TomSecretsServerRelay`), listed in the desktop app's Sharing › Relays.

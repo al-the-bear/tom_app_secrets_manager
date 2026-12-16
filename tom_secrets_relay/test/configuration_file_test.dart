@@ -5,6 +5,7 @@
 // installed as the server's configuration resources, `tom_core_server`'s
 // keys at the top, the relay's under `relay:`, arguments laid over them.
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -53,6 +54,61 @@ relay:
         TomServerConfigResourceProvider.getServerConfig().resources,
       ),
       isNot(contains(contains('relay'))),
+    );
+  });
+
+  test('relay.example.yaml reads, its examples commented out', () {
+    tomSecretsRelayInstallConfiguration(
+      TomYaml.loadYamlFile('relay.example.yaml'),
+    );
+    addTearDown(() => tomSecretsRelayInstallConfiguration({}));
+    final configuration = TomSecretsRelayServerConfiguration(const []);
+    expect(configuration.storeSettings.kms, isNull);
+    expect(configuration.storeSettings.ownerKeys, isNull);
+    expect(configuration.storeSettings.object, isNull);
+  });
+
+  test('owner keys with a threshold and keys.kms (protocol.md 6.26)', () async {
+    final dir = await Directory.systemTemp.createTemp('relay_config');
+    addTearDown(() => dir.delete(recursive: true));
+    final a = base64.encode(List.filled(1984, 1));
+    final b = base64.encode(List.filled(1984, 2));
+    final file = File('${dir.path}/relay.yaml')
+      ..writeAsStringSync('''
+owner:
+  keys:
+    - label: operator
+      publicKey: $a
+    - label: client
+      publicKey: $b
+  threshold: 2
+keys:
+  kms: gcp:projects/acme/locations/europe-west3/keyRings/tsm/cryptoKeys/server
+  kmsEndpoint: https://cloudkms.googleapis.com/
+''');
+    tomSecretsRelayInstallConfiguration(TomYaml.loadYamlFile(file.path));
+    addTearDown(() => tomSecretsRelayInstallConfiguration({}));
+    final store = TomSecretsRelayServerConfiguration(const []).storeSettings;
+    expect(store.ownerKeys!.threshold, 2);
+    expect(store.ownerKeys!.keys.map((k) => k.label), ['operator', 'client']);
+    expect(store.kms!.provider, TomSecretsKmsProvider.gcp);
+    expect(store.kms!.endpoint, Uri.parse('https://cloudkms.googleapis.com/'));
+    expect(
+      () => TomSecretsStoreConfig.fromMaps(
+        owner: {
+          'keys': [
+            {'label': 'operator', 'publicKey': a},
+          ],
+          'threshold': 2,
+        },
+      ),
+      throwsA(
+        isA<TomSecretsRelayConfigException>().having(
+          (e) => e.key,
+          'key',
+          'owner.threshold',
+        ),
+      ),
     );
   });
 

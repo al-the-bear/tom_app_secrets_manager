@@ -6,7 +6,9 @@
 library;
 
 import '../config.dart' show TomSecretsRelayConfigException;
+import 'key_wrap.dart';
 import 'object_storage.dart';
+import 'owner_set.dart';
 
 /// The tsm server's store settings.
 final class TomSecretsStoreConfig {
@@ -29,6 +31,8 @@ final class TomSecretsStoreConfig {
     this.tunnelToken,
     this.tunnelMaxBackoff = const Duration(seconds: 60),
     this.object,
+    this.ownerKeys,
+    this.kms,
   });
 
   /// The settings of the configuration's `store`, `owner` and `storage`
@@ -38,6 +42,7 @@ final class TomSecretsStoreConfig {
     Map<Object?, Object?>? owner,
     Map<Object?, Object?>? storage,
     Map<Object?, Object?>? tunnel,
+    Map<Object?, Object?>? keys,
   }) {
     const d = TomSecretsStoreConfig();
     final t = tunnel ?? const {};
@@ -122,6 +127,13 @@ final class TomSecretsStoreConfig {
         d.invitationOpensPerHour,
       ),
       ownerPublicKey: o['publicKey']?.toString(),
+      ownerKeys: o['keys'] == null
+          ? null
+          : TomSecretsOwnerSet.fromJson({
+              'keys': o['keys'],
+              'threshold': o['threshold'] ?? 1,
+            }, path: 'owner'),
+      kms: TomSecretsKmsConfig.fromMap(keys),
       ownerLoopbackOnly: flag(o, 'loopbackOnly', d.ownerLoopbackOnly),
       tunnelRelay: relay?.replaceFirst(RegExp(r'/$'), ''),
       tunnelToken: t['token']?.toString(),
@@ -176,6 +188,15 @@ final class TomSecretsStoreConfig {
   /// The owner's composite public key (base64) when the owner key is kept
   /// elsewhere; null: the server makes and keeps it.
   final String? ownerPublicKey;
+
+  /// **[D]** The owner keys and threshold of `owner.keys` /
+  /// `owner.threshold` (K3, protocol.md 6.26): taken at the first start;
+  /// later the set kept in the store's `keys/owner-set.json` wins.
+  final TomSecretsOwnerSet? ownerKeys;
+
+  /// **[D]** The KMS key the server's key files are wrapped by (`keys.kms`,
+  /// K4), or null: kept in the clear.
+  final TomSecretsKmsConfig? kms;
 
   /// Owner requests only on the loopback address.
   final bool ownerLoopbackOnly;

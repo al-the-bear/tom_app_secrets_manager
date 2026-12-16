@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.9.0
+
+- K3, several owner keys (protocol.md 6.26): `owner.keys` and
+  `owner.threshold` make the owner a set of up to 8 keys with a threshold,
+  kept in `keys/owner-set.json` from the first start. A read needs one
+  owner signature, a change `threshold` of different keys; with fewer it
+  waits as a proposal for 7 days (`owner.proposal`), `owner.cosign` adds a
+  signature and the one reaching the threshold applies it;
+  `owner.proposals` lists them; `owner.keys.set` needs the old threshold
+  and drops the waiting proposals. `GET /v1/identity` names the set.
+- The owner command line signs with any owner key (`key=<file>`) and
+  reaches any server (`server=<url>`); `owner keygen`, `owner proposals`,
+  `owner sign <id> [--yes]`, `owner propose`, `owner keys set`.
+- K4, keys wrapped by a cloud KMS: `keys.kms` (`aws:`, `gcp:`, `azure:`;
+  `kmsRegion`, `kmsEndpoint`, `kmsAlgorithm`) keeps the identity key's,
+  the owner key's and the server link key's secrets sealed under data keys
+  the KMS wraps (`tom_core_secrets_providers` 1.1.0), unwrapped into memory
+  with the server's cloud identity; a refusal, a file in the clear with
+  `keys.kms`, or a wrapped one without it stop the start.
+  `tom_secrets_relay keys wrap --kms <provider>:<key id>` converts existing
+  keys.
+- The executable hardens its process at start as the secrets service does
+  (`tom_secrets_client` 0.2.62's `hardening.dart`).
+- A configuration section whose entries are all commented out (as in
+  `relay.example.yaml`) means its defaults instead of failing the start.
+
 ## 0.8.0
 
 - The `object` storage kind (protocol.md 6.24): a tsm server's realms in

@@ -26,6 +26,7 @@ package's tests, shown as `curl -i` against `https://relay.example.org`.
 - [The store: a tsm server](#the-store-a-tsm-server)
 - [Behind a firewall: the tunnel and offline admission](#behind-a-firewall-the-tunnel-and-offline-admission)
 - [Vaults in object storage](#vaults-in-object-storage)
+- [Who holds the owner key](#who-holds-the-owner-key)
 - [Choosing a setup](#choosing-a-setup)
 - [The alternative: a magic-wormhole server](#the-alternative-a-magic-wormhole-server)
 
@@ -493,8 +494,11 @@ Both are composite ML-DSA-65 + Ed25519 keys. The server logs both
 fingerprints and their eight words at every start;
 `tom_secrets_relay owner show` prints them, and the owner key's public
 half. To keep the owner key off the server, make it on your own machine
-and set `owner.publicKey` to its public half: the server then holds only
-that, and owner requests are signed where the key is.
+(`tom_secrets_relay owner keygen <file>`) and set `owner.publicKey` to its
+public half: the server then holds only that, and owner requests are
+signed where the key is (`key=<file>`). Several owner keys with a
+threshold, and keys wrapped by a cloud KMS, are in
+[Who holds the owner key](#who-holds-the-owner-key).
 
 **Clients and policies.** Owner requests are signed with the owner key on
 the server's host and sent to the running server:
@@ -818,15 +822,179 @@ after a change, and keep a device on the instance that opened its session
 What the cloud provider sees is in the security model's
 [Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).
 
+## Who holds the owner key
+
+The owner key administers clients (protocol.md 6.26). Four ways to hold
+it; the security model compares them in
+[Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).
+
+- **K1, you:** the owner key the server makes at its first start
+  (`keys/owner-key.json`); sign on the server's host or move the file to
+  your machine and sign with `key=<file>`.
+- **K2, the client:** the client makes its key on its own machine
+  (`tom_secrets_relay owner keygen client-owner.json`) and the server is
+  configured with its public half (`owner.publicKey`).
+- **K3, both:** several owner keys and a threshold, below.
+- **K4, a cloud KMS:** the server's keys kept only wrapped by AWS KMS,
+  Google Cloud KMS or Azure Key Vault, below. K4 combines with K1, K2 or
+  K3.
+
+### K3: you and the client together (S5)
+
+For a server you manage in a client's network, make the owner two keys
+with threshold 2: neither of you can admit, change or remove a client, or
+make an invitation, alone.
+
+1. Each of you makes an owner key on your own machine and sends the other
+   the public key it prints (and compares its words over another channel):
+
+   ```text
+   tom_secrets_relay owner keygen operator-owner.json
+   tom_secrets_relay owner keygen client-owner.json
+   ```
+
+2. Configure the server before its first start (the set is kept in
+   `keys/owner-set.json` from then on):
+
+   ```yaml
+   owner:
+     keys:
+       - label: operator
+         publicKey: <the operator's public key>
+       - label: client
+         publicKey: <the client's public key>
+     threshold: 2
+   ```
+
+   The server then makes no owner key of its own; `tom_secrets_relay owner
+   show` and `GET /v1/identity` name the two keys and the threshold.
+3. One of you proposes a change, signed with the own key, from anywhere
+   the server answers (`server=`, the server's words printed to compare):
+
+   ```text
+   tom_secrets_relay clients create acme name="Acme" maxRealms=2 \
+       key=operator-owner.json server=https://tsm.acme.example
+   ```
+
+   With one of two signatures the server keeps it as a proposal for 7 days
+   and prints its id. Reading (`clients list`, `realms list`,
+   `invitations list`, `owner proposals`) needs one signature.
+4. The other reads what it does and signs it; the signature that reaches
+   the threshold applies it, and its answer (an invitation's code, say)
+   goes to that signer:
+
+   ```text
+   tom_secrets_relay owner proposals key=client-owner.json server=...
+   tom_secrets_relay owner sign <id> key=client-owner.json server=...
+   tom_secrets_relay owner sign <id> --yes key=client-owner.json server=...
+   ```
+
+   (`owner propose <request>` is the same as the request itself, said
+   explicitly.) A proposal nobody signs is dropped after 7 days.
+
+Changing the owner set is itself an owner request that needs the old
+threshold; it drops every waiting proposal:
+
+```text
+tom_secrets_relay owner keys set threshold=2 operator=operator-owner.json \
+    client=<public key> auditor=auditor.pub key=operator-owner.json
+```
+
+Changing `owner.keys` in `relay.yaml` later changes nothing: the server
+keeps its set and says so in the log.
+
+### K4: the server's keys wrapped by a cloud KMS (S2, S3)
+
+With `keys.kms` the identity key's, the owner key's and the server link
+key's secrets are written only sealed under data keys the KMS wraps, and
+unwrapped into memory at each start with the server's cloud identity. A
+copy of the server's storage in another account cannot start. Set it
+before the first start:
+
+```yaml
+keys:
+  kms: aws:arn:aws:kms:eu-central-1:111122223333:key/<key id>
+  # kms: gcp:projects/acme/locations/europe-west3/keyRings/tsm/cryptoKeys/server
+  # kms: azure:https://acme-tsm.vault.azure.net/keys/tsm-server
+```
+
+or convert the keys of a running server: stop it, wrap, configure, start.
+
+```text
+tom_secrets_relay keys wrap --kms aws:arn:aws:kms:eu-central-1:111122223333:key/<key id>
+```
+
+Each file is read back through the KMS before it replaces the old one. A
+key file in the clear while `keys.kms` is set, a wrapped one without it,
+and a KMS that refuses all stop the start with what to do. The server
+also hardens its process at start as the secrets service does (no core
+dumps, no debugger, its memory locked where the memory-lock limit allows:
+`LimitMEMLOCK=infinity` under systemd, `--ulimit memlock=-1` in Docker).
+
+**AWS KMS.** A symmetric customer managed key. The server's role (an EC2
+instance profile or an ECS task role; static `AWS_ACCESS_KEY_ID` /
+`AWS_SECRET_ACCESS_KEY` only for a test) may encrypt and decrypt with it,
+with the encryption context the server binds:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "TsmServerKeys",
+      "Effect": "Allow",
+      "Principal": {"AWS": "arn:aws:iam::111122223333:role/tsm-acme-server"},
+      "Action": ["kms:Encrypt", "kms:Decrypt"],
+      "Resource": "*",
+      "Condition": {
+        "StringLike": {"kms:EncryptionContext:tom-data-key": "tsm-server:*"}
+      }
+    }
+  ]
+}
+```
+
+(the key policy's statement; the key's administrators keep their own).
+The region is the ARN's, else `keys.kmsRegion` or `AWS_REGION`;
+`keys.kmsEndpoint` names a VPC endpoint.
+
+**Google Cloud KMS.** A symmetric `ENCRYPT_DECRYPT` crypto key; the
+service account the server runs as (Compute Engine, a GKE workload
+identity, Cloud Run) holds `roles/cloudkms.cryptoKeyEncrypterDecrypter`
+on that key alone:
+
+```text
+gcloud kms keys add-iam-policy-binding server --keyring tsm \
+    --location europe-west3 \
+    --member serviceAccount:tsm-server@acme-demo.iam.gserviceaccount.com \
+    --role roles/cloudkms.cryptoKeyEncrypterDecrypter
+```
+
+The token comes from the metadata server; no key file.
+
+**Azure Key Vault.** An RSA key (or an AES key on a Managed HSM with
+`keys.kmsAlgorithm: A256KW`); the server's managed identity has the
+**Key Vault Crypto User** role on the key (RBAC), or an access policy
+allowing `get`, `wrapKey` and `unwrapKey`:
+
+```text
+az role assignment create --role "Key Vault Crypto User" \
+    --assignee <the managed identity's principal id> \
+    --scope /subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.KeyVault/vaults/acme-tsm/keys/tsm-server
+```
+
+Name the key without a version to use its current one; a wrapped file
+records the version that wrapped it, so a rotated key still opens it.
+
 ## Choosing a setup
 
 This section is about the relay grown into a **tsm server** that keeps
 vaults for clients. Its store and administration are built (the store
 section above), and so are invitations and the reach modes R3 (the
 outbound tunnel) and R5 (offline admission), described in the next
-section, and the `object` storage (above); R4 (a third-party tunnel),
-backups as files, several owner keys and the head log are specified and
-not built yet. The protocol document's sections 6.16 to
+section, the `object` storage and the owner-key options K3 and K4
+(above); R4 (a third-party tunnel), backups as files and the head log
+are specified and not built yet. The protocol document's sections 6.16 to
 6.26 describe them, and the security model compares the options in
 [Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).
 Read it to plan a deployment; the commands will follow the description.

@@ -4,7 +4,7 @@ description: >-
   application carrying pairing rendezvous, approval links and mailboxes of
   age packages between devices, seeing only ciphertext. License: BSD-3-Clause.
 publish_to: none
-version: 0.8.0
+version: 0.9.0
 repository: https://github.com/al-the-bear/tom_app_secrets_manager
 
 environment:
@@ -17,8 +17,13 @@ dependencies:
   # The server: endpoints and WebSocket endpoints, the configuration, the
   # rate limiter, the blob store, the scheduler (with tom_core_kernel).
   tom_core_server: ^1.15.0
-  # [D] The object storage's credentials: the AWS role a server runs under.
-  tom_core_cloud_credentials: ^1.1.0
+  # [D] The object storage's credentials: the AWS role a server runs under;
+  # the Google metadata server's token (K4).
+  tom_core_cloud_credentials: ^1.2.0
+  # [D] K4: the key files wrapped by AWS KMS, Google Cloud KMS or Azure Key
+  # Vault (their key-encryption keys).
+  tom_core_secrets: ^1.0.0
+  tom_core_secrets_providers: ^1.1.0
   http: ^1.6.0
   tom_core_kernel: ^1.15.1
   tom_reflection: ^1.0.2
@@ -33,7 +38,7 @@ dependencies:
   cryptography: ^2.9.0
   tom_core_storage: ^0.1.5
   tom_github_api: ^1.6.0
-  tom_secrets_client: ^0.2.59
+  tom_secrets_client: ^0.2.62
   shelf: ^1.4.2
   path: ^1.9.1
 

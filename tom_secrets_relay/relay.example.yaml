@@ -75,6 +75,25 @@ store:
 owner:
   # publicKey: <base64>    # example, not a default
   loopbackOnly: false      # owner requests only from the loopback address
+  # [D] K3 (protocol.md 6.26): several owner keys and the signatures a
+  # change needs, taken at the first start (keys/owner-set.json wins after).
+  # keys:
+  #   - label: operator
+  #     publicKey: <base64>  # tom_secrets_relay owner keygen <file>
+  #   - label: client
+  #     publicKey: <base64>
+  # threshold: 2
+
+# [D] K4: the server's key files kept only wrapped by a cloud KMS, unwrapped
+# into memory with the server's cloud identity (tom_secrets_relay keys wrap
+# converts existing keys).
+keys:
+  # kms: aws:arn:aws:kms:eu-central-1:111122223333:key/<key id>   # example
+  # kms: gcp:projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>
+  # kms: azure:https://<vault>.vault.azure.net/keys/<name>
+  # kmsRegion: eu-central-1     # AWS, default the ARN's or AWS_REGION
+  # kmsEndpoint: <url>          # AWS / Google: a private endpoint
+  # kmsAlgorithm: RSA-OAEP-256  # Azure; A256KW on a Managed HSM
 
 # [D] Where the store keeps its keys, tenancy, secret store and realms.
 storage:

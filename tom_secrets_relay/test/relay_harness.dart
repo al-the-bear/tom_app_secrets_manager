@@ -30,6 +30,7 @@ final class RelayHarness {
     TomSecretsGitHubClientFactory github = tomSecretsGitHubClient,
     TomSecretsStoreConfig store = const TomSecretsStoreConfig(),
     int port = 0,
+    Map<String, String>? environment,
   }) async {
     initialise();
     TomBean.resetBeanContext();
@@ -51,6 +52,7 @@ final class RelayHarness {
       configuration,
       clock: clock,
       github: github,
+      environment: environment,
     );
     return RelayHarness._(app, dir);
   }

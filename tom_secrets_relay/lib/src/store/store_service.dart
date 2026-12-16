@@ -23,7 +23,10 @@ import 'package:tom_pqc/tom_pqc.dart' show MlKem768X25519;
 import 'package:tom_secrets_age/tom_secrets_age.dart';
 import 'package:tom_secrets_client/admin.dart' show tomSecretsIdentityWordList;
 
+import '../config.dart' show TomSecretsRelayConfigException;
+import 'key_wrap.dart';
 import 'object_storage.dart';
+import 'owner_set.dart';
 import 'realm_storage.dart';
 import 'secret_store.dart';
 import 'server_keys.dart';
@@ -147,6 +150,7 @@ final class TomSecretsStoreService {
     this._clock,
     this.publicUrl,
     this.objectStore,
+    this.proposals,
   );
 
   /// Opens the store in [config]'s directory (or [defaultDirectory]): its
@@ -164,10 +168,17 @@ final class TomSecretsStoreService {
     final directory = config.directory ?? defaultDirectory;
     Directory(directory).createSync(recursive: true);
     await tomSecretsOwnerOnly(directory, directory: true);
+    final env = environment ?? Platform.environment;
+    final kms = config.kms;
+    // K4: the key files are read and written wrapped by the KMS, reached
+    // with the server's cloud identity; a KMS that refuses stops the start.
     final keys = await TomSecretsServerKeys.load(
       p.join(directory, 'keys'),
       ownerPublicKey: config.ownerPublicKey,
+      ownerKeys: config.ownerKeys,
+      wrapper: kms == null ? null : TomSecretsKeyWrapper.of(kms, env),
     );
+    if (keys.ownerSetNote case final note?) (warn ?? (_) {})(note);
     final secrets = TomSecretsServerSecretStore.of(
       keys,
       File(p.join(directory, 'secrets.json')),
@@ -180,7 +191,7 @@ final class TomSecretsStoreService {
         : await tomSecretsOpenObjectStore(
             object,
             secrets,
-            environment: environment,
+            environment: env,
             warn: warn,
           );
     return TomSecretsStoreService._(
@@ -194,6 +205,9 @@ final class TomSecretsStoreService {
       clock ?? DateTime.now,
       publicUrl,
       objectStore,
+      TomSecretsOwnerProposals(
+        File(p.join(directory, tomSecretsOwnerProposalsFile)),
+      ),
     );
   }
 
@@ -212,6 +226,10 @@ final class TomSecretsStoreService {
   /// **[D]** The server's bucket for `object` realms (protocol.md 6.24), or
   /// null without `storage.object`.
   final TomS3BlobStore? objectStore;
+
+  /// **[D]** The owner requests waiting for signatures (K3, protocol.md
+  /// 6.26).
+  final TomSecretsOwnerProposals proposals;
 
   /// The store's directory.
   final String directory;
@@ -255,6 +273,10 @@ final class TomSecretsStoreService {
       'publicKey': base64.encode(keys.owner.publicKey),
       'fingerprint': keys.owner.fingerprint,
       'words': keys.owner.words,
+    },
+    'owners': {
+      'keys': [for (final k in keys.ownerSet.keys) k.toJson()],
+      'threshold': keys.ownerSet.threshold,
     },
   };
 
@@ -1185,8 +1207,15 @@ final class TomSecretsStoreService {
 
   // --- owner requests --------------------------------------------------------
 
-  /// `POST /v1/owner`: an `owner.request` signed with the owner key.
-  /// [loopback]: it came from the loopback address.
+  /// `POST /v1/owner`: an `owner.request` signed by owner keys, or an
+  /// `owner.cosign` adding one owner key's signature to a proposal (K3,
+  /// protocol.md 6.26). [loopback]: it came from the loopback address.
+  ///
+  /// A request that reads needs one owner signature; one that changes
+  /// anything needs signatures of `threshold` different owner keys. With
+  /// fewer it is kept as a proposal for 7 days and answered
+  /// `owner.proposal`; the cosignature that reaches the threshold applies
+  /// it and answers what the request answers.
   Future<Map<String, Object?>> owner(
     Map<String, Object?> envelope, {
     required bool loopback,
@@ -1194,34 +1223,20 @@ final class TomSecretsStoreService {
     if (config.ownerLoopbackOnly && !loopback) {
       throw _denied('owner', 'owner requests only on the loopback address');
     }
+    if (envelope['op'] == 'owner.cosign') return _cosign(envelope);
     if (envelope['op'] != 'owner.request') {
-      throw _malformed('op', 'an owner.request is expected');
+      throw _malformed('op', 'an owner.request or owner.cosign is expected');
     }
     final body = envelope['body'];
     final nonce = envelope['nonce'];
     final time = envelope['time'];
-    final signature = envelope['signature'];
-    if (body is! String || signature is! String) {
-      throw _malformed('owner', 'body and signature are expected');
+    if (body is! String ||
+        (envelope['signature'] is! String && envelope['signatures'] is! List)) {
+      throw _malformed('owner', 'body and signature(s) are expected');
     }
-    _checkRequestTime(nonce, time);
-    final message = BytesBuilder()
-      ..add(tomSecretsLps(server))
-      ..add(tomSecretsLps(body))
-      ..add(tomSecretsLps('$nonce'))
-      ..add(tomSecretsLps('$time'));
-    final Uint8List sig;
-    try {
-      sig = base64.decode(signature);
-    } on FormatException {
-      throw _denied('bad_signature', 'the owner signature does not verify');
-    }
-    if (!await tomSecretsCompositeVerify(
-      message.toBytes(),
-      sig,
-      keys.owner.publicKey,
-      'tsm-owner-request-v1',
-    )) {
+    final message = ownerRequestBytes(server, body, '$nonce', '$time');
+    final signed = await _ownerSignatures(message, envelope);
+    if (signed.isEmpty) {
       throw _denied('bad_signature', 'the owner signature does not verify');
     }
     final Map<String, Object?> request;
@@ -1230,24 +1245,250 @@ final class TomSecretsStoreService {
     } on Object {
       throw _malformed('body', 'the body is no JSON object');
     }
-    return switch (request['op']) {
-      'owner.client.create' => _ownerCreate(request),
-      'owner.client.update' => _ownerUpdate(request),
-      'owner.client.suspend' => _ownerSuspend(request),
-      'owner.client.remove' => _ownerRemove(request),
-      'owner.clients' => _ownerClients(),
-      'owner.realms' => _ownerRealms(request),
-      'owner.realm.map' => _ownerMap(request),
-      'owner.invite.create' => _inviteCreate(request),
-      'owner.invites' => _invites(request),
-      'owner.invite.revoke' => _inviteRevoke(request),
-      'owner.admission.import' => _admissionImport(request),
-      _ => throw TomSecretsStoreError(
+    // The time and nonce are checked once, at the proposal: a cosignature
+    // covers the same bytes and needs no envelope of its own.
+    _checkRequestTime(nonce, time);
+    final op = '${request['op']}';
+    if (tomSecretsOwnerReadRequests.contains(op) ||
+        signed.length >= keys.ownerSet.threshold) {
+      return _ownerApply(request);
+    }
+    if (!_ownerRequests.contains(op)) {
+      throw TomSecretsStoreError(
         400,
         'unsupported',
-        'no owner request ${request['op']}',
-        details: {'op': '${request['op']}'},
-      ),
+        'no owner request $op',
+        details: {'op': op},
+      );
+    }
+    final proposal = await proposals.add(
+      body: body,
+      nonce: '$nonce',
+      time: '$time',
+      signatures: signed,
+      now: _now,
+    );
+    tomLog.info(
+      'store: owner request $op proposed (${proposal.id}), '
+      '${signed.length} of ${keys.ownerSet.threshold} signatures',
+    );
+    return _proposalInfo(proposal, op: 'owner.proposal');
+  }
+
+  /// The owner requests that change something.
+  static const Set<String> _ownerRequests = {
+    'owner.client.create',
+    'owner.client.update',
+    'owner.client.suspend',
+    'owner.client.remove',
+    'owner.realm.map',
+    'owner.invite.create',
+    'owner.invite.revoke',
+    'owner.admission.import',
+    'owner.keys.set',
+  };
+
+  /// The bytes an owner signature covers: `lps(server) || lps(body) ||
+  /// lps(nonce) || lps(time)` (protocol.md 6.18).
+  static Uint8List ownerRequestBytes(
+    String server,
+    String body,
+    String nonce,
+    String time,
+  ) =>
+      (BytesBuilder()
+            ..add(tomSecretsLps(server))
+            ..add(tomSecretsLps(body))
+            ..add(tomSecretsLps(nonce))
+            ..add(tomSecretsLps(time)))
+          .toBytes();
+
+  /// The owner keys whose signatures in [envelope] verify over [message]:
+  /// fingerprint to signature. `signature` alone is tried under every key;
+  /// a key counts once.
+  Future<Map<String, String>> _ownerSignatures(
+    Uint8List message,
+    Map<String, Object?> envelope,
+  ) async {
+    final candidates = <({String? key, String signature})>[
+      if (envelope['signature'] case final String sig)
+        (key: null, signature: sig),
+      if (envelope['signatures'] case final List list)
+        for (final e in list)
+          if (e is Map && e['signature'] is String)
+            (key: e['key'] as String?, signature: e['signature']! as String),
+    ];
+    final verified = <String, String>{};
+    for (final c in candidates) {
+      final Uint8List sig;
+      try {
+        sig = base64.decode(c.signature);
+      } on FormatException {
+        continue;
+      }
+      for (final k in keys.ownerSet.keys) {
+        if (verified.containsKey(k.fingerprint)) continue;
+        if (c.key != null && c.key != k.fingerprint) continue;
+        if (await tomSecretsCompositeVerify(
+          message,
+          sig,
+          k.publicKey,
+          'tsm-owner-request-v1',
+        )) {
+          verified[k.fingerprint] = c.signature;
+          break;
+        }
+      }
+    }
+    return verified;
+  }
+
+  /// `owner.cosign {id, signature: {key, signature}}`: one more owner key's
+  /// signature over the proposal's bytes; the one that reaches the
+  /// threshold applies the request.
+  Future<Map<String, Object?>> _cosign(Map<String, Object?> envelope) async {
+    final id = envelope['id'];
+    final signature = envelope['signature'];
+    if (id is! String ||
+        signature is! Map ||
+        signature['key'] is! String ||
+        signature['signature'] is! String) {
+      throw _malformed(
+        'owner',
+        'id and signature {key, signature} are expected',
+      );
+    }
+    final proposal = await proposals.find(id, _now);
+    if (proposal == null) {
+      throw const TomSecretsStoreError(
+        404,
+        'not_found',
+        'no such proposal, or it expired',
+        reason: 'proposal',
+      );
+    }
+    final added = await _ownerSignatures(
+      ownerRequestBytes(server, proposal.body, proposal.nonce, proposal.time),
+      {
+        'signatures': [signature],
+      },
+    );
+    final fresh = {
+      for (final e in added.entries)
+        if (!proposal.signatures.containsKey(e.key)) e.key: e.value,
+    };
+    if (added.isEmpty) {
+      throw _denied('bad_signature', 'the signature does not verify');
+    }
+    if (fresh.isEmpty) {
+      throw _denied('signed', 'this owner key signed the proposal already');
+    }
+    final signatures = {...proposal.signatures, ...fresh};
+    final request = proposal.request;
+    if (signatures.length >= keys.ownerSet.threshold) {
+      await proposals.remove(proposal.id);
+      tomLog.info(
+        'store: owner request ${request['op']} (${proposal.id}) applied with '
+        '${signatures.length} signatures',
+      );
+      return _ownerApply(request);
+    }
+    final updated = TomSecretsOwnerProposal(
+      id: proposal.id,
+      body: proposal.body,
+      nonce: proposal.nonce,
+      time: proposal.time,
+      signatures: signatures,
+      proposedBy: proposal.proposedBy,
+      created: proposal.created,
+      expires: proposal.expires,
+    );
+    await proposals.update(updated);
+    return _proposalInfo(updated, op: 'owner.proposal');
+  }
+
+  Map<String, Object?> _proposalInfo(
+    TomSecretsOwnerProposal proposal, {
+    String? op,
+  }) => {
+    'op': ?op,
+    'id': proposal.id,
+    'body': proposal.body,
+    'request': proposal.request,
+    'nonce': proposal.nonce,
+    'time': proposal.time,
+    'signers': proposal.signatures.keys.toList(),
+    'signerLabels': [
+      for (final fp in proposal.signatures.keys)
+        keys.ownerSet.byFingerprint(fp)?.label,
+    ],
+    'needed': keys.ownerSet.threshold - proposal.signatures.length,
+    'threshold': keys.ownerSet.threshold,
+    'proposedBy': proposal.proposedBy,
+    'created': proposal.created.toUtc().toIso8601String(),
+    'expires': proposal.expires.toUtc().toIso8601String(),
+  };
+
+  Future<Map<String, Object?>> _ownerApply(Map<String, Object?> request) =>
+      switch (request['op']) {
+        'owner.client.create' => _ownerCreate(request),
+        'owner.client.update' => _ownerUpdate(request),
+        'owner.client.suspend' => _ownerSuspend(request),
+        'owner.client.remove' => _ownerRemove(request),
+        'owner.clients' => _ownerClients(),
+        'owner.realms' => _ownerRealms(request),
+        'owner.realm.map' => _ownerMap(request),
+        'owner.invite.create' => _inviteCreate(request),
+        'owner.invites' => _invites(request),
+        'owner.invite.revoke' => _inviteRevoke(request),
+        'owner.admission.import' => _admissionImport(request),
+        'owner.proposals' => _ownerProposals(),
+        'owner.keys.set' => _ownerKeysSet(request),
+        _ => throw TomSecretsStoreError(
+          400,
+          'unsupported',
+          'no owner request ${request['op']}',
+          details: {'op': '${request['op']}'},
+        ),
+      };
+
+  /// `owner.proposals {}`: the waiting owner requests, each with what it
+  /// does and who signed it.
+  Future<Map<String, Object?>> _ownerProposals() async => {
+    'op': 'owner.proposalList',
+    'owners': {
+      'keys': [for (final k in keys.ownerSet.keys) k.toJson()],
+      'threshold': keys.ownerSet.threshold,
+    },
+    'proposals': [
+      for (final proposal in await proposals.open(_now))
+        _proposalInfo(proposal),
+    ],
+  };
+
+  /// `owner.keys.set {keys, threshold}`: a new owner set (it met the old
+  /// threshold to get here); the waiting proposals are dropped.
+  Future<Map<String, Object?>> _ownerKeysSet(Map<String, Object?> r) async {
+    final TomSecretsOwnerSet set;
+    try {
+      set = TomSecretsOwnerSet.fromJson({
+        'keys': r['keys'],
+        'threshold': r['threshold'],
+      });
+    } on TomSecretsRelayConfigException catch (e) {
+      throw _malformed('keys', e.message);
+    }
+    await keys.setOwnerSet(set);
+    final dropped = await proposals.clear();
+    tomLog.info(
+      'store: owner set changed: ${set.keys.length} keys, threshold '
+      '${set.threshold}; $dropped waiting proposals dropped',
+    );
+    return {
+      'op': 'ok',
+      'keys': [for (final k in set.keys) k.toJson()],
+      'threshold': set.threshold,
+      'droppedProposals': dropped,
     };
   }
 
@@ -1267,21 +1508,44 @@ final class TomSecretsStoreService {
       RegExp(r'\.\d+'),
       '',
     );
-    final message = BytesBuilder()
-      ..add(tomSecretsLps(server))
-      ..add(tomSecretsLps(body))
-      ..add(tomSecretsLps(nonce))
-      ..add(tomSecretsLps(time));
     return {
       'op': 'owner.request',
       'body': body,
       'nonce': nonce,
       'time': time,
       'signature': base64.encode(
-        await owner.sign(message.toBytes(), 'tsm-owner-request-v1'),
+        await owner.sign(
+          ownerRequestBytes(server, body, nonce, time),
+          'tsm-owner-request-v1',
+        ),
       ),
     };
   }
+
+  /// **[D]** The cosignature of [proposal] (an entry of
+  /// `owner.proposalList`) by [owner]: the `owner.cosign` to post (K3).
+  static Future<Map<String, Object?>> cosignOwnerProposal(
+    TomSecretsCompositeKey owner,
+    String server,
+    Map<String, Object?> proposal,
+  ) async => {
+    'op': 'owner.cosign',
+    'id': proposal['id'],
+    'signature': {
+      'key': owner.fingerprint,
+      'signature': base64.encode(
+        await owner.sign(
+          ownerRequestBytes(
+            server,
+            proposal['body']! as String,
+            proposal['nonce']! as String,
+            proposal['time']! as String,
+          ),
+          'tsm-owner-request-v1',
+        ),
+      ),
+    },
+  };
 
   TomSecretsClientRecord _ownedClient(Object? id) {
     final c = id is String ? tenancy.clients[id] : null;

@@ -11,6 +11,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:tom_core_server/tom_core_server.dart';
+import 'package:tom_secrets_client/hardening.dart'
+    show tomSecretsHardenProcess, tomSecretsHardenServer;
 
 import 'config.dart';
 import 'relay_api.dart';
@@ -19,6 +21,25 @@ import 'store/github_realms.dart';
 import 'store/store_config.dart';
 import 'store/store_service.dart';
 import 'store/tunnel_client.dart';
+
+/// **[D]** The process hardening of a tsm server, as the secrets service
+/// applies it (`package:tom_secrets_client/hardening.dart`): no core dumps,
+/// not dumpable or attachable, private files, the memory locked where the
+/// memory-lock limit allows it, swap checked. Called by the executable
+/// before it reads any key; answers what it achieved and the warnings, for
+/// the log. Never throws.
+({Map<String, bool> achieved, List<String> warnings}) tomSecretsRelayHarden() {
+  final achieved = tomSecretsHardenProcess();
+  final server = tomSecretsHardenServer();
+  return (
+    achieved: achieved,
+    warnings: [
+      for (final e in achieved.entries)
+        if (!e.value) 'hardening: ${e.key} could not be set',
+      for (final w in server.warnings) 'hardening: ${w['message']}',
+    ],
+  );
+}
 
 /// The port a relay listens on when nothing else is configured.
 const int tomSecretsRelayDefaultPort = 47910;
@@ -54,24 +75,42 @@ class TomSecretsRelayServerConfiguration extends TomBaseServerConfiguration {
   /// relay this server keeps an outbound tunnel to (protocol.md 6.22).
   Map<String, dynamic> tunnel = {};
 
+  /// **[D]** The `keys:` section of the configuration file, as read: the
+  /// KMS the server's key files are wrapped by (`keys.kms`, protocol.md
+  /// 6.26, K4).
+  Map<String, dynamic> keys = {};
+
   /// The relay's settings (`relay:`); a test or a program may replace them.
   TomSecretsRelayConfig relaySettings = const TomSecretsRelayConfig();
 
   /// **[D]** The store's settings (`store:`, `owner:`, `storage:`).
   TomSecretsStoreConfig storeSettings = const TomSecretsStoreConfig();
 
+  /// The relay's own sections of the configuration file.
+  static const Set<String> relaySections = {
+    'relay',
+    'store',
+    'owner',
+    'storage',
+    'tunnel',
+    'keys',
+  };
+
   @override
   void setValues(Map<String, dynamic> values) {
-    tomReflectionInfo.setValues<TomSecretsRelayServerConfiguration>(
-      this,
-      values,
-    );
+    // A section whose entries are all commented out (`storage:` above
+    // `# directory: ...`) reads as null: it means its defaults.
+    tomReflectionInfo.setValues<TomSecretsRelayServerConfiguration>(this, {
+      for (final e in values.entries)
+        if (!(e.value == null && relaySections.contains(e.key))) e.key: e.value,
+    });
     relaySettings = TomSecretsRelayConfig.fromMap(relay);
     storeSettings = TomSecretsStoreConfig.fromMaps(
       store: store,
       owner: owner,
       storage: storage,
       tunnel: tunnel,
+      keys: keys,
     );
   }
 }
@@ -112,6 +151,7 @@ final class TomSecretsRelayApp {
     TomSecretsRelayServerConfiguration configuration, {
     DateTime Function()? clock,
     TomSecretsGitHubClientFactory github = tomSecretsGitHubClient,
+    Map<String, String>? environment,
   }) async {
     final settings = configuration.relaySettings;
     final storeSettings = configuration.storeSettings;
@@ -124,6 +164,7 @@ final class TomSecretsRelayApp {
             clock: clock,
             publicUrl: settings.publicUrl,
             warn: tomLog.warn,
+            environment: environment,
           )
         : null;
     final state = TomSecretsRelayState(settings, clock: clock, store: store);

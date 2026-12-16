@@ -33,6 +33,9 @@ Future<void> main(List<String> args) async {
   final health = args.isNotEmpty && args.first == 'health';
   if (health) args = args.sublist(1);
   final owner = args.isNotEmpty && tomSecretsOwnerCommands.contains(args.first);
+  // Before any key is read (the server's, or the owner tool's): no core
+  // dumps, no debugger, the memory locked where allowed (protocol.md 6.26).
+  final hardening = health ? null : tomSecretsRelayHarden();
   initializeReflection();
   tomSecretsRelayInitialize(configFile: tomSecretsRelayConfigFile(args));
   final configuration = TomSecretsRelayServerConfiguration(
@@ -53,5 +56,9 @@ Future<void> main(List<String> args) async {
     exit(code);
   }
   tomLog.setLogLevelByName(configuration.logLevel);
+  if (hardening != null) {
+    tomLog.info('relay: hardening ${hardening.achieved}');
+    hardening.warnings.forEach(tomLog.warn);
+  }
   await TomSecretsRelayApp.start(configuration);
 }

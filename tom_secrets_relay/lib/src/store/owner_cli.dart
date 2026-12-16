@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// **[D]** The owner's command line on the server's host (protocol.md
-/// 6.18): `tom_secrets_relay owner show`, `clients create|list|policy|
-/// suspend|remove`, `realms list|map-path`, `invitations`. Each request is
-/// signed with the owner key kept in the store's directory and sent to the
-/// running server; `owner show` and `health` read the directory itself.
+/// 6.18, 6.26): `tom_secrets_relay owner show|keygen|keys set|proposals|
+/// sign|propose`, `clients create|list|policy|suspend|remove`, `realms
+/// list|map-path`, `invitations`, `keys wrap`. Each request is signed with
+/// the owner key kept in the store's directory or a signer's own
+/// (`key=<file>`) and sent to the running server (or `server=<url>`); with
+/// several owner keys a change waits as a proposal for the others'
+/// signatures (`owner sign`). `owner show` and `health` read the directory
+/// itself.
 library;
 
 import 'dart:convert';
@@ -14,6 +18,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../relay_app.dart';
+import '../config.dart' show TomSecretsRelayConfigException;
+import 'key_wrap.dart';
 import 'object_storage.dart';
 import 'secret_store.dart';
 import 'server_keys.dart';
@@ -27,6 +33,7 @@ const Set<String> tomSecretsOwnerCommands = {
   'realms',
   'invitations',
   'storage',
+  'keys',
 };
 
 /// The arguments of [args] the server's configuration reads (`config=`,
@@ -60,24 +67,39 @@ String? tomSecretsStoreHealthLine(String directory) {
       '${tenancy.realms.length} realms';
 }
 
+/// The options of every owner command that are not the request's:
+/// `key=` (the owner key file to sign with), `server=` (another server's
+/// address).
+const Set<String> tomSecretsOwnerGlobalOptions = {'key', 'server'};
+
 /// Runs the owner command [args] (the command first) with
 /// [configuration]; answers the exit code.
+///
+/// Requests are signed with the owner key kept in the store's directory,
+/// or the owner key file `key=<file>` names (a signer's own key, K3); they
+/// go to the running server on its configured host and port, or to
+/// `server=<url>`. The server's environment ([environment], default the
+/// process's) gives the cloud identity a wrapped key needs (K4).
 Future<int> tomSecretsOwnerCommand(
   List<String> args,
   TomSecretsRelayServerConfiguration configuration, {
   StringSink? out,
   StringSink? err,
   HttpClient Function()? http,
+  Map<String, String>? environment,
 }) async {
   out ??= stdout;
   err ??= stderr;
+  final env = environment ?? Platform.environment;
   final words = [
     for (final a in args)
-      if (!a.contains('=')) a,
+      if (!a.contains('=') || a.startsWith('--')) a,
   ];
   final options = {
     for (final a in args)
-      if (a.contains('=') && !tomSecretsConfigurationArgs([a]).contains(a))
+      if (a.contains('=') &&
+          !a.startsWith('--') &&
+          !tomSecretsConfigurationArgs([a]).contains(a))
         a.substring(0, a.indexOf('=')): a.substring(a.indexOf('=') + 1),
   };
   final directory = tomSecretsStoreDirectoryOf(configuration);
@@ -86,14 +108,100 @@ Future<int> tomSecretsOwnerCommand(
     err.writeln(_usage);
     return 64;
   }
-  if (words.first == 'owner') {
-    if (words.length < 2 || words[1] != 'show') {
-      err.writeln(_usage);
-      return 64;
+  final kms = configuration.storeSettings.kms;
+  TomSecretsKeyWrapper? wrapper() =>
+      kms == null ? null : TomSecretsKeyWrapper.of(kms, env);
+  final cli = _OwnerCli(
+    configuration: configuration,
+    keysDir: keysDir,
+    options: options,
+    words: words,
+    out: out,
+    err: err,
+    http: http ?? HttpClient.new,
+    wrapper: wrapper,
+  );
+  try {
+    switch (words) {
+      case ['owner', 'show']:
+        return await cli.show();
+      case ['owner', 'keygen', final file]:
+        return await cli.keygen(file);
+      case ['owner', 'proposals']:
+        return await cli.send({'op': 'owner.proposals'});
+      case ['owner', 'sign', final id, ...]:
+        return await cli.sign(id);
+      case ['owner', 'keys', 'set', ...]:
+        return await cli.send(_keysSet(options));
+      case ['owner', 'propose', ...final rest] when rest.isNotEmpty:
+        return await cli.send(_request(rest, options));
+      case ['owner', ...]:
+        err.writeln(_usage);
+        return 64;
+      case ['storage', ...]:
+        return await _objectKeys(
+          words,
+          directory,
+          keysDir,
+          configuration,
+          out,
+          err,
+        );
+      case ['keys', 'wrap', ...]:
+        return await cli.wrap(env);
     }
+    return await cli.send(_request(words, options));
+  } on FormatException catch (e) {
+    err
+      ..writeln(e.message)
+      ..writeln(_usage);
+    return 64;
+  } on TomSecretsKeyWrapException catch (e) {
+    err.writeln('$e');
+    return 78;
+  } on TomSecretsServerKeyException catch (e) {
+    err.writeln('$e');
+    return 78;
+  } on TomSecretsRelayConfigException catch (e) {
+    err.writeln('${e.key}: ${e.message}');
+    return 78;
+  }
+}
+
+/// One run of the owner command line.
+final class _OwnerCli {
+  _OwnerCli({
+    required this.configuration,
+    required this.keysDir,
+    required this.options,
+    required this.words,
+    required this.out,
+    required this.err,
+    required this.http,
+    required this.wrapper,
+  });
+
+  final TomSecretsRelayServerConfiguration configuration;
+  final String keysDir;
+  final Map<String, String> options;
+  final List<String> words;
+  final StringSink out;
+  final StringSink err;
+  final HttpClient Function() http;
+  final TomSecretsKeyWrapper? Function() wrapper;
+
+  Uri get _base => options['server'] != null
+      ? Uri.parse(options['server']!)
+      : tomSecretsRelayHealthUrl(configuration).replace(path: '/');
+
+  /// `owner show`: the identity key, the owner key held here, the owner
+  /// set.
+  Future<int> show() async {
     final keys = await TomSecretsServerKeys.load(
       keysDir,
       ownerPublicKey: configuration.storeSettings.ownerPublicKey,
+      ownerKeys: configuration.storeSettings.ownerKeys,
+      wrapper: wrapper(),
     );
     out
       ..writeln(
@@ -103,54 +211,189 @@ Future<int> tomSecretsOwnerCommand(
       ..writeln(
         'owner     ${keys.owner.fingerprint}\n'
         '          ${keys.owner.words}'
-        '${keys.owner.canSign ? '' : '\n          (public key only: owner.publicKey)'}',
+        '${keys.owner.canSign ? '' : '\n          (public key only: the owner key is held elsewhere)'}',
       )
-      ..writeln('owner key ${base64.encode(keys.owner.publicKey)}');
+      ..writeln('owner key ${base64.encode(keys.owner.publicKey)}')
+      ..writeln(
+        'owners    ${keys.ownerSet.threshold} of '
+        '${keys.ownerSet.keys.length}:',
+      );
+    for (final k in keys.ownerSet.keys) {
+      out.writeln('          ${k.label}  ${k.fingerprint}');
+    }
+    if (keys.wrapper case final w?) {
+      out.writeln('keys      wrapped by ${w.config.name}');
+    }
     keys.dispose();
     return 0;
   }
-  if (words.first == 'storage') {
-    return _objectKeys(words, directory, keysDir, configuration, out, err);
+
+  /// `owner keygen <file>`: a new owner key on this machine, its public
+  /// key printed for the server's owner set.
+  Future<int> keygen(String file) async {
+    final key = await TomSecretsServerKeys.makeKeyFile(file);
+    out
+      ..writeln('owner key written to $file (readable by you only)')
+      ..writeln('fingerprint ${key.fingerprint}')
+      ..writeln('words       ${key.words}')
+      ..writeln('public key  ${base64.encode(key.publicKey)}');
+    key.dispose();
+    return 0;
   }
-  final Map<String, Object?> request;
-  try {
-    request = _request(words, options);
-  } on FormatException catch (e) {
-    err
-      ..writeln(e.message)
-      ..writeln(_usage);
-    return 64;
+
+  /// The key requests are signed with: `key=<file>`, else the owner key
+  /// kept in the store's directory.
+  Future<TomSecretsCompositeKey?> _signer() async {
+    final file = options['key'];
+    if (file != null) return TomSecretsServerKeys.readKeyFile(file);
+    return TomSecretsServerKeys.loadOwner(keysDir, wrapper: wrapper());
   }
-  final owner = await TomSecretsServerKeys.loadOwner(keysDir);
-  if (owner == null) {
-    err.writeln(
-      'no owner key in $keysDir: sign owner requests where the owner key is '
-      'kept (owner.publicKey names a key held elsewhere)',
-    );
-    return 77;
+
+  /// The server's identity fingerprint: from its keys here, or from
+  /// `GET /v1/identity` of `server=` (its words printed to compare).
+  Future<String> _server() async {
+    if (options['server'] == null) {
+      final keys = await TomSecretsServerKeys.load(
+        keysDir,
+        ownerPublicKey: configuration.storeSettings.ownerPublicKey,
+        ownerKeys: configuration.storeSettings.ownerKeys,
+        wrapper: wrapper(),
+      );
+      final fp = keys.identity.fingerprint;
+      keys.dispose();
+      return fp;
+    }
+    final json = await _get('/v1/identity');
+    err.writeln('server ${json['fingerprint']}\n       ${json['words']}');
+    return json['fingerprint']! as String;
   }
-  final identity = await TomSecretsServerKeys.load(keysDir);
-  final server = identity.identity.fingerprint;
-  final envelope = await TomSecretsStoreService.signOwnerRequest(
-    owner,
-    server,
-    request,
-  );
-  identity.dispose();
-  owner.dispose();
-  final url = tomSecretsRelayHealthUrl(
-    configuration,
-  ).replace(path: '/v1/owner');
-  final client = (http ?? HttpClient.new)();
-  try {
-    final req = await client.postUrl(url);
-    req.headers.contentType = ContentType.json;
-    req.write(jsonEncode(envelope));
-    final res = await req.close();
-    final body = await utf8.decodeStream(res);
-    final json = jsonDecode(body);
-    if (res.statusCode == 200 && json is Map) {
+
+  Future<Map<String, Object?>> _get(String path) async {
+    final client = http();
+    try {
+      final req = await client.getUrl(_base.replace(path: path));
+      final res = await req.close();
+      return (jsonDecode(await utf8.decodeStream(res)) as Map)
+          .cast<String, Object?>();
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<({int status, Object? json})> _post(Object envelope) async {
+    final client = http();
+    try {
+      final req = await client.postUrl(_base.replace(path: '/v1/owner'));
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode(envelope));
+      final res = await req.close();
+      return (
+        status: res.statusCode,
+        json: jsonDecode(await utf8.decodeStream(res)),
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Signs [request] and sends it; prints the answer.
+  Future<int> send(Map<String, Object?> request) async {
+    final owner = await _signer();
+    if (owner == null) {
+      err.writeln(
+        'no owner key in $keysDir: sign with your own owner key file '
+        '(key=<file>), or where the owner key is kept',
+      );
+      return 77;
+    }
+    try {
+      final envelope = await TomSecretsStoreService.signOwnerRequest(
+        owner,
+        await _server(),
+        request,
+      );
+      return _answer(await _post(envelope));
+    } on SocketException catch (e) {
+      err.writeln('the server at $_base: $e');
+      return 1;
+    } finally {
+      owner.dispose();
+    }
+  }
+
+  /// `owner sign <id> [--yes]`: shows what proposal [id] does; with
+  /// `--yes` adds this owner key's signature.
+  Future<int> sign(String id) async {
+    final owner = await _signer();
+    if (owner == null) {
+      err.writeln('no owner key to sign with: key=<file>');
+      return 77;
+    }
+    try {
+      final server = await _server();
+      final list = await _post(
+        await TomSecretsStoreService.signOwnerRequest(owner, server, {
+          'op': 'owner.proposals',
+        }),
+      );
+      final proposals = list.json is Map
+          ? ((list.json! as Map)['proposals'] as List? ?? const [])
+          : const [];
+      final proposal = proposals
+          .whereType<Map>()
+          .where((e) => e['id'] == id)
+          .firstOrNull
+          ?.cast<String, Object?>();
+      if (proposal == null) {
+        err.writeln('no proposal $id (it was applied, dropped or expired)');
+        return 1;
+      }
+      out.write(_describeProposal(proposal));
+      if (!words.contains('--yes')) {
+        out.writeln('not signed: run again with --yes to sign it');
+        return 2;
+      }
+      return _answer(
+        await _post(
+          await TomSecretsStoreService.cosignOwnerProposal(
+            owner,
+            server,
+            proposal,
+          ),
+        ),
+      );
+    } on SocketException catch (e) {
+      err.writeln('the server at $_base: $e');
+      return 1;
+    } finally {
+      owner.dispose();
+    }
+  }
+
+  int _answer(({int status, Object? json}) r) {
+    final json = r.json;
+    if (r.status == 200 && json is Map) {
       final answer = json.cast<String, Object?>();
+      if (answer['op'] == 'owner.proposal') {
+        out
+          ..write(_describeProposal(answer))
+          ..writeln(
+            'It waits for ${answer['needed']} more signature(s) until '
+            '${answer['expires']}: each other owner runs',
+          )
+          ..writeln('   tom_secrets_relay owner sign ${answer['id']} --yes');
+        return 0;
+      }
+      if (answer['op'] == 'owner.proposalList') {
+        final list = (answer['proposals'] as List? ?? const []).cast<Map>();
+        if (list.isEmpty) out.writeln('no proposals waiting');
+        for (final e in list) {
+          out
+            ..write(_describeProposal(e.cast<String, Object?>()))
+            ..writeln();
+        }
+        return 0;
+      }
       final written = _writeFiles(answer, words);
       final shown = _showInvitations(answer, written);
       if (shown != null) {
@@ -159,13 +402,93 @@ Future<int> tomSecretsOwnerCommand(
       }
     }
     out.writeln(const JsonEncoder.withIndent('  ').convert(json));
-    return res.statusCode == 200 ? 0 : 1;
-  } on Object catch (e) {
-    err.writeln('the server at $url: $e');
-    return 1;
-  } finally {
-    client.close(force: true);
+    return r.status == 200 ? 0 : 1;
   }
+
+  /// `keys wrap --kms <provider>:<key id>` (K4): the key files of this
+  /// server wrapped by the KMS, with the cloud identity [env] describes.
+  Future<int> wrap(Map<String, String> env) async {
+    final at = words.indexOf('--kms');
+    if (at < 0 || at + 1 >= words.length) {
+      throw const FormatException('--kms <provider>:<key id> is missing');
+    }
+    final parsed = TomSecretsKmsConfig.parse(words[at + 1], path: '--kms');
+    final configured = configuration.storeSettings.kms;
+    final config = TomSecretsKmsConfig(
+      provider: parsed.provider,
+      keyId: parsed.keyId,
+      region: configured?.name == parsed.name ? configured!.region : null,
+      endpoint: configured?.name == parsed.name ? configured!.endpoint : null,
+      algorithm: configured?.name == parsed.name ? configured!.algorithm : null,
+    );
+    final written = await TomSecretsServerKeys.wrapKeyFiles(
+      keysDir,
+      TomSecretsKeyWrapper.of(config, env),
+    );
+    if (written.isEmpty) {
+      out.writeln('nothing to wrap: the key files are wrapped already');
+    } else {
+      for (final f in written) {
+        out.writeln('wrapped by ${config.name}: $f');
+      }
+    }
+    out
+      ..writeln()
+      ..writeln('Set in the server\'s configuration, then restart it:')
+      ..writeln('keys:')
+      ..writeln('  kms: ${config.name}');
+    return 0;
+  }
+}
+
+/// What a proposal does, for the signers.
+String _describeProposal(Map<String, Object?> p) {
+  final request = p['request'];
+  final keys = (p['signers'] as List? ?? const []).cast<Object?>();
+  final labels = (p['signerLabels'] as List? ?? const []).cast<Object?>();
+  final signers = [
+    for (var i = 0; i < keys.length; i++)
+      i < labels.length && labels[i] != null
+          ? '${labels[i]} (${'${keys[i]}'.substring(0, 16)})'
+          : '${keys[i]}',
+  ].join(', ');
+  return 'proposal ${p['id']} (proposed ${p['created']}, expires '
+      '${p['expires']})\n'
+      '  ${p['threshold'] == null ? '' : '${p['needed']} of ${p['threshold']} signatures still needed, '}'
+      'signed by: $signers\n'
+      '  request:\n'
+      '${const JsonEncoder.withIndent('  ').convert(request).split('\n').map((l) => '    $l').join('\n')}\n';
+}
+
+/// `owner keys set threshold=<n> <label>=<public key> ...`: each public key
+/// as base64, or a file holding it (an owner key file or a `.pub`).
+Map<String, Object?> _keysSet(Map<String, String> options) {
+  final threshold = int.tryParse(options['threshold'] ?? '');
+  if (threshold == null) {
+    throw const FormatException('threshold=<n> is missing');
+  }
+  final keys = <Map<String, Object?>>[];
+  for (final e in options.entries) {
+    if (e.key == 'threshold' || tomSecretsOwnerGlobalOptions.contains(e.key)) {
+      continue;
+    }
+    var value = e.value;
+    final file = File(value);
+    if (file.existsSync()) {
+      final text = file.readAsStringSync().trim();
+      try {
+        final json = jsonDecode(text);
+        value = json is Map ? '${json['publicKey']}' : text;
+      } on FormatException {
+        value = text;
+      }
+    }
+    keys.add({'label': e.key, 'publicKey': value});
+  }
+  if (keys.isEmpty) {
+    throw const FormatException('<label>=<public key> owner keys are missing');
+  }
+  return {'op': 'owner.keys.set', 'keys': keys, 'threshold': threshold};
 }
 
 /// `storage object-keys [--access-key-id-env VAR] [--secret-env VAR]`:
@@ -455,6 +778,12 @@ String? _showInvitations(Map<String, Object?> answer, String? written) {
 
 const String _usage = '''
 tom_secrets_relay owner show
+tom_secrets_relay owner keygen <file>        (a signer's own owner key)
+tom_secrets_relay owner keys set threshold=<n> <label>=<public key|file> ...
+tom_secrets_relay owner proposals
+tom_secrets_relay owner sign <proposal id> [--yes] [--file] [--out <folder>]
+tom_secrets_relay owner propose <any request below>
+tom_secrets_relay keys wrap --kms aws:<key>|gcp:<key name>|azure:<key URL>
 tom_secrets_relay clients create <client> [name=<name>] [maxRealms=<n>]
     [storageKinds=local,github,object] [quotaBytes=<n>] [keepVersions=<n>]
     [adminDevice=<device> adminKey=<approver key JSON file>]
@@ -473,5 +802,7 @@ tom_secrets_relay invitations revoke <invitation>
 tom_secrets_relay storage object-keys [--access-key-id-env <VAR>]
     [--secret-env <VAR>]   (default TSM_OBJECT_ACCESS_KEY_ID,
     TSM_OBJECT_SECRET_ACCESS_KEY; read at the server's next start)
-(each with [config=<file>] as the server's; owner requests go to the
-running server on its configured host and port)''';
+(each with [config=<file>] as the server's, [key=<owner key file>] to sign
+with another owner key, [server=<url>] to reach another server; owner
+requests go to the running server on its configured host and port; with
+several owner keys a change waits as a proposal until enough sign it)''';
