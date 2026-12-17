@@ -20,9 +20,10 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:path/path.dart' as p;
+import 'package:tom_crypto/tom_crypto.dart' show TomHkdf;
 import 'package:tom_pqc/tom_pqc.dart';
 import 'package:tom_secrets_age/tom_secrets_age.dart'
-    show TomSecretsServerLinkKey, tomSecretsHkdf, tomSecretsServerKeyStatement;
+    show TomSecretsServerLinkKey, tomSecretsServerKeyStatement;
 import 'package:tom_secrets_client/admin.dart' show tomSecretsIdentityWords;
 
 import 'key_wrap.dart';
@@ -95,7 +96,7 @@ final class TomSecretsCompositeKey {
       throw StateError('this server holds only the public key');
     }
     return Uint8List.fromList(
-      tomSecretsHkdf(
+      TomHkdf.sha256.derive(
         secret.extractBytes(),
         salt: const [],
         info: utf8.encode(info),

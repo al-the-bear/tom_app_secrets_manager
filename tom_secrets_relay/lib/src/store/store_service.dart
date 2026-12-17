@@ -20,8 +20,10 @@ import 'package:tom_core_server/tom_core_server.dart'
     show TomAuditAction, TomAuditOutcome, TomS3BlobStore, tomLog;
 import 'package:tom_core_storage/tom_core_storage.dart' show TomStorage;
 import 'package:tom_pqc/tom_pqc.dart' show MlKem768X25519;
+import 'package:tom_crypto/tom_crypto.dart' show tomConstantTimeBytesEquals;
 import 'package:tom_secrets_age/tom_secrets_age.dart';
 import 'package:tom_secrets_client/admin.dart' show tomSecretsIdentityWordList;
+import 'package:tom_secure_link/tom_secure_link.dart' show tomHmacSha256, tomLps;
 
 import '../config.dart' show TomSecretsRelayConfigException;
 import 'github_realms.dart';
@@ -180,9 +182,9 @@ final class TomSecretsStoreSession {
       final mac = base64Url.decode(
         base64Url.normalize(token.substring(dot + 1)),
       );
-      if (!tomSecretsConstantTimeEqual(
+      if (!tomConstantTimeBytesEquals(
         mac,
-        tomSecretsHmacSha256(key, [..._tokenLabel, ...body]),
+        tomHmacSha256(key, [..._tokenLabel, ...body]),
       )) {
         return null;
       }
@@ -238,7 +240,7 @@ final class TomSecretsStoreSession {
         'n': nonce,
       }),
     );
-    final mac = tomSecretsHmacSha256(key, [..._tokenLabel, ...body]);
+    final mac = tomHmacSha256(key, [..._tokenLabel, ...body]);
     String b64(List<int> b) => base64Url.encode(b).replaceAll('=', '');
     return '${b64(body)}.${b64(mac)}';
   }
@@ -556,8 +558,8 @@ final class TomSecretsStoreService {
     final message = BytesBuilder()
       ..add(client)
       ..add(base64.decode(nonce))
-      ..add(tomSecretsLps(time))
-      ..add(tomSecretsLps(address));
+      ..add(tomLps(time))
+      ..add(tomLps(address));
     return {
       'op': 'store.challenged',
       'address': address,
@@ -2109,10 +2111,10 @@ final class TomSecretsStoreService {
     String time,
   ) =>
       (BytesBuilder()
-            ..add(tomSecretsLps(server))
-            ..add(tomSecretsLps(body))
-            ..add(tomSecretsLps(nonce))
-            ..add(tomSecretsLps(time)))
+            ..add(tomLps(server))
+            ..add(tomLps(body))
+            ..add(tomLps(nonce))
+            ..add(tomLps(time)))
           .toBytes();
 
   /// The owner keys whose signatures in [envelope] verify over [message]:
@@ -2994,7 +2996,7 @@ final class TomSecretsStoreService {
       answer,
     );
     answer['mac'] = base64.encode(
-      tomSecretsHmacSha256(base64.decode(key), bytes),
+      tomHmacSha256(base64.decode(key), bytes),
     );
     answer['signature'] = base64.encode(
       await keys.identity.sign(bytes, tomSecretsAdmissionAnswerLabel),

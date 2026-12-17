@@ -23,17 +23,9 @@ import 'package:tom_core_storage/settings.dart'
 import 'package:tom_secrets_client/admin.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show
-        TomSecretsAdminLink,
-        TomSecretsFirstRun,
-        TomSecretsLinkException,
-        TomSecretsLinkKey,
-        TomSecretsLinkPublicKey,
-        TomSecretsPairingCode,
-        TomSecretsPairingException,
-        TomSecretsPairingFailure,
-        TomSecretsPqcIdentityCrypto,
-        tomSecretsReceiveRemoteAdminPairingAt;
+        TomSecretsAdminLink, TomSecretsFirstRun, TomSecretsLinkException, TomSecretsPairingCode, TomSecretsPairingException, TomSecretsPairingFailure, TomSecretsPqcIdentityCrypto, tomSecretsReceiveRemoteAdminPairingAt;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
+import 'package:tom_secure_link/tom_secure_link.dart' show TomLinkKey, TomLinkPublicKey;
 
 import 'service_host.dart'
     show TomSecretsAdminClientChannel, tomSecretsAppClient;
@@ -67,7 +59,7 @@ final class TomSecretsRemoteServiceRecord {
         ),
         device: json['device'] as String,
         identityKey: identityKey,
-        linkKey: TomSecretsLinkPublicKey.fromJson(
+        linkKey: TomLinkPublicKey.fromJson(
           (json['linkKey'] as Map).cast(),
         ),
       );
@@ -86,7 +78,7 @@ final class TomSecretsRemoteServiceRecord {
   final Uint8List identityKey;
 
   /// The service's public admin link key.
-  final TomSecretsLinkPublicKey linkKey;
+  final TomLinkPublicKey linkKey;
 
   /// Its preferences entry.
   Map<String, Object?> toJson() => {
@@ -135,7 +127,7 @@ final class TomSecretsDesktopRemoteServices
   final String device;
 
   final DateTime Function() _clock;
-  TomSecretsLinkKey? _linkKey;
+  TomLinkKey? _linkKey;
 
   /// The records.
   List<TomSecretsRemoteServiceRecord> get records {
@@ -164,7 +156,7 @@ final class TomSecretsDesktopRemoteServices
 
   /// This app device's admin link key, made and kept at the first pairing;
   /// null when the keychain does not answer.
-  Future<TomSecretsLinkKey?> linkKey({bool create = false}) async {
+  Future<TomLinkKey?> linkKey({bool create = false}) async {
     final known = _linkKey;
     if (known != null) return known;
     final store = await keychain();
@@ -193,7 +185,7 @@ final class TomSecretsDesktopRemoteServices
         }),
       );
     }
-    return _linkKey = await TomSecretsLinkKey.fromSeeds(x25519, mlKem);
+    return _linkKey = await TomLinkKey.fromSeeds(x25519, mlKem);
   }
 
   @override
