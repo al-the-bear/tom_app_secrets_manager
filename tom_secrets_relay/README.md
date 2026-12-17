@@ -5,7 +5,10 @@ application that carries a pairing, an approval link or a share between
 devices that do not reach each other on the network or over the VPN. It
 sees only ciphertext: the pairing's and the link's own handshakes run inside
 its channels, and a mailbox item is an `age` package. It imports no vault
-format.
+format. The relay itself — the nameplates and channels, the mailbox and
+its recipient proofs, the tunnels — is the framework's `tom_core_relay`,
+given tsm's recipient proof (the proof text encrypted with `age` to the
+member key) and its check of a server's signed tunnel registration.
 
 **[D]** It is also the **tsm server**, a store that keeps vaults for
 clients (protocol.md 6.16 to 6.18): clients with policies, realms with

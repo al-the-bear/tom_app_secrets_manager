@@ -7,6 +7,9 @@
 /// relay has its default here; the configuration names only what differs.
 library;
 
+import 'package:tom_core_relay/tom_core_relay.dart'
+    show TomRelayConfig, TomRelayMode;
+
 /// Who may put mailbox items and open approval links.
 enum TomSecretsRelayMode {
   /// Anyone, limited per address and per recipient.
@@ -74,6 +77,45 @@ final class TomSecretsRelayConfig {
     this.proofLifetime = const Duration(minutes: 5),
     this.expiryInterval = const Duration(minutes: 10),
   });
+
+  /// These settings as `tom_core_relay`'s (the same keys): what its
+  /// rendezvous, mailbox and proofs read.
+  TomRelayConfig toRelayConfig() => TomRelayConfig(
+    mode: TomRelayMode.values.byName(mode.name),
+    tokens: tokens,
+    deny: deny,
+    allow: allow,
+    trustedProxies: trustedProxies,
+    storageDirectory: storageDirectory,
+    publicUrl: publicUrl,
+    requestsPerSecond: requestsPerSecond,
+    requestsPerMinute: requestsPerMinute,
+    requestsPerDay: requestsPerDay,
+    blockDurations: blockDurations,
+    blockMemory: blockMemory,
+    nameplatesPerHour: nameplatesPerHour,
+    pairJoinsPerHour: pairJoinsPerHour,
+    nameplateLifetime: nameplateLifetime,
+    pairingFrameBytes: pairingFrameBytes,
+    pairingChannelBytes: pairingChannelBytes,
+    linksPerToken: linksPerToken,
+    linkOpensPerHour: linkOpensPerHour,
+    tunnelOpensPerHour: tunnelOpensPerHour,
+    tunnelStreamsPerServer: tunnelStreamsPerServer,
+    linkFrameBytes: linkFrameBytes,
+    linkAloneTimeout: linkAloneTimeout,
+    keepaliveInterval: keepaliveInterval,
+    putsPerHour: putsPerHour,
+    itemBytes: itemBytes,
+    itemsPerRecipient: itemsPerRecipient,
+    bytesPerRecipient: bytesPerRecipient,
+    itemsPerSender: itemsPerSender,
+    bytesPerSender: bytesPerSender,
+    maxExpiry: maxExpiry,
+    challengesPerHour: challengesPerHour,
+    proofLifetime: proofLifetime,
+    expiryInterval: expiryInterval,
+  );
 
   /// The settings of the `relay` section [map] (null: every default).
   /// Throws [TomSecretsRelayConfigException] for a value that cannot be

@@ -34,23 +34,19 @@ void main() {
         if (m is TomWebSocketEndpoint) sockets.add(m.uri);
       }
     }
-    expect(http, hasLength(14));
-    expect(
-      http,
-      containsAll([
-        'POST /pair',
-        'POST /store/ops',
-        'PUT /store/blobs/{client}/{realm}/{blob}',
-        'POST /owner',
-      ]),
-    );
-    expect(sockets, {
-      '/pair/{nameplate}',
-      '/link/{linkId}',
-      '/tunnel/{server}',
-      '/tunnel/{server}/serve',
-      '/invite/{invitation}',
-    });
+    // The relay's endpoints (nameplates, channels, mailbox, tunnels) are
+    // tom_core_relay's TomRelayService, served beside these.
+    expect(http, [
+      'GET /identity',
+      'GET /store/challenge',
+      'POST /store/session',
+      'POST /store/ops',
+      'PUT /store/blobs/{client}/{realm}/{blob}',
+      'GET /store/blobs/{client}/{realm}/{blob}',
+      'POST /owner',
+      'GET /server-key',
+    ]);
+    expect(sockets, {'/invite/{invitation}'});
   });
 
   test('the configuration sets its own sections by reflection, a section '

@@ -24,11 +24,12 @@ library;
 import 'dart:convert';
 
 import 'package:shelf/shelf.dart';
+import 'package:tom_core_relay/tom_core_relay.dart' show TomRelayRoles;
 import 'package:tom_core_server/tom_core_server.dart';
 import 'package:tom_secrets_relay_api/tom_secrets_relay_api.dart';
 
 import 'config.dart';
-import 'mailbox.dart' show tomSecretsRelayIsRecipient;
+import 'relay_proofs.dart' show tomSecretsRelayIsRecipient;
 import 'relay_state.dart';
 import 'store/store_database.dart' show tomSecretsTenantIdOf;
 import 'store/store_service.dart';
@@ -221,13 +222,11 @@ final class TomSecretsInstanceTokenAuthenticator
     }
     final token = state.tokenOf(request);
     if (token != null) {
-      return _authenticated('instance:$token', const [
-        TomSecretsRelayRoles.instance,
-      ]);
+      return _authenticated('instance:$token', const [TomRelayRoles.instance]);
     }
     if (state.config.mode == TomSecretsRelayMode.open) {
       return _authenticated('address:${state.addressOf(request)}', const [
-        TomSecretsRelayRoles.instance,
+        TomRelayRoles.instance,
       ]);
     }
     return _relayRefusal(
@@ -287,7 +286,7 @@ final class TomSecretsRecipientProofAuthenticator
       );
     }
     return _authenticated('recipient:$recipient', const [
-      TomSecretsRelayRoles.recipient,
+      TomRelayRoles.recipient,
     ]);
   }
 

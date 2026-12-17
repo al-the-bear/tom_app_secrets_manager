@@ -15,6 +15,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:tom_core_relay/tom_core_relay.dart' show TomRelayClose, tomRelayTicketLetters;
 import 'package:tom_core_server/tom_core_server.dart';
 import 'package:tom_secrets_age/tom_secrets_age.dart';
 import 'package:tom_secrets_relay/tom_secrets_relay.dart';
@@ -72,7 +73,7 @@ void main() {
       inInclusiveRange(9, 10),
     );
     // What a connection names: the nameplate and its join ticket.
-    expect(json['ticket'], matches('^[$tomSecretsRelayTicketLetters]{4}\$'));
+    expect(json['ticket'], matches('^[$tomRelayTicketLetters]{4}\$'));
     return '${json['nameplate']}${json['ticket']}';
   }
 
@@ -124,7 +125,7 @@ void main() {
       // The host leaving closes the joiner and releases the nameplate.
       await host.sink.close(status.normalClosure);
       expect(await atJoiner.moveNext(), isFalse);
-      expect(joiner.closeCode, TomSecretsRelayClose.peerLeft);
+      expect(joiner.closeCode, TomRelayClose.peerLeft);
       expect(await refusedUpgrade('/v1/pair/$n'), 404);
     });
 
@@ -164,7 +165,7 @@ void main() {
       now = now.add(const Duration(minutes: 11));
       await h.app.state.expire();
       await a.stream.drain<void>();
-      expect(a.closeCode, TomSecretsRelayClose.expired);
+      expect(a.closeCode, TomRelayClose.expired);
       expect(await refusedUpgrade('/v1/pair/$n'), 404);
     });
 
@@ -278,7 +279,7 @@ void main() {
       expect(atB.current, [1, 2]);
       await a.sink.close();
       expect(await atB.moveNext(), isFalse);
-      expect(b.closeCode, TomSecretsRelayClose.peerLeft);
+      expect(b.closeCode, TomRelayClose.peerLeft);
 
       final a2 = await socket('/v1/link/link-0001', headers: _token);
       final b2 = await socket('/v1/link/link-0001', headers: _token);

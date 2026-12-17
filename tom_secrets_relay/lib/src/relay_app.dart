@@ -11,6 +11,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:tom_core_relay/tom_core_relay.dart' show TomRelayServer;
+import 'package:tom_core_relay_client/tom_core_relay_client.dart'
+    show TomRelayTunnelHost;
 import 'package:tom_core_server/tom_core_server.dart';
 import 'package:tom_github_api/tom_github_api.dart' show GitHubApiClient;
 import 'package:tom_secrets_client/hardening.dart'
@@ -28,7 +31,7 @@ import 'store/github_realms.dart';
 import 'store/store_config.dart';
 import 'store/store_audit.dart';
 import 'store/store_service.dart';
-import 'store/tunnel_client.dart';
+import 'store/tunnel_host.dart';
 
 /// **[D]** The process hardening of a tsm server, as the secrets service
 /// applies it (`package:tom_secrets_client/hardening.dart`): no core dumps,
@@ -102,7 +105,7 @@ final class TomSecretsRelayApp {
   );
 
   /// **[D]** The outbound tunnel to `tunnel.relay`, or null.
-  final TomSecretsTunnelClient? tunnel;
+  final TomRelayTunnelHost? tunnel;
 
   /// Starts a relay with [configuration] (reflection initialised by the
   /// caller), the time read from [clock]. [github] builds the GitHub API
@@ -162,6 +165,8 @@ final class TomSecretsRelayApp {
     // rate limiting, which the server applies (the address guard outermost).
     TomRateLimits.install(state.limits);
     TomBean.withType<TomSecretsRelayServer>(TomSecretsRelayServer(state));
+    // The relay's endpoints: tom_core_relay's server over tsm's relay state.
+    TomBean.withType<TomRelayServer>(TomRelayServer(state.relay));
     TomBean.withType<TomHealthServer>(TomHealthServer());
     // /ready: the framework's checks (data sources, migrations) and the
     // relay's own (storage, the bucket, the last backup).
@@ -224,12 +229,13 @@ final class TomSecretsRelayApp {
         tomLog.info('store: object storage ${o.bucket} at ${o.endpoint}');
       }
     }
-    TomSecretsTunnelClient? tunnel;
+    TomRelayTunnelHost? tunnel;
     if (store != null && store.config.tunnelRelay != null) {
       // R3 (protocol.md 6.22): no inbound access; the devices come through
       // the relay this server keeps a tunnel to.
-      tunnel = TomSecretsTunnelClient(store, localPort: http.port, clock: clock)
-        ..start();
+      tunnel =
+          await tomSecretsTunnelHost(store, localPort: http.port, clock: clock)
+            ..start();
     }
     return TomSecretsRelayApp._(state, server, http, scheduler, tunnel);
   }

@@ -7,13 +7,14 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:tom_core_relay/tom_core_relay.dart'
+    show TomRelayMailbox, TomRelayProofs, TomRelayRefused, tomRelaySender;
 import 'package:tom_core_server/tom_core_server.dart';
 import 'package:tom_secrets_age/tom_secrets_age.dart';
 import 'package:tom_secrets_relay/tom_secrets_relay.dart';
 
-Matcher _refused(int status) => throwsA(
-  isA<TomSecretsRelayRefused>().having((e) => e.status, 'status', status),
-);
+Matcher _refused(int status) =>
+    throwsA(isA<TomRelayRefused>().having((e) => e.status, 'status', status));
 
 /// A request's peer, as `shelf_io` hands it over.
 final class _Peer implements HttpConnectionInfo {
@@ -32,16 +33,20 @@ final class _Peer implements HttpConnectionInfo {
 void main() {
   late DateTime now;
   late Directory dir;
-  late TomSecretsRelayMailbox mailbox;
+  late TomRelayMailbox mailbox;
   final r = 'a' * 52;
 
   setUp(() async {
     now = DateTime.utc(2026, 11, 23, 12);
     dir = await Directory.systemTemp.createTemp('relay_mailbox');
-    mailbox = TomSecretsRelayMailbox(
+    mailbox = TomRelayMailbox(
       TomDirectoryBlobStore(dir),
-      const TomSecretsRelayConfig(itemsPerRecipient: 3, bytesPerRecipient: 10),
+      const TomSecretsRelayConfig(
+        itemsPerRecipient: 3,
+        bytesPerRecipient: 10,
+      ).toRelayConfig(),
       clock: () => now,
+      isRecipient: tomSecretsRelayIsRecipient,
     );
   });
   tearDown(() => dir.delete(recursive: true));
@@ -108,10 +113,11 @@ void main() {
     });
 
     test('1 MB per item', () {
-      final m = TomSecretsRelayMailbox(
+      final m = TomRelayMailbox(
         TomDirectoryBlobStore(dir),
-        const TomSecretsRelayConfig(),
+        const TomSecretsRelayConfig().toRelayConfig(),
         clock: () => now,
+        isRecipient: tomSecretsRelayIsRecipient,
       );
       expect(
         () => m.put(
@@ -145,18 +151,19 @@ void main() {
     });
 
     test('one sender fills no mailbox: items and bytes per sender', () async {
-      final m = TomSecretsRelayMailbox(
+      final m = TomRelayMailbox(
         TomDirectoryBlobStore(dir),
         const TomSecretsRelayConfig(
           itemsPerRecipient: 10,
           bytesPerRecipient: 100,
           itemsPerSender: 2,
           bytesPerSender: 6,
-        ),
+        ).toRelayConfig(),
         clock: () => now,
+        isRecipient: tomSecretsRelayIsRecipient,
       );
       final e = now.add(const Duration(days: 1));
-      final flooder = tomSecretsRelaySender(address: '203.0.113.9');
+      final flooder = tomRelaySender(address: '203.0.113.9');
       await m.put(r, 'f1', bytes(1), e, sender: flooder);
       await m.put(r, 'f2', bytes(1), e, sender: flooder);
       // Two items from that sender: its third is refused ...
@@ -183,13 +190,13 @@ void main() {
 
     test('a sender is its token\'s name, else a hash of its address', () {
       expect(
-        tomSecretsRelaySender(token: 'team', address: '203.0.113.9'),
+        tomRelaySender(token: 'team', address: '203.0.113.9'),
         'token:team',
       );
-      final a = tomSecretsRelaySender(address: '203.0.113.9');
+      final a = tomRelaySender(address: '203.0.113.9');
       expect(a, startsWith('address:'));
       expect(a, isNot(contains('203.0.113.9')));
-      expect(tomSecretsRelaySender(address: '203.0.113.10'), isNot(a));
+      expect(tomRelaySender(address: '203.0.113.10'), isNot(a));
     });
 
     test('the expiry job deletes expired items', () async {
@@ -233,25 +240,23 @@ void main() {
 
   group('the recipient\'s proof', () {
     late TomSecretsMemberKey key;
-    late TomSecretsRelayProofs proofs;
+    late TomRelayProofs proofs;
     setUpAll(() async => key = await TomSecretsMemberKey.generate());
     tearDownAll(() => key.dispose());
     setUp(
-      () => proofs = TomSecretsRelayProofs(
-        const TomSecretsRelayConfig(),
+      () => proofs = TomRelayProofs(
+        const TomSecretsRelayConfig().toRelayConfig(),
+        proof: const TomSecretsAgeRecipientProof(),
+        isRecipient: tomSecretsRelayIsRecipient,
         clock: () => now,
       ),
     );
 
-    Future<String> challenge({
-      String caller = '198.51.100.1',
-      String relay = 'relay.example',
-    }) async {
+    Future<String> challenge({String relay = 'relay.example'}) async {
       final id = key.recipient.fingerprint;
       final file = await proofs.challenge(
         id,
         key.recipient.encoded,
-        caller: caller,
         relay: relay,
       );
       return utf8.decode(
@@ -304,7 +309,6 @@ void main() {
         proofs.challenge(
           'a' * 52,
           key.recipient.encoded,
-          caller: '198.51.100.1',
           relay: 'relay.example',
         ),
         _refused(400),
@@ -313,7 +317,6 @@ void main() {
         proofs.challenge(
           key.recipient.fingerprint,
           'age1nothing',
-          caller: '198.51.100.1',
           relay: 'relay.example',
         ),
         _refused(400),
@@ -355,10 +358,7 @@ void main() {
       // The member, from its own address, still gets its challenge.
       expect(await allowed('198.51.100.7'), isTrue);
       expect(
-        proofs.verify(
-          key.recipient.fingerprint,
-          tokenOf(await challenge(caller: '198.51.100.7')),
-        ),
+        proofs.verify(key.recipient.fingerprint, tokenOf(await challenge())),
         isTrue,
       );
       // A sliding window: free again once both hours have passed.

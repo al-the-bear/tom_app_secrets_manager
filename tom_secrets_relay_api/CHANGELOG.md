@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- The relay's endpoints (pairing, links, mailbox, tunnels) leave the
+  interface: `tom_core_relay`'s `TomRelayService` serves them beside it.
+  `TomSecretsRelayRoles.instance` and `.recipient` are removed
+  (`TomRelayRoles`). On `tom_core_server` 1.29.0.
+
 ## 0.3.0
 
 - The endpoints declare the roles they need (`TomSecretsRelayRoles`,

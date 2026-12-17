@@ -4,9 +4,18 @@
 import 'dart:async';
 
 import 'package:test/test.dart';
+import 'package:tom_core_relay/tom_core_relay.dart'
+    show
+        TomRelayClose,
+        TomRelayNameplate,
+        TomRelayPeer,
+        TomRelayRefusal,
+        TomRelayRendezvous,
+        tomRelayNoPairing,
+        tomRelayTicketLetters;
 import 'package:tom_secrets_relay/tom_secrets_relay.dart';
 
-final class _Peer implements TomSecretsRelayPeer {
+final class _Peer implements TomRelayPeer {
   final List<List<int>> got = [];
   int? closedWith;
 
@@ -18,7 +27,7 @@ final class _Peer implements TomSecretsRelayPeer {
 }
 
 Matcher _refused(int code, int status) => throwsA(
-  isA<TomSecretsRelayRefusal>()
+  isA<TomRelayRefusal>()
       .having((e) => e.code, 'code', code)
       .having((e) => e.status, 'status', status),
 );
@@ -27,12 +36,12 @@ void main() {
   late DateTime now;
   setUp(() => now = DateTime.utc(2026, 11, 23, 12));
 
-  TomSecretsRelayRendezvous rendezvous([
+  TomRelayRendezvous rendezvous([
     TomSecretsRelayConfig config = const TomSecretsRelayConfig(),
-  ]) => TomSecretsRelayRendezvous(config, clock: () => now);
+  ]) => TomRelayRendezvous(config.toRelayConfig(), clock: () => now);
 
   /// What a connection names: the nameplate and its join ticket.
-  String ticketed(TomSecretsRelayNameplate n) => '${n.nameplate}${n.ticket}';
+  String ticketed(TomRelayNameplate n) => '${n.nameplate}${n.ticket}';
 
   group('pairing', () {
     test('nameplates are 1-999, unique among the open ones', () {
@@ -44,7 +53,7 @@ void main() {
         expect(value, inInclusiveRange(1, 999));
         expect(seen.add(n.nameplate), isTrue);
         expect(n.expires, now.add(const Duration(minutes: 10)));
-        expect(n.ticket, matches('^[$tomSecretsRelayTicketLetters]{4}\$'));
+        expect(n.ticket, matches('^[$tomRelayTicketLetters]{4}\$'));
       }
       expect(r.allocate, throwsStateError);
     });
@@ -67,7 +76,7 @@ void main() {
       // nameplate is open is told to nobody.
       expect(
         () => r.joinPair(n, _Peer()),
-        _refused(TomSecretsRelayClose.unknown, 404),
+        _refused(TomRelayClose.unknown, 404),
       );
       expect(
         () => r.joinPair(
@@ -75,12 +84,12 @@ void main() {
           '${n.substring(n.length - 4)}',
           _Peer(),
         ),
-        _refused(TomSecretsRelayClose.unknown, 404),
+        _refused(TomRelayClose.unknown, 404),
       );
       try {
         r.joinPair(n, _Peer());
-      } on TomSecretsRelayRefusal catch (taken) {
-        expect(taken.message, tomSecretsRelayNoPairing.message);
+      } on TomRelayRefusal catch (taken) {
+        expect(taken.message, tomRelayNoPairing.message);
       }
     });
 
@@ -109,7 +118,7 @@ void main() {
       ]) {
         expect(
           () => r.joinPair(named, _Peer()),
-          _refused(TomSecretsRelayClose.unknown, 404),
+          _refused(TomRelayClose.unknown, 404),
           reason: named,
         );
       }
@@ -121,13 +130,13 @@ void main() {
       final r = rendezvous();
       expect(
         () => r.joinPair('5abcd', _Peer()),
-        _refused(TomSecretsRelayClose.unknown, 404),
+        _refused(TomRelayClose.unknown, 404),
       );
       final n = ticketed(r.allocate());
       now = now.add(const Duration(minutes: 11));
       expect(
         () => r.joinPair(n, _Peer()),
-        _refused(TomSecretsRelayClose.unknown, 404),
+        _refused(TomRelayClose.unknown, 404),
       );
     });
 
@@ -138,7 +147,7 @@ void main() {
       r.joinPair(n, a);
       now = now.add(const Duration(minutes: 10, seconds: 1));
       expect(r.expire(), 1);
-      expect(a.closedWith, TomSecretsRelayClose.expired);
+      expect(a.closedWith, TomRelayClose.expired);
       expect(r.openNameplates, 0);
     });
 
@@ -149,11 +158,11 @@ void main() {
       final channel = r.joinPair(n, a);
       r.joinPair(n, b);
       r.leavePair(channel, a);
-      expect(b.closedWith, TomSecretsRelayClose.peerLeft);
+      expect(b.closedWith, TomRelayClose.peerLeft);
       expect(r.openNameplates, 0);
       expect(
         () => r.joinPair(n, _Peer()),
-        _refused(TomSecretsRelayClose.unknown, 404),
+        _refused(TomRelayClose.unknown, 404),
       );
     });
 
@@ -166,8 +175,8 @@ void main() {
       channel.forward(a, List.filled(64 * 1024, 1));
       expect(b.got, hasLength(1));
       channel.forward(a, List.filled(64 * 1024 + 1, 1));
-      expect(a.closedWith, TomSecretsRelayClose.tooLarge);
-      expect(b.closedWith, TomSecretsRelayClose.tooLarge);
+      expect(a.closedWith, TomRelayClose.tooLarge);
+      expect(b.closedWith, TomRelayClose.tooLarge);
 
       final n2 = ticketed(r.allocate());
       final c = _Peer(), d = _Peer();
@@ -178,7 +187,7 @@ void main() {
       }
       expect(c.closedWith, isNull);
       second.forward(c, [1]);
-      expect(c.closedWith, TomSecretsRelayClose.tooLarge);
+      expect(c.closedWith, TomRelayClose.tooLarge);
     });
   });
 
@@ -190,7 +199,7 @@ void main() {
     test('needs a token in token mode, none in open mode', () {
       expect(
         () => rendezvous(tokenMode).joinLink('L1', null, _Peer()),
-        _refused(TomSecretsRelayClose.unauthorized, 401),
+        _refused(TomRelayClose.unauthorized, 401),
       );
       rendezvous(
         const TomSecretsRelayConfig(mode: TomSecretsRelayMode.open),
@@ -204,7 +213,7 @@ void main() {
       r.joinLink('L1', 'team', b);
       expect(
         () => r.joinLink('L1', 'team', _Peer()),
-        _refused(TomSecretsRelayClose.taken, 409),
+        _refused(TomRelayClose.taken, 409),
       );
       now = now.add(const Duration(days: 3));
       r.expire();
@@ -221,7 +230,7 @@ void main() {
       final channel = r.joinLink('L1', 'team', a);
       r.joinLink('L1', 'team', b);
       r.leaveLink(channel, 'team', a);
-      expect(b.closedWith, TomSecretsRelayClose.peerLeft);
+      expect(b.closedWith, TomRelayClose.peerLeft);
       r.leaveLink(channel, 'team', b);
       expect(r.openLinks, 0);
       final c = _Peer(), d = _Peer();
@@ -243,7 +252,7 @@ void main() {
       final a = _Peer();
       r.joinLink('L2', null, a);
       await Future<void>.delayed(const Duration(milliseconds: 120));
-      expect(a.closedWith, TomSecretsRelayClose.expired);
+      expect(a.closedWith, TomRelayClose.expired);
     });
 
     test('10 open links per token', () {
@@ -255,7 +264,7 @@ void main() {
       r.joinLink('L3', 'team', _Peer());
       expect(
         () => r.joinLink('L10', 'team', _Peer()),
-        _refused(TomSecretsRelayClose.tooMany, 429),
+        _refused(TomRelayClose.tooMany, 429),
       );
     });
 
@@ -265,7 +274,7 @@ void main() {
       final channel = r.joinLink('L1', 'team', a);
       r.joinLink('L1', 'team', b);
       channel.forward(a, List.filled(64 * 1024 + 1, 0));
-      expect(b.closedWith, TomSecretsRelayClose.tooLarge);
+      expect(b.closedWith, TomRelayClose.tooLarge);
     });
   });
 }

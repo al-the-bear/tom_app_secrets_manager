@@ -13,13 +13,19 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart';
+import 'package:tom_core_relay/tom_core_relay.dart'
+    show
+        TomRelayMailbox,
+        TomRelayProofs,
+        TomRelayRefusal,
+        TomRelayRendezvous,
+        TomRelayState,
+        TomRelayTunnels;
 import 'package:tom_core_server/tom_core_server.dart';
 
 import 'address_guard.dart';
 import 'config.dart';
-import 'mailbox.dart';
-import 'rendezvous.dart';
-import 'tunnel_relay.dart';
+import 'relay_proofs.dart';
 import 'store/store_service.dart';
 
 /// A running relay's state.
@@ -50,17 +56,16 @@ final class TomSecretsRelayState {
       trustedProxies: tomSecretsRelayRanges(config.trustedProxies),
     );
     _proxies = tomSecretsRelayRanges(config.trustedProxies);
-    rendezvous = TomSecretsRelayRendezvous(config, clock: this.clock);
-    tunnels = TomSecretsTunnelRelay(
-      streamsPerServer: config.tunnelStreamsPerServer,
+    relay = TomRelayState(
+      config.toRelayConfig(),
       clock: this.clock,
+      mailboxStore: TomDirectoryBlobStore(
+        Directory(p.join(dir.path, 'mailbox')),
+      ),
+      proof: const TomSecretsAgeRecipientProof(),
+      isRecipient: tomSecretsRelayIsRecipient,
+      registrar: const TomSecretsTunnelRegistrar(),
     );
-    mailbox = TomSecretsRelayMailbox(
-      TomDirectoryBlobStore(Directory(p.join(dir.path, 'mailbox'))),
-      config,
-      clock: this.clock,
-    );
-    proofs = TomSecretsRelayProofs(config, clock: this.clock);
   }
 
   /// The settings.
@@ -93,18 +98,23 @@ final class TomSecretsRelayState {
   bool _trusted(String? peer) =>
       peer != null && _proxies.any((r) => r.containsText(peer));
 
+  /// The relay's own state: its rendezvous, tunnels, mailbox and proofs
+  /// (`tom_core_relay`), served by its `TomRelayServer`; tsm's limits,
+  /// guard and authenticators stand in front of it.
+  late final TomRelayState relay;
+
   /// The nameplates and links.
-  late final TomSecretsRelayRendezvous rendezvous;
+  TomRelayRendezvous get rendezvous => relay.rendezvous;
 
   /// **[D]** The tunnels of servers without inbound access (protocol.md
   /// 6.22).
-  late final TomSecretsTunnelRelay tunnels;
+  TomRelayTunnels get tunnels => relay.tunnels;
 
   /// The mailboxes.
-  late final TomSecretsRelayMailbox mailbox;
+  TomRelayMailbox get mailbox => relay.mailbox;
 
   /// The recipients' proofs.
-  late final TomSecretsRelayProofs proofs;
+  TomRelayProofs get proofs => relay.proofs;
 
   /// The client address of [request] (the trusted proxy's
   /// `X-Forwarded-For` read), or `unknown`.
@@ -114,7 +124,7 @@ final class TomSecretsRelayState {
   /// The relay's authority as the client reached it (`host`, or
   /// `host:port` for a port that is not 80 or 443): `relay.publicUrl`'s
   /// when set, else the trusted proxy's `X-Forwarded-Host`, else the
-  /// request's `Host`. A proof challenge names it ([TomSecretsRelayProofs]).
+  /// request's `Host`. A proof challenge names it ([TomRelayProofs]).
   String authorityOf(Request request) {
     final configured = config.publicAuthority;
     if (configured != null) return tomSecretsRelayAuthority(configured);
@@ -292,7 +302,7 @@ final class TomSecretsRelayState {
             if (segments[1] == 'link') {
               rendezvous.checkLink(segments[2], tokenOf(request));
             }
-          } on TomSecretsRelayRefusal catch (e) {
+          } on TomRelayRefusal catch (e) {
             return jsonError(e.status, e.message);
           }
         }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.15.0
+
+- The relay is `tom_core_relay` 0.2.0: its `TomRelayServer` serves the
+  nameplates, the pairing and link channels, the mailbox and the tunnels
+  over a `TomRelayState` (its rendezvous, mailbox, proofs and tunnels),
+  with tsm's recipient proof (`TomSecretsAgeRecipientProof`) and tunnel
+  registrar (`TomSecretsTunnelRegistrar`); a store server's own tunnel is
+  `tom_core_relay_client`'s `TomRelayTunnelHost`. The relay's own
+  rendezvous, mailbox, proofs, tunnel relay and tunnel client are removed.
+  Wire, paths and answers unchanged. On `tom_core_server` 1.29.0.
+
 ## 0.14.0
 
 - Authentication through `tom_core_server`'s request authenticators

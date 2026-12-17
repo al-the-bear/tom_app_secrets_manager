@@ -942,10 +942,10 @@ packages:
     dependency: "direct dev"
     description:
       name: tom_core_kernel
-      sha256: "3917fe72044dd7f8620a9eaa6b84bd7d7d2eba6a4e3f6761f0f85966e5019f39"
+      sha256: e924e0493a187a57991d14543d1d62b13410c4863b5376bf5d275142c49a32c0
       url: "https://pub.dev"
     source: hosted
-    version: "1.19.0"
+    version: "1.20.0"
   tom_core_kernel_base:
     dependency: transitive
     description:
@@ -954,6 +954,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.3.0"
+  tom_core_relay_client:
+    dependency: transitive
+    description:
+      name: tom_core_relay_client
+      sha256: "31aefa3c6014fc0fe74189ba82f4b585a875c551708d4163c5240632fce26c32"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   tom_core_storage:
     dependency: transitive
     description:
@@ -982,10 +990,10 @@ packages:
     dependency: transitive
     description:
       name: tom_crypto
-      sha256: "287eb2cac81aa9f48b9e8ccf778cdefd451146ba00af716f2cdfb2b3cdf7dc46"
+      sha256: e19995a2877a6134bd1dd8d298359c9f6d1fbf8fe25eb06820f411d18f805cda
       url: "https://pub.dev"
     source: hosted
-    version: "1.12.0"
+    version: "1.13.0"
   tom_file_system:
     dependency: transitive
     description:
@@ -1086,10 +1094,10 @@ packages:
     dependency: transitive
     description:
       name: tom_secrets_core
-      sha256: "65d11cd374e65e4d716afaaf12cf0fa9cb5d95bd1c7648b9ab55897be0a55f9d"
+      sha256: "0b261cdf38ed8d0af6bfa1563ea50d750fef86f49a7d8eb9dd54ce248f2e6bbe"
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.0"
+    version: "0.4.0"
   tom_secrets_desktop:
     dependency: "direct main"
     description:
@@ -1108,10 +1116,10 @@ packages:
     dependency: transitive
     description:
       name: tom_secure_link
-      sha256: "2688403284f53b88fa67cca9222093aab6535e30be52ad039d126a22777dd6cf"
+      sha256: bc9f3bf30ff02ae71764afa38e7b3cae67f2ef21ecaab2671059ca0f566abe50
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.0"
+    version: "0.2.1"
   tom_sync_ui:
     dependency: transitive
     description:

@@ -18,6 +18,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:tom_core_relay_client/tom_core_relay_client.dart' show TomRelayPacer;
 import 'package:tom_core_storage/settings.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_relay/tom_secrets_relay.dart';
@@ -191,7 +192,7 @@ void main() {
     }
     final unpaced = TomSecretsServerRelay(
       TomSecretsRelayId.parse(relayId),
-      pacer: TomSecretsRelayPacer(
+      pacer: TomRelayPacer(
         budgets: const [(limit: 1000000, window: Duration(seconds: 1))],
       ),
     );

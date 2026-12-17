@@ -4,7 +4,7 @@ description: >-
   application carrying pairing rendezvous, approval links and mailboxes of
   age packages between devices, seeing only ciphertext. License: BSD-3-Clause.
 publish_to: none
-version: 0.14.0
+version: 0.15.0
 repository: https://github.com/al-the-bear/tom_app_secrets_manager
 
 environment:
@@ -16,7 +16,7 @@ executables:
 dependencies:
   # The server: endpoints and WebSocket endpoints, the configuration, the
   # rate limiter, the blob store, the scheduler (with tom_core_kernel).
-  tom_core_server: ^1.28.0
+  tom_core_server: ^1.29.0
   # [D] The store's tenancy in a SQLite file by default (protocol.md 6.24):
   # the driver carries SQLite through its build hook (`dart build cli`).
   tom_core_datasource_sqlite: ^0.1.0
@@ -39,7 +39,12 @@ dependencies:
   tom_secrets_age: ^0.4.0
   # The signed objects, the length-prefixed encoding, the invitation and
   # admission core, the Noise NK tunnel (protocol.md 6.19, 6.22, 6.23).
-  tom_secure_link: ^0.2.0
+  tom_secure_link: ^0.2.1
+  # The relay itself: the rendezvous, the mailbox and the recipients'
+  # proofs, the tunnels of servers without inbound access, and (its
+  # client) a store server's own tunnel to a relay.
+  tom_core_relay: ^0.2.0
+  tom_core_relay_client: ^0.1.0
   crypto: ^3.0.6
   # The secret store's AES-256-GCM (tom_core's AEAD).
   tom_crypto: ^1.12.0
@@ -60,10 +65,10 @@ dependencies:
 dev_dependencies:
   # The client side (TomSecretsServerRelay), run against this server in the
   # end-to-end test only: the relay itself links no vault format.
-  tom_secrets_core: ^0.3.0
+  tom_secrets_core: ^0.4.0
   # Two real secrets services pairing their approval link through this
   # relay (the end-to-end test of the link).
-  tom_secrets_service: ^0.75.0
+  tom_secrets_service: ^0.76.0
   lints: ^6.0.0
   test: ^1.25.6
   web_socket_channel: ^3.0.0
