@@ -23,9 +23,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:shelf/shelf.dart';
 import 'package:tom_core_server/tom_core_server.dart';
 
 import 'config.dart';
+import 'store/store_config.dart';
 import 'store/store_database.dart' show tomSecretsStoreSqliteDriver;
 
 /// The names of the three denial-of-service rules, shortest window first.
@@ -35,12 +37,239 @@ const List<String> tomSecretsRelayDosRules = ['second', 'minute', 'day'];
 /// `/health` and `/ready`.
 const String tomSecretsRelayCountedPath = '/v1/';
 
+/// One of the relay's limits that refuses without blocking: its
+/// `tom_core_server` [rule], which requests it counts ([matches]), and how
+/// its refusal reads ([message], `at most <n> <what>`) — in the store's
+/// error object for the store's limits ([store]), else the relay's
+/// `{"error": ...}`.
+final class TomSecretsRelayLimit {
+  /// A limit.
+  const TomSecretsRelayLimit(
+    this.rule,
+    this.matches,
+    this.message, {
+    this.store = false,
+  });
+
+  /// The rule.
+  final TomRateLimitRule rule;
+
+  /// Whether the rule counts [Request].
+  final bool Function(Request) matches;
+
+  /// The refusal's text for a request.
+  final String Function(Request) message;
+
+  /// Whether the refusal is the store's (protocol.md 6.17).
+  final bool store;
+}
+
+String? _addressOf(Request r, List<TomCidrRange> proxies) =>
+    TomClientAddress.of(r, trustedProxies: proxies);
+
+bool _under(Request r, String prefix) => r.requestedUri.path.startsWith(prefix);
+
+/// The relay's and the store's request limits that refuse (`429`) and never
+/// block, counted by the server's rate-limit middleware after the request's
+/// principal is known:
+///
+/// - nameplates per address (`POST /v1/pair`);
+/// - mailbox puts per instance token, per address without one;
+/// - proof challenges per address;
+/// - with the [store]: its challenges per address, its requests per device
+///   (the session's or the signed request's principal), owner requests
+///   per address.
+List<TomSecretsRelayLimit> tomSecretsRelayLimits(
+  TomSecretsRelayConfig config, {
+  TomSecretsStoreConfig? store,
+}) {
+  final proxies = tomSecretsRelayRanges(config.trustedProxies);
+  String? token(Request r) {
+    final h = r.headers['authorization'];
+    final m = h == null
+        ? null
+        : RegExp(r'^\s*Bearer\s+(\S+)\s*$', caseSensitive: false).firstMatch(h);
+    return config.tokenName(m?.group(1));
+  }
+
+  bool nameplate(Request r) =>
+      r.method == 'POST' && r.requestedUri.path == '/v1/pair';
+  bool put(Request r) => r.method == 'PUT' && _under(r, '/v1/mailbox/');
+  bool proof(Request r) =>
+      r.method == 'POST' &&
+      RegExp(r'^/v1/mailbox/[^/]+/challenge$').hasMatch(r.requestedUri.path);
+  TomRateLimitRule keyed(
+    String name,
+    int limit,
+    Duration window,
+    bool Function(Request) matches,
+    String? Function(Request) keyOf,
+  ) => TomRateLimitRule(
+    name: name,
+    scope: TomRateLimitScope.key,
+    limit: limit,
+    window: window,
+    blocks: false,
+    keyOf: (r) => matches(r) ? keyOf(r) : null,
+  );
+  return [
+    TomSecretsRelayLimit(
+      keyed(
+        'nameplates',
+        config.nameplatesPerHour,
+        const Duration(hours: 1),
+        nameplate,
+        (r) => _addressOf(r, proxies),
+      ),
+      nameplate,
+      (_) =>
+          'at most ${config.nameplatesPerHour} nameplates per address per '
+          'hour',
+    ),
+    TomSecretsRelayLimit(
+      keyed(
+        'puts',
+        config.putsPerHour,
+        const Duration(hours: 1),
+        put,
+        (r) => switch (token(r)) {
+          final t? => 'token:$t',
+          null => 'address:${_addressOf(r, proxies)}',
+        },
+      ),
+      put,
+      (r) => token(r) == null
+          ? 'at most ${config.putsPerHour} puts per address per hour'
+          : 'at most ${config.putsPerHour} puts per instance token per hour',
+    ),
+    TomSecretsRelayLimit(
+      keyed(
+        'proofChallenges',
+        config.challengesPerHour,
+        const Duration(hours: 1),
+        proof,
+        (r) => _addressOf(r, proxies),
+      ),
+      proof,
+      (_) =>
+          'at most ${config.challengesPerHour} challenges per address per '
+          'hour',
+    ),
+    if (store != null) ...[
+      TomSecretsRelayLimit(
+        TomRateLimitRule(
+          name: 'storeChallenges',
+          scope: TomRateLimitScope.address,
+          limit: store.challengesPerMinute,
+          window: const Duration(minutes: 1),
+          pathPrefixes: const ['/v1/store/challenge'],
+          anonymousOnly: false,
+          blocks: false,
+        ),
+        (r) => _under(r, '/v1/store/challenge'),
+        (_) =>
+            'at most ${store.challengesPerMinute} store challenges per '
+            'address per minute',
+        store: true,
+      ),
+      TomSecretsRelayLimit(
+        TomRateLimitRule(
+          name: 'storeRequests',
+          scope: TomRateLimitScope.principal,
+          limit: store.requestsPerMinute,
+          window: const Duration(minutes: 1),
+          pathPrefixes: const ['/v1/store/ops', '/v1/store/blobs/'],
+        ),
+        (r) => _under(r, '/v1/store/ops') || _under(r, '/v1/store/blobs/'),
+        (_) =>
+            'at most ${store.requestsPerMinute} store requests per device '
+            'per minute',
+        store: true,
+      ),
+      TomSecretsRelayLimit(
+        TomRateLimitRule(
+          name: 'ownerRequests',
+          scope: TomRateLimitScope.address,
+          limit: tomSecretsOwnerRequestsPerMinute,
+          window: const Duration(minutes: 1),
+          pathPrefixes: const ['/v1/owner'],
+          anonymousOnly: false,
+          blocks: false,
+        ),
+        (r) => r.requestedUri.path == '/v1/owner',
+        (_) =>
+            'at most $tomSecretsOwnerRequestsPerMinute owner requests per '
+            'address per minute',
+        store: true,
+      ),
+    ],
+  ];
+}
+
+/// Owner requests per address per minute.
+const int tomSecretsOwnerRequestsPerMinute = 60;
+
+/// The connection openings the relay counts whether it then refuses them
+/// or not (a nameplate is one of 999, so one address may not sweep them):
+/// pairing, approval-link, tunnel and invitation connections per address
+/// an hour. The relay's guard counts them before it answers a refusal of
+/// its own, through `tom_core_server`'s rate limiting ([TomRateLimits.check]
+/// of these rules), so they never block an address.
+List<TomSecretsRelayLimit> tomSecretsRelayConnectionLimits(
+  TomSecretsRelayConfig config, {
+  TomSecretsStoreConfig? store,
+}) {
+  TomSecretsRelayLimit opens(String name, String path, int n, String what) =>
+      TomSecretsRelayLimit(
+        TomRateLimitRule(
+          name: name,
+          scope: TomRateLimitScope.address,
+          limit: n,
+          window: const Duration(hours: 1),
+          pathPrefixes: [path],
+          anonymousOnly: false,
+          blocks: false,
+        ),
+        (r) => _under(r, path),
+        (_) => 'at most $n $what per address per hour',
+      );
+  return [
+    opens(
+      'pairJoins',
+      '/v1/pair/',
+      config.pairJoinsPerHour,
+      'pairing connections',
+    ),
+    opens(
+      'linkOpens',
+      '/v1/link/',
+      config.linkOpensPerHour,
+      'approval link connections',
+    ),
+    opens(
+      'tunnelOpens',
+      '/v1/tunnel/',
+      config.tunnelOpensPerHour,
+      'tunnel connections',
+    ),
+    if (store != null)
+      opens(
+        'invitationOpens',
+        '/v1/invite/',
+        store.invitationOpensPerHour,
+        'invitation connections',
+      ),
+  ];
+}
+
 /// The rate limits of [config]: the three `address` rules (`/v1` only, signed
-/// in or not), the deny and allow ranges, and the escalating blocks kept in
-/// [blockStore], the time read from [clock].
+/// in or not) that block, the deny and allow ranges, the escalating blocks
+/// kept in [blockStore], and the [limits] that refuse without blocking
+/// ([tomSecretsRelayLimits]), the time read from [clock].
 TomRateLimits tomSecretsRelayRateLimits(
   TomSecretsRelayConfig config, {
   required TomAddressBlockStore blockStore,
+  List<TomSecretsRelayLimit> limits = const [],
   DateTime Function()? clock,
 }) {
   TomRateLimitRule rule(String name, int limit, Duration window) =>
@@ -57,6 +286,7 @@ TomRateLimits tomSecretsRelayRateLimits(
       rule('second', config.requestsPerSecond, const Duration(seconds: 1)),
       rule('minute', config.requestsPerMinute, const Duration(minutes: 1)),
       rule('day', config.requestsPerDay, const Duration(days: 1)),
+      for (final l in limits) l.rule,
     ],
     limiter: TomMemoryRateLimiter(clock: clock),
     trustedProxies: tomSecretsRelayRanges(config.trustedProxies),

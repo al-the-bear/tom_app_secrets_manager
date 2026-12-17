@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- The endpoints declare the roles they need (`TomSecretsRelayRoles`,
+  `@TomRoleAccess`); on `tom_core_server` 1.28.0.
+
 ## 0.2.1
 
 - On `tom_core_server` 1.26.0.

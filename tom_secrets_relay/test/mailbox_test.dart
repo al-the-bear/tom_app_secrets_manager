@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
+import 'package:shelf/shelf.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -13,6 +14,20 @@ import 'package:tom_secrets_relay/tom_secrets_relay.dart';
 Matcher _refused(int status) => throwsA(
   isA<TomSecretsRelayRefused>().having((e) => e.status, 'status', status),
 );
+
+/// A request's peer, as `shelf_io` hands it over.
+final class _Peer implements HttpConnectionInfo {
+  _Peer(String address) : remoteAddress = InternetAddress(address);
+
+  @override
+  final InternetAddress remoteAddress;
+
+  @override
+  int get localPort => 47910;
+
+  @override
+  int get remotePort => 40000;
+}
 
 void main() {
   late DateTime now;
@@ -307,15 +322,38 @@ void main() {
 
     test('the challenges are counted per caller, not per recipient: a '
         'stranger does not lock a member out', () async {
-      proofs = TomSecretsRelayProofs(
+      // The server's rate-limit rule proofChallenges (tomSecretsRelayLimits),
+      // which the rate-limit middleware applies before the challenge.
+      final limit = tomSecretsRelayLimits(
         const TomSecretsRelayConfig(challengesPerHour: 5),
-        clock: () => now,
+      ).singleWhere((l) => l.rule.name == 'proofChallenges');
+      final limits = TomRateLimits(
+        rules: [limit.rule],
+        limiter: TomMemoryRateLimiter(clock: () => now),
       );
-      for (var i = 0; i < 5; i++) {
-        await challenge(caller: '203.0.113.66');
+      final path = '/v1/mailbox/${key.recipient.fingerprint}/challenge';
+      Future<bool> allowed(String caller) async {
+        final (decision, _) = await limits.check(
+          Request(
+            'POST',
+            Uri.parse('http://relay.example$path'),
+            context: {'shelf.io.connection_info': _Peer(caller)},
+          ),
+        );
+        return decision?.allowed ?? true;
       }
-      await expectLater(challenge(caller: '203.0.113.66'), _refused(429));
+
+      for (var i = 0; i < 5; i++) {
+        expect(await allowed('203.0.113.66'), isTrue);
+      }
+      expect(await allowed('203.0.113.66'), isFalse);
+      expect(limit.rule.blocks, isFalse);
+      expect(
+        limit.message(Request('POST', Uri.parse('http://relay.example$path'))),
+        'at most 5 challenges per address per hour',
+      );
       // The member, from its own address, still gets its challenge.
+      expect(await allowed('198.51.100.7'), isTrue);
       expect(
         proofs.verify(
           key.recipient.fingerprint,
@@ -325,7 +363,7 @@ void main() {
       );
       // A sliding window: free again once both hours have passed.
       now = now.add(const Duration(hours: 2));
-      await challenge(caller: '203.0.113.66');
+      expect(await allowed('203.0.113.66'), isTrue);
     });
   });
 }

@@ -21,6 +21,7 @@ import 'package:tom_secrets_relay_api/tom_secrets_relay_api.dart';
 import 'address_guard.dart';
 import 'config.dart';
 import 'relay_api.dart';
+import 'relay_authenticators.dart';
 import 'relay_health.dart';
 import 'relay_state.dart';
 import 'store/github_realms.dart';
@@ -89,9 +90,6 @@ final class _ExpireCommand extends TomCommand {
     return null;
   }
 }
-
-/// The paths whose `Authorization` header is the relay's own credential.
-const String tomSecretsRelayCredentialPath = '/v1/';
 
 /// A running relay.
 final class TomSecretsRelayApp {
@@ -169,14 +167,15 @@ final class TomSecretsRelayApp {
     // relay's own (storage, the bucket, the last backup).
     TomHealthServer.installReadinessAnalyzer(TomSecretsRelayReadiness(state));
     configuration.authenticationMiddleware = state.guardMiddleware();
-    // Every relay endpoint declares its access (public); anything the
-    // framework would mount without a declaration stays closed (the guard
-    // answers 404 for it besides).
+    // Every relay endpoint declares its access (a role, or public by
+    // design); anything the framework would mount without a declaration
+    // stays closed (the guard answers 404 for it besides).
     TomResourceKeyProtection.globalSettingProtectionDefault = true;
-    // `Authorization: Bearer` under /v1 is the relay's own credential (an
-    // instance token or a recipient's proof), never a framework JWT: claimed,
-    // so the framework does not try to verify it and warn on every request.
-    TomEndpointCredentials.claim(tomSecretsRelayCredentialPath);
+    // The relay's and the store's own credentials (`Authorization: Tsm`,
+    // an instance token or a recipient's proof as `Bearer`, signed store and
+    // owner bodies) resolve the principal and tenant before the handler,
+    // refusals in the protocol's words.
+    TomRequestAuthenticators.install(tomSecretsRelayAuthenticators(state));
     if (settings.mode == TomSecretsRelayMode.token && settings.tokens.isEmpty) {
       tomLog.warn(
         'relay: token mode without instance tokens: every mailbox put and '
@@ -204,6 +203,7 @@ final class TomSecretsRelayApp {
     } on Object {
       await scheduler.close();
       TomRateLimits.reset();
+      TomRequestAuthenticators.reset();
       TomHealthServer.resetHealthChecks();
       await tomSecretsRelayCloseDatasource();
       rethrow;
@@ -252,7 +252,7 @@ final class TomSecretsRelayApp {
   Future<void> stop() async {
     await tunnel?.stop();
     await _scheduler.close();
-    TomEndpointCredentials.release(tomSecretsRelayCredentialPath);
+    TomRequestAuthenticators.reset();
     state.close();
     await http.close(force: true);
     TomRateLimits.reset();

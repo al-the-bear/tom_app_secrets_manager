@@ -17,8 +17,15 @@
 /// | `GET /v1/tunnel/<server>` | **[D]** WebSocket: a device's stream through a server's tunnel |
 /// | `GET /v1/tunnel/<server>/serve` | **[D]** WebSocket: a server's tunnel (an instance token) |
 ///
-/// Every endpoint is public in `tom_core_server`'s sense: the relay has no
-/// users. An instance token and a proof travel as `Authorization: Bearer`.
+/// The credentials are resolved by the relay's `tom_core_server` request
+/// authenticators before the handler, and each endpoint declares the role
+/// it needs ([TomSecretsRelayRoles]): an instance token on a mailbox put, a
+/// recipient's proof on a mailbox read (both `Authorization: Bearer`), a
+/// device session (`Authorization: Tsm`) or a signed client-admin request
+/// on the store, the owner's signatures on owner requests. The pairing,
+/// link and tunnel WebSockets, a nameplate, a proof's challenge, the
+/// identity and server keys and the store's challenge and sign-in are
+/// public by design.
 ///
 /// The interface only: `tom_secrets_relay`'s `TomSecretsRelayServer`
 /// implements it.
@@ -26,6 +33,24 @@ library;
 
 import 'package:shelf/shelf.dart';
 import 'package:tom_core_server/tom_core_server.dart';
+
+/// The roles the relay's authenticators give and its endpoints need.
+abstract final class TomSecretsRelayRoles {
+  /// A device with a store session.
+  static const String device = 'tsm-device';
+
+  /// A client admin: a signed client-admin request, or an admin's session.
+  static const String clientAdmin = 'tsm-client-admin';
+
+  /// The owner (owner-key signatures).
+  static const String owner = 'tsm-owner';
+
+  /// A sender with an instance token (or anyone, in open mode).
+  static const String instance = 'tsm-instance';
+
+  /// A mailbox's recipient (its proof).
+  static const String recipient = 'tsm-recipient';
+}
 
 /// The relay's API.
 @tomReflector
@@ -56,7 +81,7 @@ abstract class TomSecretsRelayService {
   );
 
   /// Stores a package for [recipient] as [itemId].
-  @TomPublicAccess()
+  @TomRoleAccess([TomSecretsRelayRoles.instance])
   @TomEndpoint(
     methods: [TomHttpMethod.put],
     uri: '/mailbox/{recipient}/{itemId}',
@@ -76,7 +101,7 @@ abstract class TomSecretsRelayService {
   Future<Response> challenge(Request request, String recipient);
 
   /// The items waiting for [recipient].
-  @TomPublicAccess()
+  @TomRoleAccess([TomSecretsRelayRoles.recipient])
   @TomEndpoint(
     methods: [TomHttpMethod.get],
     uri: '/mailbox/{recipient}',
@@ -86,7 +111,7 @@ abstract class TomSecretsRelayService {
   Future<Response> list(Request request, String recipient);
 
   /// One item.
-  @TomPublicAccess()
+  @TomRoleAccess([TomSecretsRelayRoles.recipient])
   @TomEndpoint(
     methods: [TomHttpMethod.get],
     uri: '/mailbox/{recipient}/{itemId}',
@@ -96,7 +121,7 @@ abstract class TomSecretsRelayService {
   Future<Response> fetch(Request request, String recipient, String itemId);
 
   /// Deletes one item.
-  @TomPublicAccess()
+  @TomRoleAccess([TomSecretsRelayRoles.recipient])
   @TomEndpoint(
     methods: [TomHttpMethod.delete],
     uri: '/mailbox/{recipient}/{itemId}',
@@ -136,7 +161,10 @@ abstract class TomSecretsRelayService {
   Future<Response> storeSession(Request request);
 
   /// **[D]** One store operation or client-admin request.
-  @TomPublicAccess()
+  @TomRoleAccess([
+    TomSecretsRelayRoles.device,
+    TomSecretsRelayRoles.clientAdmin,
+  ])
   @TomEndpoint(
     methods: [TomHttpMethod.post],
     uri: '/store/ops',
@@ -146,7 +174,7 @@ abstract class TomSecretsRelayService {
   Future<Response> storeOps(Request request);
 
   /// **[D]** Uploads a blob of the session's realm.
-  @TomPublicAccess()
+  @TomRoleAccess([TomSecretsRelayRoles.device])
   @TomEndpoint(
     methods: [TomHttpMethod.put],
     uri: '/store/blobs/{client}/{realm}/{blob}',
@@ -161,7 +189,7 @@ abstract class TomSecretsRelayService {
   );
 
   /// **[D]** Fetches a blob of the session's realm.
-  @TomPublicAccess()
+  @TomRoleAccess([TomSecretsRelayRoles.device])
   @TomEndpoint(
     methods: [TomHttpMethod.get],
     uri: '/store/blobs/{client}/{realm}/{blob}',
@@ -176,7 +204,7 @@ abstract class TomSecretsRelayService {
   );
 
   /// **[D]** An owner request signed with the owner key (protocol.md 6.18).
-  @TomPublicAccess()
+  @TomRoleAccess([TomSecretsRelayRoles.owner])
   @TomEndpoint(
     methods: [TomHttpMethod.post],
     uri: '/owner',

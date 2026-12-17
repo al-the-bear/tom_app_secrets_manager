@@ -765,10 +765,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_core_server
-      sha256: c8fffd61efd4e6b07acab5afcca1e41f5e5ead5654b5dfadbdcd2c06df55092b
+      sha256: "68e43210f617a98cc2dd3fa7d7d138cbffe99e01668246f3912d642e04b43863"
       url: "https://pub.dev"
     source: hosted
-    version: "1.26.0"
+    version: "1.28.0"
   tom_core_storage:
     dependency: "direct main"
     description:
@@ -879,7 +879,7 @@ packages:
       path: "../tom_secrets_relay_api"
       relative: true
     source: path
-    version: "0.2.1"
+    version: "0.3.0"
   tom_secrets_service:
     dependency: "direct dev"
     description:

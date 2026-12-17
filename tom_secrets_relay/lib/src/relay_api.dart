@@ -38,6 +38,7 @@ import 'package:tom_secrets_relay_api/tom_secrets_relay_api.dart';
 
 import 'config.dart';
 import 'mailbox.dart';
+import 'relay_authenticators.dart';
 import 'relay_state.dart';
 import 'rendezvous.dart';
 import 'store/store_service.dart';
@@ -71,13 +72,6 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
 
   @override
   Future<Response> allocate(Request request) => _answer(() async {
-    await state.limit(
-      'nameplates',
-      state.addressOf(request),
-      _config.nameplatesPerHour,
-      const Duration(hours: 1),
-      'nameplates per address per hour',
-    );
     final TomSecretsRelayNameplate n;
     try {
       n = state.rendezvous.allocate();
@@ -168,16 +162,11 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
     String recipient,
     String itemId,
   ) => _answer(() async {
-    final token = state.tokenOf(request);
-    if (_config.mode == TomSecretsRelayMode.token && token == null) {
-      return jsonError(
-        401,
-        'this relay accepts mailbox items only from holders of an '
-        'instance token: add the token to the relay in the app\'s relay '
-        'settings (the operator sets the tokens under relay.tokens, or '
-        'relay.mode: open)',
-      );
-    }
+    // The instance token's name (TomSecretsInstanceTokenAuthenticator);
+    // null in open mode without one.
+    final token = TomSecretsInstanceTokenAuthenticator.tokenOf(
+      tomSecretsRelayPrincipal(),
+    );
     final expiresText = request.headers['tsm-expires'];
     final expires = expiresText == null ? null : DateTime.tryParse(expiresText);
     if (expires == null) {
@@ -188,15 +177,6 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
       await _discardBody(request, 4 * _config.itemBytes);
       return jsonError(413, 'an item has at most ${_config.itemBytes} bytes');
     }
-    await state.limit(
-      'puts',
-      token ?? state.addressOf(request),
-      _config.putsPerHour,
-      const Duration(hours: 1),
-      token == null
-          ? 'puts per address per hour'
-          : 'puts per instance token per hour',
-    );
     final bytes = await _readBody(request, _config.itemBytes);
     await state.mailbox.put(
       recipient,
@@ -237,19 +217,13 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
     String recipient,
     Future<Response> Function() body,
   ) => _answer(() async {
-    if (!tomSecretsRelayIsRecipient(recipient)) {
-      return jsonError(400, 'not a recipient id');
-    }
-    if (!state.proofs.verify(
-      recipient,
-      TomSecretsRelayState.bearerOf(request),
-    )) {
-      return jsonError(
-        401,
-        'the mailbox needs the recipient\'s proof: POST '
-        '/v1/mailbox/<recipient>/challenge, then the decrypted token as '
-        'Authorization: Bearer (a token is good for one request)',
-      );
+    // The proof was checked for this recipient
+    // (TomSecretsRecipientProofAuthenticator).
+    if (TomSecretsRecipientProofAuthenticator.recipientOf(
+          tomSecretsRelayPrincipal(),
+        ) !=
+        recipient) {
+      return jsonError(404, 'not found');
     }
     return body();
   });
@@ -352,20 +326,6 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
     }
   }
 
-  Future<TomSecretsStoreSession> _session(Request request) {
-    final h = request.headers['authorization'];
-    final m = h == null ? null : RegExp(r'^\s*Tsm\s+(\S+)\s*$').firstMatch(h);
-    return _store.session(m?.group(1));
-  }
-
-  Future<void> _limitSession(TomSecretsStoreSession s) => state.limit(
-    'storeRequests',
-    s.token,
-    _store.config.requestsPerMinute,
-    const Duration(minutes: 1),
-    'store requests per session per minute',
-  );
-
   @override
   Future<Response> identity(Request request) =>
       _storeAnswer(() async => _store.identity());
@@ -410,13 +370,6 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
 
   @override
   Future<Response> storeChallenge(Request request) => _storeAnswer(() async {
-    await state.limit(
-      'storeChallenges',
-      state.addressOf(request),
-      _store.config.challengesPerMinute,
-      const Duration(minutes: 1),
-      'store challenges per address per minute',
-    );
     return _store.challenge(
       request.url.queryParameters['clientNonce'] ?? '',
       _store.challengeAddress(state.originOf(request)),
@@ -430,11 +383,30 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
   @override
   Future<Response> storeOps(Request request) => _storeAnswer(() async {
     final body = await _jsonBody(request);
-    if (body['op'] == 'store.signed') return _store.op(null, body);
-    final session = await _session(request);
-    await _limitSession(session);
-    return _store.op(session, body);
+    return switch (tomSecretsRelayProofOf(tomSecretsRelayPrincipal())) {
+      final TomSecretsSignedAdminRequest signed => _store.op(
+        null,
+        body,
+        signed: signed,
+      ),
+      final TomSecretsStoreSession session => _store.op(session, body),
+      _ => throw _noCredential,
+    };
   });
+
+  /// The session of the current request (TomSecretsStoreAuthenticator).
+  TomSecretsStoreSession _session() {
+    final proof = tomSecretsRelayProofOf(tomSecretsRelayPrincipal());
+    if (proof is TomSecretsStoreSession) return proof;
+    throw _noCredential;
+  }
+
+  static const TomSecretsStoreError _noCredential = TomSecretsStoreError(
+    401,
+    'denied',
+    'no session: ask for a challenge and authenticate',
+    reason: 'session',
+  );
 
   @override
   Future<Response> storePut(
@@ -443,8 +415,7 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
     String realm,
     String blob,
   ) => _storeAnswer(() async {
-    final session = await _session(request);
-    await _limitSession(session);
+    final session = _session();
     final bytes = await _readBody(request, _store.config.maxBlobBytes);
     await _store.putBlob(session, client, realm, blob, bytes);
     return {'op': 'store.uploaded', 'blob': blob};
@@ -457,8 +428,7 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
     String realm,
     String blob,
   ) => _storeAnswer(() async {
-    final session = await _session(request);
-    await _limitSession(session);
+    final session = _session();
     if (request.headers['if-none-match'] == '"$blob"') {
       // Why: a blob's name is its hash; the client holds this blob.
       await _store.getBlob(session, client, realm, blob);
@@ -473,17 +443,9 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
 
   @override
   Future<Response> owner(Request request) => _storeAnswer(() async {
-    await state.limit(
-      'ownerRequests',
-      state.addressOf(request),
-      60,
-      const Duration(minutes: 1),
-      'owner requests per address per minute',
-    );
-    return _store.owner(
-      await _jsonBody(request),
-      loopback: state.isLoopback(request),
-    );
+    final proof = tomSecretsRelayProofOf(tomSecretsRelayPrincipal());
+    if (proof is! TomSecretsOwnerProof) throw _noCredential;
+    return _store.ownerProven(proof);
   });
 
   /// Reads and drops [request]'s body when it is at most [limit] bytes, so

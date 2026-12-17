@@ -389,22 +389,12 @@ final class TomSecretsRelayProofs {
     DateTime Function()? clock,
     Random? random,
   }) : _clock = clock ?? DateTime.now,
-       _random = random ?? Random.secure() {
-    _limiter = TomMemoryRateLimiter(clock: _clock);
-    _rule = TomRateLimitRule(
-      name: 'proof',
-      scope: TomRateLimitScope.address,
-      limit: config.challengesPerHour,
-      window: const Duration(hours: 1),
-    );
-  }
+       _random = random ?? Random.secure();
 
   /// The settings.
   final TomSecretsRelayConfig config;
   final DateTime Function() _clock;
   final Random _random;
-  late final TomMemoryRateLimiter _limiter;
-  late final TomRateLimitRule _rule;
 
   /// Token hash → (recipient, valid until).
   final Map<String, (String, DateTime)> _proofs = {};
@@ -414,8 +404,9 @@ final class TomSecretsRelayProofs {
   /// reached as [relay] (its authority): an `age` file to it holding
   /// [tomSecretsRelayProofText] with a fresh token. Throws
   /// [TomSecretsRelayRefused]: 400 when the text is no hybrid recipient or
-  /// does not hash to [recipient], 429 past the caller's challenges an hour
-  /// (counted per caller, so no one exhausts a member's).
+  /// does not hash to [recipient]. The challenges per [caller] an hour (so
+  /// no one exhausts a member's) are the server's rate-limit rule
+  /// `proofChallenges` (`tomSecretsRelayLimits`), counted before this.
   Future<Uint8List> challenge(
     String recipient,
     String recipientText, {
@@ -441,14 +432,6 @@ final class TomSecretsRelayProofs {
       throw const TomSecretsRelayRefused(
         400,
         'the recipient does not hash to the mailbox\'s id',
-      );
-    }
-    final d = await _limiter.hit(caller, _rule);
-    if (!d.allowed) {
-      throw TomSecretsRelayRefused(
-        429,
-        'at most ${config.challengesPerHour} challenges per address per hour',
-        retryAfter: d.retryAfter,
       );
     }
     _expireProofs();

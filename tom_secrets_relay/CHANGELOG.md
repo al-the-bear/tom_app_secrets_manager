@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.14.0
+
+- Authentication through `tom_core_server`'s request authenticators
+  (1.27.0): the store's device sessions (`Authorization: Tsm`) and signed
+  client-admin requests, the owner's signed requests and cosignatures, the
+  instance tokens and the recipients' proofs each resolve the principal
+  (and a store client as the tenant) before the handler; the endpoints
+  declare `@TomRoleAccess` (`TomSecretsRelayRoles`), and a credential that
+  does not hold is refused with the protocol's error, byte for byte as
+  before. Only the WebSockets, a nameplate, a proof's challenge, the keys
+  and the store's challenge and sign-in stay public.
+- The remaining limits are `tom_core_server` rules (1.28.0) that refuse
+  without blocking: nameplates, mailbox puts per instance token (per
+  address without one), proof challenges, the store's challenges, its
+  requests per device key, owner requests; the pairing, link, tunnel and
+  invitation connections counted by the guard through the same rules
+  before it refuses. Their 429s read as before (the relay's and the
+  store's messages); the store's requests are counted per device key, its
+  signed client-admin requests included, and a proof challenge counts
+  whether it is valid or not.
+
 ## 0.13.0
 
 - The address filters, the denial-of-service limits (three `address`

@@ -98,6 +98,60 @@ const TomSecretsStoreError _noRealm = TomSecretsStoreError(
   reason: 'realm',
 );
 
+/// A client-admin request whose signatures verified
+/// ([TomSecretsStoreService.authenticateSigned]).
+final class TomSecretsSignedAdminRequest {
+  TomSecretsSignedAdminRequest._(
+    this.client,
+    this.device,
+    this.keyId,
+    this.body,
+  );
+
+  /// The client.
+  final String client;
+
+  /// The admin device and the key it signed with.
+  final String device;
+
+  /// See [device].
+  final String keyId;
+
+  /// The request it signed.
+  final Map<String, Object?> body;
+}
+
+/// An owner request or cosignature whose signatures verified
+/// ([TomSecretsStoreService.authenticateOwner]).
+final class TomSecretsOwnerProof {
+  TomSecretsOwnerProof._(
+    this.signers, {
+    this.request,
+    this.body,
+    this.nonce = '',
+    this.time = '',
+    this.proposal,
+  });
+
+  /// The owner keys whose signatures verified: fingerprint to signature.
+  final Map<String, String> signers;
+
+  /// An `owner.request`: the request, its signed body, nonce and time.
+  final Map<String, Object?>? request;
+
+  /// See [request].
+  final String? body;
+
+  /// See [request].
+  final String nonce;
+
+  /// See [request].
+  final String time;
+
+  /// An `owner.cosign`: the proposal it signs.
+  final String? proposal;
+}
+
 /// A store session (protocol.md 6.17).
 final class TomSecretsStoreSession {
   TomSecretsStoreSession._({
@@ -872,12 +926,12 @@ final class TomSecretsStoreService {
   /// `store.signed` request).
   Future<Map<String, Object?>> op(
     TomSecretsStoreSession? s,
-    Map<String, Object?> body,
-  ) async {
+    Map<String, Object?> body, {
+    TomSecretsSignedAdminRequest? signed,
+  }) async {
     final op = body['op'];
     if (op == 'store.signed') {
-      await tenancy.refresh();
-      return _signedRequest(body);
+      return signedRequest(signed ?? await authenticateSigned(body));
     }
     if (s == null) {
       throw const TomSecretsStoreError(
@@ -1451,9 +1505,15 @@ final class TomSecretsStoreService {
     }
   }
 
-  Future<Map<String, Object?>> _signedRequest(
+  /// Verifies the signed client-admin request [envelope]
+  /// (`store.signed`, protocol.md 6.18): the device a current admin of its
+  /// client, the time within the skew, the nonce not used (taken here, on
+  /// every instance), the signatures. Throws [TomSecretsStoreError] as the
+  /// protocol answers a refusal. [signedRequest] then runs it.
+  Future<TomSecretsSignedAdminRequest> authenticateSigned(
     Map<String, Object?> envelope,
   ) async {
+    await tenancy.refresh();
     final client = _activeClient(envelope['client']);
     final key = _adminKey(
       client,
@@ -1477,6 +1537,21 @@ final class TomSecretsStoreService {
       throw _malformed('body', 'the body is no JSON object');
     }
     if (body['client'] != client.id) throw _noRealm;
+    return TomSecretsSignedAdminRequest._(
+      client.id,
+      '${envelope['device']}',
+      '${envelope['keyId']}',
+      body,
+    );
+  }
+
+  /// Runs the client-admin request [request] [authenticateSigned] verified.
+  Future<Map<String, Object?>> signedRequest(
+    TomSecretsSignedAdminRequest request,
+  ) async {
+    await tenancy.refresh();
+    final client = _activeClient(request.client);
+    final body = request.body;
     return switch (body['op']) {
       'store.realms' => _realmList(client),
       'store.realm.create' => _createRealm(client, body),
@@ -1925,12 +2000,24 @@ final class TomSecretsStoreService {
   Future<Map<String, Object?>> owner(
     Map<String, Object?> envelope, {
     required bool loopback,
+  }) async =>
+      ownerProven(await authenticateOwner(envelope, loopback: loopback));
+
+  /// Verifies the owner's [envelope] (protocol.md 6.18, 6.26): from the
+  /// loopback address where `owner.loopbackOnly` asks it; an
+  /// `owner.request` signed by at least one owner key, its time and nonce
+  /// (taken here); an `owner.cosign` with a new owner key's signature over
+  /// a waiting proposal. Throws [TomSecretsStoreError] as the protocol
+  /// answers a refusal. [ownerProven] then applies or proposes it.
+  Future<TomSecretsOwnerProof> authenticateOwner(
+    Map<String, Object?> envelope, {
+    required bool loopback,
   }) async {
     if (config.ownerLoopbackOnly && !loopback) {
       throw _denied('owner', 'owner requests only on the loopback address');
     }
     await tenancy.refresh();
-    if (envelope['op'] == 'owner.cosign') return _cosign(envelope);
+    if (envelope['op'] == 'owner.cosign') return _cosignProof(envelope);
     if (envelope['op'] != 'owner.request') {
       throw _malformed('op', 'an owner.request or owner.cosign is expected');
     }
@@ -1955,6 +2042,24 @@ final class TomSecretsStoreService {
     // The time and nonce are checked once, at the proposal: a cosignature
     // covers the same bytes and needs no envelope of its own.
     await _checkRequestTime(nonce, time);
+    return TomSecretsOwnerProof._(
+      signed,
+      request: request,
+      body: body,
+      nonce: '$nonce',
+      time: '$time',
+    );
+  }
+
+  /// Applies or proposes what [proof] ([authenticateOwner]) verified.
+  Future<Map<String, Object?>> ownerProven(TomSecretsOwnerProof proof) async {
+    final proposalId = proof.proposal;
+    if (proposalId != null) return _cosign(proposalId, proof.signers);
+    final request = proof.request!;
+    final signed = proof.signers;
+    final body = proof.body!;
+    final nonce = proof.nonce;
+    final time = proof.time;
     final op = '${request['op']}';
     if (tomSecretsOwnerReadRequests.contains(op) ||
         signed.length >= keys.ownerSet.threshold) {
@@ -1970,8 +2075,8 @@ final class TomSecretsStoreService {
     }
     final proposal = await proposals.add(
       body: body,
-      nonce: '$nonce',
-      time: '$time',
+      nonce: nonce,
+      time: time,
       signatures: signed,
       now: _now,
     );
@@ -2053,7 +2158,9 @@ final class TomSecretsStoreService {
   /// `owner.cosign {id, signature: {key, signature}}`: one more owner key's
   /// signature over the proposal's bytes; the one that reaches the
   /// threshold applies the request.
-  Future<Map<String, Object?>> _cosign(Map<String, Object?> envelope) async {
+  Future<TomSecretsOwnerProof> _cosignProof(
+    Map<String, Object?> envelope,
+  ) async {
     final id = envelope['id'];
     final signature = envelope['signature'];
     if (id is! String ||
@@ -2089,6 +2196,24 @@ final class TomSecretsStoreService {
     }
     if (fresh.isEmpty) {
       throw _denied('signed', 'this owner key signed the proposal already');
+    }
+    return TomSecretsOwnerProof._(fresh, proposal: proposal.id);
+  }
+
+  /// Adds the verified [fresh] signatures to the proposal [id]; the one
+  /// that reaches the threshold applies it.
+  Future<Map<String, Object?>> _cosign(
+    String id,
+    Map<String, String> fresh,
+  ) async {
+    final proposal = await proposals.find(id, _now);
+    if (proposal == null) {
+      throw const TomSecretsStoreError(
+        404,
+        'not_found',
+        'no such proposal, or it expired',
+        reason: 'proposal',
+      );
     }
     final signatures = {...proposal.signatures, ...fresh};
     final request = proposal.request;

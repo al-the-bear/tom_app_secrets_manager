@@ -13,6 +13,7 @@ export 'src/config.dart';
 export 'src/mailbox.dart';
 export 'src/relay_api.dart';
 export 'src/relay_app.dart';
+export 'src/relay_authenticators.dart';
 export 'src/relay_health.dart';
 export 'src/relay_state.dart';
 export 'src/rendezvous.dart';

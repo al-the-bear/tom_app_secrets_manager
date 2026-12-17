@@ -247,7 +247,12 @@ believed only from the addresses in `relay.trustedProxies`.
 ## Limits and blocks
 
 **Limits** answer 429 with `Retry-After` (seconds) and a message saying
-which limit; the apps and `tsm` wait that long and try once more:
+which limit; the apps and `tsm` wait that long and try once more. They are
+`tom_core_server` rate-limit rules that refuse and never block: the
+server's rate-limit middleware counts a request once its credential is
+known (puts per instance token, the store's requests per device key), the
+relay's guard counts each pairing, link, tunnel and invitation connection
+before it answers a refusal of its own, and the refusal reads as below:
 
 | What | Limit | Key |
 | --- | --- | --- |
@@ -547,6 +552,17 @@ public half: the server then holds only that, and owner requests are
 signed where the key is (`key=<file>`). Several owner keys with a
 threshold, and keys wrapped by a cloud KMS, are in
 [Who holds the owner key](#who-holds-the-owner-key).
+
+**Who is who.** Each credential is a `tom_core_server` request
+authenticator that resolves the caller before the endpoint runs: a device
+session (`Authorization: Tsm <token>`) the device, its key and its client
+(the tenant); a signed client-admin request the admin device; the owner's
+signatures the owner; an instance token or a recipient's proof (both
+`Authorization: Bearer`) the sender or the mailbox's recipient. The
+endpoints name the role they need; a credential that does not hold is
+refused with the protocol's error before anything else runs. The pairing,
+link and tunnel WebSockets, a nameplate, a proof's challenge, the identity
+and server keys and the store's challenge and sign-in are public by design.
 
 **Clients and policies.** Owner requests are signed with the owner key on
 the server's host and sent to the running server:

@@ -33,10 +33,21 @@ final class TomSecretsRelayState {
     TomAddressBlockStore? blockStore,
   }) : clock = clock ?? DateTime.now {
     final dir = Directory(config.storageDirectory);
+    requestLimits = tomSecretsRelayLimits(config, store: store?.config);
     limits = tomSecretsRelayRateLimits(
       config,
       blockStore: blockStore ?? TomMemoryAddressBlockStore(),
+      limits: requestLimits,
       clock: this.clock,
+    );
+    connectionLimits = tomSecretsRelayConnectionLimits(
+      config,
+      store: store?.config,
+    );
+    _connections = TomRateLimits(
+      rules: [for (final l in connectionLimits) l.rule],
+      limiter: TomMemoryRateLimiter(clock: this.clock),
+      trustedProxies: tomSecretsRelayRanges(config.trustedProxies),
     );
     _proxies = tomSecretsRelayRanges(config.trustedProxies);
     rendezvous = TomSecretsRelayRendezvous(config, clock: this.clock);
@@ -50,7 +61,6 @@ final class TomSecretsRelayState {
       clock: this.clock,
     );
     proofs = TomSecretsRelayProofs(config, clock: this.clock);
-    _limiter = TomMemoryRateLimiter(clock: this.clock);
   }
 
   /// The settings.
@@ -65,6 +75,15 @@ final class TomSecretsRelayState {
   /// The denial-of-service rules, the address filters and the blocks, on
   /// `tom_core_server`'s rate limiting (installed by the app).
   late final TomRateLimits limits;
+
+  /// The limits that refuse without blocking, in [limits].
+  late final List<TomSecretsRelayLimit> requestLimits;
+
+  /// The connection openings counted refused or not, checked by
+  /// [guardMiddleware] through [_connections].
+  late final List<TomSecretsRelayLimit> connectionLimits;
+
+  late final TomRateLimits _connections;
 
   /// The escalating blocks.
   TomAddressBlocks get blocks => limits.blocks!;
@@ -86,8 +105,6 @@ final class TomSecretsRelayState {
 
   /// The recipients' proofs.
   late final TomSecretsRelayProofs proofs;
-
-  late final TomMemoryRateLimiter _limiter;
 
   /// The client address of [request] (the trusted proxy's
   /// `X-Forwarded-For` read), or `unknown`.
@@ -151,31 +168,39 @@ final class TomSecretsRelayState {
     return m?.group(1);
   }
 
-  /// Counts one use of [bucket] against at most [limit] per [window];
-  /// throws [TomSecretsRelayRefused] (429) past it.
-  Future<void> limit(
-    String rule,
-    String bucket,
-    int limit,
-    Duration window,
-    String what,
-  ) async {
-    final d = await _limiter.hit(
-      '$rule|$bucket',
-      TomRateLimitRule(
-        name: rule,
-        scope: TomRateLimitScope.address,
-        limit: limit,
-        window: window,
-      ),
+  /// Counts a connection opening of [request] against
+  /// [connectionLimits]; the relay's 429 when one refuses, else null.
+  Future<Response?> _countConnection(Request request) async {
+    final (decision, rule) = await _connections.check(request);
+    if (decision == null || decision.allowed || rule == null) return null;
+    final limit = connectionLimits.firstWhere((l) => l.rule == rule);
+    return jsonError(
+      429,
+      limit.message(request),
+      retryAfter: decision.retryAfter,
     );
-    if (!d.allowed) {
-      throw TomSecretsRelayRefused(
-        429,
-        'at most $limit $what',
-        retryAfter: d.retryAfter,
-      );
+  }
+
+  /// The protocol's answer for a `429` `tom_core_server`'s rate-limit
+  /// middleware gave [request]: the relay's `{"error": "at most ..."}` or
+  /// the store's `rate_limited` error object, `Retry-After` kept.
+  Response _limitAnswer(Request request, Response refused) {
+    final limit = requestLimits.where((l) => l.matches(request)).firstOrNull;
+    final retry = int.tryParse(refused.headers['retry-after'] ?? '') ?? 1;
+    final message = limit?.message(request) ?? 'too many requests';
+    if (limit == null || !limit.store) {
+      return jsonError(429, message, retryAfter: Duration(seconds: retry));
     }
+    return Response(
+      429,
+      body: jsonEncode({
+        'op': 'error',
+        'kind': 'rate_limited',
+        'message': message,
+        'details': {'retryAfterMs': retry * 1000},
+      }),
+      headers: {'content-type': 'application/json', 'retry-after': '$retry'},
+    );
   }
 
   /// Whether [segments] (a request's path) is one of the relay's routes:
@@ -232,34 +257,13 @@ final class TomSecretsRelayState {
             (segments[1] == 'pair' || segments[1] == 'link')) {
           // Every pairing or link connection counts, refused or not: a
           // nameplate is one of 999, so one address may not sweep them.
-          final pair = segments[1] == 'pair';
-          try {
-            await limit(
-              pair ? 'pairJoins' : 'linkOpens',
-              addressOf(request),
-              pair ? config.pairJoinsPerHour : config.linkOpensPerHour,
-              const Duration(hours: 1),
-              pair
-                  ? 'pairing connections per address per hour'
-                  : 'approval link connections per address per hour',
-            );
-          } on TomSecretsRelayRefused catch (e) {
-            return jsonError(e.status, e.message, retryAfter: e.retryAfter);
-          }
+          final refused = await _countConnection(request);
+          if (refused != null) return refused;
         }
         if (segments.length >= 3 && segments[1] == 'tunnel') {
           // Every tunnel connection counts, refused or not.
-          try {
-            await limit(
-              'tunnelOpens',
-              addressOf(request),
-              config.tunnelOpensPerHour,
-              const Duration(hours: 1),
-              'tunnel connections per address per hour',
-            );
-          } on TomSecretsRelayRefused catch (e) {
-            return jsonError(e.status, e.message, retryAfter: e.retryAfter);
-          }
+          final refused = await _countConnection(request);
+          if (refused != null) return refused;
           // A server registers with an instance token (token mode); a
           // device needs none: it is authenticated end to end.
           if (segments.length == 4 &&
@@ -276,19 +280,9 @@ final class TomSecretsRelayState {
           // Every redemption connection counts, refused or not: the
           // fifth wrong code burns an invitation, and an address may not
           // try many.
-          final store = this.store;
           if (store == null) return jsonError(404, 'not found');
-          try {
-            await limit(
-              'invitationOpens',
-              addressOf(request),
-              store.config.invitationOpensPerHour,
-              const Duration(hours: 1),
-              'invitation connections per address per hour',
-            );
-          } on TomSecretsRelayRefused catch (e) {
-            return jsonError(e.status, e.message, retryAfter: e.retryAfter);
-          }
+          final refused = await _countConnection(request);
+          if (refused != null) return refused;
         }
         final upgrade =
             request.headers['upgrade']?.toLowerCase() == 'websocket';
@@ -309,6 +303,12 @@ final class TomSecretsRelayState {
         if (response.statusCode == 429 &&
             await blocks.blockedUntil(addressOf(request)) != null) {
           request.hijack((channel) => channel.sink.close());
+        }
+        // tom_core's rate-limit middleware answered: in the protocol's
+        // words (the relay's own 429s carry no x-tom-error).
+        if (response.statusCode == 429 &&
+            response.headers['x-tom-error'] == 'true') {
+          return _limitAnswer(request, response);
         }
         return response;
       };

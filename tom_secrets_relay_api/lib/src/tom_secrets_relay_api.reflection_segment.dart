@@ -552,7 +552,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const <int>[15, 16, 17],
         const prefix18.TomReflector(),
         const <Object>[
-          const prefix19.TomPublicAccess(),
+          const prefix19.TomRoleAccess(const [prefix94.TomSecretsRelayRoles.instance]),
           const prefix59.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.put],
             uri: '/mailbox/{recipient}/{itemId}',
@@ -592,7 +592,9 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const <int>[20, 21],
         const prefix18.TomReflector(),
         const <Object>[
-          const prefix19.TomPublicAccess(),
+          const prefix19.TomRoleAccess(const [
+            prefix94.TomSecretsRelayRoles.recipient
+          ]),
           const prefix59.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.get],
             uri: '/mailbox/{recipient}',
@@ -612,7 +614,9 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const <int>[22, 23, 24],
         const prefix18.TomReflector(),
         const <Object>[
-          const prefix19.TomPublicAccess(),
+          const prefix19.TomRoleAccess(const [
+            prefix94.TomSecretsRelayRoles.recipient
+          ]),
           const prefix59.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.get],
             uri: '/mailbox/{recipient}/{itemId}',
@@ -632,7 +636,9 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const <int>[25, 26, 27],
         const prefix18.TomReflector(),
         const <Object>[
-          const prefix19.TomPublicAccess(),
+          const prefix19.TomRoleAccess(const [
+            prefix94.TomSecretsRelayRoles.recipient
+          ]),
           const prefix59.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.delete],
             uri: '/mailbox/{recipient}/{itemId}',
@@ -712,7 +718,10 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const <int>[31],
         const prefix18.TomReflector(),
         const <Object>[
-          const prefix19.TomPublicAccess(),
+          const prefix19.TomRoleAccess(const [
+            prefix94.TomSecretsRelayRoles.device,
+            prefix94.TomSecretsRelayRoles.clientAdmin
+          ]),
           const prefix59.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.post],
             uri: '/store/ops',
@@ -732,7 +741,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const <int>[32, 33, 34, 35],
         const prefix18.TomReflector(),
         const <Object>[
-          const prefix19.TomPublicAccess(),
+          const prefix19.TomRoleAccess(const [prefix94.TomSecretsRelayRoles.device]),
           const prefix59.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.put],
             uri: '/store/blobs/{client}/{realm}/{blob}',
@@ -752,7 +761,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const <int>[36, 37, 38, 39],
         const prefix18.TomReflector(),
         const <Object>[
-          const prefix19.TomPublicAccess(),
+          const prefix19.TomRoleAccess(const [prefix94.TomSecretsRelayRoles.device]),
           const prefix59.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.get],
             uri: '/store/blobs/{client}/{realm}/{blob}',
@@ -772,7 +781,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const <int>[40],
         const prefix18.TomReflector(),
         const <Object>[
-          const prefix19.TomPublicAccess(),
+          const prefix19.TomRoleAccess(const [prefix94.TomSecretsRelayRoles.owner]),
           const prefix59.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.post],
             uri: '/owner',
