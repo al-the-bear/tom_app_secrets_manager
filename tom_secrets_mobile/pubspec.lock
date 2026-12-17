@@ -829,10 +829,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_crypto
-      sha256: ec57332c197b871dbeb22c7216e86640fae0281f7dfaca476b2050e260960036
+      sha256: ad1fcab2b24fc70d66ee0353a2ed598ff17efc15b01f11bebc645db8c5404905
       url: "https://pub.dev"
     source: hosted
-    version: "1.9.0"
+    version: "1.10.0"
   tom_file_system:
     dependency: transitive
     description:
