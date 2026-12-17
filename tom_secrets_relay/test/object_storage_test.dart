@@ -759,6 +759,17 @@ void main() {
               expect((lost.json['details']! as Map)['reason'], 'stale_base');
               previous = won.single.json['blob']! as String;
             }
+            // Each instance keeps its own audit chain; the owner reads both
+            // (the client made and suspended at one, resumed at the other).
+            final audit = await two.ownerRequest({
+              'op': 'owner.audit',
+              'target': 'owner',
+              'client': client,
+            });
+            final writers = {
+              for (final r in audit['records']! as List) (r as Map)['writer'],
+            };
+            expect(writers, hasLength(2), reason: '$audit');
           } finally {
             await two.relay.stop(keepStorage: true);
             await one.relay.stop();

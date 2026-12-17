@@ -765,18 +765,18 @@ packages:
     dependency: "direct main"
     description:
       name: tom_core_server
-      sha256: "01893492626c3d91113564daf244d11e3d2f6908d35bb789432164f018adc341"
+      sha256: c8fffd61efd4e6b07acab5afcca1e41f5e5ead5654b5dfadbdcd2c06df55092b
       url: "https://pub.dev"
     source: hosted
-    version: "1.20.0"
+    version: "1.26.0"
   tom_core_storage:
     dependency: "direct main"
     description:
       name: tom_core_storage
-      sha256: "4e111c74aa9b5c58b9a1e1a04d5215cd469f24e09d6a6e664f698cb7ec83d920"
+      sha256: "41d8d66f364820ad1b69d9cfb4380b73728f88ea45d0a0c6789b2411dbaa6fa3"
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.6"
+    version: "0.1.7"
   tom_core_sync:
     dependency: transitive
     description:
@@ -786,13 +786,13 @@ packages:
     source: hosted
     version: "0.1.0"
   tom_crypto:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: tom_crypto
-      sha256: ec57332c197b871dbeb22c7216e86640fae0281f7dfaca476b2050e260960036
+      sha256: "287eb2cac81aa9f48b9e8ccf778cdefd451146ba00af716f2cdfb2b3cdf7dc46"
       url: "https://pub.dev"
     source: hosted
-    version: "1.9.0"
+    version: "1.12.0"
   tom_file_system:
     dependency: transitive
     description:
@@ -879,7 +879,7 @@ packages:
       path: "../tom_secrets_relay_api"
       relative: true
     source: path
-    version: "0.2.0"
+    version: "0.2.1"
   tom_secrets_service:
     dependency: "direct dev"
     description:

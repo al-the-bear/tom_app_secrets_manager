@@ -52,6 +52,7 @@ final class RelayHarness implements RelayEndpoint {
     TomSecretsStoreConfig store = const TomSecretsStoreConfig(),
     int port = 0,
     Map<String, String>? environment,
+    void Function(TomSecretsRelayServerConfiguration)? configure,
   }) async {
     initialise();
     TomBean.resetBeanContext();
@@ -74,6 +75,7 @@ final class RelayHarness implements RelayEndpoint {
       ..exitOnShutdownSignal = false
       ..relaySettings = config.withStorage(dir.path)
       ..storeSettings = store;
+    configure?.call(configuration);
     final app = await TomSecretsRelayApp.start(
       configuration,
       clock: clock,

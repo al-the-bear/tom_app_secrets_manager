@@ -123,7 +123,15 @@ directory by default, a MariaDB or PostgreSQL database shared by several
 instances; an older server's `tenancy.json` and `secrets.json` are taken
 in at the first start. The
 framework's resource-key protection is on: only the relay's routes, all
-public, are served.
+public, are served. The relay runs on `tom_core_server`'s components: its
+address filters, denial-of-service limits and escalating blocks on the
+framework's rate limiting (the block list in a datasource:
+`tom_secrets_relay blocks list|lift`), `/ready` on its health checks (the
+datasources, the storage, the bucket), the metrics (`metricsEndpoint`,
+`otlpEndpoint`, off by default), the store's audit on its audit trail with
+anchors signed by the identity key (`tom_secrets_relay audit list`), and
+the store's secret store as a `TomSecretStore` sealed with `tom_crypto`'s
+AES-256-GCM.
 
 `tom_secrets_relay health [config=<file>]` is a health check instead: it
 asks the running relay's `/health` on the configured host and port (the

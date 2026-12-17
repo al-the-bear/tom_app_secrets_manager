@@ -14,8 +14,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:cryptography/cryptography.dart';
 import 'package:tom_core_storage/settings.dart' show TomSecretStore;
+import 'package:tom_crypto/tom_crypto.dart' show TomAead;
 
 import 'server_keys.dart';
 import 'store_database.dart';
@@ -27,7 +27,7 @@ const String tomSecretsServerStoreInfo = 'tsm-server-store-v1';
 final class TomSecretsServerSecretStore implements TomSecretStore {
   /// The store in [database], sealed under [key] (32 bytes).
   TomSecretsServerSecretStore(this.database, List<int> key)
-    : _key = SecretKey(List<int>.of(key));
+    : _key = Uint8List.fromList(key);
 
   /// The store of [keys]' identity key in [database].
   factory TomSecretsServerSecretStore.of(
@@ -41,22 +41,19 @@ final class TomSecretsServerSecretStore implements TomSecretStore {
   /// The database.
   final TomSecretsStoreDatabase database;
 
-  final SecretKey _key;
-  final _aead = AesGcm.with256bits();
+  final Uint8List _key;
+  static const _aead = TomAead.aes256Gcm;
 
   @override
   Future<String?> read(String handle) async {
     final text = await database.secret(handle);
     if (text == null) return null;
     final entry = jsonDecode(text) as Map;
-    final box = SecretBox(
+    final plain = _aead.open(
+      _key,
       base64.decode(entry['ciphertext']! as String),
       nonce: base64.decode(entry['nonce']! as String),
-      mac: Mac(base64.decode(entry['mac']! as String)),
-    );
-    final plain = await _aead.decrypt(
-      box,
-      secretKey: _key,
+      tag: base64.decode(entry['mac']! as String),
       aad: utf8.encode(handle),
     );
     return utf8.decode(plain);
@@ -64,17 +61,13 @@ final class TomSecretsServerSecretStore implements TomSecretStore {
 
   @override
   Future<void> write(String handle, String secret) async {
-    final box = await _aead.encrypt(
-      Uint8List.fromList(utf8.encode(secret)),
-      secretKey: _key,
-      aad: utf8.encode(handle),
-    );
+    final box = _aead.seal(_key, utf8.encode(secret), aad: utf8.encode(handle));
     await database.putSecret(
       handle,
       jsonEncode({
         'nonce': base64.encode(box.nonce),
-        'ciphertext': base64.encode(box.cipherText),
-        'mac': base64.encode(box.mac.bytes),
+        'ciphertext': base64.encode(box.ciphertext),
+        'mac': base64.encode(box.tag),
       }),
     );
   }

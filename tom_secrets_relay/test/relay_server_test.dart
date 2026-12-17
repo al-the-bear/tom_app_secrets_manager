@@ -777,7 +777,9 @@ void main() {
       await start(const TomSecretsRelayConfig(), storage);
       while (await answered('198.51.100.40')) {}
       expect(
-        h.app.state.guard.blockedUntil('198.51.100.40')!.difference(now),
+        (await h.app.state.blocks.blockedUntil(
+          '198.51.100.40',
+        ))!.difference(now),
         const Duration(hours: 24),
       );
       await h.stop(keepStorage: true);
@@ -787,9 +789,46 @@ void main() {
       now = now.add(const Duration(hours: 25));
       while (await answered('198.51.100.40')) {}
       expect(
-        h.app.state.guard.blockedUntil('198.51.100.40')!.difference(now),
+        (await h.app.state.blocks.blockedUntil(
+          '198.51.100.40',
+        ))!.difference(now),
         const Duration(hours: 48),
       );
+    });
+
+    test('the operator lists and lifts a block on the host', () async {
+      final storage = await Directory.systemTemp.createTemp('relay_lift');
+      addTearDown(() => storage.delete(recursive: true));
+      await start(const TomSecretsRelayConfig(), storage);
+      while (await answered('198.51.100.41')) {}
+      final configuration = TomSecretsRelayServerConfiguration(['port=0'])
+        ..relaySettings = const TomSecretsRelayConfig().withStorage(
+          storage.path,
+        )
+        ..storeSettings = h.app.state.store!.config;
+      final out = StringBuffer();
+      expect(
+        await tomSecretsOwnerCommand(
+          ['blocks', 'list'],
+          configuration,
+          out: out,
+        ),
+        0,
+      );
+      expect('$out', contains('198.51.100.41  until '));
+      out.clear();
+      expect(
+        await tomSecretsOwnerCommand(
+          ['blocks', 'lift', '198.51.100.41'],
+          configuration,
+          out: out,
+        ),
+        0,
+      );
+      expect('$out', contains('lifted'));
+      // The running relay believes its block store for a few seconds.
+      now = now.add(const Duration(seconds: 6));
+      expect(await answered('198.51.100.41'), isTrue);
     });
 
     test('the health endpoints are not counted', () async {

@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.13.0
+
+- The address filters, the denial-of-service limits (three `address`
+  rules counting `/v1`) and the escalating blocks run on
+  `tom_core_server`'s rate limiting (`TomRateLimits`, `TomAddressFilters`,
+  `TomAddressBlocks`), applied by the server's outermost middleware; the
+  request that gets its address blocked is closed without an answer, as
+  before. The block list is in the relay's datasource
+  (`tom_rate_limit_block`: the store's database, else `relay.sqlite`);
+  `blocks.json` is taken in once. `tom_secrets_relay blocks list` and
+  `blocks lift <address>` on the host. `TomSecretsRelayCidr` and
+  `TomSecretsRelayAddressGuard` are gone (`TomCidrRange`).
+- `/ready` on `tom_core_server`'s health checks: the framework's
+  (datasources, migrations) and the relay's (the storage directory, the
+  store's bucket, the last backup). The framework's metrics endpoint and
+  OTLP export, configured by its keys, off by default.
+- The store's audit on `tom_core_server`'s audit trail (`TomSqlAuditSink`
+  in its database): invitations, the owner's changes with their signers,
+  the head logs' appends with the tree heads they sign, the blobs
+  fetched; anchors signed with the identity key in `audit-anchors/`.
+  `owner.audit` (protocol.md 6.18) and `tom_secrets_relay audit list` ask
+  it across every instance. `audit.jsonl` is taken in once.
+- The secret store seals with `tom_crypto`'s `TomAead` (AES-256-GCM, the
+  same format).
+- On `tom_core_server` 1.26.0: the conditional writes of `object` realms
+  through `putIfAbsent` / `putIfMatch`.
+
 ## 0.12.0
 
 - The tenancy in a SQL database (protocol.md 6.24): each client a tenant

@@ -24,7 +24,7 @@ import 'package:http/http.dart' as http;
 import 'package:tom_core_cloud_credentials/tom_core_cloud_credentials.dart'
     show TomAwsCredentials, TomAwsRoleCredentials;
 import 'package:tom_core_server/tom_core_server.dart'
-    show TomS3BlobStore, TomStorageException;
+    show TomBlobStore, TomS3BlobStore, TomStorageException;
 
 import '../config.dart' show TomSecretsRelayConfigException;
 import 'realm_storage.dart';
@@ -238,11 +238,11 @@ Future<void> _checkConditionalWrites(TomS3BlobStore store, String where) async {
       'server/conditional-probe-'
       '${[for (var i = 0; i < 8; i++) r.nextInt(256).toRadixString(16).padLeft(2, '0')].join()}';
   try {
-    await store.putConditional(key, const [1], ifAbsent: true);
+    await store.putIfAbsent(key, const [1]);
     try {
-      await store.putConditional(key, const [2], ifAbsent: true);
+      await store.putIfAbsent(key, const [2]);
     } on TomStorageException catch (e) {
-      if (e.key == 'storage.s3.precondition_failed') return;
+      if (TomBlobStore.isPreconditionFailed(e)) return;
       rethrow;
     }
     await store.close();
@@ -296,7 +296,7 @@ final class TomSecretsObjectRealmStorage extends TomSecretsRealmStorage {
   @override
   Future<TomSecretsVaultIndex?> index(String vault) async {
     final got = await store.getVersioned(_indexKey(vault));
-    _read[vault] = got?.etag;
+    _read[vault] = got?.version;
     if (got == null) return null;
     return TomSecretsVaultIndex.fromJson(
       (jsonDecode(utf8.decode(got.bytes)) as Map).cast<String, Object?>(),
@@ -345,15 +345,21 @@ final class TomSecretsObjectRealmStorage extends TomSecretsRealmStorage {
     if (!_read.containsKey(index.vault)) await this.index(index.vault);
     final etag = _read[index.vault];
     try {
-      _read[index.vault] = await store.putConditional(
-        _indexKey(index.vault),
-        utf8.encode(jsonEncode(kept.toJson())),
-        ifMatch: etag,
-        ifAbsent: etag == null,
-        mediaType: 'application/json',
-      );
+      final body = utf8.encode(jsonEncode(kept.toJson()));
+      _read[index.vault] = etag == null
+          ? await store.putIfAbsent(
+              _indexKey(index.vault),
+              body,
+              mediaType: 'application/json',
+            )
+          : await store.putIfMatch(
+              _indexKey(index.vault),
+              etag,
+              body,
+              mediaType: 'application/json',
+            );
     } on TomStorageException catch (e) {
-      if (e.key == 'storage.s3.precondition_failed') {
+      if (TomBlobStore.isPreconditionFailed(e)) {
         _read.remove(index.vault);
         throw TomSecretsRealmWriteConflict(index.vault);
       }

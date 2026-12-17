@@ -24,15 +24,21 @@ import 'store/store_service.dart';
 
 /// A running relay's state.
 final class TomSecretsRelayState {
-  /// The state of a relay with [config], the time read from [clock].
-  TomSecretsRelayState(this.config, {DateTime Function()? clock, this.store})
-    : clock = clock ?? DateTime.now {
+  /// The state of a relay with [config], its address blocks kept in
+  /// [blockStore] (in memory when none), the time read from [clock].
+  TomSecretsRelayState(
+    this.config, {
+    DateTime Function()? clock,
+    this.store,
+    TomAddressBlockStore? blockStore,
+  }) : clock = clock ?? DateTime.now {
     final dir = Directory(config.storageDirectory);
-    guard = TomSecretsRelayAddressGuard(
+    limits = tomSecretsRelayRateLimits(
       config,
-      blockFile: File(p.join(dir.path, 'blocks.json')),
+      blockStore: blockStore ?? TomMemoryAddressBlockStore(),
       clock: this.clock,
     );
+    _proxies = tomSecretsRelayRanges(config.trustedProxies);
     rendezvous = TomSecretsRelayRendezvous(config, clock: this.clock);
     tunnels = TomSecretsTunnelRelay(
       streamsPerServer: config.tunnelStreamsPerServer,
@@ -56,8 +62,17 @@ final class TomSecretsRelayState {
   /// The time.
   final DateTime Function() clock;
 
-  /// The filters and the block list.
-  late final TomSecretsRelayAddressGuard guard;
+  /// The denial-of-service rules, the address filters and the blocks, on
+  /// `tom_core_server`'s rate limiting (installed by the app).
+  late final TomRateLimits limits;
+
+  /// The escalating blocks.
+  TomAddressBlocks get blocks => limits.blocks!;
+
+  late final List<TomCidrRange> _proxies;
+
+  bool _trusted(String? peer) =>
+      peer != null && _proxies.any((r) => r.containsText(peer));
 
   /// The nameplates and links.
   late final TomSecretsRelayRendezvous rendezvous;
@@ -77,11 +92,7 @@ final class TomSecretsRelayState {
   /// The client address of [request] (the trusted proxy's
   /// `X-Forwarded-For` read), or `unknown`.
   String addressOf(Request request) =>
-      TomClientAddress.of(
-        request,
-        trustedProxies: config.trustedProxies.toSet(),
-      ) ??
-      'unknown';
+      TomClientAddress.of(request, trustedProxies: _proxies) ?? 'unknown';
 
   /// The relay's authority as the client reached it (`host`, or
   /// `host:port` for a port that is not 80 or 443): `relay.publicUrl`'s
@@ -93,10 +104,7 @@ final class TomSecretsRelayState {
     final info = request.context['shelf.io.connection_info'];
     final peer = info is HttpConnectionInfo ? info.remoteAddress.address : null;
     final forwarded = request.headers['x-forwarded-host'];
-    if (peer != null &&
-        config.trustedProxies.contains(peer) &&
-        forwarded != null &&
-        forwarded.trim().isNotEmpty) {
+    if (_trusted(peer) && forwarded != null && forwarded.trim().isNotEmpty) {
       return tomSecretsRelayAuthority(forwarded.split(',').first);
     }
     return tomSecretsRelayAuthority(request.requestedUri.authority);
@@ -115,8 +123,7 @@ final class TomSecretsRelayState {
     final info = request.context['shelf.io.connection_info'];
     final peer = info is HttpConnectionInfo ? info.remoteAddress.address : null;
     final proto = request.headers['x-forwarded-proto'];
-    final scheme =
-        peer != null && config.trustedProxies.contains(peer) && proto != null
+    final scheme = _trusted(peer) && proto != null
         ? proto.split(',').first.trim().toLowerCase()
         : request.requestedUri.scheme;
     return '$scheme://${authorityOf(request)}';
@@ -205,10 +212,12 @@ final class TomSecretsRelayState {
   }
 
   /// The guard around the routes (with `tom_core_server`'s authentication
-  /// middleware inside it): a path that is not the relay's answered 404,
-  /// the address filters (403), a blocked address ignored (the connection
-  /// closed without an answer), and the refusals a WebSocket would get,
-  /// answered before the upgrade.
+  /// and rate-limit middlewares inside it): a path that is not the relay's
+  /// answered 404, the refusals a WebSocket would get answered before the
+  /// upgrade, and the request that got its address blocked ignored (its
+  /// connection closed without an answer, as every request of a blocked
+  /// address is by the server's address guard, which also applies the
+  /// address filters).
   Middleware guardMiddleware() {
     final authentication = tomDefaultAuthenticationMiddleware(
       'tom_secrets_relay',
@@ -219,15 +228,6 @@ final class TomSecretsRelayState {
         final segments = request.url.pathSegments;
         if (!isRelayPath(segments)) return jsonError(404, 'not found');
         if (segments.length == 1) return authenticated(request);
-        final verdict = await guard.check(addressOf(request));
-        switch (verdict) {
-          case TomSecretsRelayVerdict.refuse:
-            return jsonError(403, 'this address is not served');
-          case TomSecretsRelayVerdict.ignore:
-            request.hijack((channel) => channel.sink.close());
-          case TomSecretsRelayVerdict.serve:
-            break;
-        }
         if (segments.length == 3 &&
             (segments[1] == 'pair' || segments[1] == 'link')) {
           // Every pairing or link connection counts, refused or not: a
@@ -302,7 +302,15 @@ final class TomSecretsRelayState {
             return jsonError(e.status, e.message);
           }
         }
-        return authenticated(request);
+        final response = await authenticated(request);
+        // A request past a denial-of-service rule got its address blocked
+        // (tom_core's rate limits answer it 429): ignored like the requests
+        // after it.
+        if (response.statusCode == 429 &&
+            await blocks.blockedUntil(addressOf(request)) != null) {
+          request.hijack((channel) => channel.sink.close());
+        }
+        return response;
       };
     };
   }
@@ -319,7 +327,7 @@ final class TomSecretsRelayState {
     final items = await mailbox.expire();
     final nameplates = rendezvous.expire();
     proofs.expire();
-    guard.expire();
+    await blocks.expire();
     await store?.expire();
     if (items > 0 || nameplates > 0) {
       tomLog.info(

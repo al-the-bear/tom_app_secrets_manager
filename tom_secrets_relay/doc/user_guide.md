@@ -286,21 +286,34 @@ retry-after: 3600
 ```
 
 **Denial-of-service blocks** stop an address that floods the relay: more
-than 10 requests in a second, 120 in a minute or 2,000 in a day (the
-`dos.*` keys) blocks it. A blocked address's connections are closed
-without an answer: 24 hours the first time, 48 the second, a week the
-third, each further block twice the one before (`dos.blockHours`); a past
-block counts for 90 days (`dos.rememberDays`). The block list is kept in
-the storage directory, so a restart lifts no block. `/health` and `/ready`
-are not counted.
+than 10 requests to `/v1` in a second, 120 in a minute or 2,000 in a day
+(the `dos.*` keys) blocks it. A blocked address's connections are closed
+without an answer, the request that crossed the limit's included: 24
+hours the first time, 48 the second, a week the third, each further block
+twice the one before, at most a year (`dos.blockHours`); a past block
+counts for 90 days (`dos.rememberDays`). `/health` and `/ready` are not
+counted. The relay sets these up on `tom_core_server`'s rate limiting:
+three `address` rules, the deny and allow ranges as its address filters,
+and its escalating blocks, applied by the server's outermost middleware
+before a request is read. The block list is kept in the relay's
+datasource (`tom_rate_limit_block`: the store's database, or
+`relay.sqlite` in the storage directory without the store), so a restart
+lifts no block and instances sharing the store's database share it; a
+`blocks.json` of an older relay is taken in at the first start
+(`blocks.json.migrated`).
 
 The apps pace themselves at about half of these limits (5 requests a
 second, 60 a minute, 1,000 a day per relay), so a device's normal use
 never comes near a block. A WebSocket the relay ends gets a close code from
 4000 (the README lists them), for example 4429 for too many links.
 
-**To lift a block:** stop the relay, remove the address's entry from the
-block list in the storage directory, and start it again.
+**To list and lift blocks**, on the relay's host (the running relay takes
+a lift within seconds, no restart):
+
+```text
+tom_secrets_relay blocks list [config=<file>]
+tom_secrets_relay blocks lift 198.51.100.41 [config=<file>]
+```
 
 ## Behind a reverse proxy
 
@@ -398,11 +411,40 @@ content-type: text/plain; charset=utf-8
 OK
 ```
 
+`GET /ready` is the readiness a load balancer asks: 200 with `ready` and
+one line per check, 503 with `not ready` when one fails. It runs
+`tom_core_server`'s checks (every datasource answering `SELECT 1`, the
+migrations of this process) and the relay's own: the storage directory
+takes a file, the store's object bucket answers (`storage.object`), and
+the store's last backup (none written by the server yet, which holds
+nothing back):
+
+```text
+ready
+datasource tsm_store: ok
+migrations system/tsm_store/tsm: ok
+storage /data: ok
+backup: none written by the server (protocol.md 6.25); back the storage
+directory and the database up
+```
+
+`GET /health` answers 200 while the process runs, whatever `/ready` says:
+a datasource that is down takes the relay out of the load balancer, not
+restarted.
+
 `tom_secrets_relay health [config=<file>]` asks the running relay's
 `/health` on the configured port (on the loopback when it listens on every
 address) and exits 0 on 200, else 1; the image uses it as its
 `HEALTHCHECK`, since `scratch` has no `curl`. `docker ps` shows the
 result.
+
+**Metrics** are `tom_core_server`'s, off by default:
+`metricsEndpoint: true` (with `metricsToken`, sent as `Authorization:
+Bearer <token>`) serves them at `metricsPath` (`/metrics`) in the
+Prometheus text format: the requests by route and status, their duration,
+the rate-limit refusals and blocks, the datasource pools. `otlpEndpoint`
+(with `otlpHeaders` and `otlpMetricsIntervalSeconds`, 60) pushes them to an
+OpenTelemetry collector instead or as well.
 
 Every path the relay does not serve answers 404, the framework's own
 services among them:
@@ -422,7 +464,8 @@ content-type: application/json
 `/data` in the container) holds:
 
 - `mailbox/`: one file per item, with a JSON index per recipient;
-- the block list.
+- without the store, `relay.sqlite`: the block list (with the store it is
+  in the store's database).
 
 Nameplates, pairing channels and links live in memory only.
 
@@ -458,10 +501,11 @@ at the level `logLevel` sets (`production`: info, warnings and errors).
     a recipient shown only by its first 8 characters;
   - `relay: abcdefgh deleted an item`;
   - `relay: expired 3 mailbox items and 1 nameplates` from the expiry job;
-  - `relay: blocked an address (block 1, 24 hours): more requests than
-    the denial-of-service limits allow` (a warning);
-  - `relay: the block list … cannot be read; it starts empty` (a
-    warning).
+  - `Blocked an address (block 1, until …) for exceeding the rate limit
+    'second'.` (a warning, `tom_core_server`'s), and `Lifted the block of
+    an address` after `blocks lift`;
+  - `relay: blocks.json taken into the datasource …` once, after an
+    upgrade from a relay that kept the block list in a file.
 
 ## Upgrading
 
@@ -472,7 +516,8 @@ at the level `logLevel` sets (`production`: info, warnings and errors).
    with the same `relay.yaml` and storage volume.
 3. Check `/health` and the start line in the log.
 
-The mailbox and the block list survive in the storage folder. A restart
+The mailbox and the block list survive in the storage folder (the block
+list in the store's database when it is not there). A restart
 ends the pairings in progress (their WebSockets close with 4503, the relay
 stops) and the open links, which the approving devices open again. Upgrade
 when no one is pairing.
@@ -579,8 +624,8 @@ join through the client's own devices, without you.
 the wrong codes so far), `used` (when, by which device, its platform,
 approver key id and address, into which realm), `burnt`, `expired`,
 `revoked`. Every invitation made, used, burnt, revoked or expired, and
-every wrong code with its address, is also written to `audit.jsonl` in
-the storage directory. Redemptions are limited per address
+every wrong code with its address, is also recorded in the store's audit
+trail ([The audit trail](#the-audit-trail)). Redemptions are limited per address
 (`store.invitationOpensPerHour`, 10 by default), refused or not.
 
 **The storage layout**, all under `storage.directory` (default
@@ -592,7 +637,8 @@ the storage directory. Redemptions are limited per address
 | `store.sqlite` | the store's database when `database:` names none ([The store's database](#the-stores-database)): the clients, realms, device lists and invitations, the used nonces and the secret store |
 | `migrations/` | the database's migration tree, written by the server at each start |
 | `tenancy.json.migrated`, `secrets.json.migrated` | an older server's files, taken into the database at the first start; delete them once the server runs |
-| `audit.jsonl` | the invitations made, used, burnt, revoked and expired, and every wrong code with its address |
+| `audit-anchors/` | the anchors of the audit trail's hash chain, signed with the identity key ([The audit trail](#the-audit-trail)) |
+| `audit.jsonl.migrated` | an older server's invitation audit, taken into the audit trail at the first start; delete it once the server runs |
 | `clients/<client>/realms/<realm>/` | a `local` realm: `blobs/<sha256>` and `index/<vault>.json`, the last `store.keepVersions` versions |
 | `uploads/` | files uploaded for a write not yet made (not an `object` realm's: those go into its bucket), removed after an hour |
 | `removed/` | `local` realms removed without `purge`, kept for you to delete |
@@ -651,6 +697,35 @@ of an older version takes them in at its first start and renames them
 `*.migrated` (`store: tenancy.json and secrets.json taken into the
 database ...` in its log). `tom_secrets_relay health` reads the counts of
 clients and realms from the database.
+
+### The audit trail
+
+The store records what happened in `tom_core_server`'s audit trail, the
+table `tom_audit_trail` of its database: one hash chain per instance
+(`store@<host name>:<port>`, the same after a restart), each record
+chained to the one before, so an edited or removed record breaks the
+chain. Every hour and at a stop the server
+writes an **anchor** of its chain's head, signed with its identity key,
+into `audit-anchors/` in the storage directory; copy them somewhere the
+server cannot write if the trail is to survive a server that lies about
+its past. It records, never a secret:
+
+- every invitation made, used, burnt, revoked or expired, and every wrong
+  code with its address (target `invitation`);
+- every change the owner made or tried (`owner`), with the owner keys
+  that signed it;
+- every leaf a realm's head log appended (`head_log`), with the vault and
+  the tree head the log then signs (The head log, below);
+- every blob a device fetched (`blob`), with the device, the vault and
+  the size.
+
+The owner reads it (one owner signature, protocol.md 6.18), across every
+instance's chain, newest first:
+
+```text
+tom_secrets_relay audit list [--target invitation|owner|head_log|blob]
+    [--client acme] [--key <key>] [--since 2026-12-01T00:00:00Z] [--limit 100]
+```
 
 ## GitHub realms, adoption and migration
 
@@ -953,9 +1028,10 @@ lives in one instance's directory and belongs to one instance. The head
 log (above) is still kept per instance: two instances serving the devices
 of one realm keep two logs, which the devices take for a forked server and
 stop writing (`split_view`). Until the log moves into the shared database,
-let one instance serve each realm. The invitation audit (`audit.jsonl`)
-and the owner proposals waiting for signatures (K3) are kept by the
-instance that took them: send the owner's requests to one instance.
+let one instance serve each realm. Each instance keeps its own hash chain
+in the audit trail, which `audit list` reads across all of them. The
+owner proposals waiting for signatures (K3) are kept by the instance that
+took them: send the owner's requests to one instance.
 
 What the cloud provider sees is in the security model's
 [Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).

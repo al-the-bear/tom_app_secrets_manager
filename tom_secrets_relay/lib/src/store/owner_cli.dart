@@ -16,6 +16,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:tom_core_server/tom_core_server.dart'
+    show TomAddressBlocks, TomDataSourceInfo, TomSqlAddressBlockStore;
 import 'package:tom_secrets_relay_api/tom_secrets_relay_api.dart';
 
 import '../relay_app.dart';
@@ -35,6 +37,8 @@ const Set<String> tomSecretsOwnerCommands = {
   'invitations',
   'storage',
   'keys',
+  'audit',
+  'blocks',
 };
 
 /// The arguments of [args] the server's configuration reads (`config=`,
@@ -137,6 +141,10 @@ Future<int> tomSecretsOwnerCommand(
       case ['owner', ...]:
         err.writeln(_usage);
         return 64;
+      case ['blocks', 'list']:
+        return await _blocks(configuration, out, err, null);
+      case ['blocks', 'lift', final address]:
+        return await _blocks(configuration, out, err, address);
       case ['storage', ...]:
         return await _objectKeys(
           words,
@@ -490,6 +498,63 @@ Map<String, Object?> _keysSet(Map<String, String> options) {
   return {'op': 'owner.keys.set', 'keys': keys, 'threshold': threshold};
 }
 
+/// `blocks list` / `blocks lift <address>`: the addresses the
+/// denial-of-service protection blocked, read from the relay's datasource
+/// (the store's database, else `relay.sqlite` in the storage directory) on
+/// this host; a lifted block ends on the running relay within seconds.
+Future<int> _blocks(
+  TomSecretsRelayServerConfiguration configuration,
+  StringSink out,
+  StringSink err,
+  String? lift,
+) async {
+  const name = 'tsm_blocks_cli';
+  final store = configuration.storeSettings;
+  final settings = store.enabled
+      ? TomSecretsStoreDatabase.settingsOf(
+          store.database,
+          tomSecretsStoreDirectoryOf(configuration),
+        )
+      : <String, dynamic>{
+          'type': 'sqlite',
+          'databaseName': p.join(
+            configuration.relaySettings.storageDirectory,
+            'relay.sqlite',
+          ),
+        };
+  if (settings['type'] == 'sqlite' &&
+      !File('${settings['databaseName']}').existsSync()) {
+    out.writeln('no blocks');
+    return 0;
+  }
+  final info = TomDataSourceInfo(name, settings);
+  await info.initialize();
+  try {
+    final blocks = TomAddressBlocks(
+      store: TomSqlAddressBlockStore(info.datasource),
+    );
+    if (lift != null) {
+      final lifted = await blocks.lift(lift);
+      out.writeln(
+        lifted ? 'lifted the block of $lift' : '$lift is not blocked',
+      );
+      return lifted ? 0 : 1;
+    }
+    final list = await blocks.list(activeOnly: true);
+    if (list.isEmpty) out.writeln('no blocks');
+    for (final b in list) {
+      out.writeln(
+        '${b.address}  until ${b.until.toUtc().toIso8601String()}  '
+        'block ${b.count}${b.rule == null ? '' : '  (${b.rule})'}',
+      );
+    }
+    return 0;
+  } finally {
+    TomDataSourceInfo.datasources.remove(name);
+    await info.datasource.close();
+  }
+}
+
 /// `storage object-keys [--access-key-id-env VAR] [--secret-env VAR]`:
 /// the object storage's access keys, read from the environment (never an
 /// argument), sealed into the store's secret store on the server's host.
@@ -664,6 +729,16 @@ Map<String, Object?> _request(List<String> w, Map<String, String> o) {
       };
     case 'realms list':
       return {'op': 'owner.realms', if (w.length > 2) 'client': w[2]};
+    case 'audit list':
+      final f = _flags(w, 2);
+      return {
+        'op': 'owner.audit',
+        if (f['target'] != null) 'target': f['target'],
+        if (f['client'] != null) 'client': f['client'],
+        if (f['key'] != null) 'key': f['key'],
+        if (f['since'] != null) 'since': f['since'],
+        if (f['limit'] != null) 'limit': int.parse(f['limit']!),
+      };
     case 'realms map-path':
       return {
         'op': 'owner.realm.map',
@@ -754,6 +829,27 @@ String? _showInvitations(Map<String, Object?> answer, String? written) {
           ..writeln('   $written');
       }
       return out.toString();
+    case 'owner.auditList':
+      final list = (answer['records'] as List? ?? const []).cast<Map>();
+      if (list.isEmpty) return 'no records\n';
+      const shown = {'writer', 'index', 'hash', 'at', 'actor', 'target'};
+      for (final r in list) {
+        final rest = {
+          for (final e in r.entries)
+            if (!shown.contains(e.key) &&
+                e.key != 'event' &&
+                e.key != 'key' &&
+                e.key != 'tenant' &&
+                e.key != 'outcome')
+              e.key: e.value,
+        };
+        out.writeln(
+          '${r['at']}  ${r['target']} ${r['key']}  ${r['event']}  '
+          '${r['outcome']}${r['tenant'] == null ? '' : '  client ${r['tenant']}'}'
+          '  by ${r['actor']}${rest.isEmpty ? '' : '  ${jsonEncode(rest)}'}',
+        );
+      }
+      return out.toString();
     case 'owner.invitationList':
       final list = (answer['invitations'] as List? ?? const []).cast<Map>();
       if (list.isEmpty) return 'no invitations\n';
@@ -803,6 +899,10 @@ tom_secrets_relay invitations create --client <client> [--expires 7d]
 tom_secrets_relay invitations import <invitation>.tsm-admission [--out <folder>]
 tom_secrets_relay invitations list [--client <client>]
 tom_secrets_relay invitations revoke <invitation>
+tom_secrets_relay audit list [--target invitation|owner|head_log|blob]
+    [--client <client>] [--key <key>] [--since <RFC 3339 time>] [--limit <n>]
+tom_secrets_relay blocks list           (on this host, from the datasource)
+tom_secrets_relay blocks lift <address>
 tom_secrets_relay storage object-keys [--access-key-id-env <VAR>]
     [--secret-env <VAR>]   (default TSM_OBJECT_ACCESS_KEY_ID,
     TSM_OBJECT_SECRET_ACCESS_KEY; read at the server's next start)

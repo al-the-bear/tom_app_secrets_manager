@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- On `tom_core_server` 1.26.0.
+
 ## 0.2.0
 
 - The store's tables as annotated entities: `TomSecretsRealmRow`

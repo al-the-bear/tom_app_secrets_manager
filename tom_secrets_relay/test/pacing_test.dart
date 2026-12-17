@@ -54,7 +54,8 @@ void main() {
     relayId = 'tsm:http://127.0.0.1:${relay.port}';
   });
 
-  DateTime? blocked() => relay.app.state.guard.blockedUntil('127.0.0.1');
+  Future<DateTime?> blocked() =>
+      relay.app.state.blocks.blockedUntil('127.0.0.1');
 
   test('the defaults are 10 a second, 120 a minute, 2,000 a day', () {
     const c = TomSecretsRelayConfig();
@@ -124,7 +125,7 @@ void main() {
         });
         names.add(put['name']! as String);
       }
-      expect(blocked(), isNull, reason: 'the puts');
+      expect(await blocked(), isNull, reason: 'the puts');
 
       // The first member reads, fetches and deletes their four items.
       final reader = TomSecretsServerRelay(TomSecretsRelayId.parse(relayId));
@@ -145,7 +146,7 @@ void main() {
         await reader.delete(me, e.itemId);
       }
       expect(await reader.list(me), isEmpty);
-      expect(blocked(), isNull, reason: 'the mailbox read');
+      expect(await blocked(), isNull, reason: 'the mailbox read');
 
       // A pairing and an approval link.
       final host = await reader.host();
@@ -167,7 +168,7 @@ void main() {
       expect(await atB.moveNext(), isTrue);
       await a.close();
       await b.close();
-      expect(blocked(), isNull, reason: 'the pairing and the link');
+      expect(await blocked(), isNull, reason: 'the pairing and the link');
     },
     skip: Platform.isWindows ? 'the service runs on a Unix socket here' : null,
   );
@@ -204,6 +205,6 @@ void main() {
         for (var i = 0; i < 24; i++) unpaced.list(members.first),
       ]);
     }(), throwsA(isA<TomSecretsRelayException>()));
-    expect(blocked(), isNotNull);
+    expect(await blocked(), isNotNull);
   });
 }

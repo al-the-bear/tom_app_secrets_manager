@@ -200,10 +200,10 @@ void main() {
         ),
       ),
     );
-    final audit = File(
-      p.join(relay.storage.path, 'store', 'audit.jsonl'),
-    ).readAsLinesSync();
-    expect(audit.join('\n'), contains('"event":"invitation_used"'));
+    final audit = await relay.app.state.store!.audit.query(
+      target: TomSecretsAuditTargets.invitation,
+    );
+    expect(audit.map((r) => r['event']), contains('invitation_used'));
   });
 
   test('a wrong code fails without naming the part; the fifth burns the '
@@ -505,6 +505,20 @@ void main() {
         0,
       );
       expect((await invitation(id))['state'], 'revoked');
+      // The audit trail tells it, through the owner's command line.
+      out.clear();
+      expect(
+        await tomSecretsOwnerCommand(
+          ['audit', 'list', '--target', 'invitation', '--client', 'acme'],
+          configuration,
+          out: out,
+          err: err,
+        ),
+        0,
+        reason: '$err',
+      );
+      expect('$out', contains('invitation $id  invitation_revoked'));
+      expect('$out', contains('invitation $id  invitation_created'));
     },
   );
 }

@@ -45,6 +45,7 @@ const Set<String> tomSecretsOwnerReadRequests = {
   'owner.invites',
   'owner.proposals',
   'owner.backups',
+  'owner.audit',
 };
 
 /// One owner key of the set.

@@ -10,6 +10,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
 import 'package:tom_core_server/tom_core_server.dart';
 import 'package:tom_github_api/tom_github_api.dart' show GitHubApiClient;
 import 'package:tom_secrets_client/hardening.dart'
@@ -17,11 +18,14 @@ import 'package:tom_secrets_client/hardening.dart'
 
 import 'package:tom_secrets_relay_api/tom_secrets_relay_api.dart';
 
+import 'address_guard.dart';
 import 'config.dart';
 import 'relay_api.dart';
+import 'relay_health.dart';
 import 'relay_state.dart';
 import 'store/github_realms.dart';
 import 'store/store_config.dart';
+import 'store/store_audit.dart';
 import 'store/store_service.dart';
 import 'store/tunnel_client.dart';
 
@@ -130,11 +134,40 @@ final class TomSecretsRelayApp {
             publicUrl: settings.publicUrl,
             warn: tomLog.warn,
             environment: environment,
+            auditWriter: TomSecretsStoreAudit.writerOf(configuration.port),
           )
         : null;
-    final state = TomSecretsRelayState(settings, clock: clock, store: store);
+    // The address blocks live in the store's database, shared by instances
+    // that share it; a relay without the store keeps them in its own
+    // SQLite file. A block list of an older relay is taken in once.
+    final blockStore = TomSqlAddressBlockStore(
+      store?.tenancy.database.datasource ??
+          await tomSecretsRelayOpenDatasource(settings.storageDirectory),
+    );
+    final migratedBlocks = await tomSecretsRelayMigrateBlockFile(
+      File(p.join(settings.storageDirectory, 'blocks.json')),
+      blockStore,
+    );
+    if (migratedBlocks > 0) {
+      tomLog.warn(
+        'relay: blocks.json taken into the datasource ($migratedBlocks '
+        'addresses); kept as blocks.json.migrated',
+      );
+    }
+    final state = TomSecretsRelayState(
+      settings,
+      clock: clock,
+      store: store,
+      blockStore: blockStore,
+    );
+    // The denial-of-service rules, address filters and blocks: tom_core's
+    // rate limiting, which the server applies (the address guard outermost).
+    TomRateLimits.install(state.limits);
     TomBean.withType<TomSecretsRelayServer>(TomSecretsRelayServer(state));
     TomBean.withType<TomHealthServer>(TomHealthServer());
+    // /ready: the framework's checks (data sources, migrations) and the
+    // relay's own (storage, the bucket, the last backup).
+    TomHealthServer.installReadinessAnalyzer(TomSecretsRelayReadiness(state));
     configuration.authenticationMiddleware = state.guardMiddleware();
     // Every relay endpoint declares its access (public); anything the
     // framework would mount without a declaration stays closed (the guard
@@ -170,6 +203,9 @@ final class TomSecretsRelayApp {
       http = await server.start();
     } on Object {
       await scheduler.close();
+      TomRateLimits.reset();
+      TomHealthServer.resetHealthChecks();
+      await tomSecretsRelayCloseDatasource();
       rethrow;
     }
     tomLog.info(
@@ -219,7 +255,10 @@ final class TomSecretsRelayApp {
     TomEndpointCredentials.release(tomSecretsRelayCredentialPath);
     state.close();
     await http.close(force: true);
+    TomRateLimits.reset();
+    TomHealthServer.resetHealthChecks();
     await state.store?.close();
+    await tomSecretsRelayCloseDatasource();
   }
 }
 

@@ -17,7 +17,7 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:tom_core_server/tom_core_server.dart'
-    show TomS3BlobStore, tomLog;
+    show TomAuditAction, TomAuditOutcome, TomS3BlobStore, tomLog;
 import 'package:tom_core_storage/tom_core_storage.dart' show TomStorage;
 import 'package:tom_pqc/tom_pqc.dart' show MlKem768X25519;
 import 'package:tom_secrets_age/tom_secrets_age.dart';
@@ -33,6 +33,7 @@ import 'realm_storage.dart';
 import 'secret_store.dart';
 import 'server_keys.dart';
 import 'store_config.dart';
+import 'store_audit.dart';
 import 'store_database.dart';
 import 'tenancy.dart';
 
@@ -241,6 +242,7 @@ final class TomSecretsStoreService {
     this.publicUrl,
     this.objectStore,
     this.proposals,
+    this.audit,
   );
 
   /// Opens the store in [config]'s directory (or [defaultDirectory]): its
@@ -255,6 +257,7 @@ final class TomSecretsStoreService {
     String? publicUrl,
     Map<String, String>? environment,
     void Function(String warning)? warn,
+    String? auditWriter,
   }) async {
     final directory = config.directory ?? defaultDirectory;
     Directory(directory).createSync(recursive: true);
@@ -322,6 +325,32 @@ final class TomSecretsStoreService {
       keys.dispose();
       rethrow;
     }
+    // The audit: tom_core's trail in the store's database, anchors signed
+    // with the identity key; an older server's audit.jsonl taken in once.
+    final TomSecretsStoreAudit audit;
+    try {
+      audit = await TomSecretsStoreAudit.open(
+        datasource: database.datasource,
+        directory: directory,
+        identity: keys.identity,
+        writer: auditWriter,
+        clock: clock,
+      );
+      final migratedAudit = await audit.migrateFile(
+        File(p.join(directory, 'audit.jsonl')),
+      );
+      if (migratedAudit > 0) {
+        (warn ?? (_) {})(
+          'store: audit.jsonl taken into the audit trail ($migratedAudit '
+          'records); kept as audit.jsonl.migrated',
+        );
+      }
+    } on Object {
+      await objectStore?.close();
+      await database.close();
+      keys.dispose();
+      rethrow;
+    }
     return TomSecretsStoreService._(
       config,
       keys,
@@ -337,11 +366,17 @@ final class TomSecretsStoreService {
       TomSecretsOwnerProposals(
         File(p.join(directory, tomSecretsOwnerProposalsFile)),
       ),
+      audit,
     );
   }
 
+  /// The audit trail (protocol.md 6.18): invitations, the owner's changes,
+  /// the head logs' appends and the blobs fetched.
+  final TomSecretsStoreAudit audit;
+
   /// Closes it: the database closed, the keys wiped.
   Future<void> close() async {
+    await audit.close();
     await objectStore?.close();
     await tenancy.database.close();
     keys.dispose();
@@ -806,7 +841,18 @@ final class TomSecretsStoreService {
         continue;
       }
       final bytes = await storage.blob(vault, blob);
-      if (bytes != null) return bytes;
+      if (bytes != null) {
+        await audit.record(
+          target: TomSecretsAuditTargets.blob,
+          key: '${s.client}/${s.realm}/$blob',
+          event: 'fetched',
+          action: TomAuditAction.read,
+          actor: '${s.device}/${s.keyId}',
+          tenant: s.client,
+          details: {'vault': vault, 'size': bytes.length},
+        );
+        return bytes;
+      }
     }
     throw const TomSecretsStoreError(
       404,
@@ -938,6 +984,27 @@ final class TomSecretsStoreService {
   Future<Map<String, Object?>> _treeHead(TomSecretsRealmRecord realm) =>
       _log(realm).treeHead(keys.identity, server, _now);
 
+  /// Appends [leaf] to [realm]'s head log unless it holds it, and records
+  /// the append with the tree head the log then signs in the audit trail.
+  Future<void> _appendLeaf(
+    TomSecretsRealmRecord realm,
+    String leaf, {
+    required String event,
+    required String actor,
+    required String vault,
+  }) async {
+    if (!_log(realm).append(leaf)) return;
+    await audit.record(
+      target: TomSecretsAuditTargets.headLog,
+      key: '${realm.client}/${realm.id}',
+      event: event,
+      action: TomAuditAction.create,
+      actor: actor,
+      tenant: realm.client,
+      details: {'vault': vault, 'leaf': leaf, 'sth': await _treeHead(realm)},
+    );
+  }
+
   /// `store.log.proof {from?, to?, leaves?}`: the consistency proof from
   /// `from` leaves to `to` (default the log's size) and the audit path of
   /// each of `leaves` (hex leaf hashes) in the tree of `to` leaves; a leaf
@@ -1003,7 +1070,13 @@ final class TomSecretsStoreService {
         throw _denied('bad_signature', 'a head does not verify');
       }
       final leaf = tomSecretsHeadLeaf(head);
-      log.append(leaf);
+      await _appendLeaf(
+        realm,
+        leaf,
+        event: 'head',
+        actor: '$device/$keyId',
+        vault: head['vault']! as String,
+      );
       leaves.add(leaf);
     }
     return {
@@ -1170,7 +1243,8 @@ final class TomSecretsStoreService {
     if (upload.existsSync()) upload.deleteSync();
     // The write record is its writer's signed head of the version it
     // wrote: into the head log (protocol.md 6.21).
-    _log(realm).append(
+    await _appendLeaf(
+      realm,
       tomSecretsHeadLeaf({
         ...record,
         'server': server,
@@ -1178,6 +1252,9 @@ final class TomSecretsStoreService {
         'realm': s.realm,
         'vault': vault,
       }),
+      event: 'write',
+      actor: '${s.device}/${s.keyId}',
+      vault: vault,
     );
     return {
       'op': 'store.written',
@@ -1881,7 +1958,7 @@ final class TomSecretsStoreService {
     final op = '${request['op']}';
     if (tomSecretsOwnerReadRequests.contains(op) ||
         signed.length >= keys.ownerSet.threshold) {
-      return _ownerApply(request);
+      return _ownerApplyAudited(request, signed.keys);
     }
     if (!_ownerRequests.contains(op)) {
       throw TomSecretsStoreError(
@@ -2021,7 +2098,7 @@ final class TomSecretsStoreService {
         'store: owner request ${request['op']} (${proposal.id}) applied with '
         '${signatures.length} signatures',
       );
-      return _ownerApply(request);
+      return _ownerApplyAudited(request, signatures.keys);
     }
     final updated = TomSecretsOwnerProposal(
       id: proposal.id,
@@ -2059,6 +2136,77 @@ final class TomSecretsStoreService {
     'expires': proposal.expires.toUtc().toIso8601String(),
   };
 
+  /// Applies [request], signed by the owner keys [signers], and records a
+  /// change (not a read) in the audit trail, refused or not.
+  Future<Map<String, Object?>> _ownerApplyAudited(
+    Map<String, Object?> request,
+    Iterable<String> signers,
+  ) async {
+    final op = '${request['op']}';
+    if (tomSecretsOwnerReadRequests.contains(op) || op == 'owner.audit') {
+      return _ownerApply(request);
+    }
+    final client = request['client'] is String
+        ? request['client']! as String
+        : null;
+    Future<void> record(TomAuditOutcome outcome, [String? detail]) =>
+        audit.record(
+          target: TomSecretsAuditTargets.owner,
+          key: op,
+          event: op,
+          action: TomAuditAction.execute,
+          actor: signers.join(','),
+          tenant: client,
+          outcome: outcome,
+          details: {
+            for (final e in request.entries)
+              if (const {
+                'client',
+                'realm',
+                'invitation',
+                'suspended',
+                'purge',
+                'threshold',
+              }.contains(e.key))
+                e.key: e.value,
+            'signers': signers.toList(),
+          },
+          detail: detail,
+        );
+    try {
+      final answer = await _ownerApply(request);
+      await record(TomAuditOutcome.succeeded);
+      return answer;
+    } on TomSecretsStoreError catch (e) {
+      await record(TomAuditOutcome.failed, '${e.kind}: ${e.message}');
+      rethrow;
+    }
+  }
+
+  /// `owner.audit {target?, key?, client?, since?, limit?}`: the audit
+  /// trail's records, newest first, across every instance (protocol.md
+  /// 6.18).
+  Future<Map<String, Object?>> _ownerAudit(Map<String, Object?> r) async {
+    final since = r['since'] is String
+        ? DateTime.tryParse('${r['since']}')
+        : null;
+    if (r['since'] != null && since == null) {
+      throw _malformed('since', 'an RFC 3339 time');
+    }
+    final limit = r['limit'] is int ? r['limit']! as int : 100;
+    if (limit < 1 || limit > 1000) throw _malformed('limit', '1 to 1000');
+    return {
+      'op': 'owner.auditList',
+      'records': await audit.query(
+        target: r['target'] as String?,
+        key: r['key'] as String?,
+        tenant: r['client'] as String?,
+        from: since,
+        limit: limit,
+      ),
+    };
+  }
+
   Future<Map<String, Object?>> _ownerApply(Map<String, Object?> request) =>
       switch (request['op']) {
         'owner.client.create' => _ownerCreate(request),
@@ -2073,6 +2221,7 @@ final class TomSecretsStoreService {
         'owner.invite.revoke' => _inviteRevoke(request),
         'owner.admission.import' => _admissionImport(request),
         'owner.proposals' => _ownerProposals(),
+        'owner.audit' => _ownerAudit(request),
         'owner.keys.set' => _ownerKeysSet(request),
         _ => throw TomSecretsStoreError(
           400,
@@ -2359,18 +2508,23 @@ final class TomSecretsStoreService {
 
   // --- invitations (protocol.md 6.19) ----------------------------------------
 
-  /// Appends [entry] to the store's audit log (`audit.jsonl`): who was
-  /// admitted, which invitation burnt or was revoked; never a secret.
-  Future<void> _audit(Map<String, Object?> entry) async {
-    final file = File(p.join(directory, 'audit.jsonl'));
-    final fresh = !file.existsSync();
-    file.writeAsStringSync(
-      '${jsonEncode({'at': _now.toIso8601String(), ...entry})}\n',
-      mode: FileMode.append,
-      flush: true,
-    );
-    if (fresh) await tomSecretsOwnerOnly(file.path);
-  }
+  /// Records an invitation's [entry] (`event`, `invitation`, `client`, ...)
+  /// in the audit trail: who was admitted, which invitation burnt or was
+  /// revoked; never a secret.
+  Future<void> _audit(Map<String, Object?> entry) => audit.record(
+    target: TomSecretsAuditTargets.invitation,
+    key: '${entry['invitation']}',
+    event: '${entry['event']}',
+    tenant: entry['client'] as String?,
+    outcome: entry['event'] == 'invitation_wrong_code'
+        ? TomAuditOutcome.denied
+        : TomAuditOutcome.succeeded,
+    details: {
+      for (final e in entry.entries)
+        if (e.key != 'event' && e.key != 'invitation' && e.key != 'client')
+          e.key: e.value,
+    },
+  );
 
   /// Ends [i] in [state] for [reason]: its `w` forgotten.
   Future<void> _endInvitation(

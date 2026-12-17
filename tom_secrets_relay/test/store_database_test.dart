@@ -14,6 +14,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cryptography/cryptography.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:tom_core_server/tom_core_server.dart' show TomTenantStatus;
@@ -211,6 +212,23 @@ void main() {
         expect(sealed, isNot(contains('demo-token')));
         await secrets.delete('github-token/acme/home');
         expect(await secrets.read('github-token/acme/home'), isNull);
+        // An entry sealed before the store used tom_crypto's AEAD (with
+        // package:cryptography's AES-GCM) opens: the format is the same.
+        final key = keys.identity.derive(tomSecretsServerStoreInfo);
+        final box = await AesGcm.with256bits().encrypt(
+          utf8.encode('demo-older-token'),
+          secretKey: SecretKey(key),
+          aad: utf8.encode('github-token/acme/old'),
+        );
+        await db.putSecret(
+          'github-token/acme/old',
+          jsonEncode({
+            'nonce': base64.encode(box.nonce),
+            'ciphertext': base64.encode(box.cipherText),
+            'mac': base64.encode(box.mac.bytes),
+          }),
+        );
+        expect(await secrets.read('github-token/acme/old'), 'demo-older-token');
       } finally {
         keys.dispose();
       }

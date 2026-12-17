@@ -6,6 +6,12 @@
 port: 47910
 # host: 127.0.0.1          # the reverse proxy reaches it on the loopback
 logLevel: production      # info, warnings, errors (the names are tom_basics' TomLogLevel)
+# tom_core_server's metrics, off by default:
+# metricsEndpoint: true     # Prometheus text at metricsPath
+# metricsPath: /metrics
+# metricsToken: <a long random token>   # sent as Authorization: Bearer
+# otlpEndpoint: https://otel.example.org/v1/metrics   # example, not a default
+# otlpMetricsIntervalSeconds: 60
 
 relay:
   # token (the default): mailbox puts and approval links need an instance
