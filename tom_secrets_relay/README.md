@@ -49,6 +49,7 @@ is the [operator's guide](doc/user_guide.md).
 | **[D]** `GET /v1/tunnel/<server>/serve` | WebSocket: a server's outbound tunnel, registered with an instance token and the signed `tunnel.register` |
 | **[D]** `GET /v1/tunnel/<server>` | WebSocket: a device's stream to a registered server, end to end encrypted to its link key; the relay carries bytes only |
 | **[D]** `GET /v1/invite/<invitation>` | WebSocket: an invitation's redemption (protocol.md 6.19), approval-link frames, at most `store.invitationOpensPerHour` per address |
+| **[D]** `GET /v1/e2e` | WebSocket: one end-to-end stream to the server link key behind a third-party tunnel (Cloudflare Tunnel, Tailscale Funnel; protocol.md 6.22, R4), carried to the server's own listener; needs `relay.publicUrl`, at most `relay.tunnels.streamsPerServer` at once |
 
 - `<recipient>` is the member's fingerprint: the base32 SHA-256 of the
   hybrid recipient string, 52 lower-case characters.

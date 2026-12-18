@@ -17,10 +17,12 @@ import 'dart:typed_data';
 
 import 'package:shelf/shelf.dart';
 import 'package:tom_core_relay/tom_core_relay.dart' show TomRelayRefused;
+import 'package:tom_core_relay_client/tom_core_relay_client.dart'
+    show TomRelayTunnelException, TomRelayTunnelSession;
 import 'package:tom_core_server/tom_core_server.dart';
 
 import 'package:tom_secrets_age/tom_secrets_age.dart'
-    show TomSecretsHandshakeChannel;
+    show TomSecretsHandshakeChannel, tomSecretsTunnelProtocolName;
 
 import 'package:tom_secrets_relay_api/tom_secrets_relay_api.dart';
 
@@ -146,9 +148,54 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
   Future<Response> storeChallenge(Request request) => _storeAnswer(() async {
     return _store.challenge(
       request.url.queryParameters['clientNonce'] ?? '',
-      _store.challengeAddress(state.originOf(request)),
+      _store.challengeAddress(
+        state.originOf(request),
+        via: state.streamViaOf(request),
+      ),
     );
   });
+
+  // The end-to-end streams open now (R4), at most
+  // `relay.tunnels.streamsPerServer` at once.
+  int _e2eStreams = 0;
+
+  @override
+  Future<void> e2e(TomWebSocketConnection socket, Request request) async {
+    final store = state.store;
+    if (store == null || store.publicUrl == null || state.localPort == null) {
+      // R4 needs the store and the public URL the device knows it by.
+      await socket.close(4404, 'no end-to-end streams here');
+      return;
+    }
+    if (_e2eStreams >= state.config.tunnelStreamsPerServer) {
+      await socket.close(4429, 'too many streams');
+      return;
+    }
+    _e2eStreams++;
+    try {
+      final link = await store.linkKey();
+      final TomRelayTunnelSession session;
+      try {
+        session = await TomRelayTunnelSession.accept(
+          incoming: socket.messages
+              .where((m) => m is List<int>)
+              .cast<List<int>>(),
+          send: socket.sendBytes,
+          close: () => unawaited(socket.close()),
+          key: link.key.key,
+          server: store.server,
+          protocolName: tomSecretsTunnelProtocolName,
+        );
+      } on TomRelayTunnelException {
+        await socket.close(4400, 'the handshake failed');
+        return;
+      }
+      await state.carryStream(session, TomSecretsStreamVia.e2e);
+    } finally {
+      _e2eStreams--;
+      await socket.close();
+    }
+  }
 
   @override
   Future<Response> storeSession(Request request) =>

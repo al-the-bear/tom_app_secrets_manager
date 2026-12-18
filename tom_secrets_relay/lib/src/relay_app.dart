@@ -219,6 +219,9 @@ final class TomSecretsRelayApp {
       await tomSecretsRelayCloseDatasource();
       rethrow;
     }
+    // The streams of R3 and R4 (protocol.md 6.22) carry their plaintext to
+    // this listener.
+    state.localPort = http.port;
     tomLog.info(
       'relay: listening on port ${http.port} (${settings.mode.name} mode, '
       '${settings.tokens.length} instance tokens)',
@@ -240,7 +243,12 @@ final class TomSecretsRelayApp {
       // R3 (protocol.md 6.22): no inbound access; the devices come through
       // the relay this server keeps a tunnel to.
       tunnel =
-          await tomSecretsTunnelHost(store, localPort: http.port, clock: clock)
+          await tomSecretsTunnelHost(
+              store,
+              onStream: (session) =>
+                  state.carryStream(session, TomSecretsStreamVia.tunnel),
+              clock: clock,
+            )
             ..start();
     }
     return TomSecretsRelayApp._(state, server, http, scheduler, tunnel);

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- `e2e`: the WebSocket `/v1/e2e`, one end-to-end stream to the server
+  link key behind a third-party tunnel (protocol.md 6.22, R4); public, the
+  device authenticates inside the stream.
+
 ## 0.4.0
 
 - The relay's endpoints (pairing, links, mailbox, tunnels) leave the

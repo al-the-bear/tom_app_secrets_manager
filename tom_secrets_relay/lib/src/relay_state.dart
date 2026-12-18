@@ -21,6 +21,8 @@ import 'package:tom_core_relay/tom_core_relay.dart'
         TomRelayRendezvous,
         TomRelayState,
         TomRelayTunnels;
+import 'package:tom_core_relay_client/tom_core_relay_client.dart'
+    show TomRelayTunnelSession;
 import 'package:tom_core_server/tom_core_server.dart';
 
 import 'address_guard.dart';
@@ -157,10 +159,72 @@ final class TomSecretsRelayState {
   }
 
   /// **[D]** Whether [request] came from the loopback address (owner
-  /// requests may be limited to it).
+  /// requests may be limited to it). A stream carried in from a tunnel
+  /// (R3) or through `/v1/e2e` (R4) reaches the listener from the loopback
+  /// address too, but comes from a device outside: it is not loopback.
   bool isLoopback(Request request) {
     final info = request.context['shelf.io.connection_info'];
-    return info is HttpConnectionInfo && info.remoteAddress.isLoopback;
+    return info is HttpConnectionInfo &&
+        info.remoteAddress.isLoopback &&
+        !_streams.containsKey(info.remotePort);
+  }
+
+  /// **[D]** The port this server's own listener is bound to, once it
+  /// listens: where the streams of R3 and R4 carry their plaintext.
+  int? localPort;
+
+  // The loopback ports of the connections that carry a stream's plaintext,
+  // by the reach mode it came in by.
+  final Map<int, TomSecretsStreamVia> _streams = {};
+
+  /// **[D]** The reach mode [request] came in by when it arrived through a
+  /// stream (protocol.md 6.22: R3 `tunnel`, R4 `e2e`), else null.
+  TomSecretsStreamVia? streamViaOf(Request request) {
+    final info = request.context['shelf.io.connection_info'];
+    if (info is! HttpConnectionInfo || !info.remoteAddress.isLoopback) {
+      return null;
+    }
+    return _streams[info.remotePort];
+  }
+
+  /// **[D]** Carries the plaintext of [session], a stream that came in by
+  /// [via], to this server's own listener on the loopback address until
+  /// either side ends; the connection is known as that stream's meanwhile
+  /// ([isLoopback], [streamViaOf]).
+  Future<void> carryStream(
+    TomRelayTunnelSession session,
+    TomSecretsStreamVia via,
+  ) async {
+    final port = localPort;
+    if (port == null) {
+      await session.close();
+      return;
+    }
+    final local = await Socket.connect(InternetAddress.loopbackIPv4, port);
+    final ownPort = local.port;
+    _streams[ownPort] = via;
+    final done = Completer<void>();
+    void end() {
+      if (!done.isCompleted) done.complete();
+      local.destroy();
+      unawaited(session.close());
+    }
+
+    session.plaintext.listen(
+      local.add,
+      onError: (Object _) => end(),
+      onDone: end,
+    );
+    local.listen(
+      (bytes) => unawaited(session.write(bytes)),
+      onError: (Object _) => end(),
+      onDone: end,
+    );
+    try {
+      await done.future;
+    } finally {
+      _streams.remove(ownPort);
+    }
   }
 
   /// The name of the instance token [request] carries
@@ -227,6 +291,7 @@ final class TomSecretsRelayState {
         'identity',
         'owner',
         'server-key',
+        'e2e',
       }.contains(segments[1]),
       3 =>
         const {
@@ -267,6 +332,11 @@ final class TomSecretsRelayState {
             (segments[1] == 'pair' || segments[1] == 'link')) {
           // Every pairing or link connection counts, refused or not: a
           // nameplate is one of 999, so one address may not sweep them.
+          final refused = await _countConnection(request);
+          if (refused != null) return refused;
+        }
+        if (segments.length == 2 && segments[1] == 'e2e') {
+          // Every end-to-end connection counts, refused or not (R4).
           final refused = await _countConnection(request);
           if (refused != null) return refused;
         }

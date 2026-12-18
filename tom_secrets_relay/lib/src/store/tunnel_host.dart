@@ -20,12 +20,12 @@ import 'package:tom_secrets_age/tom_secrets_age.dart';
 
 import 'store_service.dart';
 
-/// The tunnel of [store]'s server to its relay (`tunnel.relay`), its
-/// streams carried to the store's listener on the loopback [localPort];
-/// the registration's time read from [clock]. Not started.
+/// The tunnel of [store]'s server to its relay (`tunnel.relay`), each
+/// stream handed to [onStream] (which carries its plaintext to the store's
+/// own listener); the registration's time read from [clock]. Not started.
 Future<TomRelayTunnelHost> tomSecretsTunnelHost(
   TomSecretsStoreService store, {
-  required int localPort,
+  required Future<void> Function(TomRelayTunnelSession session) onStream,
   DateTime Function()? clock,
 }) async {
   final now = clock ?? DateTime.now;
@@ -39,7 +39,7 @@ Future<TomRelayTunnelHost> tomSecretsTunnelHost(
     token: store.config.tunnelToken,
     protocolName: tomSecretsTunnelProtocolName,
     maxBackoff: store.config.tunnelMaxBackoff,
-    onStream: TomRelayTunnelHost.forwardTo(localPort),
+    onStream: onStream,
     registration: (address) async {
       final time = now().toUtc().toIso8601String().replaceFirst(
         RegExp(r'\.\d+'),

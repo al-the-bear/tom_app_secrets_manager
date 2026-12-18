@@ -533,12 +533,19 @@ final class TomSecretsStoreService {
     'serverKey': (await linkKey()).statement,
   };
 
-  /// The address the store's challenges are signed for: the server's public
-  /// URL when one is configured ([origin] is then it), else its tunnel
-  /// address (`tunnel+https://<relay>/<server>`) when it keeps a tunnel,
-  /// else [origin], the address the request came to.
-  String challengeAddress(String origin) =>
-      publicUrl != null ? origin : (config.tunnelAddress(server) ?? origin);
+  /// The address the store's challenges are signed for: the one the device
+  /// reached the server by (protocol.md 6.17, 6.22). Through the outbound
+  /// tunnel ([via] `tunnel`) its tunnel address
+  /// (`tunnel+https://<relay>/<server>`); through `/v1/e2e` behind a
+  /// third-party tunnel (`e2e`) `e2e+` and its public URL; else [origin],
+  /// the server's public URL when one is configured, or the address the
+  /// request came to.
+  String challengeAddress(String origin, {TomSecretsStreamVia? via}) =>
+      switch (via) {
+        TomSecretsStreamVia.tunnel => config.tunnelAddress(server) ?? origin,
+        TomSecretsStreamVia.e2e => 'e2e+$origin',
+        null => origin,
+      };
 
   /// `GET /v1/store/challenge`: a single-use nonce signed with the identity
   /// key together with the device's [clientNonce] (base64url, 32 bytes) and
@@ -2808,7 +2815,10 @@ final class TomSecretsStoreService {
         );
       }
       linkAddress = relay.substring('tsm:'.length);
-    } else if (via == 'direct') {
+    } else if (via == 'direct' || via == 'e2e') {
+      // R1 and R4 (protocol.md 6.22): the link names the server's public
+      // address; behind a third-party tunnel that is the tunnel's host,
+      // and the device runs everything end to end through /v1/e2e there.
       final address = publicUrl;
       if (address == null || !address.startsWith('https://')) {
         throw const TomSecretsStoreError(
@@ -2822,12 +2832,7 @@ final class TomSecretsStoreService {
       }
       linkAddress = address;
     } else {
-      throw TomSecretsStoreError(
-        400,
-        'unsupported',
-        'invitations through a third-party tunnel ($via) are not served yet',
-        reason: 'via',
-      );
+      throw _malformed('via', 'direct, tunnel or e2e');
     }
     final days = (r['expiresDays'] as num?)?.toInt() ?? 7;
     if (days < 1 || days > tomSecretsInvitationMaxDays) {
@@ -2902,9 +2907,11 @@ final class TomSecretsStoreService {
       'client': client.id,
     });
     final link = TomSecretsInvitationLink(
-      via: via == 'tunnel'
-          ? TomSecretsInvitationVia.tunnel
-          : TomSecretsInvitationVia.direct,
+      via: switch (via) {
+        'tunnel' => TomSecretsInvitationVia.tunnel,
+        'e2e' => TomSecretsInvitationVia.e2e,
+        _ => TomSecretsInvitationVia.direct,
+      },
       address: 'https://${Uri.parse(linkAddress).authority.toLowerCase()}',
       invitation: id,
       fingerprint: server,
@@ -3072,9 +3079,11 @@ final class TomSecretsStoreService {
     final publicHost = publicUrl == null
         ? null
         : Uri.parse(publicUrl!).authority;
+    final e2e = i.via == 'e2e';
     final locator = tunnel
         ? 'tsm:tunnel+https://$relayHost/$server/${i.client}/$realm/primary.kdbx'
-        : 'tsm:https://$publicHost/${i.client}/$realm/primary.kdbx';
+        : 'tsm:${e2e ? 'e2e+' : ''}https://$publicHost/${i.client}/$realm/'
+              'primary.kdbx';
     final answer = <String, Object?>{
       'format': 'tsm-admission-answer',
       'version': 1,
@@ -3087,7 +3096,7 @@ final class TomSecretsStoreService {
       'locator': locator,
       'reach': tunnel
           ? {'via': 'tunnel', 'relay': i.relay}
-          : {'via': 'direct', 'address': 'https://$publicHost'},
+          : {'via': e2e ? 'e2e' : 'direct', 'address': 'https://$publicHost'},
       'admins': enrolled['admins'],
       'created': _now.toIso8601String().replaceFirst(RegExp(r'\.\d+'), ''),
       'identity': base64.encode(keys.identity.publicKey),
@@ -3496,4 +3505,13 @@ final class _HeadWatch {
   TomSecretsGitHubHeadProbe? probe;
   Timer? timer;
   String? head;
+}
+
+/// **[D]** How a stream reached the server (protocol.md 6.22).
+enum TomSecretsStreamVia {
+  /// R3: through the outbound tunnel at a relay.
+  tunnel,
+
+  /// R4: through `/v1/e2e`, behind a third-party tunnel.
+  e2e,
 }

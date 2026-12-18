@@ -16,6 +16,7 @@
 /// | `POST /v1/owner` | the owner's requests |
 /// | `GET /v1/invite/<invitation>` | WebSocket: an invitation's redemption (protocol.md 6.19) |
 /// | `GET /v1/server-key` | the identity key and the server link key's statement |
+/// | `GET /v1/e2e` | WebSocket: one end-to-end stream to the server link key behind a third-party tunnel (protocol.md 6.22, R4) |
 ///
 /// The credentials are resolved by the relay's `tom_core_server` request
 /// authenticators before the handler, and each endpoint declares the role
@@ -23,7 +24,8 @@
 /// Tsm`) or a signed client-admin request on the store, the owner's
 /// signatures on owner requests. The identity and server keys, the store's
 /// challenge and sign-in and the invitation's WebSocket are public by
-/// design.
+/// design; so is the end-to-end stream, whose device authenticates inside
+/// it as on any other path.
 ///
 /// The interface only: `tom_secrets_relay`'s `TomSecretsRelayServer`
 /// implements it.
@@ -151,4 +153,11 @@ abstract class TomSecretsRelayService {
     Request request,
     String invitation,
   );
+
+  /// **[D]** R4 (protocol.md 6.22): one end-to-end stream to the server
+  /// link key, for a device behind a third-party tunnel that terminates
+  /// TLS; its plaintext is the store API on this server.
+  @TomPublicAccess()
+  @TomWebSocketEndpoint(uri: '/e2e')
+  Future<void> e2e(TomWebSocketConnection socket, Request request);
 }

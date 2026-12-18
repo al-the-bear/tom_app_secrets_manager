@@ -252,6 +252,13 @@ List<TomSecretsRelayLimit> tomSecretsRelayConnectionLimits(
       config.tunnelOpensPerHour,
       'tunnel connections',
     ),
+    // R4's end-to-end streams count as tunnel connections do.
+    opens(
+      'e2eOpens',
+      '/v1/e2e',
+      config.tunnelOpensPerHour,
+      'end-to-end connections',
+    ),
     if (store != null)
       opens(
         'invitationOpens',

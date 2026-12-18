@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.18.0
+
+- R4, a third-party tunnel in front of the server (protocol.md 6.22): the
+  WebSocket `/v1/e2e` runs one end-to-end stream to the server link key
+  (`tom_core_relay_client`'s tunnel session, tsm's protocol name) and
+  carries its plaintext to the server's own listener; it needs
+  `relay.publicUrl` (else close 4404), runs at most
+  `relay.tunnels.streamsPerServer` at once (4429) and counts against
+  `relay.tunnels.opensPerHour` per address. `owner.invite.create` takes
+  `via` `e2e` (`invitations create --via e2e`): the link
+  `tsm-invite:e2e+https://<host>/…`, an offline answer's `reach` `e2e`.
+- The challenge is signed for the address the device came by: through the
+  outbound tunnel its tunnel address, through `/v1/e2e` `e2e+` and the
+  public URL, else as before (a server that serves several reach modes
+  signs each device's).
+- A request carried in from a stream (R3 or R4) is no longer taken as one
+  from the loopback address: `owner.loopbackOnly` refuses it. The relay
+  carries each stream to its listener itself and knows its connection.
+- On `tom_secrets_relay_api` 0.5.0, `tom_secrets_core` 0.5.1,
+  `tom_secrets_service` 0.77.1.
+
 ## 0.17.0
 
 - Store sessions for a device listed with a slot key only (protocol.md

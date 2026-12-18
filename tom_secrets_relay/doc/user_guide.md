@@ -601,7 +601,8 @@ link names it.
 ```text
 tom_secrets_relay invitations create --client acme [--expires 7d]
     [--first-realm local|github] [--note "Alice's laptop"] [--words]
-    [--via tunnel [--relay tsm:https://<relay>]] [--file [--out <folder>]]
+    [--via tunnel [--relay tsm:https://<relay>] | --via e2e]
+    [--file [--out <folder>]]
 tom_secrets_relay invitations import <invitation>.tsm-admission [--out <folder>]
 tom_secrets_relay invitations list [--client acme]
 tom_secrets_relay invitations revoke <invitation>
@@ -796,8 +797,9 @@ delete it.
 ## Behind a firewall: the tunnel and offline admission
 
 A tsm server needs no inbound port. It can keep an **outbound tunnel** to
-a relay (reach mode R3), and devices that cannot reach it at all can be
-admitted by **files** (R5).
+a relay (reach mode R3), sit behind a **third-party tunnel** such as
+Cloudflare Tunnel or Tailscale Funnel (R4), and devices that cannot reach
+it at all can be admitted by **files** (R5).
 
 **Running behind a firewall (R3).** Give the server a relay and one of
 that relay's instance tokens:
@@ -836,6 +838,43 @@ Using the operator's relay means the operator sees the metadata above;
 to keep the operator out entirely, the client runs the relay package
 itself (any host with a public HTTPS address, as in "Behind a reverse
 proxy") and points `tunnel.relay` at it.
+
+**Behind Cloudflare Tunnel or Tailscale Funnel (R4).** A tunnel provider
+gives the server a public `https` hostname without an inbound port, but it
+terminates TLS, so it would see the store API in the clear. The devices
+therefore never send the store API to it: each connection is a WebSocket
+`/v1/e2e` the server answers, and inside it the same end-to-end stream to
+the server's link key as through a relay. The provider sees the upgrade,
+the server key, when and how much; never a client, a realm or a vault.
+
+1. Point the tunnel at the server's port and set its public hostname as
+   the server's public URL:
+
+   ```yaml
+   relay:
+     publicUrl: https://tsm.example.org   # the tunnel's hostname
+     trustedProxies: [127.0.0.1/32]       # the connector, e.g. cloudflared
+   ```
+
+   With Cloudflare Tunnel, `cloudflared tunnel route dns <tunnel>
+   tsm.example.org` and an ingress rule `service: http://localhost:8080`
+   (the server's port); WebSockets pass by default. With Tailscale Funnel,
+   `tailscale funnel 8080` on the server's machine, and the `ts.net`
+   hostname it prints as `publicUrl`. The connector runs beside the server,
+   so its address is the loopback one; list it in `trustedProxies` so the
+   per-address counts take the device its `X-Forwarded-For` names.
+2. Invite with `--via e2e`: the link reads
+   `tsm-invite:e2e+https://tsm.example.org/…` and the device's vault
+   locators `tsm:e2e+https://tsm.example.org/<client>/<realm>/…`.
+
+The device reads the server key through the tunnel (`/v1/server-key`) and
+uses it only when it verifies under the identity key the link names, so a
+provider that answers another key opens nothing. Without `publicUrl` the
+server answers `/v1/e2e` with a close (4404) and makes no `e2e`
+invitation. Its limits are the tunnels' (`relay.tunnels.streamsPerServer`
+streams at once, `relay.tunnels.opensPerHour` connections per address).
+A request through a stream never counts as one from this host:
+`owner.loopbackOnly` refuses it.
 
 **Offline admission, step by step (R5).** When a device cannot reach the
 server at all at its admission:
@@ -1223,9 +1262,10 @@ vaults for clients. Its store and administration are built (the store
 section above), and so are invitations and the reach modes R3 (the
 outbound tunnel) and R5 (offline admission), described in the next
 section, the `object` storage and the owner-key options K3 and K4
-(above), and the head log (above); R4 (a third-party tunnel) and
-backups as files are specified and not built yet. The protocol document's
-sections 6.16 to 6.26 describe them, and the security model compares
+(above), the head log (above), and R4 (a third-party tunnel, in "Behind a
+firewall"); backups as files are specified and not built yet. The
+protocol document's sections 6.16 to 6.26 describe them, and the security
+model compares
 the options in
 [Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).
 Read it to plan a deployment; the commands will follow the description.

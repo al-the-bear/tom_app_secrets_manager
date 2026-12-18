@@ -895,7 +895,8 @@ tom_secrets_relay realms list [<client>]
 tom_secrets_relay realms map-path <client> <realm> <directory>
 tom_secrets_relay invitations create --client <client> [--expires 7d]
     [--first-realm local|github|object] [--note <text>] [--words] [--again]
-    [--via tunnel [--relay tsm:https://<relay>]] [--file [--out <folder>]]
+    [--via tunnel [--relay tsm:https://<relay>] | --via e2e]
+    [--file [--out <folder>]]
 tom_secrets_relay invitations import <invitation>.tsm-admission [--out <folder>]
 tom_secrets_relay invitations list [--client <client>]
 tom_secrets_relay invitations revoke <invitation>
