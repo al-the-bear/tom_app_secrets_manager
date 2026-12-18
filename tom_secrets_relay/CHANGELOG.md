@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.0
+
+- Store sessions for a device listed with a slot key only (protocol.md
+  6.17): `store.auth` with `slotKeyId` in place of `keyId` and
+  `signatures` is answered with `sealedToken`, the session token in an
+  `age` file to the entry's slot key (its id checked against the key); the
+  session reads the vaults whose lists name the device and writes none.
+
 ## 0.16.0
 
 - The identity and owner keys are the framework's composite identity keys

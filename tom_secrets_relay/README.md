@@ -41,7 +41,7 @@ is the [operator's guide](doc/user_guide.md).
 | `GET /health`, `GET /ready` | the container's probes |
 | **[D]** `GET /v1/identity` | the server's identity key, fingerprint and words, and the owner key's |
 | **[D]** `GET /v1/store/challenge?clientNonce=` | a single-use nonce for 60 s, signed with the identity key (`store.challenged`) |
-| **[D]** `POST /v1/store/session` | a signed `store.auth` answered with a session (`store.session`, 15 minutes) |
+| **[D]** `POST /v1/store/session` | a signed `store.auth` answered with a session (`store.session`, 15 minutes); a device listed with a slot key only (a server-mode host) names its `slotKeyId` and gets the token as `sealedToken`, an `age` file to its slot key, for a session that only reads |
 | **[D]** `POST /v1/store/ops` | one store operation in a session (`Authorization: Tsm <token>`): `store.head`, `store.write`, `store.delete`, `store.history`, `store.devices`, `store.devices.set`, `store.admins.set`, `store.log.proof`, `store.heads.put` (the head log, protocol.md 6.21); or a client-admin request signed by itself (`store.signed`: `store.realms`, `store.realm.create`, `store.realm.remove`) |
 | **[D]** `PUT` / `GET /v1/store/blobs/<client>/<realm>/<blob>` | uploads a vault file before its write, or fetches one (`If-None-Match: "<blob>"` answered 304); the session's realm only |
 | **[D]** `POST /v1/owner` | an owner request signed with the owner key (`owner.request`), invitations among them (`owner.invite.create`, `owner.invites`, `owner.invite.revoke`) |

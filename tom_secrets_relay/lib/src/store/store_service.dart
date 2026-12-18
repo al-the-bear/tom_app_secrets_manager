@@ -15,6 +15,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:path/path.dart' as p;
 import 'package:tom_core_server/tom_core_server.dart'
     show TomAuditAction, TomAuditOutcome, TomS3BlobStore, tomLog;
@@ -23,7 +24,8 @@ import 'package:tom_pqc/tom_pqc.dart' show MlKem768X25519;
 import 'package:tom_crypto/tom_crypto.dart' show tomConstantTimeBytesEquals;
 import 'package:tom_secrets_age/tom_secrets_age.dart';
 import 'package:tom_secrets_client/admin.dart' show tomSecretsIdentityWordList;
-import 'package:tom_secure_link/tom_secure_link.dart' show tomHmacSha256, tomLps;
+import 'package:tom_secure_link/tom_secure_link.dart'
+    show tomHmacSha256, tomLps;
 
 import '../config.dart' show TomSecretsRelayConfigException;
 import 'github_realms.dart';
@@ -163,6 +165,7 @@ final class TomSecretsStoreSession {
     required this.device,
     required this.keyId,
     required this.admin,
+    required this.slot,
     required this.expires,
     required this.realmCreated,
     required this.generation,
@@ -196,6 +199,7 @@ final class TomSecretsStoreSession {
         device: j['d']! as String,
         keyId: j['k']! as String,
         admin: j['a'] == true,
+        slot: j['s'] == true,
         expires: DateTime.fromMillisecondsSinceEpoch(
           (j['e']! as num).toInt(),
           isUtc: true,
@@ -222,6 +226,7 @@ final class TomSecretsStoreSession {
     required String device,
     required String keyId,
     required bool admin,
+    bool slot = false,
     required DateTime expires,
     required DateTime realmCreated,
     required int generation,
@@ -234,6 +239,7 @@ final class TomSecretsStoreSession {
         'd': device,
         'k': keyId,
         'a': admin,
+        if (slot) 's': true,
         'e': expires.millisecondsSinceEpoch,
         'rc': realmCreated.millisecondsSinceEpoch,
         'g': generation,
@@ -262,6 +268,11 @@ final class TomSecretsStoreSession {
 
   /// Whether the device is a client admin.
   final bool admin;
+
+  /// Whether the device authenticated with a slot key (a server-mode host's
+  /// reading access, protocol.md 6.17): [keyId] is then its `slotKeyId`, and
+  /// the session reads only.
+  final bool slot;
 
   /// When it ends.
   final DateTime expires;
@@ -592,6 +603,10 @@ final class TomSecretsStoreService {
     final client = _activeClient(body['client']);
     final realm = _realmOf(client, body['realm']);
     final device = '${body['device']}';
+    final slotKeyId = body['slotKeyId'];
+    if (slotKeyId is String && body['keyId'] == null) {
+      return _slotAuth(client, realm, device, slotKeyId);
+    }
     final keyId = '${body['keyId']}';
     final listed = _listedKey(realm, device, keyId);
     final admin = _adminKey(client, device, keyId);
@@ -631,6 +646,48 @@ final class TomSecretsStoreService {
     };
   }
 
+  /// A device listed with a slot key only (protocol.md 6.17 step 2): no
+  /// signature, since what proves it is the token sealed to its slot key
+  /// (`sealedToken`, an `age` file to the slot key's hybrid recipient),
+  /// which only that device opens. The session reads only.
+  Future<Map<String, Object?>> _slotAuth(
+    TomSecretsClientRecord client,
+    TomSecretsRealmRecord realm,
+    String device,
+    String slotKeyId,
+  ) async {
+    final slotKey = _listedSlotKey(realm, device, slotKeyId);
+    if (slotKey == null) {
+      throw _denied('not_listed', 'this device is not listed in this realm');
+    }
+    final ends = _now.add(config.sessionLifetime);
+    final session = TomSecretsStoreSession.read(
+      TomSecretsStoreSession.issue(
+        key: _sessionKey,
+        client: client.id,
+        realm: realm.id,
+        device: device,
+        keyId: slotKeyId,
+        admin: false,
+        slot: true,
+        expires: ends,
+        realmCreated: realm.created,
+        generation: realm.generation,
+        nonce: _randomToken(),
+      ),
+      _sessionKey,
+    )!;
+    final sealed = await tomSecretsAgeEncrypt(utf8.encode(session.token), [
+      TomSecretsAgeRecipient.hybrid(slotKey),
+    ]);
+    return {
+      'op': 'store.session',
+      'sealedToken': base64.encode(sealed),
+      'expires': session.expires.toIso8601String(),
+      'access': await _access(realm, session),
+    };
+  }
+
   /// The session [token] names, checked to be alive and its client served.
   /// The tenancy is read again first when another instance changed it.
   Future<TomSecretsStoreSession> session(String? token) async {
@@ -655,7 +712,9 @@ final class TomSecretsStoreService {
       throw _noRealm;
     }
     // A device the lists no longer name has its sessions end at once.
-    if (!s.admin && !_listedAnywhere(realm, s.device, s.keyId)) {
+    if (s.slot
+        ? _listedSlotKey(realm, s.device, s.keyId) == null
+        : !s.admin && !_listedAnywhere(realm, s.device, s.keyId)) {
       throw _denied('not_listed', 'this device is no longer listed');
     }
     if (s.admin &&
@@ -698,16 +757,51 @@ final class TomSecretsStoreService {
     TomSecretsRealmRecord realm,
     String vault,
     String device,
-    String keyId,
-  ) {
+    String keyId, {
+    bool slot = false,
+  }) {
     final list = realm.deviceLists[vault];
     if (list == null) return null;
     for (final e in (list['devices'] as List? ?? const [])) {
-      if (e is Map && e['device'] == device && e['approverKeyId'] == keyId) {
+      if (e is Map &&
+          e['device'] == device &&
+          e[slot ? 'slotKeyId' : 'approverKeyId'] == keyId) {
         return e.cast<String, Object?>();
       }
     }
     return null;
+  }
+
+  /// The slot key (an X-Wing public key) a device list of [realm] names for
+  /// [device] under [slotKeyId], or null: an entry whose `slotKey` is no
+  /// X-Wing key, or whose id is not that key's (the first 8 bytes of its
+  /// SHA-256, 6.6), names none.
+  Uint8List? _listedSlotKey(
+    TomSecretsRealmRecord realm,
+    String device,
+    String slotKeyId,
+  ) {
+    for (final vault in realm.deviceLists.keys) {
+      final e = _entry(realm, vault, device, slotKeyId, slot: true);
+      final key = e == null ? null : _slotKeyOf(e['slotKey'], slotKeyId);
+      if (key != null) return key;
+    }
+    return null;
+  }
+
+  static Uint8List? _slotKeyOf(Object? base64Key, String slotKeyId) {
+    if (base64Key is! String) return null;
+    try {
+      final key = base64.decode(base64Key);
+      if (key.length != MlKem768X25519.publicKeyLength) return null;
+      final id = sha256.convert(key).bytes.sublist(0, 8);
+      final hex = [
+        for (final b in id) b.toRadixString(16).padLeft(2, '0'),
+      ].join();
+      return hex == slotKeyId ? key : null;
+    } on FormatException {
+      return null;
+    }
   }
 
   TomSecretsApproverPublicKey? _listedKey(
@@ -747,6 +841,13 @@ final class TomSecretsStoreService {
     TomSecretsStoreSession s,
     String vault,
   ) {
+    // A slot-key session reads what its entries list, whatever their
+    // access says (protocol.md 6.17: a server-mode host's reading access).
+    if (s.slot) {
+      return _entry(realm, vault, s.device, s.keyId, slot: true) == null
+          ? null
+          : 'read';
+    }
     final e = _entry(realm, vault, s.device, s.keyId);
     if (e != null) return e['access'] == 'write' ? 'write' : 'read';
     if (s.admin) return realm.deviceLists.containsKey(vault) ? 'read' : 'write';
@@ -1326,7 +1427,7 @@ final class TomSecretsStoreService {
     Map<String, Object?> body,
   ) async {
     final vault = '${body['vault']}';
-    final entry = _entry(realm, vault, s.device, s.keyId);
+    final entry = s.slot ? null : _entry(realm, vault, s.device, s.keyId);
     final approver = entry != null
         ? entry['role'] == 'approver' && entry['access'] == 'write'
         : s.admin && !realm.deviceLists.containsKey(vault);
@@ -2995,9 +3096,7 @@ final class TomSecretsStoreService {
       tomSecretsAdmissionAnswerLabel,
       answer,
     );
-    answer['mac'] = base64.encode(
-      tomHmacSha256(base64.decode(key), bytes),
-    );
+    answer['mac'] = base64.encode(tomHmacSha256(base64.decode(key), bytes));
     answer['signature'] = base64.encode(
       await keys.identity.sign(bytes, tomSecretsAdmissionAnswerLabel),
     );

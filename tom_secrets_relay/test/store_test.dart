@@ -12,6 +12,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:tom_github_api/testing.dart';
@@ -434,6 +435,167 @@ void main() {
       expect((other['details'] as Map)['reason'], 'not_listed');
     },
   );
+
+  test('a device listed with a slot key only gets its token sealed to that '
+      'key, reads and cannot write; another slot key opens nothing', () async {
+    final slot = await TomSecretsMemberKey.generate();
+    final other = await TomSecretsMemberKey.generate();
+    addTearDown(() {
+      slot.dispose();
+      other.dispose();
+    });
+    String idOf(List<int> key) => [
+      for (final b in sha256.convert(key).bytes.sublist(0, 8))
+        b.toRadixString(16).padLeft(2, '0'),
+    ].join();
+    final slotKey = slot.recipient.publicKey;
+    final slotKeyId = idOf(slotKey);
+    Map<String, Object?> slotEntry(String device, List<int> key, String id) => {
+      'device': device,
+      'role': 'server',
+      // Listed to write: a slot-key session reads all the same.
+      'access': 'write',
+      'slotKey': base64.encode(key),
+      'slotKeyId': id,
+    };
+    await adminRequest(adminA, 'acme', {
+      'op': 'store.realm.create',
+      'client': 'acme',
+      'realm': 'main',
+      'storage': 'local',
+      'devices': await deviceList(adminA, 'acme', 'main', 'primary.kdbx', 1, [
+        adminA.entry('write', role: 'approver'),
+        slotEntry('srv1', slotKey, slotKeyId),
+        // An entry whose id is not its key's names no key.
+        slotEntry('srv2', other.recipient.publicKey, slotKeyId),
+      ]),
+    });
+    final admin = (await open(adminA, 'acme', 'main')).token!;
+    final bytes = utf8.encode('acme main v1');
+    expect(
+      (await write(
+        adminA,
+        admin,
+        'acme',
+        'main',
+        'primary.kdbx',
+        1,
+        bytes,
+      ))['op'],
+      'store.written',
+    );
+
+    Future<({int status, Map<String, Object?> answer})> openSlot(
+      String device,
+      String id,
+    ) async {
+      final c = await relay.send(
+        'GET',
+        '/v1/store/challenge?clientNonce='
+            '${base64Url.encode(List.filled(32, 9))}',
+      );
+      final challenge = (RelayHarness.json(c.body)! as Map)
+          .cast<String, Object?>();
+      final r = await post('/v1/store/session', {
+        'op': 'store.auth',
+        'client': 'acme',
+        'realm': 'main',
+        'device': device,
+        'slotKeyId': id,
+        'nonce': challenge['nonce'],
+        'clientNonce': challenge['clientNonce'],
+        'time': _time(),
+      });
+      return (
+        status: r.status,
+        answer: (r.json! as Map).cast<String, Object?>(),
+      );
+    }
+
+    final opened = await openSlot('srv1', slotKeyId);
+    expect(opened.status, 200, reason: '${opened.answer}');
+    expect(opened.answer['op'], 'store.session');
+    expect(opened.answer.containsKey('token'), isFalse);
+    expect(opened.answer['access'], {
+      'read': ['primary.kdbx'],
+      'write': <String>[],
+    });
+    final sealed = base64.decode(opened.answer['sealedToken']! as String);
+    // Only the slot key opens it.
+    await expectLater(
+      tomSecretsAgeDecrypt(sealed, [TomSecretsAgeHybridIdentity(other)]),
+      throwsA(isA<TomSecretsAgeException>()),
+    );
+    final token = utf8.decode(
+      await tomSecretsAgeDecrypt(sealed, [TomSecretsAgeHybridIdentity(slot)]),
+    );
+
+    // It reads the heads and the blob.
+    final head = await post('/v1/store/ops', {
+      'op': 'store.head',
+      'client': 'acme',
+      'realm': 'main',
+    }, session: token);
+    expect(head.status, 200, reason: '${head.json}');
+    expect(((head.json! as Map)['heads'] as List).single['version'], '1');
+    expect(await fetch(token, 'acme', 'main', tomSecretsBlobId(bytes)), bytes);
+
+    // It uploads, writes and removes nothing.
+    final upload = utf8.encode('acme main v2');
+    final put = await relay.send(
+      'PUT',
+      '/v1/store/blobs/acme/main/${tomSecretsBlobId(upload)}',
+      body: upload,
+      headers: {'authorization': 'Tsm $token'},
+    );
+    expect(put.status, 403);
+    expect(
+      ((RelayHarness.json(put.body)! as Map)['details'] as Map)['reason'],
+      'not_listed',
+    );
+    final removed = await post('/v1/store/ops', {
+      'op': 'store.delete',
+      'client': 'acme',
+      'realm': 'main',
+      'vault': 'primary.kdbx',
+      'version': '2',
+      'previousBlob': tomSecretsBlobId(bytes),
+      'deleter': 'srv1',
+      'deleted': _time(),
+      'signatures': <String, Object?>{},
+    }, session: token);
+    expect(removed.status, 403);
+    expect(((removed.json! as Map)['details'] as Map)['reason'], 'not_listed');
+
+    // Another slot key, or a listed id under the wrong key, opens nothing.
+    for (final (device, id) in [
+      ('srv1', idOf(other.recipient.publicKey)),
+      ('srv2', slotKeyId),
+      ('srv9', slotKeyId),
+    ]) {
+      final refused = await openSlot(device, id);
+      expect(refused.status, 403, reason: device);
+      expect(refused.answer.containsKey('sealedToken'), isFalse);
+      expect((refused.answer['details'] as Map)['reason'], 'not_listed');
+    }
+
+    // Taken off the list, its session ends at once.
+    await post('/v1/store/ops', {
+      'op': 'store.devices.set',
+      'client': 'acme',
+      'realm': 'main',
+      'list': await deviceList(adminA, 'acme', 'main', 'primary.kdbx', 2, [
+        adminA.entry('write', role: 'approver'),
+      ]),
+    }, session: admin);
+    final after = await post('/v1/store/ops', {
+      'op': 'store.head',
+      'client': 'acme',
+      'realm': 'main',
+    }, session: token);
+    expect(after.status, 403);
+    expect(((after.json! as Map)['details'] as Map)['reason'], 'not_listed');
+  });
 
   test('unlisted, revoked and wrongly signing devices are refused', () async {
     await adminRequest(adminA, 'acme', {
