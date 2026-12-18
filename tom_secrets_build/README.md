@@ -875,9 +875,9 @@ MinIO and its store on PostgreSQL, never against real cloud storage or a
 real database. A running Docker is needed.
 `tool/object_storage_check.sh` starts a throwaway MinIO container on a
 loopback port with access keys made for the run, creates the bucket
-`tsm-ci` with versioning and `tsm-ci-plain` without (with the image's own
-`mc`), starts a throwaway PostgreSQL container with a password made for
-the run, and runs `tom_secrets_relay`'s `test/store_database_test.dart`,
+`tsm-ci` with versioning and `tsm-ci-plain` without (with `mc` in a
+client container on the server's network), starts a throwaway PostgreSQL
+container with a password made for the run, and runs `tom_secrets_relay`'s `test/store_database_test.dart`,
 `test/store_test.dart` and `test/object_storage_test.dart` with
 `TSM_MINIO_ENDPOINT`, `TSM_MINIO_ACCESS_KEY`, `TSM_MINIO_SECRET_KEY` and
 `TSM_POSTGRES_HOST`, `TSM_POSTGRES_PORT`, `TSM_POSTGRES_USER`,
@@ -896,9 +896,10 @@ the run, and runs `tom_secrets_relay`'s `test/store_database_test.dart`,
   vault from the same head only one wins (the other answers
   `stale_base`).
 
-The containers are removed at the end. `MINIO_IMAGE` and `POSTGRES_IMAGE`
-name other images (MinIO's must carry `mc`) when the script is started by
-hand. Without the variables the MinIO tests and the two-instance test are
+The containers are removed at the end. The MinIO images are Chainguard's
+(`cgr.dev/chainguard/minio`, `cgr.dev/chainguard/minio-client`): MinIO no
+longer publishes `minio/minio` to pull. `MINIO_IMAGE`, `MC_IMAGE` and
+`POSTGRES_IMAGE` name other images when the script is started by hand. Without the variables the MinIO tests and the two-instance test are
 skipped and the store runs on SQLite, so `:test` passes on a machine
 without Docker.
 

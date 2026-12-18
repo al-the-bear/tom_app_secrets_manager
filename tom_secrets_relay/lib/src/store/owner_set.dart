@@ -21,7 +21,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
-import 'package:tom_pqc/tom_pqc.dart' show MlDsa65Ed25519;
+import 'package:tom_core_pqc/tom_core_pqc.dart' show tomPqcIdentityKeyLength;
 
 import '../config.dart' show TomSecretsRelayConfigException;
 import 'server_keys.dart';
@@ -138,11 +138,11 @@ final class TomSecretsOwnerSet {
               'not "${k.label}"',
         );
       }
-      if (k.publicKey.length != MlDsa65Ed25519.publicKeyLength) {
+      if (k.publicKey.length != tomPqcIdentityKeyLength) {
         throw TomSecretsRelayConfigException(
           '$path.keys',
           '${k.label}: a composite public key of '
-              '${MlDsa65Ed25519.publicKeyLength} bytes is expected',
+              '$tomPqcIdentityKeyLength bytes is expected',
         );
       }
     }

@@ -17,7 +17,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:path/path.dart' as p;
 import 'package:tom_secrets_client/admin.dart'
-    show tomSecretsDeleteDataDirectoryKeychainItems;
+    show tomSecretsDataDirectoryKeychainAccounts, tomSecretsKeychainService;
 
 import 'ios_store.dart'
     show
@@ -603,7 +603,7 @@ Future<void> _checkApp(
   } finally {
     // The service kept its items of the scratch data directory in the login
     // keychain: removed, so the user's keychain keeps nothing of the check.
-    final deleted = tomSecretsDeleteDataDirectoryKeychainItems(data);
+    final deleted = _deleteKeychainItems(data);
     say('removed $deleted keychain item(s) of the check');
   }
   final result =
@@ -921,4 +921,23 @@ Future<void> _run(
   if (r.exitCode != 0) {
     throw ProcessException(exe, args, out, r.exitCode);
   }
+}
+
+/// Deletes the service's keychain items of the data directory [data] from
+/// the login keychain without reading them; answers how many were there.
+/// The service made them, so their access lists refuse this program's
+/// `SecItemDelete`: the `security` command deletes them.
+int _deleteKeychainItems(String data) {
+  var deleted = 0;
+  for (final account in tomSecretsDataDirectoryKeychainAccounts(data)) {
+    final r = Process.runSync('/usr/bin/security', [
+      'delete-generic-password',
+      '-a',
+      account,
+      '-s',
+      tomSecretsKeychainService,
+    ]);
+    if (r.exitCode == 0) deleted++;
+  }
+  return deleted;
 }

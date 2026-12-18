@@ -22,7 +22,8 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
         TomSecretsFirstRun,
         TomSecretsKeychainBundleStore,
         TomSecretsPqcIdentityCrypto,
-        TomSecretsStagedSecretStore;
+        TomSecretsStagedSecretStore,
+        tomSecretsKeychainItem;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'remote_service.dart';
@@ -217,7 +218,7 @@ final class TomSecretsDesktopServiceHost
       // once, for this user's own data directory only (a test's app never
       // takes them).
       final own = TomSecretsKeychainBundleStore(
-        TomSecretsKeychainBundle(
+        tomSecretsKeychainItem(
           account: tomSecretsAppKeychainAccount,
           label: 'Tom Secrets Manager',
         ),

@@ -17,12 +17,15 @@
 # Never real cloud storage; demo data only.
 #
 # Argument: the tom_secrets_relay package folder. MINIO_IMAGE names another
-# image (it must carry `mc`, as minio/minio does), POSTGRES_IMAGE another
-# PostgreSQL image.
+# MinIO server image, MC_IMAGE another MinIO client image (`mc` as its
+# entry point; it runs in the server container's network), POSTGRES_IMAGE
+# another PostgreSQL image. The defaults are Chainguard's: MinIO no longer
+# publishes `minio/minio` images to pull.
 set -u
 
 relay="${1:?the tom_secrets_relay folder}"
-minio_image="${MINIO_IMAGE:-minio/minio:latest}"
+minio_image="${MINIO_IMAGE:-cgr.dev/chainguard/minio:latest}"
+mc_image="${MC_IMAGE:-cgr.dev/chainguard/minio-client:latest}"
 postgres_image="${POSTGRES_IMAGE:-postgres:17}"
 run="tsm-object-$$"
 pg="tsm-postgres-$$"
@@ -50,10 +53,12 @@ curl -fsS "$endpoint/minio/health/live" >/dev/null \
 echo "MinIO at $endpoint"
 
 echo "== the buckets"
-docker exec "$run" /bin/sh -c "
-  mc alias set ci http://127.0.0.1:9000 $user $secret >/dev/null &&
-  mc mb ci/tsm-ci ci/tsm-ci-plain &&
-  mc version enable ci/tsm-ci" || { echo "FAIL: buckets"; exit 1; }
+mc() {
+  docker run --rm --network "container:$run" \
+    -e "MC_HOST_ci=http://$user:$secret@127.0.0.1:9000" "$mc_image" "$@"
+}
+{ mc mb ci/tsm-ci ci/tsm-ci-plain && mc version enable ci/tsm-ci; } \
+  || { echo "FAIL: buckets"; exit 1; }
 
 echo "== PostgreSQL ($postgres_image)"
 docker run -d --name "$pg" -p 127.0.0.1::5432 \

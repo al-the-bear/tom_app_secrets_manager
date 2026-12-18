@@ -27,7 +27,6 @@ import 'package:tom_core_storage/settings.dart' show TomSecretStore;
 import 'package:tom_secrets_client/admin.dart'
     show
         tomSecretsDataDirectoryKeychainAccounts,
-        tomSecretsDeleteDataDirectoryKeychainItems,
         tomSecretsKeychainFileFor,
         tomSecretsPrepareDataDirectory;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
@@ -35,6 +34,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
         TomSecretsGitHubLocator,
         TomSecretsVaultLocator,
         tomSecretsDefaultHost,
+        tomSecretsDeleteDataDirectoryKeychainItems,
         tomSecretsGitHubTokenExpiryHandle,
         tomSecretsGitHubTokenHandle,
         tomSecretsSlotKeyHandle;

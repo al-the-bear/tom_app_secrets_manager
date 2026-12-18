@@ -246,6 +246,10 @@ void main() {
         baseUrl: FakeGitHubServer.baseUrl,
         minMutativeInterval: Duration.zero,
       ),
+      githubTokenCheck: tomSecretsGitHubTokenCheck(
+        baseUrl: FakeGitHubServer.baseUrl,
+        httpClient: github.client,
+      ),
     );
     final identity =
         (RelayHarness.json((await relay.send('GET', '/v1/identity')).body)!

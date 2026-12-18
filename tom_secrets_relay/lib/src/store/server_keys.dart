@@ -10,6 +10,12 @@
 /// the server holds only the owners' public keys (the client or the operator
 /// keeps the secrets elsewhere; K2, K3: `owner_set.dart`). With `keys.kms`
 /// the secrets are kept only wrapped by a cloud KMS (K4: `key_wrap.dart`).
+///
+/// The composite keys, their signatures, fingerprints and words are the
+/// framework's server identity primitives (`tom_core_pqc`'s
+/// `TomPqcServerIdentity`, `tom_core_kernel`'s `tomServerIdentityFingerprint`
+/// and `tomServerIdentityWords`); the key files, the owner set, the KMS
+/// wrap and the link key stay tsm's.
 library;
 
 import 'dart:convert';
@@ -18,13 +24,16 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
-import 'package:crypto/crypto.dart' as crypto;
 import 'package:path/path.dart' as p;
+import 'package:tom_core_kernel/tom_core_kernel.dart'
+    show
+        TomServerIdentitySigningKey,
+        tomServerIdentityFingerprint,
+        tomServerIdentityWords;
+import 'package:tom_core_pqc/tom_core_pqc.dart';
 import 'package:tom_crypto/tom_crypto.dart' show TomHkdf;
-import 'package:tom_pqc/tom_pqc.dart';
 import 'package:tom_secrets_age/tom_secrets_age.dart'
     show TomSecretsServerLinkKey, tomSecretsServerKeyStatement;
-import 'package:tom_secrets_client/admin.dart' show tomSecretsIdentityWords;
 
 import 'key_wrap.dart';
 import 'owner_set.dart';
@@ -54,64 +63,65 @@ final class TomSecretsServerKeyException implements Exception {
 }
 
 /// One composite key: its public key and, where this server holds it, its
-/// secret.
+/// secret (the framework's composite identity key, `TomPqcServerIdentity`).
 final class TomSecretsCompositeKey {
-  TomSecretsCompositeKey._(this.publicKey, this._secret);
+  TomSecretsCompositeKey._(this._key) : publicKey = _key!.publicKey;
 
   /// The public key [publicKey] alone (a key held elsewhere).
-  TomSecretsCompositeKey.publicOnly(this.publicKey) : _secret = null;
+  TomSecretsCompositeKey.publicOnly(this.publicKey) : _key = null;
 
-  /// The public key, [MlDsa65Ed25519.publicKeyLength] bytes.
+  /// The public key, [tomPqcIdentityKeyLength] bytes.
   final Uint8List publicKey;
 
-  final SecretBytes? _secret;
+  final TomServerIdentitySigningKey? _key;
 
   /// Whether this server holds the secret (signs with it).
-  bool get canSign => _secret != null;
+  bool get canSign => _key != null;
 
   /// The key's fingerprint: the SHA-256 of the public key, lower-case hex.
   String get fingerprint => tomSecretsKeyFingerprint(publicKey);
 
   /// The fingerprint as eight words (protocol.md 6.1).
-  String get words => tomSecretsIdentityWords(publicKey);
+  String get words => tomServerIdentityWords(publicKey);
 
   /// The composite signature of [message] under [context].
   Future<Uint8List> sign(Uint8List message, String context) {
-    final secret = _secret;
-    if (secret == null) {
+    final key = _key;
+    if (key == null) {
       throw StateError('this server holds only the public key');
     }
-    return MlDsa65Ed25519.sign(
-      message,
-      secret,
-      context: Uint8List.fromList(utf8.encode(context)),
-    );
+    return key.sign(message, Uint8List.fromList(utf8.encode(context)));
   }
 
   /// A 32-byte key derived from the secret with HKDF-SHA-256 under [info];
   /// the server's sealed stores use it.
   Uint8List derive(String info) {
-    final secret = _secret;
-    if (secret == null) {
+    final key = _key;
+    if (key == null) {
       throw StateError('this server holds only the public key');
     }
-    return Uint8List.fromList(
-      TomHkdf.sha256.derive(
-        secret.extractBytes(),
-        salt: const [],
-        info: utf8.encode(info),
-        length: 32,
-      ),
-    );
+    final secret = key.extractSecretKey();
+    try {
+      return Uint8List.fromList(
+        TomHkdf.sha256.derive(
+          secret,
+          salt: const [],
+          info: utf8.encode(info),
+          length: 32,
+        ),
+      );
+    } finally {
+      secret.fillRange(0, secret.length, 0);
+    }
   }
 
   /// Forgets the secret.
-  void dispose() => _secret?.dispose();
+  void dispose() => _key?.dispose();
 }
 
 /// The SHA-256 of [publicKey], lower-case hex.
 String tomSecretsKeyFingerprint(List<int> publicKey) =>
-    crypto.sha256.convert(publicKey).toString();
+    tomServerIdentityFingerprint(publicKey);
 
 /// Whether [signature] is a composite signature of [message] under
 /// [publicKey] and [context].
@@ -120,10 +130,10 @@ Future<bool> tomSecretsCompositeVerify(
   Uint8List signature,
   Uint8List publicKey,
   String context,
-) => MlDsa65Ed25519.verify(
-  message,
-  signature,
-  publicKey,
+) => const TomPqcServerIdentityCrypto().verify(
+  publicKey: publicKey,
+  message: message,
+  signature: signature,
   context: Uint8List.fromList(utf8.encode(context)),
 );
 
@@ -177,10 +187,10 @@ final class TomSecretsServerKeys {
           'a composite public key (base64) is expected',
         );
       }
-      if (bytes.length != MlDsa65Ed25519.publicKeyLength) {
+      if (bytes.length != tomPqcIdentityKeyLength) {
         throw TomSecretsServerKeyException(
           'owner.publicKey',
-          'a composite public key of ${MlDsa65Ed25519.publicKeyLength} '
+          'a composite public key of $tomPqcIdentityKeyLength '
               'bytes (base64) is expected',
         );
       }
@@ -407,10 +417,10 @@ final class TomSecretsServerKeys {
   ) async {
     final file = File(path);
     if (file.existsSync()) return _read(file, purpose, wrapper);
-    final pair = await MlDsa65Ed25519.generateKeyPair();
-    final secret = pair.secretKey.extractBytes();
+    final key = await const TomPqcServerIdentity().generate();
+    final secret = key.extractSecretKey();
     try {
-      final publicKey = base64.encode(pair.publicKey);
+      final publicKey = base64.encode(key.publicKey);
       await _write(
         path,
         wrapper == null
@@ -424,7 +434,7 @@ final class TomSecretsServerKeys {
     } finally {
       secret.fillRange(0, secret.length, 0);
     }
-    return TomSecretsCompositeKey._(pair.publicKey, pair.secretKey);
+    return TomSecretsCompositeKey._(key);
   }
 
   /// The secret of key file [json] at [path]: wrapped (through [wrapper])
@@ -469,18 +479,20 @@ final class TomSecretsServerKeys {
       throw TomSecretsServerKeyException(file.path, 'cannot be read: $e');
     }
     final secret = await _secretOf(file.path, purpose, json, wrapper);
-    final pair = await MlDsa65Ed25519.keyPairFromSecretKey(
-      SecretBytes.fromBytes(secret),
-    );
-    secret.fillRange(0, secret.length, 0);
-    if (base64.encode(pair.publicKey) != json['publicKey']) {
-      pair.dispose();
+    final TomServerIdentitySigningKey key;
+    try {
+      key = await const TomPqcServerIdentity().fromSecretKey(secret);
+    } finally {
+      secret.fillRange(0, secret.length, 0);
+    }
+    if (base64.encode(key.publicKey) != json['publicKey']) {
+      key.dispose();
       throw TomSecretsServerKeyException(
         file.path,
         'the public key does not match the secret',
       );
     }
-    return TomSecretsCompositeKey._(pair.publicKey, pair.secretKey);
+    return TomSecretsCompositeKey._(key);
   }
 }
 

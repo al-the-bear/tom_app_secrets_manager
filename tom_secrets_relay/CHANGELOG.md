@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.0
+
+- The identity and owner keys are the framework's composite identity keys
+  (`tom_core_pqc`'s `TomPqcServerIdentity`; fingerprints and words from
+  `tom_core_kernel`); key files, the owner set, the KMS wrap and the link
+  key unchanged.
+- The GitHub realms' token check is `tom_github_api`'s `GitHubTokenCheck`
+  (`tomSecretsGitHubTokenCheck({baseUrl, httpClient})`); the `token_*`
+  codes are unchanged.
+- On `tom_secrets_core` 0.5.0, `tom_secrets_service` 0.77.0 and
+  `tom_secrets_client` 0.3.0.
+
 ## 0.15.0
 
 - The relay is `tom_core_relay` 0.2.0: its `TomRelayServer` serves the

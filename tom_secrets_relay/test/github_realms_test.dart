@@ -8,7 +8,8 @@
 /// (parallel access: the version and non-fast-forward rules, outside
 /// writes), server-only mode with its `outside_write` alert, migration
 /// between `github` and `local` with what it leaves behind, and the
-/// conditional watch of a repository's head. Demo data only.
+/// conditional watch of a repository's head; the token check's answer per
+/// step GitHub answers. Demo data only.
 library;
 
 import 'dart:convert';
@@ -16,6 +17,8 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:tom_github_api/testing.dart';
@@ -68,6 +71,87 @@ String _nonce() {
 }
 
 void main() {
+  group('the token check', () {
+    /// A GitHub answering [status] for the step `METHOD path-end` (a pattern) and
+    /// every other step as GitHub does; the requests it saw in [seen].
+    http.Client github(Map<String, int> status, List<String> seen) =>
+        MockClient((r) async {
+          final step = '${r.method} ${r.url.path}';
+          seen.add(step);
+          for (final MapEntry(:key, :value) in status.entries) {
+            if (step.startsWith(key.split(' ').first) &&
+                RegExp('${key.split(' ').last}\$').hasMatch(r.url.path)) {
+              return http.Response('{"message":"demo"}', value);
+            }
+          }
+          return switch (r.method) {
+            'GET' when r.url.path.endsWith('/heads/main') => http.Response(
+              jsonEncode({
+                'ref': 'refs/heads/main',
+                'object': {'sha': 'a' * 40},
+              }),
+              200,
+            ),
+            'GET' => http.Response(jsonEncode({'default_branch': 'main'}), 200),
+            'POST' => http.Response('{}', 201),
+            _ => http.Response('', 204),
+          };
+        });
+
+    Future<String?> answer(Map<String, int> status, [List<String>? seen]) =>
+        tomSecretsGitHubTokenCheck(
+          baseUrl: 'https://github.test',
+          httpClient: github(status, seen ?? []),
+        )('demo-token', 'acme-demo/vaults');
+
+    test('each step GitHub answers decides as before', () async {
+      final seen = <String>[];
+      expect(await answer({}, seen), isNull);
+      expect(seen, [
+        'GET /repos/acme-demo/vaults',
+        'GET /repos/acme-demo/vaults/git/ref/heads/main',
+        'POST /repos/acme-demo/vaults/git/refs',
+        startsWith(
+          'DELETE /repos/acme-demo/vaults/git/refs/heads/'
+          'tsm-token-check-',
+        ),
+      ]);
+      expect(await answer({'GET /acme-demo/vaults': 401}), 'token_refused');
+      expect(await answer({'GET /acme-demo/vaults': 404}), 'token_no_access');
+      expect(await answer({'GET /acme-demo/vaults': 500}), 'token_no_access');
+      expect(await answer({'GET /heads/main': 500}), 'token_no_access');
+      expect(await answer({'POST /git/refs': 403}), 'token_read_only');
+      expect(await answer({'POST /git/refs': 401}), 'token_read_only');
+      expect(await answer({'POST /git/refs': 500}), 'token_read_only');
+      expect(
+        await answer({'DELETE /heads/tsm-token-check-[0-9a-f]{12}': 500}),
+        isNull,
+        reason: 'it could write',
+      );
+    });
+
+    test(
+      'a GitHub that cannot be reached: the failure as it was raised',
+      () async {
+        await expectLater(
+          tomSecretsGitHubTokenCheck(
+            baseUrl: 'https://github.test',
+            httpClient: MockClient(
+              (_) async => throw http.ClientException('demo down'),
+            ),
+          )('demo-token', 'acme-demo/vaults'),
+          throwsA(
+            isA<http.ClientException>().having(
+              (e) => e.message,
+              'message',
+              'demo down',
+            ),
+          ),
+        );
+      },
+    );
+  });
+
   late RelayHarness relay;
   late FakeGitHubServer github;
   late String server;
@@ -246,6 +330,10 @@ void main() {
         httpClient: github.client,
         baseUrl: FakeGitHubServer.baseUrl,
         minMutativeInterval: Duration.zero,
+      ),
+      githubTokenCheck: tomSecretsGitHubTokenCheck(
+        baseUrl: FakeGitHubServer.baseUrl,
+        httpClient: github.client,
       ),
     );
     server =

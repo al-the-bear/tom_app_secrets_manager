@@ -7,8 +7,7 @@
 /// `token.set` checks a token.
 library;
 
-import 'dart:math';
-
+import 'package:http/http.dart' as http;
 import 'package:tom_core_storage/github.dart' show TomGitHubStorage;
 import 'package:tom_github_api/tom_github_api.dart';
 
@@ -27,45 +26,78 @@ TomSecretsGitHubStorageFactory tomSecretsGitHubStorage(
 ) =>
     (token) => TomGitHubStorage.withClient(clients(token));
 
-/// The token check over [clients]: `token_refused` (GitHub refuses the
-/// token), `token_no_access` (it does not see the repository),
-/// `token_read_only` (no branch could be made with it), or null.
-TomSecretsGitHubTokenCheck tomSecretsGitHubTokenCheck(
-  TomSecretsGitHubClientFactory clients,
-) => (token, repository) async {
+/// The prefix of the short-lived branch a token check makes and deletes,
+/// the one the service's `token.set` check uses.
+const String tomSecretsGitHubTokenCheckBranchPrefix = 'tsm-token-check-';
+
+/// The token check against the GitHub API at [baseUrl] (GitHub Enterprise
+/// Server has its own) over [httpClient] (a test's fake; default a client
+/// of each check's own), by [GitHubTokenCheck.requireWrite]:
+/// `token_refused` (GitHub refuses the token while the repository is read),
+/// `token_no_access` (it does not see the repository, or GitHub answers its
+/// read otherwise), `token_read_only` (no branch could be made with it), or
+/// null — also when only the branch's deletion failed: the token could
+/// write, which is what was asked. A failure to reach GitHub is thrown as
+/// it was raised.
+TomSecretsGitHubTokenCheck tomSecretsGitHubTokenCheck({
+  String baseUrl = 'https://api.github.com',
+  http.Client? httpClient,
+}) => (token, repository) async {
   final parts = repository.split('/');
-  final client = clients(token);
-  final String sha;
+  final transport = httpClient ?? http.Client();
+  final recorder = _Recorder(transport);
+  final check = GitHubTokenCheck(
+    token: token,
+    baseUrl: baseUrl,
+    branchPrefix: tomSecretsGitHubTokenCheckBranchPrefix,
+    httpClient: recorder,
+  );
   try {
-    final branch = await client.getDefaultBranch(repoSlug: repository);
-    sha = (await client.git.getRef(
-      owner: parts[0],
-      repo: parts[1],
-      ref: 'heads/$branch',
-    )).sha;
-  } on GitHubException catch (e) {
-    return e.statusCode == 401 ? 'token_refused' : 'token_no_access';
+    await check.requireWrite(parts[0], parts[1]);
+    return null;
+  } on GitHubTokenCheckException catch (e) {
+    if (recorder.failed case (final error, final stack)) {
+      Error.throwWithStackTrace(error, stack);
+    }
+    // Which step GitHub answered decides, as each step's own refusal did.
+    return switch (recorder.last?.method) {
+      'DELETE' => null,
+      'POST' => 'token_read_only',
+      _ =>
+        e.problem == GitHubTokenProblem.refused
+            ? 'token_refused'
+            : 'token_no_access',
+    };
+  } finally {
+    if (httpClient == null) transport.close();
   }
-  final rnd = Random.secure();
-  final name =
-      'heads/tsm-token-check-${List.generate(8, (_) => rnd.nextInt(16).toRadixString(16)).join()}';
-  try {
-    await client.git.createRef(
-      owner: parts[0],
-      repo: parts[1],
-      ref: name,
-      sha: sha,
-    );
-  } on GitHubException {
-    return 'token_read_only';
-  }
-  try {
-    await client.git.deleteRef(owner: parts[0], repo: parts[1], ref: name);
-  } on GitHubException {
-    // The branch stays; the token could write, which is what was asked.
-  }
-  return null;
 };
+
+/// The client a [GitHubTokenCheck] sends through, remembering the last
+/// request and the error that kept it from GitHub.
+final class _Recorder extends http.BaseClient {
+  _Recorder(this._inner);
+
+  final http.Client _inner;
+
+  /// The last request sent.
+  http.BaseRequest? last;
+
+  /// The error sending [last] threw, with its stack.
+  (Object, StackTrace)? failed;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    last = request;
+    failed = null;
+    try {
+      return await _inner.send(request);
+    } on Object catch (e, stack) {
+      failed = (e, stack);
+      rethrow;
+    }
+  }
+}
 
 /// **[D]** The commits of a repository's default branch over [clients] and
 /// the realm's token: walked from the head through every parent, at most

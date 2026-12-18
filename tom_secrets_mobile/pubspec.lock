@@ -552,34 +552,34 @@ packages:
     dependency: "direct main"
     description:
       name: path_provider
-      sha256: a7f4874f987173da295a61c181b8ee71dab59b332a486b391babf26a1b884825
+      sha256: "0c96a414722bb63f2aa059adef62ff675bb019630b02d45813aedd09669fd413"
       url: "https://pub.dev"
     source: hosted
-    version: "2.1.6"
+    version: "2.1.7"
   path_provider_android:
     dependency: transitive
     description:
       name: path_provider_android
-      sha256: "69cbd515a62b94d32a7944f086b2f82b4ac40a1d45bebfc00813a430ab2dabcd"
+      sha256: "693fca03a13351f1c019085a36e29f5d94d443c175fd0d09b4ff09549842c4e1"
       url: "https://pub.dev"
     source: hosted
-    version: "2.3.1"
+    version: "2.3.2"
   path_provider_foundation:
     dependency: transitive
     description:
       name: path_provider_foundation
-      sha256: "2a376b7d6392d80cd3705782d2caa734ca4727776db0b6ec36ef3f1855197699"
+      sha256: "1e1fa79fd9210a9ebda0aa028d002bc12e26aeddedb8df7cc4a0df2f12210359"
       url: "https://pub.dev"
     source: hosted
-    version: "2.6.0"
+    version: "2.6.1"
   path_provider_linux:
     dependency: transitive
     description:
       name: path_provider_linux
-      sha256: "58c2005f147315b11e9b4a7bc889cd5203e250cba8e3f012dae259b4972b5c16"
+      sha256: ecd7eae0db36b742336cf775faffc863214082b931525500eb28eb7e9fd4f498
       url: "https://pub.dev"
     source: hosted
-    version: "2.2.2"
+    version: "2.2.3"
   path_provider_platform_interface:
     dependency: transitive
     description:
@@ -592,18 +592,18 @@ packages:
     dependency: transitive
     description:
       name: path_provider_windows
-      sha256: bd6f00dbd873bfb70d0761682da2b3a2c2fccc2b9e84c495821639601d81afe7
+      sha256: "55c8a9db8b7ff3c0daac6f1072388de2a5b340a7e3b3ce144bb3948f8a371cf3"
       url: "https://pub.dev"
     source: hosted
-    version: "2.3.0"
+    version: "2.3.1"
   pdf:
     dependency: transitive
     description:
       name: pdf
-      sha256: "6e40827f370d196e97c6611724d923a3d86c431ce8e2ce1e59edd03a67a1a6e6"
+      sha256: dbd5790e1fd15aec61fa92583db8957511f16f761c3f57c1908a7b9b43ef0f2d
       url: "https://pub.dev"
     source: hosted
-    version: "3.13.1"
+    version: "3.14.0"
   petitparser:
     dependency: transitive
     description:
@@ -793,6 +793,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.0.0-dev.10+tom.1"
+  tom_core_cloud_credentials:
+    dependency: transitive
+    description:
+      name: tom_core_cloud_credentials
+      sha256: aa59243532c274a88b5ac422d3c5f6b0eeab455f2b444ebb188e2a0d48a7ea7c
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.4.0"
   tom_core_kernel:
     dependency: "direct main"
     description:
@@ -809,6 +817,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.3.0"
+  tom_core_pqc:
+    dependency: transitive
+    description:
+      name: tom_core_pqc
+      sha256: e16ab36d77dafceafe44b2062cb16184b9b94cb5ef9830c85d8dfb34a764ca34
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.3.0"
   tom_core_relay_client:
     dependency: transitive
     description:
@@ -821,10 +837,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_core_storage
-      sha256: "41d8d66f364820ad1b69d9cfb4380b73728f88ea45d0a0c6789b2411dbaa6fa3"
+      sha256: aa80a4ee1bee54d7bc25042b3796be83078cdffb4587b05b5672c8da0915d1f9
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.7"
+    version: "0.1.8"
   tom_core_sync:
     dependency: transitive
     description:
@@ -877,10 +893,10 @@ packages:
     dependency: transitive
     description:
       name: tom_git
-      sha256: "7757686c959592c4a36fa4b722edfa59c8ccaac64a9e295c6e711e3999c84362"
+      sha256: "3b297d9282d858b54d3a0fe126ac480ab263dda76eddf4c9a55ed34ff22a6413"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.0"
+    version: "0.3.0"
   tom_github_api:
     dependency: "direct dev"
     description:
@@ -913,6 +929,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.2+tom.5"
+  tom_local_service:
+    dependency: transitive
+    description:
+      name: tom_local_service
+      sha256: d2235f061f642fcdbde15041838ad3131fd01ac0648bdcece77efc5516504b8b
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.1"
   tom_pqc:
     dependency: "direct main"
     description:
@@ -949,26 +973,26 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: "71d2647ba6a67c4c8bc0e8f8db45d06e1ba644e3ee62cc16c46d2f4c2ccdb7e7"
+      sha256: a1a689c86546f0a050979804a15f3a9265d34a32c6bd3558a2286fa7cfa7dcc8
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.62"
+    version: "0.3.0"
   tom_secrets_core:
     dependency: "direct main"
     description:
       name: tom_secrets_core
-      sha256: "0b261cdf38ed8d0af6bfa1563ea50d750fef86f49a7d8eb9dd54ce248f2e6bbe"
+      sha256: b772eb02c942f9f2adb635b3bc15cd69d1a5220ef1b559367e115cd0f1ec54fa
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.0"
+    version: "0.5.0"
   tom_secrets_service:
     dependency: "direct main"
     description:
       name: tom_secrets_service
-      sha256: a976dcbcd4fa202fd05fef60e04d8e598aeca9929a30b38771323f5d2a47b66e
+      sha256: "9bbe3c76f8eb05b914433e47c963c803267509cfdd2b2e3b5cfca6aa55e4d668"
       url: "https://pub.dev"
     source: hosted
-    version: "0.76.0"
+    version: "0.77.0"
   tom_secrets_ui:
     dependency: "direct main"
     description:
@@ -1122,4 +1146,4 @@ packages:
     version: "0.2.4"
 sdks:
   dart: ">=3.13.0 <4.0.0"
-  flutter: ">=3.44.0"
+  flutter: ">=3.47.0"

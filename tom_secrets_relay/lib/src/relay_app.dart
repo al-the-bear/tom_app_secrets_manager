@@ -109,11 +109,13 @@ final class TomSecretsRelayApp {
 
   /// Starts a relay with [configuration] (reflection initialised by the
   /// caller), the time read from [clock]. [github] builds the GitHub API
-  /// client of a `github` realm's token (a test's fake).
+  /// client of a `github` realm's token and [githubTokenCheck] checks such a
+  /// token (a test's fakes; by default GitHub's, or `store.githubApi`).
   static Future<TomSecretsRelayApp> start(
     TomSecretsRelayServerConfiguration configuration, {
     DateTime Function()? clock,
     TomSecretsGitHubClientFactory github = tomSecretsGitHubClient,
+    TomSecretsGitHubTokenCheck? githubTokenCheck,
     Map<String, String>? environment,
   }) async {
     final settings = configuration.relaySettings;
@@ -129,7 +131,11 @@ final class TomSecretsRelayApp {
             storeSettings,
             defaultDirectory: tomSecretsStoreDirectory(settings),
             github: tomSecretsGitHubStorage(github),
-            checkToken: tomSecretsGitHubTokenCheck(github),
+            checkToken:
+                githubTokenCheck ??
+                tomSecretsGitHubTokenCheck(
+                  baseUrl: api ?? 'https://api.github.com',
+                ),
             githubClients: github,
             clock: clock,
             publicUrl: settings.publicUrl,
