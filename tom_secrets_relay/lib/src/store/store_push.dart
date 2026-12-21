@@ -337,9 +337,10 @@ final class TomSecretsStorePush {
   final Set<TomSecretsStoreSubscriber> _subscribers = {};
 
   /// Called when the first subscriber of a realm arrives (answers what
-  /// ends it when the last leaves): the `github` realms' head watch.
-  void Function() Function(String client, String realm)? onFirstOfRealm;
-  final Map<String, void Function()> _realmWatches = {};
+  /// ends it when the last leaves): the `github` realms' head watch,
+  /// started before the subscriber is told it is subscribed.
+  Future<void Function()> Function(String client, String realm)? onFirstOfRealm;
+  final Map<String, Future<void Function()>> _realmWatches = {};
 
   /// The subscriptions open on this instance.
   Iterable<TomSecretsStoreSubscriber> get subscribers => _subscribers;
@@ -374,8 +375,14 @@ final class TomSecretsStorePush {
     );
     _subscribers.add(sub);
     final realmKey = '$client/$realm';
-    if (!_realmWatches.containsKey(realmKey) && onFirstOfRealm != null) {
-      _realmWatches[realmKey] = onFirstOfRealm!(client, realm);
+    final first = onFirstOfRealm;
+    if (first != null) {
+      try {
+        await _realmWatches.putIfAbsent(realmKey, () => first(client, realm));
+      } on Object catch (e) {
+        _realmWatches.remove(realmKey)?.ignore();
+        tomLog.warn('store: the head watch of $realmKey did not start: $e');
+      }
     }
     final ping = pingEvery == Duration.zero
         ? null
@@ -413,7 +420,8 @@ final class TomSecretsStorePush {
       sub._closed = true;
       _subscribers.remove(sub);
       if (!_subscribers.any((s) => '${s.client}/${s.realm}' == realmKey)) {
-        _realmWatches.remove(realmKey)?.call();
+        final end = _realmWatches.remove(realmKey);
+        if (end != null) unawaited(end.then((f) => f(), onError: (_) {}));
       }
     }
   }
@@ -466,7 +474,7 @@ final class TomSecretsStorePush {
       await s._close(1001, 'the server stops');
     }
     for (final end in _realmWatches.values) {
-      end();
+      unawaited(end.then((f) => f(), onError: (_) {}));
     }
     _realmWatches.clear();
     TomCacheManager.removeCache(_receiver.cacheName);

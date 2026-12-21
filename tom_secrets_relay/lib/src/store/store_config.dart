@@ -34,6 +34,7 @@ final class TomSecretsStoreConfig {
     this.ownerKeys,
     this.kms,
     this.githubApi,
+    this.watchInterval = const Duration(seconds: 60),
     this.database = const {},
   });
 
@@ -61,6 +62,7 @@ final class TomSecretsStoreConfig {
         ownerKeys: ownerKeys,
         kms: kms,
         githubApi: githubApi,
+        watchInterval: watchInterval,
         database: database,
       );
 
@@ -143,6 +145,14 @@ final class TomSecretsStoreConfig {
 
     return TomSecretsStoreConfig(
       githubApi: githubApi,
+      watchInterval: Duration(
+        seconds: number(
+          s,
+          'store',
+          'watchSeconds',
+          d.watchInterval.inSeconds,
+        ),
+      ),
       database: db,
       enabled: flag(s, 'enabled', d.enabled),
       directory: g['directory']?.toString(),
@@ -240,6 +250,13 @@ final class TomSecretsStoreConfig {
   /// (`store.githubApi`): GitHub Enterprise Server's `https://<host>/api/v3`;
   /// null: `https://api.github.com`.
   final String? githubApi;
+
+  /// **[D]** How often a subscribed `github` realm's repository is asked
+  /// for its head (`store.watchSeconds`, default 60; protocol.md 6.20): a
+  /// commit the server did not make is pushed to the subscribed devices
+  /// within this time. A conditional request: an unchanged head costs no
+  /// GitHub quota.
+  final Duration watchInterval;
 
   /// The largest blob, unless a client's policy says less.
   final int maxBlobBytes;

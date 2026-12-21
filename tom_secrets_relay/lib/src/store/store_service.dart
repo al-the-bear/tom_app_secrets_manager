@@ -3527,14 +3527,11 @@ final class TomSecretsStoreService {
 
   // --- watching a github realm's repository (protocol.md 6.20) -------------
 
-  /// How often a watched `github` realm's repository is asked for its head.
-  static const Duration headPollInterval = Duration(seconds: 60);
-
   final Map<String, _HeadWatch> _watches = {};
 
   /// **[D]** Watches the repository of the `github` realm [realm] of
   /// [client] for heads the server did not make (parallel access): every
-  /// [headPollInterval] while at least one watcher is registered, the
+  /// `store.watchSeconds` while at least one watcher is registered, the
   /// branch head is asked conditionally (a `304` costs no quota), and
   /// [onMove] is called with each new head. The push to subscribed devices
   /// (protocol.md 6.17's subscribe) registers here. Answers the function
@@ -3554,7 +3551,7 @@ final class TomSecretsStoreService {
     final key = '$client/$realm';
     final watch = _watches.putIfAbsent(key, () => _HeadWatch(record));
     watch.listeners.add(onMove);
-    watch.timer ??= Timer.periodic(headPollInterval, (_) => _pollOne(key));
+    watch.timer ??= Timer.periodic(config.watchInterval, (_) => _pollOne(key));
     return () {
       watch.listeners.remove(onMove);
       if (watch.listeners.isEmpty) {
@@ -3912,14 +3909,17 @@ final class TomSecretsStoreService {
   /// The head watch of a `github` realm while it has subscribers: a head
   /// the server did not make is pushed as a new head, and in server-only
   /// mode raises `outside_write` (protocol.md 6.20).
-  void Function() _watchForPush(String client, String realm) {
+  Future<void Function()> _watchForPush(String client, String realm) async {
     final key = '$client/$realm';
-    unawaited(_snapshotHeads(client, realm));
+    await _snapshotHeads(client, realm);
     final end = watchRealmHeads(
       client,
       realm,
       (_) => unawaited(_headsMoved(client, realm)),
     );
+    // The repository's head learned now, so a commit made after the
+    // device is subscribed is a move.
+    await _pollOne(key);
     return () {
       end();
       _pushedHeads.remove(key);
