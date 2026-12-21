@@ -64,9 +64,10 @@ relay:
   expiryMinutes: 10
 
 # [D] The tsm server's store (protocol.md 6.16-6.18): clients, their realms
-# and vaults. Every value shown is the default.
+# and vaults. Off by default: without it the server is the relay alone.
+# Every other value shown is the default.
 store:
-  enabled: true
+  enabled: true            # default false
   keepVersions: 20         # versions kept per vault in local and path realms
   maxBlobBytes: 67108864   # 64 MiB; a client's policy may say less
   challengeSeconds: 60     # a store challenge is single use within this
@@ -75,6 +76,9 @@ store:
   requestsPerMinute: 1200  # per device key (its sessions and signed requests)
   invitationOpensPerHour: 10  # redemption connections per address
   watchSeconds: 60         # a subscribed github realm's head asked (6.17)
+  # backupDirectory: /data/backups  # owner.backup.run's exports (6.25);
+  #                                  # default: backups beside the store's folder
+  backupKeep: 7            # exports kept there, the oldest removed
 
 # [D] The owner key administers clients, policies and realms. Made at the
 # first start in the store's keys/ folder unless publicKey names a key the

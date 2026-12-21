@@ -914,7 +914,7 @@ void main() {
         tomSecretsStoreDirectoryOf(configuration),
         database: configuration.database,
       ),
-      'store: 3 clients, 0 realms',
+      'store: 3 clients, 0 realms, last backup none',
     );
   });
 }

@@ -214,6 +214,7 @@ final class _Instance {
       storage: storage,
       environment: environment,
       store: TomSecretsStoreConfig(
+        enabled: true,
         object: object,
       ).withDatabase(_databaseOf(storage)),
     );
@@ -604,6 +605,7 @@ void main() {
               _relay,
               storage: dir,
               store: TomSecretsStoreConfig(
+                enabled: true,
                 object: _object('tsm-ci-missing'),
               ).withDatabase(_databaseOf(dir)),
             ),
@@ -628,6 +630,7 @@ void main() {
               _relay,
               storage: dir,
               store: TomSecretsStoreConfig(
+                enabled: true,
                 object: _object(_versioned),
               ).withDatabase(_databaseOf(dir)),
             ),
@@ -655,7 +658,10 @@ void main() {
               RelayHarness.start(
                 _relay,
                 storage: dir,
-                store: TomSecretsStoreConfig(object: _object(_versioned)),
+                store: TomSecretsStoreConfig(
+                  enabled: true,
+                  object: _object(_versioned),
+                ),
               ),
               throwsA(
                 isA<TomSecretsObjectStorageException>().having(
@@ -1042,7 +1048,10 @@ void main() {
               _relay,
               storage: dir,
               environment: metadata.environment,
-              store: TomSecretsStoreConfig(object: _gcs('tsm-gcs-missing')),
+              store: TomSecretsStoreConfig(
+                enabled: true,
+                object: _gcs('tsm-gcs-missing'),
+              ),
             ),
             throwsA(
               isA<TomSecretsObjectStorageException>().having(

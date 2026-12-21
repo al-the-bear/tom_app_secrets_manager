@@ -37,7 +37,9 @@ void main() {
 
   Future<void> started({
     TomSecretsRelayConfig config = _relay,
-    TomSecretsStoreConfig storeConfig = const TomSecretsStoreConfig(),
+    TomSecretsStoreConfig storeConfig = const TomSecretsStoreConfig(
+      enabled: true,
+    ),
   }) async {
     relay = await RelayHarness.start(config, store: storeConfig);
     store = await StoreHarness.of(relay);
@@ -151,7 +153,10 @@ void main() {
       await relay.stop();
       relay = await RelayHarness.start(
         _relay,
-        store: const TomSecretsStoreConfig(ownerLoopbackOnly: true),
+        store: const TomSecretsStoreConfig(
+          enabled: true,
+          ownerLoopbackOnly: true,
+        ),
       );
       // The harness reaches the relay on the loopback: allowed.
       store = await StoreHarness.of(relay);
@@ -256,7 +261,10 @@ void main() {
 
     test('store requests per device: 429 in the store\'s words', () async {
       await started(
-        storeConfig: const TomSecretsStoreConfig(requestsPerMinute: 4),
+        storeConfig: const TomSecretsStoreConfig(
+          enabled: true,
+          requestsPerMinute: 4,
+        ),
       );
       final s = await store.session(admin, 'acme', 'main');
       Future<({int status, Map<String, Object?> json})> head() async {

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.22.0
+
+- **[D]** The store is off by default (`store.enabled`, default false):
+  without it the server is the relay alone, answers every store path 404
+  `unsupported` and makes no key, database or store folder.
+- **[D]** Backups (protocol.md 6.25, B1): `owner.backup.run`
+  (`tom_secrets_relay backup [target=path:<folder>]`) writes a tar export
+  (`manifest.json` first, then the server's public keys and every
+  client's records, realms, device lists, kept vault versions, head log
+  and realm audit; never a secret key, token or invitation) into
+  `store.backupDirectory` (default `backups` beside the store's folder,
+  0750, the exports 0640), keeping `store.backupKeep` (7); the snapshot is
+  taken with the writes held back. `owner.backups` lists them; `/ready`
+  and the `health` command name the last one. `tom_secrets_relay restore`
+  puts an export (the archive or its unpacked folder) back into a stopped
+  server's empty store holding the old `keys/`, every file checked
+  against the manifest, `github` realms' tokens given with `--token`.
+- **[D]** `tom_secrets_relay owner export <file>`: the owner key the
+  server holds, written once for the owner's own vault.
+- The relay starts on `tom_core_server` 1.36.0 (strict configuration):
+  its `config=` argument is declared.
+
 ## 0.21.0
 
 - **[D]** The realm's audit (protocol.md 6.17): every head read, blob

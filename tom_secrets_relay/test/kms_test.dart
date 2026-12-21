@@ -237,7 +237,7 @@ void main() {
           'unwrap, and not without it', () async {
         final relay = await RelayHarness.start(
           _relay,
-          store: TomSecretsStoreConfig(kms: cloud.config),
+          store: TomSecretsStoreConfig(enabled: true, kms: cloud.config),
           environment: cloud.environment('allowed'),
         );
         final id = await fingerprint(relay);
@@ -261,7 +261,7 @@ void main() {
         final again = await RelayHarness.start(
           _relay,
           storage: relay.storage,
-          store: TomSecretsStoreConfig(kms: cloud.config),
+          store: TomSecretsStoreConfig(enabled: true, kms: cloud.config),
           environment: cloud.environment('allowed'),
         );
         expect(await fingerprint(again), id);
@@ -274,7 +274,7 @@ void main() {
           RelayHarness.start(
             _relay,
             storage: relay.storage,
-            store: TomSecretsStoreConfig(kms: cloud.config),
+            store: TomSecretsStoreConfig(enabled: true, kms: cloud.config),
             environment: cloud.environment('another-account'),
           ),
           throwsA(
@@ -308,7 +308,7 @@ void main() {
         RelayHarness.start(
           _relay,
           storage: relay.storage,
-          store: TomSecretsStoreConfig(kms: cloud.config),
+          store: TomSecretsStoreConfig(enabled: true, kms: cloud.config),
           environment: cloud.environment('allowed'),
         ),
         throwsA(
@@ -324,7 +324,10 @@ void main() {
       final configuration =
           TomSecretsRelayServerConfiguration(['host=127.0.0.1'])
             ..relaySettings = _relay.withStorage(relay.storage.path)
-            ..storeSettings = TomSecretsStoreConfig(kms: cloud.config);
+            ..storeSettings = TomSecretsStoreConfig(
+              enabled: true,
+              kms: cloud.config,
+            );
       final out = StringBuffer();
       final err = StringBuffer();
       final code = await tomSecretsOwnerCommand(
@@ -361,7 +364,7 @@ void main() {
       final wrapped = await RelayHarness.start(
         _relay,
         storage: relay.storage,
-        store: TomSecretsStoreConfig(kms: cloud.config),
+        store: TomSecretsStoreConfig(enabled: true, kms: cloud.config),
         environment: cloud.environment('allowed'),
       );
       expect(await fingerprint(wrapped), id);

@@ -107,7 +107,10 @@ void main() {
         // Behind the provider the server's public address is the tunnel's.
         publicUrl: 'https://tsm.example.org',
       ),
-      store: TomSecretsStoreConfig(ownerLoopbackOnly: loopbackOnly),
+      store: TomSecretsStoreConfig(
+        enabled: true,
+        ownerLoopbackOnly: loopbackOnly,
+      ),
     );
     final identity =
         (RelayHarness.json((await server.send('GET', '/v1/identity')).body)!

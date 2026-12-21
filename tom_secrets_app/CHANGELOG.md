@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.79
+
+- **[D]** The Servers screen shows each tsm server's last backup (its
+  newest export, `owner.backups`, protocol.md 6.25), or that it has none.
+
 ## 0.1.78
 
 - **[D]** A vault on a tsm server can be mirrored on GitHub: the Keys

@@ -43,6 +43,7 @@ import 'secret_store.dart';
 import 'server_keys.dart';
 import 'store_config.dart';
 import 'store_audit.dart';
+import 'store_backup.dart';
 import 'store_database.dart';
 import 'store_push.dart';
 import 'tenancy.dart';
@@ -301,7 +302,7 @@ typedef TomSecretsGitHubTokenCheck =
     Future<String?> Function(String token, String repository);
 
 /// The store.
-final class TomSecretsStoreService {
+final class TomSecretsStoreService implements TomSecretsBackupSource {
   TomSecretsStoreService._(
     this.config,
     this.keys,
@@ -463,6 +464,7 @@ final class TomSecretsStoreService {
   final TomSecretsServerKeys keys;
 
   /// The clients and realms.
+  @override
   final TomSecretsTenancy tenancy;
 
   /// The realms' GitHub tokens (and the object storage's access keys).
@@ -477,6 +479,7 @@ final class TomSecretsStoreService {
   final TomSecretsOwnerProposals proposals;
 
   /// The store's directory.
+  @override
   final String directory;
 
   /// The address devices reach the server at (`relay.publicUrl`): the
@@ -499,9 +502,39 @@ final class TomSecretsStoreService {
   );
   final Map<String, Future<void>> _locks = {};
 
+  /// **[D]** The writes running now ([_locked]), and the backup that holds
+  /// new ones back while it takes its snapshot ([withWritesPaused]).
+  int _writing = 0;
+  Completer<void>? _idle;
+  Completer<void>? _paused;
+
   /// The server identity key's fingerprint, the `server` of every store
   /// object.
+  @override
   String get server => keys.identity.fingerprint;
+
+  /// **[D]** The identity key's public half (a backup's
+  /// `server/identity.pub`).
+  @override
+  Uint8List get identityPublicKey => keys.identity.publicKey;
+
+  /// **[D]** The owner keys and threshold (a backup's `server/owner.json`).
+  @override
+  Map<String, Object?> get owners => {
+    'keys': [for (final k in keys.ownerSet.keys) k.toJson()],
+    'threshold': keys.ownerSet.threshold,
+  };
+
+  /// **[D]** The storage of [realm] (a backup reads and restores it).
+  @override
+  TomSecretsRealmStorage storageOf(TomSecretsRealmRecord realm) =>
+      _storage(realm);
+
+  /// **[D]** Where `owner.backup.run` writes its exports
+  /// (`store.backupDirectory`, default `backups` beside the store's own
+  /// folder; protocol.md 6.25).
+  String get backupDirectory =>
+      config.backupDirectory ?? p.join(p.dirname(directory), 'backups');
 
   DateTime get _now => _clock().toUtc();
 
@@ -988,11 +1021,58 @@ final class TomSecretsStoreService {
         ),
       };
 
-  Future<T> _locked<T>(String key, Future<T> Function() body) {
+  Future<T> _locked<T>(
+    String key,
+    Future<T> Function() body, {
+    bool gated = true,
+  }) {
     final before = _locks[key] ?? Future<void>.value();
-    final result = before.then((_) => body());
+    // An invitation's redemption writes no realm file and waits for people
+    // (its tenancy changes wait for a backup under the tenancy's lock).
+    final result = before.then((_) => gated ? _gated(body) : body());
     _locks[key] = result.then((_) {}, onError: (_) {});
     return result;
+  }
+
+  /// Runs the write [body] once no backup holds writes back, counted while
+  /// it runs.
+  Future<T> _gated<T>(Future<T> Function() body) async {
+    for (var paused = _paused; paused != null; paused = _paused) {
+      await paused.future;
+    }
+    _writing++;
+    try {
+      return await body();
+    } finally {
+      if (--_writing == 0) {
+        _idle?.complete();
+        _idle = null;
+      }
+    }
+  }
+
+  /// **[D]** Runs [body] with this instance's writes held back (a backup's
+  /// snapshot, protocol.md 6.25): new realm writes wait, the running ones
+  /// end first, and the tenancy is held under its lock (no client, realm or
+  /// list changes on any instance) with its newest rows read.
+  Future<T> withWritesPaused<T>(Future<T> Function() body) async {
+    for (var paused = _paused; paused != null; paused = _paused) {
+      await paused.future;
+    }
+    final pause = _paused = Completer<void>();
+    try {
+      if (_writing > 0) {
+        final idle = _idle = Completer<void>();
+        await idle.future;
+      }
+      return await tenancy.database.locked(() async {
+        await tenancy.refresh();
+        return body();
+      });
+    } finally {
+      _paused = null;
+      pause.complete();
+    }
   }
 
   int _keep(TomSecretsClientRecord client) {
@@ -2670,6 +2750,8 @@ final class TomSecretsStoreService {
         'owner.proposals' => _ownerProposals(),
         'owner.audit' => _ownerAudit(request),
         'owner.keys.set' => _ownerKeysSet(request),
+        'owner.backup.run' => backupRun(request),
+        'owner.backups' => _ownerBackups(),
         _ => throw TomSecretsStoreError(
           400,
           'unsupported',
@@ -2677,6 +2759,199 @@ final class TomSecretsStoreService {
           details: {'op': '${request['op']}'},
         ),
       };
+
+  // --- [D] backups (protocol.md 6.25) --------------------------------------
+
+  /// `owner.backup.run {targets?, sealed?}`: an export of the store written
+  /// now, its snapshot taken with this instance's writes held back
+  /// ([withWritesPaused]); into [backupDirectory] (its newest
+  /// `store.backupKeep` kept, `last.json` naming the newest), and copied to
+  /// every `path:<folder>` target. Answers `owner.backupInfo`. A sealed
+  /// export (B3) and `object:` targets are not built (`unsupported`).
+  Future<Map<String, Object?>> backupRun(Map<String, Object?> r) async {
+    if (r['sealed'] == true) {
+      throw const TomSecretsStoreError(
+        400,
+        'unsupported',
+        'sealed backups (B3) are not built; ask for an export without '
+            'sealed',
+        reason: 'sealed',
+      );
+    }
+    final targets = <String>[
+      for (final t in (r['targets'] as List?) ?? const []) '$t',
+    ];
+    for (final t in targets) {
+      if (!t.startsWith('path:') || !p.isAbsolute(t.substring(5))) {
+        throw TomSecretsStoreError(
+          400,
+          'unsupported',
+          'a target is path:<absolute folder> on the server\'s host, not '
+              '"$t" (object targets are not built)',
+          reason: 'target',
+        );
+      }
+    }
+    final created = _now;
+    final members = await withWritesPaused(
+      () => tomSecretsBackupMembers(this, created),
+    );
+    final tar = tomSecretsBackupTar(members);
+    final name = tomSecretsBackupFileName(created);
+    final folder = Directory(backupDirectory)..createSync(recursive: true);
+    // Group-readable: the host's backup account reads the exports through
+    // the folder's group, never the store's own folder.
+    await tomSecretsChmod(folder.path, 488); // 0750
+    Future<void> put(String dir) async {
+      final temp = File(p.join(dir, '.$name.part'))
+        ..writeAsBytesSync(tar, flush: true);
+      await tomSecretsChmod(temp.path, 416); // 0640
+      temp.renameSync(p.join(dir, name));
+    }
+
+    await put(folder.path);
+    for (final t in targets) {
+      final dir = Directory(t.substring(5))..createSync(recursive: true);
+      await put(dir.path);
+    }
+    final info = TomSecretsBackupInfo(
+      file: name,
+      size: tar.length,
+      created: created,
+      targets: targets,
+    );
+    final last = File(p.join(folder.path, '.last.json.part'))
+      ..writeAsStringSync(jsonEncode(info.toJson()), flush: true);
+    await tomSecretsChmod(last.path, 416);
+    last.renameSync(p.join(folder.path, 'last.json'));
+    final kept = _backupFiles();
+    for (final old in kept.skip(config.backupKeep)) {
+      File(p.join(folder.path, old.file)).deleteSync();
+    }
+    await audit.record(
+      target: TomSecretsAuditTargets.owner,
+      key: 'owner.backup.run',
+      event: 'owner.backup.run',
+      action: TomAuditAction.execute,
+      actor: 'owner',
+      outcome: TomAuditOutcome.succeeded,
+      details: {'file': name, 'size': tar.length, 'targets': targets},
+    );
+    return {'op': 'owner.backupInfo', ...info.toJson()};
+  }
+
+  /// The exports in [backupDirectory], newest first.
+  List<TomSecretsBackupInfo> _backupFiles() {
+    final dir = Directory(backupDirectory);
+    if (!dir.existsSync()) return const [];
+    return [
+      for (final f in dir.listSync().whereType<File>())
+        if (tomSecretsBackupCreatedOf(p.basename(f.path)) case final at?)
+          TomSecretsBackupInfo(
+            file: p.basename(f.path),
+            size: f.lengthSync(),
+            created: at,
+          ),
+    ]..sort((a, b) => b.created.compareTo(a.created));
+  }
+
+  /// **[D]** The newest backup written ([backupDirectory]'s `last.json`),
+  /// or null before the first.
+  TomSecretsBackupInfo? get lastBackup => tomSecretsLastBackup(backupDirectory);
+
+  /// `owner.backups {}`: the exports the backup folder keeps.
+  Future<Map<String, Object?>> _ownerBackups() async => {
+    'op': 'owner.backupList',
+    'backups': [for (final b in _backupFiles()) b.toJson()],
+  };
+
+  /// **[D]** Puts [export] back into this store, which holds no client yet
+  /// (a server restored from a backup, protocol.md 6.25): the clients,
+  /// realms and device lists, each realm's kept vault versions (but a
+  /// `github` realm's, which stay in its repository), head log and realm
+  /// audit. [tokens] are the `github` realms' tokens by `<client>/<realm>`,
+  /// which the export never holds. Refused, nothing written: an export of
+  /// another identity key (put the server's `keys/` back first) and a store
+  /// that holds clients. Answers the realms restored and the `github`
+  /// realms still without a token.
+  Future<({int clients, int realms, int vaults, List<String> needToken})>
+  restoreFrom(
+    TomSecretsBackupExport export, {
+    Map<String, String> tokens = const {},
+  }) async {
+    if (export.server != server) {
+      throw TomSecretsBackupException(
+        'the export was made under the identity key ${export.server}, this '
+        'server holds $server: put the old server\'s keys/ back first',
+      );
+    }
+    await tenancy.refresh();
+    if (tenancy.clients.isNotEmpty) {
+      throw const TomSecretsBackupException(
+        'this store holds clients already: restore into an empty store',
+      );
+    }
+    final clients = export.clients;
+    final realms = [for (final c in clients) ...export.realmsOf(c.id)];
+    var vaults = 0;
+    for (final realm in realms) {
+      if (realm.storage == TomSecretsStorageKind.github) continue;
+      final storage = _storage(realm);
+      for (final v in export.vaultsOf(realm.client, realm.id)) {
+        await storage.restore(v.index, v.blobs);
+        vaults++;
+      }
+      for (final (name, file) in [
+        (
+          'leaves.json',
+          p.join(directory, 'logs', realm.client, '${realm.id}.json'),
+        ),
+        (
+          'audit.jsonl',
+          p.join(directory, 'realm-audit', realm.client, '${realm.id}.jsonl'),
+        ),
+        (
+          'audit.state.json',
+          p.join(
+            directory,
+            'realm-audit',
+            realm.client,
+            '${realm.id}.state.json',
+          ),
+        ),
+      ]) {
+        final bytes = export.logOf(realm.client, realm.id, name);
+        if (bytes == null) continue;
+        File(file)
+          ..parent.createSync(recursive: true)
+          ..writeAsBytesSync(bytes, flush: true);
+      }
+    }
+    final needToken = <String>[];
+    for (final realm in realms) {
+      if (realm.storage != TomSecretsStorageKind.github) continue;
+      final token = tokens['${realm.client}/${realm.id}'];
+      if (token == null) {
+        needToken.add('${realm.client}/${realm.id}');
+      } else {
+        await secrets.write(realm.tokenHandle, token);
+      }
+    }
+    await tenancy.change(() {
+      for (final c in clients) {
+        tenancy.clients[c.id] = c;
+      }
+      for (final r in realms) {
+        tenancy.realms['${r.client}/${r.id}'] = r;
+      }
+    });
+    return (
+      clients: clients.length,
+      realms: realms.length,
+      vaults: vaults,
+      needToken: needToken,
+    );
+  }
 
   /// `owner.proposals {}`: the waiting owner requests, each with what it
   /// does and who signed it.
@@ -3355,7 +3630,7 @@ final class TomSecretsStoreService {
     } on TomSecretsInvitationException catch (e) {
       tomLog.info('invitation $id: ${e.reason ?? e.failure.name}');
     }
-  });
+  }, gated: false);
 
   /// The enrolment of [enrol] by invitation [i], the device at [address].
   Future<TomSecretsInvitationDecision> _enrol(

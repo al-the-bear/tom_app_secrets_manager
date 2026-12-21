@@ -16,6 +16,7 @@ import 'package:path/path.dart' as p;
 import 'package:tom_core_server/tom_core_server.dart';
 
 import 'relay_state.dart';
+import 'store/store_backup.dart' show tomSecretsBackupTime;
 
 /// The relay's readiness analyzer.
 final class TomSecretsRelayReadiness extends TomHealthAnalyzer {
@@ -88,15 +89,25 @@ final class TomSecretsRelayReadiness extends TomHealthAnalyzer {
     }
   }
 
-  /// The store's last backup: sealed backups written by the server
-  /// (protocol.md 6.25) are not built, so there is none to report; the
-  /// check says so and does not hold the server back.
-  TomReadinessCheck _backup() => TomReadinessCheck(
-    'backup',
-    passed: true,
-    detail: state.store == null
-        ? 'no store'
-        : 'none written by the server (protocol.md 6.25); back the storage '
-              'directory and the database up',
-  );
+  /// The store's last backup (protocol.md 6.25): when the newest export
+  /// was written. Running backups is the operator's own scheduler, so an
+  /// old or missing one does not hold the server back.
+  TomReadinessCheck _backup() {
+    final store = state.store;
+    if (store == null) {
+      return const TomReadinessCheck(
+        'backup',
+        passed: true,
+        detail: 'no store',
+      );
+    }
+    final last = store.lastBackup;
+    return TomReadinessCheck(
+      'backup',
+      passed: true,
+      detail: last == null
+          ? 'none yet (tom_secrets_relay backup)'
+          : 'last ${tomSecretsBackupTime(last.created)} ${last.file}',
+    );
+  }
 }

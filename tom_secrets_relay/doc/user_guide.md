@@ -360,11 +360,19 @@ and `mod_ssl`), for the relay on the loopback port 47910:
 
   ProxyRequests Off
   ProxyPreserveHost On
-  # The WebSockets: pairing channels and approval links. The relay sends
-  # a keepalive frame on each every 30 s (link.pingSeconds).
+  # The WebSockets: pairing channels and approval links, and with the
+  # store its devices' subscriptions, invitations and tunnels. The relay
+  # sends a keepalive frame on each every 30 s (link.pingSeconds).
   ProxyPass /v1/pair/ http://127.0.0.1:47910/v1/pair/ upgrade=websocket
   ProxyPass /v1/link/ http://127.0.0.1:47910/v1/link/ upgrade=websocket
-  # Everything else: nameplates, the mailbox, the probes.
+  ProxyPass /v1/store/subscribe http://127.0.0.1:47910/v1/store/subscribe upgrade=websocket
+  ProxyPass /v1/invite/ http://127.0.0.1:47910/v1/invite/ upgrade=websocket
+  ProxyPass /v1/tunnel/ http://127.0.0.1:47910/v1/tunnel/ upgrade=websocket
+  ProxyPass /v1/e2e http://127.0.0.1:47910/v1/e2e upgrade=websocket
+  # Everything else: nameplates, the mailbox, the store, the probes. A
+  # vault blob may take 64 MiB (store.maxBlobBytes): long enough to move.
+  ProxyTimeout 300
+  LimitRequestBody 104857600
   ProxyPass        / http://127.0.0.1:47910/
   ProxyPassReverse / http://127.0.0.1:47910/
 </VirtualHost>
@@ -532,8 +540,10 @@ when no one is pairing.
 The relay also keeps vaults for **clients** (a person, a family, a team,
 a company): the **tsm server** of protocol.md 6.16 to 6.18. It keeps
 ciphertext only: the vault files the clients' devices encrypt, and the
-records that say which device wrote what. Turn it off with
-`store.enabled: false`.
+records that say which device wrote what. It is **off by default**: turn
+it on with `store.enabled: true`. Without it the server is the relay
+alone (pairing, approval links, mailboxes, tunnels), answers every store
+path with 404 `unsupported`, and makes no key, database or store folder.
 
 **The two keys.** At its first start the server makes, in the store's
 `keys/` folder (readable by the server's account only):
@@ -546,7 +556,10 @@ records that say which device wrote what. Turn it off with
 Both are composite ML-DSA-65 + Ed25519 keys. The server logs both
 fingerprints and their eight words at every start;
 `tom_secrets_relay owner show` prints them, and the owner key's public
-half. To keep the owner key off the server, make it on your own machine
+half. `tom_secrets_relay owner export <file>` writes the owner key the
+server holds into a file once, readable by you only, for your own vault
+(the manager app's Servers screen imports it); keep it there and delete
+the file. To keep the owner key off the server, make it on your own machine
 (`tom_secrets_relay owner keygen <file>`) and set `owner.publicKey` to its
 public half: the server then holds only that, and owner requests are
 signed where the key is (`key=<file>`). Several owner keys with a
@@ -623,6 +636,17 @@ tom_secrets_relay invitations revoke <invitation>
 3. **The server's words**, which the device shows: tell them to the user
    with the code, so they compare them.
 
+**The link in an e-mail.** `tsm-invite:` is no web address, so a mail
+client does not make it a link: put it on a line of its own as plain text
+(it has no spaces; check that the mail client did not break it across
+lines), and ask the user to copy it whole into the manager app's
+redemption, or into `tsm invite '<link>'` with the quotes (its `?` and `#`
+mean something to a shell). The e-mail holds the link only: the code and
+the words go by the other channel. A link that leaked alone opens
+nothing; with its code it admits one device before the user does, so a
+user who finds the invitation used tells you, and you revoke and invite
+again (`--again`).
+
 The user runs `tsm invite <link>` (or the manager app's redemption) and
 types the code when asked. Link and code are proven together without
 either crossing the network; the server proves its identity key to the
@@ -660,6 +684,12 @@ trail ([The audit trail](#the-audit-trail)). Redemptions are limited per address
 | `uploads/` | files uploaded for a write not yet made (not an `object` realm's: those go into its bucket), removed after an hour |
 | `removed/` | `local` realms removed without `purge`, kept for you to delete |
 | `logs/<client>/<realm>.json` | each realm's head log: the leaf hashes of the write records and device-signed heads it accepted, append-only |
+| `realm-audit/<client>/<realm>.jsonl` | each realm's audit chain and its state (`.state.json`) |
+
+The backup exports go into `store.backupDirectory` (default `backups`
+beside the store's folder, `<relay.storage>/backups`): mode 0750 with the
+exports 0640, so a backup account of the host reads them through the
+folder's group and never the store's own folder (0700).
 
 A `github` realm keeps its vaults in its repository (in the folder its
 repository names, else `tsm/`), each write one commit with the vault file
@@ -668,14 +698,46 @@ keeps the older versions. A `path` realm is a directory you mapped, laid
 out as a `local` realm's. Every path is made by the server from ids it
 checked, so two clients never share a directory.
 
-**Backups.** Everything the store holds is ciphertext or records, except
-`keys/` and the secret store (in the database, sealed under a key of the
-identity key): back the storage directory up as a whole (a volume
-snapshot, or a copy while the server is stopped), with a MariaDB or
-PostgreSQL database its own dump beside it, and keep a copy of `keys/`
-where only you reach it, as a server restored without its identity key is
-a new server every device must pin again. Sealed backups written by the
-server itself are specified (protocol.md 6.25) and not built yet.
+**Backups.** `tom_secrets_relay backup` (the owner request
+`owner.backup.run`, protocol.md 6.25) writes an export of the store now:
+one tar archive `tsm-backup-<yyyymmdd>T<hhmmss>Z.tar` in the backup folder,
+its newest `store.backupKeep` (7) kept. The server holds its writes back
+for the moment of the snapshot (a write that comes meanwhile waits and
+lands after it), so the export is consistent whatever the database.
+`manifest.json` comes first and names every other file with its size and
+SHA-256: the identity key's and the owner keys' public halves, every
+client's record, every realm's record, device lists, kept vault versions
+(their blobs, as the devices encrypted them), head log and audit chain. It
+never holds a vault key, the server's or the owner's secret keys, an
+invitation, or a `github` realm's token (nor its vaults, which its
+repository keeps). `tom_secrets_relay backups` lists the exports; the
+server's `/ready` and the `health` command's store line name the last one,
+and so does the manager app's Servers screen. Running it regularly is
+your own scheduler's.
+
+Keep a copy of `keys/` apart from the exports, where only you reach it:
+the export holds no secret key, and a server restored without its
+identity key is a new server every device must pin again.
+
+**Restoring** onto a new host (or the same one, emptied): install and
+configure the server as before with `store.enabled: true`, put the old
+`keys/` into the new store folder, leave the server stopped, and run
+
+```text
+tom_secrets_relay restore <export.tar or the folder it was unpacked into>
+    [--token <client>/<realm>=<VAR>] ... [config=<file>]
+```
+
+It checks every file against the manifest, refuses an export made under
+another identity key and a store that holds clients already, and puts the
+clients, realms, device lists, vault versions, head logs and audit
+chains back. A `github` realm's token is read from the variable `--token`
+names; without it the realm waits until its client admin gives the token
+again. Then start the server: the devices find the same identity key, the
+same heads and the same head log, and go on.
+
+The sealed backup of protocol.md 6.25 (B3) and `object:` targets are not
+built: `backup` refuses them.
 
 **The devices' mirrors on GitHub.** Besides the server's own backups, a
 vault on the server may be mirrored by its devices (protocol.md 6.17):

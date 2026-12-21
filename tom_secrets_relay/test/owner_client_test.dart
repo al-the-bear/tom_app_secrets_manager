@@ -48,6 +48,7 @@ void main() {
         requestsPerDay: 1000000,
       ),
       store: TomSecretsStoreConfig(
+        enabled: true,
         ownerKeys: TomSecretsOwnerSet([
           TomSecretsOwnerKey('operator', operator.publicKey),
           TomSecretsOwnerKey('client', client.publicKey),
@@ -73,6 +74,14 @@ void main() {
     final asClient = TomSecretsOwnerClient(server, client);
     // A read needs one signature.
     expect(await asOperator.clients(), isEmpty);
+    // So does a backup (it reads the store), which the list then names.
+    expect(await asOperator.backups(), isEmpty);
+    final backup = await asOperator.send({'op': 'owner.backup.run'});
+    expect(backup.applied, isTrue);
+    expect(
+      [for (final b in await asOperator.backups()) b['file']],
+      [backup.answer['file']],
+    );
 
     // A change with one of two signatures waits as a proposal.
     final proposed = await asOperator.send({

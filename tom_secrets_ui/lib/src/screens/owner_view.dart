@@ -416,7 +416,7 @@ class _OwnerViewState extends TomState<TomSecretsOwnerView> {
               '${view.error}',
               textKey: const Key('tsm-owner-server-error'),
             )
-          else
+          else ...[
             TomText(
               tomId: 'owner.server.ownersText',
               key: const Key('tsm-owner-owners'),
@@ -427,6 +427,27 @@ class _OwnerViewState extends TomState<TomSecretsOwnerView> {
                 'owner': mine != null,
               },
             ),
+            // [D] The server's last backup (protocol.md 6.25).
+            if (!view.backupsRead)
+              TomText(
+                tomId: 'owner.server.backupUnknownText',
+                key: const Key('tsm-owner-backup'),
+              )
+            else if (view.lastBackup case final last?)
+              TomText(
+                tomId: 'owner.server.backupText',
+                key: const Key('tsm-owner-backup'),
+                params: {
+                  'time': _time(DateTime.tryParse('${last['created']}')),
+                  'file': '${last['file']}',
+                },
+              )
+            else
+              TomText(
+                tomId: 'owner.server.noBackupText',
+                key: const Key('tsm-owner-backup'),
+              ),
+          ],
         ],
       ),
       if (view != null && view.error == null) ...[

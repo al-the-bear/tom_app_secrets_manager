@@ -39,12 +39,15 @@ const int tomSecretsMaxOwnerKeys = 8;
 const Duration tomSecretsProposalLifetime = Duration(days: 7);
 
 /// The owner requests that only read; every other one changes something.
+/// `owner.backup.run` reads the store and writes an export outside it, so
+/// one owner key starts it whatever the threshold (protocol.md 6.25).
 const Set<String> tomSecretsOwnerReadRequests = {
   'owner.clients',
   'owner.realms',
   'owner.invites',
   'owner.proposals',
   'owner.backups',
+  'owner.backup.run',
   'owner.audit',
 };
 

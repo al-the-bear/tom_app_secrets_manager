@@ -64,6 +64,12 @@ class TomSecretsRelayServerConfiguration extends TomBaseServerConfiguration {
     'database',
   };
 
+  /// The relay's command-line option beside its sections (fields): `config=`
+  /// names its configuration file (`tomSecretsRelayConfigFile`), so a start
+  /// with it is not refused as an unknown setting.
+  @override
+  Iterable<String> get configurationSections => const ['config'];
+
   @override
   void setValues(Map<String, dynamic> values) {
     // A section whose entries are all commented out (`storage:` above

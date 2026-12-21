@@ -246,6 +246,40 @@ final class TomSecretsServerKeys {
   static Future<TomSecretsCompositeKey> readKeyFile(String path) =>
       _read(File(path), 'owner', null);
 
+  /// **[D]** Writes the owner key kept in [directory] to [target] in the
+  /// clear (0600), as `owner keygen` writes one: `owner export`, once on the
+  /// server's host, for the owner's own key store (the app's Servers
+  /// screen). A wrapped key (K4) is opened through [wrapper]. Refuses an
+  /// existing [target] and a server that holds no owner key.
+  static Future<TomSecretsCompositeKey> exportOwner(
+    String directory,
+    String target, {
+    TomSecretsKeyWrapper? wrapper,
+  }) async {
+    if (File(target).existsSync()) {
+      throw TomSecretsServerKeyException(target, 'exists: not overwritten');
+    }
+    final file = File(p.join(directory, tomSecretsOwnerKeyFile));
+    if (!file.existsSync()) {
+      throw TomSecretsServerKeyException(
+        file.path,
+        'this server holds no owner key',
+      );
+    }
+    final json = tomSecretsReadKeyJson(file);
+    final secret = await _secretOf(file.path, 'owner', json, wrapper);
+    try {
+      await _write(target, {
+        'version': 1,
+        'publicKey': json['publicKey'],
+        'secretKey': base64.encode(secret),
+      });
+    } finally {
+      secret.fillRange(0, secret.length, 0);
+    }
+    return readKeyFile(target);
+  }
+
   /// Makes a new composite key and writes it to [path] in the clear (0600):
   /// `owner keygen` on a signer's machine. Refuses an existing file.
   static Future<TomSecretsCompositeKey> makeKeyFile(String path) async {
@@ -499,11 +533,15 @@ final class TomSecretsServerKeys {
 /// Makes [path] readable and writable by its owner alone (POSIX, libc's
 /// `chmod`: a server image on `scratch` has no chmod program; on Windows
 /// the storage directory's own permissions apply). Throws when it fails.
-Future<void> tomSecretsOwnerOnly(String path, {bool directory = false}) async {
+Future<void> tomSecretsOwnerOnly(String path, {bool directory = false}) =>
+    tomSecretsChmod(path, directory ? 448 : 384); // 0700, 0600
+
+/// **[D]** Sets [path]'s POSIX permissions to [mode] (libc's `chmod`, as
+/// [tomSecretsOwnerOnly]); nothing on Windows. Throws when it fails.
+Future<void> tomSecretsChmod(String path, int mode) async {
   if (Platform.isWindows) return;
   final native = path.toNativeUtf8();
   try {
-    final mode = directory ? 448 : 384; // 0700, 0600
     if (_chmod(native, mode) != 0) {
       throw FileSystemException('chmod ${mode.toRadixString(8)} failed', path);
     }

@@ -47,7 +47,10 @@ void main() {
       _relay,
       storage: storage,
       clock: () => now,
-      store: TomSecretsStoreConfig(ownerKeys: owners ?? twoOfTwo()),
+      store: TomSecretsStoreConfig(
+        enabled: true,
+        ownerKeys: owners ?? twoOfTwo(),
+      ),
     );
     server =
         (RelayHarness.json((await r.send('GET', '/v1/identity')).body)!

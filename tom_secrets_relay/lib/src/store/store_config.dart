@@ -14,7 +14,7 @@ import 'owner_set.dart';
 final class TomSecretsStoreConfig {
   /// The settings; every argument has its default.
   const TomSecretsStoreConfig({
-    this.enabled = true,
+    this.enabled = false,
     this.directory,
     this.keepVersions = 20,
     this.maxBlobBytes = 64 * 1024 * 1024,
@@ -36,6 +36,8 @@ final class TomSecretsStoreConfig {
     this.githubApi,
     this.watchInterval = const Duration(seconds: 60),
     this.database = const {},
+    this.backupDirectory,
+    this.backupKeep = 7,
   });
 
   /// These settings with the data source [database] (the `database:`
@@ -64,6 +66,8 @@ final class TomSecretsStoreConfig {
         githubApi: githubApi,
         watchInterval: watchInterval,
         database: database,
+        backupDirectory: backupDirectory,
+        backupKeep: backupKeep,
       );
 
   /// The settings of the configuration's `store`, `owner` and `storage`
@@ -146,14 +150,11 @@ final class TomSecretsStoreConfig {
     return TomSecretsStoreConfig(
       githubApi: githubApi,
       watchInterval: Duration(
-        seconds: number(
-          s,
-          'store',
-          'watchSeconds',
-          d.watchInterval.inSeconds,
-        ),
+        seconds: number(s, 'store', 'watchSeconds', d.watchInterval.inSeconds),
       ),
       database: db,
+      backupDirectory: s['backupDirectory']?.toString(),
+      backupKeep: number(s, 'store', 'backupKeep', d.backupKeep),
       enabled: flag(s, 'enabled', d.enabled),
       directory: g['directory']?.toString(),
       object: TomSecretsObjectStorageConfig.fromMap(switch (g['object']) {
@@ -223,8 +224,21 @@ final class TomSecretsStoreConfig {
     );
   }
 
-  /// Whether the server keeps vaults at all.
+  /// Whether the server keeps vaults at all (`store.enabled`, default
+  /// false): without it the server is the relay alone (pairing, approval
+  /// links, mailboxes, tunnels), answers no store path and needs no owner
+  /// key.
   final bool enabled;
+
+  /// **[D]** Where `owner.backup.run` writes its exports
+  /// (`store.backupDirectory`; default `backups` beside the store's
+  /// directory, outside its owner-only folder, so a backup account of the
+  /// host can read them through the folder's group; protocol.md 6.25).
+  final String? backupDirectory;
+
+  /// **[D]** How many exports the backup folder keeps
+  /// (`store.backupKeep`, default 7): the oldest go after each backup.
+  final int backupKeep;
 
   /// Where the store keeps its keys, tenancy and realms (`storage.directory`);
   /// null: `store` below the relay's storage directory.

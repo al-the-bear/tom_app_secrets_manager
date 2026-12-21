@@ -378,6 +378,21 @@ final class TomSecretsObjectRealmStorage extends TomSecretsRealmStorage {
       store.exists(_blobKey(blob));
 
   @override
+  Future<void> restore(
+    TomSecretsVaultIndex index,
+    Map<String, Uint8List> blobs,
+  ) async {
+    for (final MapEntry(:key, :value) in blobs.entries) {
+      await store.putBytes(key: _blobKey(key), bytes: value);
+    }
+    _read[index.vault] = await store.putIfAbsent(
+      _indexKey(index.vault),
+      utf8.encode(jsonEncode(index.toJson())),
+      mediaType: 'application/json',
+    );
+  }
+
+  @override
   Future<void> write(
     TomSecretsVaultIndex index,
     Uint8List bytes,

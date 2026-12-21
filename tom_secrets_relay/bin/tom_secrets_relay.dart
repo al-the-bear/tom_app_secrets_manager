@@ -15,7 +15,9 @@
 /// **[D]** `tom_secrets_relay owner show`, `clients ...`, `realms ...` and
 /// `invitations ...` are the owner's command line (protocol.md 6.18): each
 /// request signed with the owner key in the store's directory and sent to
-/// the running server; `health` also prints the store's clients and realms.
+/// the running server; `health` also prints the store's clients, realms and
+/// last backup. `backup` writes an export now (protocol.md 6.25), and
+/// `restore` puts one back into a stopped server's empty store.
 ///
 /// This file is the reflection root (`buildkit.yaml`): regenerate
 /// `tom_secrets_relay.reflection.dart` with `buildkit :reflectiongenerator`
@@ -55,6 +57,7 @@ Future<void> main(List<String> args) async {
         ? await tomSecretsStoreHealthLine(
             tomSecretsStoreDirectoryOf(configuration),
             database: configuration.database,
+            backupDirectory: tomSecretsStoreBackupDirectoryOf(configuration),
           )
         : null;
     if (store != null) stdout.writeln(store);

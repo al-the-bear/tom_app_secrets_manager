@@ -149,7 +149,10 @@ void main() {
           headers: {'authorization': 'Bearer demo-metrics-token'},
         );
         expect(r.status, 200);
-        expect(String.fromCharCodes(r.body), contains('tom_http_server_requests'));
+        expect(
+          String.fromCharCodes(r.body),
+          contains('tom_http_server_requests'),
+        );
       },
     );
   });

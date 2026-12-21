@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- `TomSecretsRelayServerConfiguration.configurationSections` declares the
+  relay's `config=` argument, so `tom_core_server` 1.36.0's strict
+  configuration starts the relay with it.
+
 ## 0.6.0
 
 - **[D]** `storeSubscribe`: `GET /v1/store/subscribe`, a device's

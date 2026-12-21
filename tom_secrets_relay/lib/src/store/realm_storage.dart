@@ -101,6 +101,15 @@ abstract class TomSecretsRealmStorage {
 
   /// Removes everything the realm keeps (a realm removed with `purge`).
   Future<void> removeAll();
+
+  /// **[D]** Puts a vault back as a backup holds it (protocol.md 6.25):
+  /// every kept version's blob of [blobs], then [index], into a realm that
+  /// holds no such vault. A store that keeps its vaults elsewhere (a
+  /// `github` realm's repository) has none to put back.
+  Future<void> restore(
+    TomSecretsVaultIndex index,
+    Map<String, Uint8List> blobs,
+  ) => throw UnsupportedError('this realm\'s vaults are not restored');
 }
 
 /// A realm in a directory: `local` and `path`.
@@ -214,6 +223,20 @@ final class TomSecretsDirectoryRealmStorage extends TomSecretsRealmStorage {
   @override
   Future<void> removeAll() async {
     if (directory.existsSync()) await directory.delete(recursive: true);
+  }
+
+  @override
+  Future<void> restore(
+    TomSecretsVaultIndex index,
+    Map<String, Uint8List> blobs,
+  ) async {
+    for (final MapEntry(:key, :value) in blobs.entries) {
+      await _store.putBytes(key: _blobKey(key), bytes: value);
+    }
+    await _store.putBytes(
+      key: _indexKey(index.vault),
+      bytes: utf8.encode(jsonEncode(index.toJson())),
+    );
   }
 }
 

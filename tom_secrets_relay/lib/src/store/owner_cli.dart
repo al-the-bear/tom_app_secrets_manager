@@ -18,15 +18,18 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:tom_core_server/tom_core_server.dart'
     show TomAddressBlocks, TomDataSourceInfo, TomSqlAddressBlockStore;
+import 'package:tom_github_api/tom_github_api.dart' show GitHubApiClient;
 import 'package:tom_secrets_relay_api/tom_secrets_relay_api.dart';
 
 import '../relay_app.dart';
 import '../config.dart' show TomSecretsRelayConfigException;
+import 'github_realms.dart';
 import 'key_wrap.dart';
 import 'object_storage.dart';
 import 'secret_store.dart';
 import 'store_database.dart';
 import 'server_keys.dart';
+import 'store_backup.dart';
 import 'store_service.dart';
 
 /// The commands the owner's command line knows.
@@ -39,6 +42,9 @@ const Set<String> tomSecretsOwnerCommands = {
   'keys',
   'audit',
   'blocks',
+  'backup',
+  'backups',
+  'restore',
 };
 
 /// The arguments of [args] the server's configuration reads (`config=`,
@@ -63,12 +69,25 @@ String tomSecretsStoreDirectoryOf(
 Future<String?> tomSecretsStoreHealthLine(
   String directory, {
   Map<String, dynamic> database = const {},
+  String? backupDirectory,
 }) async {
   if (!Directory(directory).existsSync()) return null;
   final counts = await TomSecretsStoreDatabase.counts(database, directory);
+  final last = tomSecretsLastBackup(
+    backupDirectory ?? p.join(p.dirname(directory), 'backups'),
+  );
   return 'store: ${counts?.clients ?? 0} clients, '
-      '${counts?.realms ?? 0} realms';
+      '${counts?.realms ?? 0} realms, last backup '
+      '${last == null ? 'none' : '${tomSecretsBackupTime(last.created)} ${last.file}'}';
 }
+
+/// **[D]** The backup folder of the store under [configuration]
+/// (`store.backupDirectory`, else `backups` beside the store's folder).
+String tomSecretsStoreBackupDirectoryOf(
+  TomSecretsRelayServerConfiguration configuration,
+) =>
+    configuration.storeSettings.backupDirectory ??
+    p.join(p.dirname(tomSecretsStoreDirectoryOf(configuration)), 'backups');
 
 /// The options of every owner command that are not the request's:
 /// `key=` (the owner key file to sign with), `server=` (another server's
@@ -130,6 +149,8 @@ Future<int> tomSecretsOwnerCommand(
         return await cli.show();
       case ['owner', 'keygen', final file]:
         return await cli.keygen(file);
+      case ['owner', 'export', final file]:
+        return await cli.export(file);
       case ['owner', 'proposals']:
         return await cli.send({'op': 'owner.proposals'});
       case ['owner', 'sign', final id, ...]:
@@ -156,6 +177,23 @@ Future<int> tomSecretsOwnerCommand(
         );
       case ['keys', 'wrap', ...]:
         return await cli.wrap(env);
+      case ['backup']:
+        return await cli.send({
+          'op': 'owner.backup.run',
+          if (options['target'] != null) 'targets': [options['target']],
+        });
+      case ['backups']:
+        return await cli.send({'op': 'owner.backups'});
+      case ['restore', final from, ...]:
+        return await _restore(
+          from,
+          words,
+          configuration,
+          out,
+          err,
+          env,
+          http ?? HttpClient.new,
+        );
     }
     return await cli.send(_request(words, options));
   } on FormatException catch (e) {
@@ -244,6 +282,26 @@ final class _OwnerCli {
       ..writeln('fingerprint ${key.fingerprint}')
       ..writeln('words       ${key.words}')
       ..writeln('public key  ${base64.encode(key.publicKey)}');
+    key.dispose();
+    return 0;
+  }
+
+  /// **[D]** `owner export <file>`: the owner key this server holds,
+  /// written to [file] in the clear for the owner's own key store.
+  Future<int> export(String file) async {
+    final key = await TomSecretsServerKeys.exportOwner(
+      keysDir,
+      file,
+      wrapper: wrapper(),
+    );
+    out
+      ..writeln('owner key written to $file (readable by you only)')
+      ..writeln('fingerprint ${key.fingerprint}')
+      ..writeln('words       ${key.words}')
+      ..writeln(
+        'Keep it in your own vault, then delete this file: the server keeps '
+        'its copy in its keys folder.',
+      );
     key.dispose();
     return 0;
   }
@@ -883,6 +941,7 @@ tom_secrets_relay owner keys set threshold=<n> <label>=<public key|file> ...
 tom_secrets_relay owner proposals
 tom_secrets_relay owner sign <proposal id> [--yes] [--file] [--out <folder>]
 tom_secrets_relay owner propose <any request below>
+tom_secrets_relay owner export <file>        (the owner key held here, once)
 tom_secrets_relay keys wrap --kms aws:<key>|gcp:<key name>|azure:<key URL>
 tom_secrets_relay clients create <client> [name=<name>] [maxRealms=<n>]
     [storageKinds=local,github,object] [quotaBytes=<n>] [keepVersions=<n>]
@@ -902,6 +961,10 @@ tom_secrets_relay invitations list [--client <client>]
 tom_secrets_relay invitations revoke <invitation>
 tom_secrets_relay audit list [--target invitation|owner|head_log|blob]
     [--client <client>] [--key <key>] [--since <RFC 3339 time>] [--limit <n>]
+tom_secrets_relay backup [target=path:<folder>]   (an export now, writes paused)
+tom_secrets_relay backups
+tom_secrets_relay restore <export.tar|folder> [--token <client>/<realm>=<VAR>]
+    (the server stopped, its keys/ put back, an empty store)
 tom_secrets_relay blocks list           (on this host, from the datasource)
 tom_secrets_relay blocks lift <address>
 tom_secrets_relay storage object-keys [--access-key-id-env <VAR>]
@@ -911,3 +974,115 @@ tom_secrets_relay storage object-keys [--access-key-id-env <VAR>]
 with another owner key, [server=<url>] to reach another server; owner
 requests go to the running server on its configured host and port; with
 several owner keys a change waits as a proposal until enough sign it)''';
+
+/// **[D]** `restore <export> [--token <client>/<realm>=<VAR>] ...`: puts a
+/// backup export back into this host's empty store, the server stopped and
+/// its `keys/` put back (protocol.md 6.25). A `github` realm's token is
+/// read from the variable `--token` names; without one the realm waits for
+/// its token (its client admin creates or adopts it again).
+Future<int> _restore(
+  String from,
+  List<String> words,
+  TomSecretsRelayServerConfiguration configuration,
+  StringSink out,
+  StringSink err,
+  Map<String, String> env,
+  HttpClient Function() http,
+) async {
+  final store = configuration.storeSettings;
+  if (!store.enabled) {
+    err.writeln(
+      'store.enabled is false in this configuration: no store to '
+      'restore into',
+    );
+    return 78;
+  }
+  final tokens = <String, String>{};
+  for (var i = 2; i < words.length; i++) {
+    if (words[i] != '--token' || i + 1 >= words.length) {
+      throw FormatException('unexpected ${words[i]}');
+    }
+    final spec = words[++i];
+    final eq = spec.indexOf('=');
+    if (eq < 0) throw FormatException('--token $spec: <client>/<realm>=<VAR>');
+    final value = env[spec.substring(eq + 1)];
+    if (value == null || value.isEmpty) {
+      throw FormatException('${spec.substring(eq + 1)} is not set');
+    }
+    tokens[spec.substring(0, eq)] = value;
+  }
+  // The server must be stopped: two processes would write the store.
+  final client = http()..connectionTimeout = const Duration(seconds: 2);
+  try {
+    final res = await (await client.getUrl(
+      tomSecretsRelayHealthUrl(configuration),
+    )).close();
+    await res.drain<void>();
+    err.writeln(
+      'the server answers on ${tomSecretsRelayHealthUrl(configuration)}: '
+      'stop it first',
+    );
+    return 75;
+  } on SocketException {
+    // Stopped.
+  } on HttpException {
+    // Stopped.
+  } finally {
+    client.close(force: true);
+  }
+  final directory = tomSecretsStoreDirectoryOf(configuration);
+  final identity = File(
+    p.join(directory, 'keys', tomSecretsServerIdentityFile),
+  );
+  if (!identity.existsSync()) {
+    err.writeln(
+      'no identity key in ${identity.parent.path}: put the old '
+      'server\'s keys/ there first (a server restored without its identity '
+      'key is a new server every device must pin again)',
+    );
+    return 78;
+  }
+  final TomSecretsBackupExport export;
+  try {
+    export = TomSecretsBackupExport.read(from);
+  } on TomSecretsBackupException catch (e) {
+    err.writeln('$e');
+    return 65;
+  }
+  final api = store.githubApi;
+  final service = await TomSecretsStoreService.open(
+    store,
+    defaultDirectory: tomSecretsStoreDirectory(configuration.relaySettings),
+    github: tomSecretsGitHubStorage(
+      api == null
+          ? tomSecretsGitHubClient
+          : (token) => GitHubApiClient(token: token, baseUrl: api),
+    ),
+    checkToken: tomSecretsGitHubTokenCheck(
+      baseUrl: api ?? 'https://api.github.com',
+    ),
+    environment: env,
+  );
+  try {
+    final done = await service.restoreFrom(export, tokens: tokens);
+    out
+      ..writeln(
+        'restored the export of ${export.created.toIso8601String()}: '
+        '${done.clients} client(s), ${done.realms} realm(s), '
+        '${done.vaults} vault(s)',
+      )
+      ..writeln('server ${service.server}');
+    for (final r in done.needToken) {
+      out.writeln(
+        'github realm $r: no token; its client admin gives it '
+        'again (--token $r=<VAR> here, or the realm adopted again)',
+      );
+    }
+    return 0;
+  } on TomSecretsBackupException catch (e) {
+    err.writeln('$e');
+    return 65;
+  } finally {
+    await service.close();
+  }
+}

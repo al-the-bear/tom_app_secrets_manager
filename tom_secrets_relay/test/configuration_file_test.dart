@@ -47,13 +47,16 @@ relay:
     expect(relay.requestsPerSecond, 3);
     expect(relay.blockDuration(2), const Duration(hours: 2));
     expect(relay.maxExpiry, const Duration(days: 7));
-    // The relay section is no surplus key of the server's configuration.
+    // The relay's sections and its `config=` are no unknown settings of the
+    // server's configuration (a start with one would be refused).
     expect(
-      configuration.settingWarnings(
-        TomBaseServerConfiguration.getDefaultValues(const []),
-        TomServerConfigResourceProvider.getServerConfig().resources,
+      configuration.unknownSettings(
+        configurationFile: TomServerConfigResourceProvider.getServerConfig()
+            .resources
+            .cast<String, dynamic>(),
+        commandLine: const ['config=relay.yaml', 'port=47956'],
       ),
-      isNot(contains(contains('relay'))),
+      isEmpty,
     );
   });
 

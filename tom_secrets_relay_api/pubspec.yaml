@@ -5,7 +5,7 @@ description: >-
   segment, so the server's reflection is generated again only when these
   change. License: BSD-3-Clause.
 publish_to: none
-version: 0.6.0
+version: 0.7.0
 repository: https://github.com/al-the-bear/tom_app_secrets_manager
 
 environment:
@@ -14,7 +14,7 @@ environment:
 dependencies:
   # The annotations (TomService, TomEndpoint, TomWebSocketEndpoint), the
   # server configuration's base class and the reflector.
-  tom_core_server: ^1.29.0
+  tom_core_server: ^1.36.0
   tom_core_kernel: ^1.19.0
   # What the segment imports of the kernel's base (the MIME types, the
   # observable and access-control types the annotations name).

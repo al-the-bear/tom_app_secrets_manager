@@ -53,7 +53,7 @@ final class RelayHarness implements RelayEndpoint {
     DateTime Function()? clock,
     TomSecretsGitHubClientFactory github = tomSecretsGitHubClient,
     TomSecretsGitHubTokenCheck? githubTokenCheck,
-    TomSecretsStoreConfig store = const TomSecretsStoreConfig(),
+    TomSecretsStoreConfig store = const TomSecretsStoreConfig(enabled: true),
     int port = 0,
     Map<String, String>? environment,
     void Function(TomSecretsRelayServerConfiguration)? configure,

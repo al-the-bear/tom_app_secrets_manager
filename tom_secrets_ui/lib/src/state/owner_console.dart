@@ -97,6 +97,8 @@ final class TomSecretsOwnerServerView {
     this.realms = const [],
     this.invitations = const [],
     this.proposals = const [],
+    this.lastBackup,
+    this.backupsRead = false,
     this.error,
   });
 
@@ -114,6 +116,14 @@ final class TomSecretsOwnerServerView {
 
   /// The waiting proposals.
   final List<TomSecretsWaitingOwnerRequest> proposals;
+
+  /// **[D]** The newest backup export the server keeps (`{file, size,
+  /// created}`, protocol.md 6.25), or null without one.
+  final Map<String, Object?>? lastBackup;
+
+  /// Whether the server answered `owner.backups` (an older server does
+  /// not).
+  final bool backupsRead;
 
   /// Why it could not be read, or null.
   final TomSecretsStoreClientException? error;
@@ -143,6 +153,9 @@ abstract interface class TomSecretsOwnerApi {
 
   /// The invitations.
   Future<List<Map<String, Object?>>> invitations();
+
+  /// **[D]** The backup exports, newest first.
+  Future<List<Map<String, Object?>>> backups();
 
   /// Sends a change: applied, or a proposal.
   Future<TomSecretsOwnerResult> send(Map<String, Object?> request);
@@ -182,6 +195,9 @@ final class _CoreOwnerApi implements TomSecretsOwnerApi {
 
   @override
   Future<List<Map<String, Object?>>> invitations() => _client.invitations();
+
+  @override
+  Future<List<Map<String, Object?>>> backups() => _client.backups();
 
   @override
   Future<TomSecretsOwnerResult> send(Map<String, Object?> request) =>
@@ -394,12 +410,21 @@ final class TomSecretsOwnerConsole extends ChangeNotifier {
     if (client == null) return;
     try {
       final waiting = await client.proposals();
+      // An older server answers no owner.backups: the rest is still read.
+      List<Map<String, Object?>>? backups;
+      try {
+        backups = await client.backups();
+      } on TomSecretsStoreClientException {
+        backups = null;
+      }
       _views[id] = TomSecretsOwnerServerView(
         owners: waiting.owners,
         proposals: waiting.proposals,
         clients: await client.clients(),
         realms: await client.realms(),
         invitations: await client.invitations(),
+        lastBackup: backups?.firstOrNull,
+        backupsRead: backups != null,
       );
     } on TomSecretsStoreClientException catch (e) {
       _views[id] = TomSecretsOwnerServerView(error: e);

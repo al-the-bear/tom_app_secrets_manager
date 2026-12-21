@@ -126,6 +126,16 @@ final class _Server implements TomSecretsOwnerApi {
   ];
 
   @override
+  Future<List<Map<String, Object?>>> backups() async => [
+    {
+      'file': 'tsm-backup-20261221T030000Z.tar',
+      'size': 4096,
+      'created': '2026-12-21T03:00:00Z',
+      'sealed': false,
+    },
+  ];
+
+  @override
   Future<TomSecretsOwnerResult> send(Map<String, Object?> request) async {
     sent.add(request);
     return TomSecretsOwnerResult.of({
@@ -332,6 +342,15 @@ void main() {
     expect(
       text(tester, const Key('tsm-owner-owners')),
       '2 of 2 owner keys sign a change. This device signs as operator.',
+    );
+    // The server's last backup, in this machine's time.
+    final local = DateTime.utc(2026, 12, 21, 3).toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    expect(
+      text(tester, const Key('tsm-owner-backup')),
+      'Last backup: ${local.year}-${two(local.month)}-${two(local.day)} '
+      '${two(local.hour)}:${two(local.minute)} '
+      '(tsm-backup-20261221T030000Z.tar).',
     );
     expect(find.text('acme/main'), findsOneWidget);
     expect(find.text('acme · inv1'), findsOneWidget);

@@ -93,6 +93,7 @@ void main() {
       ),
       clock: () => now,
       store: TomSecretsStoreConfig(
+        enabled: true,
         tunnelRelay: 'tsm:http://127.0.0.1:$relayPort',
         tunnelToken: 'demo-instance-token',
         tunnelMaxBackoff: const Duration(seconds: 1),
