@@ -477,10 +477,10 @@ packages:
     dependency: transitive
     description:
       name: postgres
-      sha256: "373876997402698c7c0e8f0a20faf0797eaf928fd8cb6f6f00387ad20b3b79d3"
+      sha256: "9a9f2cfae799df24f16dae063412a1278540aa174b55a5d011b23f809faaea89"
       url: "https://pub.dev"
     source: hosted
-    version: "3.7.2"
+    version: "3.8.0"
   protobuf:
     dependency: transitive
     description:
@@ -781,10 +781,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_core_server
-      sha256: bc8bae539d70228af23c233354f3183f580d2746538ec3ab2a2e4812cedf0fbf
+      sha256: "94efeaa31f6471746521acc1682bebbdd38585950c2dbdc1086f924459a9cc83"
       url: "https://pub.dev"
     source: hosted
-    version: "1.31.0"
+    version: "1.32.0"
   tom_core_storage:
     dependency: "direct main"
     description:
@@ -893,10 +893,10 @@ packages:
     dependency: "direct dev"
     description:
       name: tom_secrets_core
-      sha256: dc5cb98312e77872563363df8624bb77e608b847a1936beab58d1c8eab14d431
+      sha256: "7406862e4f77f525432bb8ae704a8b2968f8153dd524e16eee3e2885eb58362c"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.1"
+    version: "0.5.2"
   tom_secrets_relay_api:
     dependency: "direct main"
     description:
