@@ -20,7 +20,9 @@
   is watched every `store.watchSeconds` (new, 60) and a commit the server
   did not make is pushed; in server-only mode it is the alert
   `outside_write`. Instances on one MariaDB or PostgreSQL database pass the
-  events to each other over `tom_core_server`'s SQL invalidation channel.
+  changes to each other over `tom_core_server`'s SQL invalidation channel
+  (a short note; the head read from the shared storage); the realm's audit
+  stays with each instance's chain.
 
 ## 0.20.0
 

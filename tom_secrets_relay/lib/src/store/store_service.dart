@@ -3597,10 +3597,48 @@ final class TomSecretsStoreService {
   Duration pushPingEvery = const Duration(seconds: 30);
 
   /// **[D]** The devices' subscriptions on this instance.
-  late final TomSecretsStorePush push = TomSecretsStorePush(
-    server,
-    pingEvery: pushPingEvery,
-  )..onFirstOfRealm = _watchForPush;
+  late final TomSecretsStorePush push =
+      TomSecretsStorePush(server, pingEvery: pushPingEvery)
+        ..onFirstOfRealm = _watchForPush
+        ..expand = _expandPush;
+
+  /// Another instance's push event, made again from its note and the
+  /// storage the instances share (protocol.md 6.17).
+  Future<Map<String, Object?>?> _expandPush(Map<String, Object?> note) async {
+    final client = note['c'];
+    final realm = note['r'];
+    final vault = note['v'];
+    if (client is! String || realm is! String) return null;
+    await tenancy.refresh();
+    final record = tenancy.realm(client, realm);
+    if (record == null) return null;
+    final where = {'client': client, 'realm': realm};
+    switch (note['k']) {
+      case 'head':
+        if (vault is! String) return null;
+        final head = (await _storage(record).index(vault))?.head;
+        if (head == null) return null;
+        final json = _headJson(head, vault);
+        if (head['outside'] == true &&
+            record.mode == TomSecretsRealmMode.serverOnly &&
+            !record.knownOutside.contains(head['blob'])) {
+          json['alert'] = 'outside_write';
+        }
+        return {'kind': 'head', ...where, 'head': json};
+      case 'deleted' || 'devices' || 'admins':
+        return {'kind': note['k'], ...where, 'vault': ?vault};
+      case 'alert':
+        return {
+          'kind': 'alert',
+          ...where,
+          'alert': note['a'],
+          'vault': ?vault,
+          'blob': ?note['b'],
+          'seen': ?note['s'],
+        };
+    }
+    return null;
+  }
 
   final Map<String, TomSecretsRealmAudit> _realmAudits = {};
 

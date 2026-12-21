@@ -957,13 +957,13 @@ void main() {
                 previousBlob: previous,
               );
               expect(through.json['op'], 'store.written', reason: '$through');
-              final pushed = await push.next(
-                (e) => e['kind'] == 'head',
+              // Notes of the earlier rounds' writes may come first: the
+              // head of this write comes within the bus's poll interval.
+              await push.next(
+                (e) =>
+                    e['kind'] == 'head' &&
+                    (e['head']! as Map)['blob'] == tomSecretsBlobId(latest),
                 timeout: const Duration(seconds: 8),
-              );
-              expect(
-                (pushed['head']! as Map)['blob'],
-                tomSecretsBlobId(latest),
               );
             } finally {
               await push.close();

@@ -757,7 +757,9 @@ signed with the identity key. The client admins' devices receive it as it
 happens and acknowledge it (`realm-audit/<client>/<realm>.state.json`
 keeps how far each did); a record is dropped once every client admin
 acknowledged it and it is 30 days old. Each instance keeps its own chain
-of a realm, as it keeps its own head log.
+of a realm, as it keeps its own head log: with several instances, a client
+admin's device receives the chain of the instance it is subscribed to, and
+the owner reads them all (`tom_secrets_relay audit list`).
 
 Devices subscribe to their realm while unlocked: `GET /v1/store/subscribe`
 is a WebSocket (behind a reverse proxy, let it upgrade: Apache needs
@@ -768,7 +770,8 @@ and sends `ping` every `link.pingSeconds` (30), so the proxy's idle
 timeout does not close a quiet subscription. Instances on one MariaDB or
 PostgreSQL database pass the events to each other over `tom_core_server`'s
 cluster invalidation bus through that database (its SQL channel, polled
-every 2 seconds), so a device subscribed to one instance hears of a write
+every 2 seconds; a short note of each change, the head read from the
+shared storage), so a device subscribed to one instance hears of a write
 through another.
 
 A subscribed `github` realm's repository is asked for its head every

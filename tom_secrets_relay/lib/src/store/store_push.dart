@@ -300,7 +300,10 @@ final class TomSecretsStoreSubscriber {
 }
 
 /// A subscription's cache-shaped receiver on the cluster invalidation bus:
-/// an event published on any instance is "removed" here, which delivers it.
+/// an event another instance published is "removed" here, which delivers
+/// it. The bus carries a short note of the event (its kind, client, realm,
+/// vault; a key of at most 512 characters), which [TomSecretsStorePush.expand]
+/// makes the event again from the shared storage.
 final class _PushReceiver extends TomCache {
   _PushReceiver(super.name, this.deliver)
     : super(deletionIntervalSeconds: null);
@@ -426,20 +429,50 @@ final class TomSecretsStorePush {
     }
   }
 
-  /// Tells every instance's subscribers of [event] (`kind`, `client`,
-  /// `realm` and what it says); delivered here even when publishing fails.
+  /// Makes an event another instance published again from its note
+  /// (`k` kind, `c` client, `r` realm, `v` vault, `a` alert, `b` blob, `s`
+  /// seen), from the storage the instances share; null drops it.
+  Future<Map<String, Object?>?> Function(Map<String, Object?> note)? expand;
+
+  /// The longest note the bus carries (the invalidation table's key).
+  static const int maxNote = 500;
+
+  /// Tells this instance's subscribers of [event] (`kind`, `client`,
+  /// `realm` and what it says) and the other instances, by a note on the
+  /// cluster bus. The realm's audit stays with this instance's chain:
+  /// another instance's subscribers hear of its own records only.
   Future<void> raise(Map<String, Object?> event) async {
-    final json = jsonEncode({'op': 'store.push', ...event});
+    unawaited(_deliverAsync({'op': 'store.push', ...event}));
+    if (event['kind'] == 'audit') return;
+    final head = event['head'];
+    final note = jsonEncode({
+      'k': event['kind'],
+      'c': event['client'],
+      'r': event['realm'],
+      'v': ?(head is Map ? head['vault'] : event['vault']),
+      'a': ?event['alert'],
+      'b': ?event['blob'],
+      's': ?event['seen'],
+    });
+    if (note.length > maxNote) {
+      tomLog.warn('store: a push event reached this instance only (too long)');
+      return;
+    }
     try {
-      await TomCacheInvalidator.raise(
-        TomCacheInvalidation.cacheEntry(_receiver.cacheName, json),
+      // Published only: delivered here above, and a channel never hands a
+      // node its own invalidations back.
+      await TomCacheInvalidator.channel.publish(
+        TomCacheInvalidation.cacheEntry(_receiver.cacheName, note),
       );
     } on Object catch (e) {
       tomLog.warn('store: a push event reached this instance only: $e');
     }
   }
 
-  void _deliver(Map<String, Object?> event) => unawaited(_deliverAsync(event));
+  void _deliver(Map<String, Object?> note) => unawaited(() async {
+    final event = await expand?.call(note);
+    if (event != null) await _deliverAsync({'op': 'store.push', ...event});
+  }());
 
   Future<void> _deliverAsync(Map<String, Object?> event) async {
     final client = event['client'];
