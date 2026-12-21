@@ -805,8 +805,7 @@ class _VaultHeader extends TomStatelessWidget {
               value: 'export',
               child: TomText(tomId: 'vaults.vaultMenu.exportMenuItem'),
             ),
-            if (session.vaults.first.store != vault.store &&
-                session.kindOf(vault.store) != TomSecretsVaultKind.shared)
+            if (session.vaults.first.store != vault.store)
               TomPopupMenuItem(
                 tomId: 'vaults.vaultMenu.moveMenuItem',
                 key: Key('tsm-vault-move-${vault.store}'),

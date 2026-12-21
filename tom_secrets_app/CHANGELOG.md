@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.76
+
+- Shared vaults on a tsm server (tsm_next3b): "New shared vault…" offers
+  "On a tsm server" (the server's words compared; shared within the
+  server's client), the vault with a key of its own there carried in its
+  recipients file; "Open a shared vault…" takes a `tsm:` location after
+  the server's words were compared; "Move to another backend…" moves a
+  shared vault with its recipients file and inbox, written for the new
+  place. Built on tom_secrets_core 0.5.3 and tom_secrets_service 0.78.0.
+
 ## 0.1.75
 
 - The Servers screen (tsm_next2j, protocol.md 6.18, 6.26): the owner of

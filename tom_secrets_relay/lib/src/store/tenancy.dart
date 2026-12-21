@@ -29,6 +29,30 @@ bool tomSecretsIsVaultPath(String path) {
   return true;
 }
 
+/// **[D]** The suffix of the folder that holds the files beside a vault
+/// (protocol.md 6.17): `<vault>.beside/<name>`, e.g. a shared vault's
+/// recipients file and inbox folders.
+const String tomSecretsBesideSuffix = '.beside';
+
+/// **[D]** The vault whose files [path] holds when it is a file beside a
+/// vault (`<vault>.beside/<name>`; its first such segment), else null.
+/// Such a file is read and written as its vault is: under the vault's
+/// device list (protocol.md 6.17).
+String? tomSecretsBesideOwner(String path) {
+  final segments = path.split('/');
+  for (var i = 0; i < segments.length - 1; i++) {
+    final s = segments[i];
+    if (s.endsWith(tomSecretsBesideSuffix) &&
+        s.length > tomSecretsBesideSuffix.length) {
+      return [
+        ...segments.take(i),
+        s.substring(0, s.length - tomSecretsBesideSuffix.length),
+      ].join('/');
+    }
+  }
+  return null;
+}
+
 /// The storage kinds of a realm.
 enum TomSecretsStorageKind {
   /// A directory the server makes.

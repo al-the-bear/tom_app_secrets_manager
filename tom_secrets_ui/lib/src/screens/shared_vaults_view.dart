@@ -24,6 +24,7 @@ import '../state/session_state.dart';
 import '../state/text_ref.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import 'new_vault_dialog.dart' show TomSecretsServerFields;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
 import '../widgets/actions.dart';
 
@@ -140,6 +141,7 @@ class _SharedVaultsState extends TomState<TomSecretsSharedVaultsSection> {
         location: join.location,
         name: join.name,
         githubToken: join.token,
+        serverIdentity: join.serverIdentity,
       ),
     );
   }
@@ -643,13 +645,31 @@ class _NewSharedState extends TomState<_NewSharedVaultDialog> {
   final _repository = TextEditingController();
   final _folder = TextEditingController();
   final _token = TextEditingController();
+  // [D] On a tsm server: the members are devices of the server's client.
+  final _serverAddress = TextEditingController();
+  final _client = TextEditingController();
+  final _realm = TextEditingController();
+  final _serverKey = TextEditingController();
+  TomSecretsServerIdentity? _server;
+  bool _wordsConfirmed = false;
+  bool _reading = false;
+  TomSecretsTextRef? _serverError;
   TomSecretsNewVaultPlace _place = TomSecretsNewVaultPlace.github;
   bool _outer = false;
   final Set<TomSecretsMember> _chosen = {};
 
   @override
   void dispose() {
-    for (final c in [_name, _repository, _folder, _token]) {
+    for (final c in [
+      _name,
+      _repository,
+      _folder,
+      _token,
+      _serverAddress,
+      _client,
+      _realm,
+      _serverKey,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -660,7 +680,32 @@ class _NewSharedState extends TomState<_NewSharedVaultDialog> {
       (_place != TomSecretsNewVaultPlace.github ||
           _repository.text.trim().isNotEmpty) &&
       (_place != TomSecretsNewVaultPlace.file ||
-          _folder.text.trim().isNotEmpty);
+          _folder.text.trim().isNotEmpty) &&
+      (_place != TomSecretsNewVaultPlace.tsmServer ||
+          (_server != null &&
+              _wordsConfirmed &&
+              _client.text.trim().isNotEmpty &&
+              _realm.text.trim().isNotEmpty));
+
+  Future<void> _readServer() async {
+    setState(() {
+      _reading = true;
+      _server = null;
+      _wordsConfirmed = false;
+      _serverError = null;
+    });
+    try {
+      final server = await tomSecretsServerIdentityAt(
+        _serverAddress.text,
+        given: _serverKey.text,
+      );
+      if (mounted) setState(() => _server = server);
+    } on ArgumentError catch (e) {
+      if (mounted) setState(() => _serverError = tomSecretsNewVaultRefusal(e));
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
+  }
 
   @override
   Widget buildContent(BuildContext context) => TomAlertDialog(
@@ -702,9 +747,42 @@ class _NewSharedState extends TomState<_NewSharedVaultDialog> {
                   value: TomSecretsNewVaultPlace.file,
                   child: TomText(tomId: 'sharedVaults.newVault.folderOption'),
                 ),
+                TomDropdownMenuItem(
+                  tomId: 'sharedVaults.newVault.tsmServerOption',
+                  value: TomSecretsNewVaultPlace.tsmServer,
+                  child: TomText(
+                    tomId: 'sharedVaults.newVault.tsmServerOption',
+                  ),
+                ),
               ],
               onChanged: (v) => setState(() => _place = v ?? _place),
             ),
+            if (_place == TomSecretsNewVaultPlace.tsmServer) ...[
+              TomText(
+                tomId: 'sharedVaults.newVault.tsmServerText',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              TomSecretsServerFields(
+                address: _serverAddress,
+                client: _client,
+                realm: _realm,
+                serverKey: _serverKey,
+                server: _server,
+                confirmed: _wordsConfirmed,
+                enabled: true,
+                reading: _reading,
+                onChanged: () => setState(() {
+                  _server = null;
+                  _wordsConfirmed = false;
+                  _serverError = null;
+                }),
+                onNameChanged: () => setState(() {}),
+                onRead: _readServer,
+                onConfirmed: (v) => setState(() => _wordsConfirmed = v),
+              ),
+              if (_serverError != null)
+                TomSecretsErrorText(tomSecretsText(_serverError!)),
+            ],
             if (_place == TomSecretsNewVaultPlace.github) ...[
               TomTextField(
                 tomId: 'sharedVaults.newVault.repositoryField',
@@ -719,7 +797,8 @@ class _NewSharedState extends TomState<_NewSharedVaultDialog> {
                 controller: _token,
               ),
             ],
-            if (_place != TomSecretsNewVaultPlace.besidePrimary)
+            if (_place != TomSecretsNewVaultPlace.besidePrimary &&
+                _place != TomSecretsNewVaultPlace.tsmServer)
               TomTextField(
                 tomId: _place == TomSecretsNewVaultPlace.file
                     ? tomSecretsId('sharedVaults.newVault.folderField')
@@ -784,6 +863,10 @@ class _NewSharedState extends TomState<_NewSharedVaultDialog> {
                     folder: _folder.text.trim(),
                     outer: _outer,
                     githubToken: _token.text.trim(),
+                    serverAddress: _serverAddress.text,
+                    client: _client.text,
+                    realm: _realm.text,
+                    serverIdentity: _wordsConfirmed ? _server?.identity : null,
                   ),
                   members: [
                     for (final m in widget.members)
@@ -796,7 +879,12 @@ class _NewSharedState extends TomState<_NewSharedVaultDialog> {
   );
 }
 
-typedef _Join = ({String location, String? name, String? token});
+typedef _Join = ({
+  String location,
+  String? name,
+  String? token,
+  String? serverIdentity,
+});
 
 class _JoinDialog extends TomStatefulWidget {
   _JoinDialog();
@@ -810,13 +898,67 @@ class _JoinState extends TomState<_JoinDialog> {
   final _location = TextEditingController();
   final _name = TextEditingController();
   final _token = TextEditingController();
+  // [D] A vault on a tsm server: its server's words compared first.
+  final _serverAddress = TextEditingController();
+  final _client = TextEditingController();
+  final _realm = TextEditingController();
+  final _serverKey = TextEditingController();
+  TomSecretsServerIdentity? _server;
+  bool _wordsConfirmed = false;
+  bool _reading = false;
+  TomSecretsTextRef? _serverError;
 
   @override
   void dispose() {
-    for (final c in [_location, _name, _token]) {
+    for (final c in [
+      _location,
+      _name,
+      _token,
+      _serverAddress,
+      _client,
+      _realm,
+      _serverKey,
+    ]) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  bool get _onServer => _location.text.trim().startsWith('tsm:');
+
+  /// The location changed: a `tsm:` one names its server's address.
+  void _locationChanged() {
+    setState(() {
+      _server = null;
+      _wordsConfirmed = false;
+      _serverError = null;
+    });
+    try {
+      final at = TomSecretsTsmLocator.parse(_location.text.trim());
+      _serverAddress.text = at.serverAddress;
+    } on Object {
+      // Not a tsm: location (yet).
+    }
+  }
+
+  Future<void> _readServer() async {
+    setState(() {
+      _reading = true;
+      _server = null;
+      _wordsConfirmed = false;
+      _serverError = null;
+    });
+    try {
+      final server = await tomSecretsServerIdentityAt(
+        _serverAddress.text,
+        given: _serverKey.text,
+      );
+      if (mounted) setState(() => _server = server);
+    } on ArgumentError catch (e) {
+      if (mounted) setState(() => _serverError = tomSecretsNewVaultRefusal(e));
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
   }
 
   @override
@@ -834,13 +976,35 @@ class _JoinState extends TomState<_JoinDialog> {
             key: const Key('tsm-shared-join-location'),
             controller: _location,
             decoration: const InputDecoration(),
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => _locationChanged(),
           ),
-          TomSecretsPasswordInput(
-            tomId: 'sharedVaults.join.tokenField',
-            fieldKey: const Key('tsm-shared-join-token'),
-            controller: _token,
-          ),
+          if (_onServer) ...[
+            TomSecretsServerFields(
+              address: _serverAddress,
+              client: _client,
+              realm: _realm,
+              serverKey: _serverKey,
+              server: _server,
+              confirmed: _wordsConfirmed,
+              enabled: true,
+              reading: _reading,
+              showRealm: false,
+              onChanged: () => setState(() {
+                _server = null;
+                _wordsConfirmed = false;
+              }),
+              onNameChanged: () => setState(() {}),
+              onRead: _readServer,
+              onConfirmed: (v) => setState(() => _wordsConfirmed = v),
+            ),
+            if (_serverError != null)
+              TomSecretsErrorText(tomSecretsText(_serverError!)),
+          ] else
+            TomSecretsPasswordInput(
+              tomId: 'sharedVaults.join.tokenField',
+              fieldKey: const Key('tsm-shared-join-token'),
+              controller: _token,
+            ),
           TomTextField(
             tomId: 'sharedVaults.join.nameField',
             key: const Key('tsm-shared-join-name'),
@@ -861,14 +1025,19 @@ class _JoinState extends TomState<_JoinDialog> {
       TomFilledButton(
         tomId: 'sharedVaults.join.openButton',
         key: const Key('tsm-shared-join-go'),
-        onPressed: _location.text.trim().isEmpty
+        onPressed:
+            _location.text.trim().isEmpty ||
+                (_onServer && (_server == null || !_wordsConfirmed))
             ? null
             : _actions.trigger(
                 'sharedVaults.join.openButton',
                 () => Navigator.pop(context, (
                   location: _location.text.trim(),
                   name: _name.text.trim().isEmpty ? null : _name.text.trim(),
-                  token: _token.text.trim().isEmpty ? null : _token.text.trim(),
+                  token: _onServer || _token.text.trim().isEmpty
+                      ? null
+                      : _token.text.trim(),
+                  serverIdentity: _onServer ? _server?.identity : null,
                 )),
               ),
       ),

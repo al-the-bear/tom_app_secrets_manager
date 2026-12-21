@@ -1369,12 +1369,37 @@ class TomSecretsSession extends ChangeNotifier {
     String? serverIdentity,
   }) async {
     final token = githubToken?.trim();
+    // **[D]** A shared vault takes its recipients file along, written for
+    // the new place: on a tsm server with a key of its own there, off one
+    // without it.
+    Map<String, Object?> shared = const {};
+    if (kindOf(store) == TomSecretsVaultKind.shared) {
+      final read = await readSharedVault(store: store);
+      final toServer = location.startsWith('tsm:');
+      final server = toServer && serverIdentity != null
+          ? tomSecretsNewSharedVaultServer(serverIdentity)
+          : null;
+      final next = read.keys.withServer(server);
+      try {
+        shared = {
+          'recipients': base64.encode(
+            await tomSecretsWriteRecipientsFile(next),
+          ),
+          if (server != null)
+            'sharedKey': {'device': server.device, 'seeds': server.seeds},
+        };
+      } finally {
+        read.keys.dispose();
+        next.dispose();
+      }
+    }
     final answer = await connection.request('vault.relocate', {
       'store': store,
       'location': location,
       'keepSource': true,
       if (token != null && token.isNotEmpty) 'githubToken': token,
       'serverIdentity': ?serverIdentity,
+      ...shared,
     });
     await load();
     return answer['previous'] as String?;
@@ -3122,11 +3147,13 @@ class TomSecretsSession extends ChangeNotifier {
     String? store,
     String? location,
     String? githubToken,
+    String? serverIdentity,
   }) async {
     final answer = await connection.request('vault.recipients', {
       'store': ?store,
       'location': ?location,
       'githubToken': ?githubToken,
+      'serverIdentity': ?serverIdentity,
     });
     final bytes = base64.decode(answer['bytes']! as String);
     final primary = _primaryFile;
@@ -3189,6 +3216,10 @@ class TomSecretsSession extends ChangeNotifier {
       throw ArgumentError.value(name, 'name', 'a vault $name exists already');
     }
     final location = tomSecretsNewVaultLocation(spec, primary.location);
+    // **[D]** On a tsm server the vault gets a key of its own there, which
+    // its recipients file carries to the members (devices of the server's
+    // client, protocol.md 6.17).
+    final onServer = spec.place == TomSecretsNewVaultPlace.tsmServer;
     final keys = TomSecretsSharedVaultKeys.generate(
       name,
       members: [
@@ -3196,6 +3227,9 @@ class TomSecretsSession extends ChangeNotifier {
         for (final m in members) (name: m.name, recipient: m.recipient),
       ],
       outer: spec.outer,
+      server: onServer
+          ? tomSecretsNewSharedVaultServer(spec.serverIdentity!)
+          : null,
     );
     final purpose = spec.purpose?.trim();
     final file = tomSecretsNewSharedVault(
@@ -3224,6 +3258,10 @@ class TomSecretsSession extends ChangeNotifier {
         },
         'recipients': base64.encode(await tomSecretsWriteRecipientsFile(keys)),
         if (token != null && token.isNotEmpty) 'githubToken': token,
+        if (keys.server case final server?) ...{
+          'serverIdentity': server.identity,
+          'sharedKey': {'device': server.device, 'seeds': server.seeds},
+        },
         'keysDue': tomSecretsAddMonths(
           at,
           device.vaultKeyAgeMonths,
@@ -3327,6 +3365,10 @@ class TomSecretsSession extends ChangeNotifier {
         githubToken: listed.githubToken,
         githubTokenExpires: listed.githubTokenExpires,
         expires: tomSecretsAddMonths(at, device.vaultKeyAgeMonths),
+        // A vault on a tsm server keeps its own key there.
+        serverIdentity: listed.serverIdentity,
+        realmDevice: listed.realmDevice,
+        realmKey: listed.realmKey,
       ),
     );
     await save(primary.store);
@@ -3653,6 +3695,7 @@ class TomSecretsSession extends ChangeNotifier {
     required String location,
     String? name,
     String? githubToken,
+    String? serverIdentity,
     DateTime? now,
   }) async {
     final primary = _vaults.values.firstOrNull;
@@ -3661,6 +3704,7 @@ class TomSecretsSession extends ChangeNotifier {
     final read = await readSharedVault(
       location: location.trim(),
       githubToken: token == null || token.isEmpty ? null : token,
+      serverIdentity: serverIdentity,
     );
     try {
       final store = (name ?? '').trim().isEmpty
@@ -3689,6 +3733,10 @@ class TomSecretsSession extends ChangeNotifier {
           outerKey: read.keys.repositoryKey,
           githubToken: token == null || token.isEmpty ? null : token,
           expires: tomSecretsAddMonths(at, device.vaultKeyAgeMonths),
+          // **[D]** On a tsm server: the vault's own key there.
+          serverIdentity: read.keys.server?.identity,
+          realmDevice: read.keys.server?.device,
+          realmKey: read.keys.server?.seeds,
         ),
       );
       await save(primary.store);
@@ -3739,6 +3787,9 @@ class TomSecretsSession extends ChangeNotifier {
             githubToken: listed.githubToken,
             githubTokenExpires: listed.githubTokenExpires,
             expires: listed.expires,
+            serverIdentity: read.keys.server?.identity ?? listed.serverIdentity,
+            realmDevice: read.keys.server?.device ?? listed.realmDevice,
+            realmKey: read.keys.server?.seeds ?? listed.realmKey,
           ),
         );
         updated.add(listed.name);

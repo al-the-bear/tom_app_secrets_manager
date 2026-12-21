@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.0
+
+- Files beside a vault (tsm_next3b, protocol.md 6.17): a path
+  `<vault>.beside/<name>` is read, written and removed under the vault's
+  device list (a shared vault's recipients file and inbox packages); it
+  takes no device list of its own and is not counted in the client's
+  vault quota.
+
 ## 0.19.0
 
 - `object` storage with a Google Cloud workload identity

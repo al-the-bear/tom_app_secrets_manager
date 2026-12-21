@@ -900,9 +900,12 @@ follow at their next sync. The vault keeps its keys and its outer
 encryption (adding or removing it is the [Keys](#keys) screen's). The
 dialog then says where the old copy is: "Remove the old copy" once you
 checked the move, or "Keep it for now" (it holds the vault as it was; `tsm
-vaults drop-copy <location>` removes it later). The primary and shared
-vaults are not moved this way. The Keys screen and the Environments
-columns name where each vault lives: file, GitHub or tsm server.
+vaults drop-copy <location>` removes it later). A shared vault takes its
+recipients file and the shares waiting in its inbox along; on a tsm server
+it gets a new key of its own there, which its recipients file carries to
+the members. The primary is not moved this way. The Keys screen and the
+Environments columns name where each vault lives: file, GitHub or tsm
+server.
 
 ### Development vaults
 
@@ -2415,13 +2418,22 @@ opens that file too, with a member's key.
 
 - **"New shared vault…"** asks for its name, where it lives (a shared
   GitHub repository with an optional token for it, beside your primary
-  vault, or a folder on this machine), whether it gets outer encryption, and
-  its members (those under Members with a hybrid key; you are always one).
-  Then grant each member write access to the repository on GitHub.
+  vault, a folder on this machine, or **"On a tsm server"**), whether it
+  gets outer encryption, and its members (those under Members with a hybrid
+  key; you are always one). On GitHub, grant each member write access to
+  the repository. On a tsm server the vault is shared within the server's
+  client: every member is a device of that client (an admin of it on the
+  server), and you compare the server's words as for a vault of your own
+  there. The vault gets a key of its own on the server, which its
+  recipients file carries to the members; it never gives them the key of
+  your other vaults there. Its recipients file and its inbox are kept
+  beside it on the server.
 - **"Open a shared vault…"** opens a vault someone shared with your member
-  key: paste its location (`github:owner/repository/team.kdbx`), a GitHub
-  token for that repository if your device has none, and optionally the
-  name it gets here. A vault not shared with your key says so.
+  key: paste its location (`github:owner/repository/team.kdbx`, or
+  `tsm:https://server/client/realm/team.kdbx`), a GitHub token for that
+  repository if your device has none (on a tsm server: read the server's
+  words and compare them with those its operator gives), and optionally
+  the name it gets here. A vault not shared with your key says so.
 - Each shared vault lists its members, read from its recipients file.
   **"Add a member…"** adds someone from Members (the vault's key stays the
   same). The remove icon removes a member: the vault gets a new key, which

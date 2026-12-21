@@ -846,8 +846,11 @@ final class TomSecretsStoreService {
   String? _accessTo(
     TomSecretsRealmRecord realm,
     TomSecretsStoreSession s,
-    String vault,
+    String path,
   ) {
+    // A file beside a vault is read and written under the vault's device
+    // list (protocol.md 6.17).
+    final vault = tomSecretsBesideOwner(path) ?? path;
     // A slot-key session reads what its entries list, whatever their
     // access says (protocol.md 6.17: a server-mode host's reading access).
     if (s.slot) {
@@ -1357,8 +1360,13 @@ final class TomSecretsStoreService {
       throw _denied('rolled_back', 'the version is not above the head\'s');
     }
     final client = tenancy.clients[s.client]!;
+    // The files beside a vault are not vaults of the quota.
     if (index == null &&
-        (await storage.vaults()).length >= client.policy.maxVaults) {
+        tomSecretsBesideOwner(vault) == null &&
+        (await storage.vaults())
+                .where((v) => tomSecretsBesideOwner(v) == null)
+                .length >=
+            client.policy.maxVaults) {
       throw _denied('quota', 'at most ${client.policy.maxVaults} vaults');
     }
     final blob = '${body['blob']}';
@@ -1434,10 +1442,11 @@ final class TomSecretsStoreService {
     Map<String, Object?> body,
   ) async {
     final vault = '${body['vault']}';
-    final entry = s.slot ? null : _entry(realm, vault, s.device, s.keyId);
+    final owner = tomSecretsBesideOwner(vault) ?? vault;
+    final entry = s.slot ? null : _entry(realm, owner, s.device, s.keyId);
     final approver = entry != null
         ? entry['role'] == 'approver' && entry['access'] == 'write'
-        : s.admin && !realm.deviceLists.containsKey(vault);
+        : s.admin && !realm.deviceLists.containsKey(owner);
     if (!approver) {
       throw _denied('not_listed', 'only an approver of $vault removes it');
     }
@@ -1517,6 +1526,12 @@ final class TomSecretsStoreService {
     final vault = l['vault'];
     if (vault is! String || !tomSecretsIsVaultPath(vault)) {
       throw _malformed('vault', 'a vault path');
+    }
+    if (tomSecretsBesideOwner(vault) != null) {
+      throw _malformed(
+        'vault',
+        'a file beside a vault has the vault\'s device list',
+      );
     }
     if (l['devices'] is! List) throw _malformed('list', 'devices: a list');
     final held = realm.deviceLists[vault];

@@ -1130,6 +1130,13 @@ final class FakeService implements TomSecretsAdminChannel {
         final previous = s.location;
         movedCopies.add(previous);
         s.location = to;
+        // [D] A shared vault's recipients file goes along, as written for
+        // the new place.
+        if (args['recipients'] case final String r) {
+          recipientsFiles[to] = base64.decode(r);
+        } else if (recipientsFiles[previous] case final kept?) {
+          recipientsFiles[to] = kept;
+        }
         // The service names the new place in the primary's entry.
         final file = await tomSecretsDecodeStored(
           primary.location,
@@ -1147,6 +1154,8 @@ final class FakeService implements TomSecretsAdminChannel {
             old.copyWith(
               locator: to,
               serverIdentity: args['serverIdentity'] as String?,
+              realmDevice: (args['sharedKey'] as Map?)?['device'] as String?,
+              realmKey: (args['sharedKey'] as Map?)?['seeds'] as String?,
             ),
           );
         }
@@ -1340,6 +1349,10 @@ final class FakeService implements TomSecretsAdminChannel {
             outerKey: outerKey,
             githubToken: args['githubToken'] as String?,
             expires: due == null ? null : DateTime.parse(due),
+            // [D] A tsm: vault's server key; a shared one's own key there.
+            serverIdentity: args['serverIdentity'] as String?,
+            realmDevice: (args['sharedKey'] as Map?)?['device'] as String?,
+            realmKey: (args['sharedKey'] as Map?)?['seeds'] as String?,
           ),
         );
         primary
