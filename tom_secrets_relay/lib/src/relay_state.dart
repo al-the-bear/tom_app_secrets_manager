@@ -302,7 +302,12 @@ final class TomSecretsRelayState {
               'tunnel',
             }.contains(segments[1]) ||
             (segments[1] == 'store' &&
-                const {'challenge', 'session', 'ops'}.contains(segments[2])),
+                const {
+                  'challenge',
+                  'session',
+                  'ops',
+                  'subscribe',
+                }.contains(segments[2])),
       4 =>
         segments[1] == 'mailbox' ||
             (segments[1] == 'tunnel' && segments[3] == 'serve'),

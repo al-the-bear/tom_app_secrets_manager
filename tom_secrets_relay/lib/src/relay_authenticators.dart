@@ -125,7 +125,11 @@ final class TomSecretsStoreAuthenticator extends TomRequestAuthenticator {
   ) async {
     final path = request.requestedUri.path;
     final ops = path == '/v1/store/ops';
-    if (!ops && !path.startsWith('/v1/store/blobs/')) return null;
+    if (!ops &&
+        path != '/v1/store/subscribe' &&
+        !path.startsWith('/v1/store/blobs/')) {
+      return null;
+    }
     final store = state.store;
     if (store == null) return _storeRefusal(_noStore);
     try {
@@ -143,7 +147,17 @@ final class TomSecretsStoreAuthenticator extends TomRequestAuthenticator {
           );
         }
       }
-      final session = await store.session(_sessionToken(request));
+      final session = await store.session(
+        _sessionToken(request),
+        address: state.addressOf(request),
+        op: ops
+            ? null
+            : path == '/v1/store/subscribe'
+            ? 'store.subscribe'
+            : request.method == 'PUT'
+            ? 'store.put'
+            : 'store.get',
+      );
       return _authenticated(
         '${session.device}/${session.keyId}',
         [

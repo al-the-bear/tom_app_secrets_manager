@@ -26,6 +26,7 @@ import 'package:tom_github_api/tom_github_api.dart';
 import 'package:tom_secrets_age/tom_secrets_age.dart';
 import 'package:tom_secrets_relay/tom_secrets_relay.dart';
 
+import 'push_support.dart';
 import 'relay_harness.dart';
 
 const _relay = TomSecretsRelayConfig(
@@ -695,5 +696,59 @@ void main() {
     direct('primary.kdbx.tsmx', 'primary v5 direct');
     await store.pollWatchedHeads();
     expect(moved, hasLength(1), reason: 'no watcher, no poll');
+  });
+
+  test('a direct commit to an adopted repository reaches a subscribed '
+      'device by push; in server-only mode it also raises outside_write on '
+      'the client admin\'s device', () async {
+    final store = relay.app.state.store!;
+    await adopt();
+    final phonePush = await PushClient.connect(
+      relay.ws('/v1/store/subscribe'),
+      await session(phone, 'home'),
+    );
+    addTearDown(phonePush.close);
+    await phonePush.next((e) => e['op'] == 'store.subscribed');
+    await store.pollWatchedHeads();
+    direct('team/web.kdbx', 'web v2 direct');
+    await store.pollWatchedHeads();
+    final pushed = await phonePush.next((e) => e['kind'] == 'head');
+    final head = (pushed['head']! as Map).cast<String, Object?>();
+    expect(head['vault'], 'team/web.kdbx');
+    expect(head['outside'], isTrue);
+    expect(head.containsKey('alert'), isFalse, reason: 'parallel access');
+
+    await adminRequest({
+      'op': 'store.realm.serverOnly',
+      'realm': 'home',
+      'on': true,
+    });
+    final adminPush = await PushClient.connect(
+      relay.ws('/v1/store/subscribe'),
+      await session(admin, 'home'),
+    );
+    addTearDown(adminPush.close);
+    await adminPush.next((e) => e['op'] == 'store.subscribed');
+    final from = phonePush.events.length;
+    direct('team/web.kdbx', 'web v3 outside');
+    await store.pollWatchedHeads();
+    final alert = await adminPush.next((e) => e['kind'] == 'alert');
+    expect(alert['alert'], 'outside_write');
+    expect(alert['vault'], 'team/web.kdbx');
+    final marked = await phonePush.next((e) => e['kind'] == 'head', from: from);
+    expect((marked['head']! as Map)['alert'], 'outside_write');
+    expect(
+      await phonePush.arrives((e) => e['kind'] == 'alert', from: from),
+      isFalse,
+      reason: 'alerts go to the client admins',
+    );
+    // The client admin's audit says so too.
+    await adminPush.next(
+      (e) =>
+          e['kind'] == 'audit' &&
+          (e['records']! as List).cast<Map>().any(
+            (r) => r['event'] == 'outside_write',
+          ),
+    );
   });
 }

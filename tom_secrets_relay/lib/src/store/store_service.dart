@@ -18,7 +18,12 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:path/path.dart' as p;
 import 'package:tom_core_server/tom_core_server.dart'
-    show TomAuditAction, TomAuditOutcome, TomBucketBlobStore, tomLog;
+    show
+        TomAuditAction,
+        TomAuditOutcome,
+        TomBucketBlobStore,
+        TomWebSocketConnection,
+        tomLog;
 import 'package:tom_core_storage/tom_core_storage.dart' show TomStorage;
 import 'package:tom_pqc/tom_pqc.dart' show MlKem768X25519;
 import 'package:tom_crypto/tom_crypto.dart' show tomConstantTimeBytesEquals;
@@ -39,6 +44,7 @@ import 'server_keys.dart';
 import 'store_config.dart';
 import 'store_audit.dart';
 import 'store_database.dart';
+import 'store_push.dart';
 import 'tenancy.dart';
 
 /// A refused store or owner request: an `error` message of section 10.
@@ -443,6 +449,7 @@ final class TomSecretsStoreService {
 
   /// Closes it: the database closed, the keys wiped.
   Future<void> close() async {
+    await push.close();
     await audit.close();
     await objectStore?.close();
     await tenancy.database.close();
@@ -592,7 +599,35 @@ final class TomSecretsStoreService {
   }
 
   /// `POST /v1/store/session`: a `store.auth` answered with a session.
-  Future<Map<String, Object?>> auth(Map<String, Object?> body) async {
+  Future<Map<String, Object?>> auth(
+    Map<String, Object?> body, {
+    String? address,
+  }) async {
+    try {
+      return await _auth(body);
+    } on TomSecretsStoreError catch (e) {
+      final client = body['client'];
+      final realm = body['realm'];
+      if (client is String &&
+          realm is String &&
+          tenancy.realm(client, realm) != null &&
+          e.kind == 'denied' &&
+          e.reason != 'nonce') {
+        await _refused(
+          client,
+          realm,
+          '${body['device']}',
+          '${body['keyId'] ?? body['slotKeyId']}',
+          'store.auth',
+          e,
+          address,
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<Map<String, Object?>> _auth(Map<String, Object?> body) async {
     if (body['op'] != 'store.auth') {
       throw _malformed('op', 'a store.auth is expected');
     }
@@ -697,11 +732,38 @@ final class TomSecretsStoreService {
 
   /// The session [token] names, checked to be alive and its client served.
   /// The tenancy is read again first when another instance changed it.
-  Future<TomSecretsStoreSession> session(String? token) async {
+  Future<TomSecretsStoreSession> session(
+    String? token, {
+    String? address,
+    String? op,
+  }) async {
     await tenancy.refresh();
     final s = token == null
         ? null
         : TomSecretsStoreSession.read(token, _sessionKey);
+    try {
+      return await _session(s);
+    } on TomSecretsStoreError catch (e) {
+      // A session of a device the lists no longer name: a revoked device
+      // still trying (the approvers' alert).
+      if (s != null &&
+          e.reason == 'not_listed' &&
+          tenancy.realm(s.client, s.realm) != null) {
+        await _refused(
+          s.client,
+          s.realm,
+          s.device,
+          s.keyId,
+          op ?? 'store.session',
+          e,
+          address,
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<TomSecretsStoreSession> _session(TomSecretsStoreSession? s) async {
     if (s == null || s.expires.isBefore(_now)) {
       throw const TomSecretsStoreError(
         401,
@@ -729,6 +791,25 @@ final class TomSecretsStoreService {
       throw _denied('not_listed', 'this device is no longer a client admin');
     }
     return s;
+  }
+
+  /// Whether [s]'s device is still listed in its realm (its client served,
+  /// the realm the one it signed in to).
+  bool _stillListed(TomSecretsStoreSession s) {
+    final client = tenancy.clients[s.client];
+    if (client == null || client.state != TomSecretsClientState.active) {
+      return false;
+    }
+    final realm = tenancy.realm(s.client, s.realm);
+    if (realm == null ||
+        realm.created.millisecondsSinceEpoch !=
+            s.realmCreated.millisecondsSinceEpoch ||
+        realm.generation != s.generation) {
+      return false;
+    }
+    if (s.slot) return _listedSlotKey(realm, s.device, s.keyId) != null;
+    if (s.admin) return _adminKey(client, s.device, s.keyId) != null;
+    return _listedAnywhere(realm, s.device, s.keyId);
   }
 
   // --- checks ----------------------------------------------------------------
@@ -947,6 +1028,30 @@ final class TomSecretsStoreService {
     String client,
     String realm,
     String blob,
+    Uint8List bytes, {
+    String? address,
+  }) async {
+    try {
+      await _putBlob(s, client, realm, blob, bytes);
+    } on TomSecretsStoreError catch (e) {
+      await _refused(
+        s.client,
+        s.realm,
+        s.device,
+        s.keyId,
+        'store.put',
+        e,
+        address,
+      );
+      rethrow;
+    }
+  }
+
+  Future<void> _putBlob(
+    TomSecretsStoreSession s,
+    String client,
+    String realm,
+    String blob,
     Uint8List bytes,
   ) async {
     _sameRealm(s, client, realm);
@@ -996,7 +1101,31 @@ final class TomSecretsStoreService {
     TomSecretsStoreSession s,
     String client,
     String realm,
+    String blob, {
+    String? address,
+  }) async {
+    try {
+      return await _getBlob(s, client, realm, blob, address);
+    } on TomSecretsStoreError catch (e) {
+      await _refused(
+        s.client,
+        s.realm,
+        s.device,
+        s.keyId,
+        'store.get',
+        e,
+        address,
+      );
+      rethrow;
+    }
+  }
+
+  Future<Uint8List> _getBlob(
+    TomSecretsStoreSession s,
+    String client,
+    String realm,
     String blob,
+    String? address,
   ) async {
     _sameRealm(s, client, realm);
     final record = tenancy.realm(s.client, s.realm)!;
@@ -1004,9 +1133,10 @@ final class TomSecretsStoreService {
     for (final vault in await storage.vaults()) {
       if (_accessTo(record, s, vault) == null) continue;
       final index = await storage.index(vault);
-      if (index == null || !index.versions.any((v) => v['blob'] == blob)) {
-        continue;
-      }
+      final version = index?.versions
+          .where((v) => v['blob'] == blob)
+          .firstOrNull;
+      if (version == null) continue;
       final bytes = await storage.blob(vault, blob);
       if (bytes != null) {
         await audit.record(
@@ -1016,8 +1146,22 @@ final class TomSecretsStoreService {
           action: TomAuditAction.read,
           actor: '${s.device}/${s.keyId}',
           tenant: s.client,
-          details: {'vault': vault, 'size': bytes.length},
+          details: {
+            'vault': vault,
+            'size': bytes.length,
+            if (version['version'] != null) 'version': '${version['version']}',
+            'address': ?address,
+          },
         );
+        await _realmRecord(s.client, s.realm, {
+          'event': TomSecretsStoreAuditEvents.fetched,
+          'device': s.device,
+          'keyId': s.keyId,
+          'vault': vault,
+          if (version['version'] != null) 'version': '${version['version']}',
+          'size': bytes.length,
+          'address': address,
+        }, trail: false);
         return bytes;
       }
     }
@@ -1036,8 +1180,48 @@ final class TomSecretsStoreService {
   // --- the operations --------------------------------------------------------
 
   /// `POST /v1/store/ops`: one store operation in session [s] (null: only a
-  /// `store.signed` request).
+  /// `store.signed` request) from [address]; recorded in the realm's audit
+  /// and told to the realm's subscribers.
   Future<Map<String, Object?>> op(
+    TomSecretsStoreSession? s,
+    Map<String, Object?> body, {
+    TomSecretsSignedAdminRequest? signed,
+    String? address,
+  }) async {
+    final name = '${body['op']}';
+    final before = s == null ? null : _listsBefore(s, body);
+    try {
+      final answer = await _op(s, body, signed: signed);
+      if (s != null) {
+        await _afterOp(s, name, body, answer, before, address);
+      } else if (signed != null &&
+          name == 'store.signed' &&
+          signed.body['op'] == 'store.realm.remove') {
+        await push.raise({
+          'kind': 'devices',
+          'client': signed.client,
+          'realm': '${signed.body['realm']}',
+        });
+      }
+      return answer;
+    } on TomSecretsStoreError catch (e) {
+      if (s != null) {
+        await _refused(
+          s.client,
+          s.realm,
+          s.device,
+          s.keyId,
+          name,
+          e,
+          address,
+          vault: body['vault'],
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<Map<String, Object?>> _op(
     TomSecretsStoreSession? s,
     Map<String, Object?> body, {
     TomSecretsSignedAdminRequest? signed,
@@ -1079,6 +1263,8 @@ final class TomSecretsStoreService {
       'store.devices' => _devices(s, realm, body),
       'store.devices.set' => _setDevices(s, realm, body),
       'store.admins.set' => _setAdmins(s, body),
+      'store.audit' => _auditBatch(s, realm, body),
+      'store.audit.ack' => _auditAck(s, realm, body),
       _ => throw TomSecretsStoreError(
         400,
         'unsupported',
@@ -1278,16 +1464,27 @@ final class TomSecretsStoreService {
     )) {
       return;
     }
+    final seen = _now.toIso8601String();
     await tenancy.change(() {
-      realm.outsideWrites.add({
-        'vault': vault,
-        'blob': blob,
-        'seen': _now.toIso8601String(),
-      });
+      realm.outsideWrites.add({'vault': vault, 'blob': blob, 'seen': seen});
       while (realm.outsideWrites.length >
           TomSecretsRealmRecord.maxOutsideWrites) {
         realm.outsideWrites.removeAt(0);
       }
+    });
+    // Every client admin's device is told at once (`store_alert`).
+    await _realmRecord(realm.client, realm.id, {
+      'event': 'outside_write',
+      'vault': vault,
+    });
+    await push.raise({
+      'kind': 'alert',
+      'alert': 'outside_write',
+      'client': realm.client,
+      'realm': realm.id,
+      'vault': vault,
+      'blob': blob,
+      'seen': seen,
     });
   }
 
@@ -3393,6 +3590,403 @@ final class TomSecretsStoreService {
     if (first) return;
     for (final l in watch.listeners.toList()) {
       l(head);
+    }
+  }
+
+  // --- the realm's audit and the subscriptions (protocol.md 6.17) ---------
+
+  /// How often a subscription is pinged (`link.pingSeconds`), set by the
+  /// relay before the first subscription.
+  Duration pushPingEvery = const Duration(seconds: 30);
+
+  /// **[D]** The devices' subscriptions on this instance.
+  late final TomSecretsStorePush push = TomSecretsStorePush(
+    server,
+    pingEvery: pushPingEvery,
+  )..onFirstOfRealm = _watchForPush;
+
+  final Map<String, TomSecretsRealmAudit> _realmAudits = {};
+
+  /// The audit chain of [client]/[realm].
+  TomSecretsRealmAudit realmAudit(String client, String realm) =>
+      _realmAudits.putIfAbsent(
+        '$client/$realm',
+        () => TomSecretsRealmAudit(directory, client, realm),
+      );
+
+  /// The client admins of [client], as the audit names them.
+  List<String> _adminActors(String client) => [
+    for (final a
+        in (tenancy.clients[client]?.admins?['admins'] as List? ?? const []))
+      if (a is Map) '${a['device']}/${a['approverKeyId']}',
+  ];
+
+  /// Records [fields] in the audit of [client]/[realm] (and, with [trail],
+  /// in the store's audit trail), and hands the record with the chain's
+  /// signed head to the client admins' subscriptions.
+  Future<void> _realmRecord(
+    String client,
+    String realm,
+    Map<String, Object?> fields, {
+    bool trail = true,
+  }) async {
+    final chain = realmAudit(client, realm);
+    final record = chain.append(fields, _now);
+    if (trail) {
+      final actor = fields['device'] == null
+          ? null
+          : '${fields['device']}/${fields['keyId']}';
+      await audit.record(
+        target: 'realm',
+        key: '$client/$realm',
+        event: '${fields['event']}',
+        action: fields['event'] == TomSecretsStoreAuditEvents.refused
+            ? TomAuditAction.execute
+            : TomAuditAction.read,
+        outcome: fields['event'] == TomSecretsStoreAuditEvents.refused
+            ? TomAuditOutcome.denied
+            : TomAuditOutcome.succeeded,
+        actor: actor,
+        tenant: client,
+        details: {
+          for (final e in fields.entries)
+            if (e.key != 'event' && e.value != null) e.key: e.value,
+        },
+      );
+    }
+    await push.raise({
+      'kind': 'audit',
+      'client': client,
+      'realm': realm,
+      'records': [record],
+      'head': await chain.head(keys.identity, server, _now),
+    });
+  }
+
+  /// Records a refusal [e] of [op] by [device] / [keyId] from [address].
+  Future<void> _refused(
+    String client,
+    String realm,
+    String device,
+    String keyId,
+    String op,
+    TomSecretsStoreError e,
+    String? address, {
+    Object? vault,
+  }) async {
+    if (e.kind != 'denied' && e.kind != 'not_found') return;
+    try {
+      await _realmRecord(client, realm, {
+        'event': TomSecretsStoreAuditEvents.refused,
+        'device': device,
+        'keyId': keyId,
+        'op': op,
+        'reason': e.reason ?? e.kind,
+        if (vault is String) 'vault': vault,
+        'address': address,
+      });
+    } on Object catch (x) {
+      tomLog.warn('store: a refusal was not recorded: $x');
+    }
+  }
+
+  /// The devices of the list an operation changes, before it.
+  Set<String>? _listsBefore(TomSecretsStoreSession s, Map<String, Object?> b) {
+    final realm = tenancy.realm(s.client, s.realm);
+    if (realm == null) return null;
+    switch (b['op']) {
+      case 'store.devices.set':
+        final list = b['list'];
+        final vault = list is Map ? list['vault'] : null;
+        return _devicesOf(realm.deviceLists[vault]);
+      case 'store.admins.set':
+        return _adminActors(s.client).toSet();
+    }
+    return null;
+  }
+
+  static Set<String> _devicesOf(Object? list) => {
+    if (list is Map)
+      for (final e in (list['devices'] as List? ?? const []))
+        if (e is Map) '${e['device']}',
+  };
+
+  /// What an operation leaves in the realm's audit and tells its
+  /// subscribers.
+  Future<void> _afterOp(
+    TomSecretsStoreSession s,
+    String op,
+    Map<String, Object?> body,
+    Map<String, Object?> answer,
+    Set<String>? before,
+    String? address,
+  ) async {
+    final who = {'device': s.device, 'keyId': s.keyId, 'address': address};
+    switch (op) {
+      case 'store.head':
+        final heads = [
+          for (final h in (answer['heads'] as List? ?? const []))
+            if (h is Map) {'vault': h['vault'], 'version': h['version']},
+        ];
+        await _realmRecord(s.client, s.realm, {
+          'event': TomSecretsStoreAuditEvents.head,
+          ...who,
+          'vaults': heads,
+        });
+      case 'store.write':
+        final vault = '${answer['vault']}';
+        await _realmRecord(s.client, s.realm, {
+          'event': TomSecretsStoreAuditEvents.written,
+          ...who,
+          'vault': vault,
+          'version': answer['version'],
+        });
+        final realm = tenancy.realm(s.client, s.realm);
+        final head = realm == null
+            ? null
+            : (await _storage(realm).index(vault))?.head;
+        await push.raise({
+          'kind': 'head',
+          'client': s.client,
+          'realm': s.realm,
+          'head': head == null
+              ? {'vault': vault, 'version': answer['version']}
+              : _headJson(head, vault),
+        });
+      case 'store.delete':
+        final vault = '${body['vault']}';
+        await _realmRecord(s.client, s.realm, {
+          'event': TomSecretsStoreAuditEvents.deleted,
+          ...who,
+          'vault': vault,
+        });
+        await push.raise({
+          'kind': 'deleted',
+          'client': s.client,
+          'realm': s.realm,
+          'vault': vault,
+        });
+      case 'store.devices.set':
+        final list = (body['list']! as Map).cast<String, Object?>();
+        final after = _devicesOf(list);
+        await _realmRecord(s.client, s.realm, {
+          'event': TomSecretsStoreAuditEvents.devicesSet,
+          ...who,
+          'vault': list['vault'],
+          'added': (after.difference(before ?? const {}).toList()..sort()),
+          'removed': ((before ?? const <String>{}).difference(after).toList()
+            ..sort()),
+        });
+        await push.raise({
+          'kind': 'devices',
+          'client': s.client,
+          'realm': s.realm,
+          'vault': list['vault'],
+        });
+      case 'store.admins.set':
+        final after = _adminActors(s.client).toSet();
+        for (final realm in tenancy.realmsOf(s.client)) {
+          await _realmRecord(s.client, realm.id, {
+            'event': TomSecretsStoreAuditEvents.adminsSet,
+            ...who,
+            'added': (after.difference(before ?? const {}).toList()..sort()),
+            'removed': ((before ?? const <String>{}).difference(after).toList()
+              ..sort()),
+          });
+          await push.raise({
+            'kind': 'admins',
+            'client': s.client,
+            'realm': realm.id,
+          });
+        }
+    }
+  }
+
+  /// `store.audit {from}`: the realm's audit after `from` (at most 500
+  /// records) with its signed head; a client admin's session only.
+  Future<Map<String, Object?>> _auditBatch(
+    TomSecretsStoreSession s,
+    TomSecretsRealmRecord realm,
+    Map<String, Object?> body,
+  ) async {
+    if (!s.admin) {
+      throw _denied('not_listed', 'the realm\'s audit is its client admins\'');
+    }
+    final from = body['from'] is int ? body['from']! as int : 0;
+    final chain = realmAudit(realm.client, realm.id);
+    return {
+      'op': 'store.audit',
+      'records': chain.since(from),
+      'head': await chain.head(keys.identity, server, _now),
+    };
+  }
+
+  /// `store.audit.ack {upTo}`: this client admin's device holds the
+  /// realm's audit up to `upTo`.
+  Future<Map<String, Object?>> _auditAck(
+    TomSecretsStoreSession s,
+    TomSecretsRealmRecord realm,
+    Map<String, Object?> body,
+  ) async {
+    if (!s.admin) {
+      throw _denied('not_listed', 'the realm\'s audit is its client admins\'');
+    }
+    final upTo = body['upTo'];
+    if (upTo is! int || upTo < 0) throw _malformed('upTo', 'a record\'s seq');
+    realmAudit(realm.client, realm.id).acknowledge(
+      '${s.device}/${s.keyId}',
+      upTo,
+      _adminActors(realm.client),
+      _now,
+    );
+    return {'op': 'store.audit.acked', 'upTo': upTo};
+  }
+
+  /// **[D]** Serves [socket] as the subscription of session [s] from
+  /// [address] (`GET /v1/store/subscribe`, protocol.md 6.17).
+  Future<void> subscribe(
+    TomWebSocketConnection socket,
+    TomSecretsStoreSession s,
+    String address,
+  ) async {
+    final realm = tenancy.realm(s.client, s.realm)!;
+    final actor = '${s.device}/${s.keyId}';
+    final chain = s.admin ? realmAudit(s.client, s.realm) : null;
+    await push.serve(
+      socket: socket,
+      client: s.client,
+      realm: s.realm,
+      device: s.device,
+      keyId: s.keyId,
+      admin: s.admin,
+      address: address,
+      ends: s.expires,
+      check: (vault) async {
+        try {
+          await tenancy.refresh();
+          if (!_stillListed(s)) return false;
+          if (vault == null) return true;
+          final r = tenancy.realm(s.client, s.realm)!;
+          return _accessTo(r, s, tomSecretsBesideOwner(vault) ?? vault) != null;
+        } on Object {
+          return false;
+        }
+      },
+      hello: {
+        'op': 'store.subscribed',
+        'server': server,
+        'client': s.client,
+        'realm': s.realm,
+        'mode': realm.mode.name,
+        'pingSeconds': pushPingEvery.inSeconds,
+        'expires': s.expires.toIso8601String(),
+        if (chain != null)
+          'audit': {
+            'seq': chain.seq,
+            'acknowledged': chain.acknowledged(actor),
+          },
+      },
+      backlog: chain == null
+          ? null
+          : () async {
+              final records = chain.since(chain.acknowledged(actor));
+              if (records.isEmpty) return null;
+              return {
+                'op': 'store.push',
+                'kind': 'audit',
+                'client': s.client,
+                'realm': s.realm,
+                'records': records,
+                'head': await chain.head(keys.identity, server, _now),
+              };
+            },
+      onAck: chain == null
+          ? null
+          : (upTo) async =>
+                chain.acknowledge(actor, upTo, _adminActors(s.client), _now),
+    );
+  }
+
+  final Map<String, Map<String, String>> _pushedHeads = {};
+
+  /// The head watch of a `github` realm while it has subscribers: a head
+  /// the server did not make is pushed as a new head, and in server-only
+  /// mode raises `outside_write` (protocol.md 6.20).
+  void Function() _watchForPush(String client, String realm) {
+    final key = '$client/$realm';
+    unawaited(_snapshotHeads(client, realm));
+    final end = watchRealmHeads(
+      client,
+      realm,
+      (_) => unawaited(_headsMoved(client, realm)),
+    );
+    return () {
+      end();
+      _pushedHeads.remove(key);
+    };
+  }
+
+  Future<Map<String, Map<String, Object?>>> _currentHeads(
+    TomSecretsRealmRecord realm,
+  ) async {
+    final storage = _storage(realm);
+    return {
+      for (final vault in await storage.vaults())
+        if ((await storage.index(vault))?.head case final head?)
+          vault: _headJson(head, vault),
+    };
+  }
+
+  Future<void> _snapshotHeads(String client, String realm) async {
+    final record = tenancy.realm(client, realm);
+    if (record == null || record.storage != TomSecretsStorageKind.github) {
+      return;
+    }
+    try {
+      _pushedHeads['$client/$realm'] = {
+        for (final e in (await _currentHeads(record)).entries)
+          e.key: '${e.value['blob']}',
+      };
+    } on Object catch (e) {
+      tomLog.warn('store: the heads of $client/$realm were not read: $e');
+    }
+  }
+
+  /// The repository of [client]/[realm] moved: each vault whose head
+  /// changed is pushed (an outside write in server-only mode also noted
+  /// and alerted). Also for a test.
+  Future<void> pushMovedHeads(String client, String realm) =>
+      _headsMoved(client, realm);
+
+  Future<void> _headsMoved(String client, String realm) async {
+    await tenancy.refresh();
+    final record = tenancy.realm(client, realm);
+    if (record == null) return;
+    final known = _pushedHeads.putIfAbsent('$client/$realm', () => {});
+    final Map<String, Map<String, Object?>> heads;
+    try {
+      heads = await _currentHeads(record);
+    } on Object catch (e) {
+      tomLog.warn('store: the heads of $client/$realm were not read: $e');
+      return;
+    }
+    for (final e in heads.entries) {
+      final blob = '${e.value['blob']}';
+      if (known[e.key] == blob) continue;
+      known[e.key] = blob;
+      final json = e.value;
+      if (json['outside'] == true &&
+          record.mode == TomSecretsRealmMode.serverOnly &&
+          !record.knownOutside.contains(blob)) {
+        json['alert'] = 'outside_write';
+        await _noteOutsideWrite(record, e.key, blob);
+      }
+      await push.raise({
+        'kind': 'head',
+        'client': client,
+        'realm': realm,
+        'head': json,
+      });
     }
   }
 

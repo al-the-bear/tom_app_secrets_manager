@@ -144,6 +144,8 @@ final class TomSecretsRelayApp {
             auditWriter: TomSecretsStoreAudit.writerOf(configuration.port),
           )
         : null;
+    // The subscriptions are pinged as the links are (link.pingSeconds).
+    store?.pushPingEvery = settings.keepaliveInterval;
     // The address blocks live in the store's database, shared by instances
     // that share it; a relay without the store keeps them in its own
     // SQLite file. A block list of an older relay is taken in once.

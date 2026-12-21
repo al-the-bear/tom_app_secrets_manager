@@ -13,6 +13,7 @@
 /// | `GET /v1/store/challenge`, `POST /v1/store/session` | a device's sign-in |
 /// | `POST /v1/store/ops` | the store's requests |
 /// | `PUT` / `GET /v1/store/blobs/<client>/<realm>/<blob>` | a vault's blobs |
+/// | `GET /v1/store/subscribe` | WebSocket: a device's subscription to its realm (protocol.md 6.17) |
 /// | `POST /v1/owner` | the owner's requests |
 /// | `GET /v1/invite/<invitation>` | WebSocket: an invitation's redemption (protocol.md 6.19) |
 /// | `GET /v1/server-key` | the identity key and the server link key's statement |
@@ -50,7 +51,6 @@ abstract final class TomSecretsRelayRoles {
 @tomReflector
 @TomService(version: 1)
 abstract class TomSecretsRelayService {
-
   /// **[D]** The server's identity key (protocol.md 6.16).
   @TomPublicAccess()
   @TomEndpoint(
@@ -144,6 +144,14 @@ abstract class TomSecretsRelayService {
     produces: TomMimeType.json,
   )
   Future<Response> serverKey(Request request);
+
+  /// **[D]** A device's subscription to its realm (protocol.md 6.17): the
+  /// server pushes new heads of the vaults it may read, new device lists,
+  /// its revocation (the connection then closed), alerts and, to a client
+  /// admin, the realm's audit; a keepalive `ping` every interval.
+  @TomRoleAccess([TomSecretsRelayRoles.device])
+  @TomWebSocketEndpoint(uri: '/store/subscribe')
+  Future<void> storeSubscribe(TomWebSocketConnection socket, Request request);
 
   /// **[D]** An invitation's redemption (protocol.md 6.19).
   @TomPublicAccess()

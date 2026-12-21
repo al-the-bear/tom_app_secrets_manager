@@ -198,8 +198,32 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
   }
 
   @override
-  Future<Response> storeSession(Request request) =>
-      _storeAnswer(() async => _store.auth(await _jsonBody(request)));
+  Future<Response> storeSession(Request request) => _storeAnswer(
+    () async => _store.auth(
+      await _jsonBody(request),
+      address: state.addressOf(request),
+    ),
+  );
+
+  @override
+  Future<void> storeSubscribe(
+    TomWebSocketConnection socket,
+    Request request,
+  ) async {
+    final store = state.store;
+    if (store == null) {
+      await socket.close(4404, 'no store');
+      return;
+    }
+    // The device signed in from its session token (`Authorization: Tsm`,
+    // TomSecretsStoreAuthenticator); its refusals are answered before this.
+    final session = tomSecretsRelayProofOf(tomSecretsRelayPrincipal());
+    if (session is! TomSecretsStoreSession) {
+      await socket.close(4401, 'no session');
+      return;
+    }
+    await store.subscribe(socket, session, state.addressOf(request));
+  }
 
   @override
   Future<Response> storeOps(Request request) => _storeAnswer(() async {
@@ -209,8 +233,13 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
         null,
         body,
         signed: signed,
+        address: state.addressOf(request),
       ),
-      final TomSecretsStoreSession session => _store.op(session, body),
+      final TomSecretsStoreSession session => _store.op(
+        session,
+        body,
+        address: state.addressOf(request),
+      ),
       _ => throw _noCredential,
     };
   });
@@ -238,7 +267,14 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
   ) => _storeAnswer(() async {
     final session = _session();
     final bytes = await _readBody(request, _store.config.maxBlobBytes);
-    await _store.putBlob(session, client, realm, blob, bytes);
+    await _store.putBlob(
+      session,
+      client,
+      realm,
+      blob,
+      bytes,
+      address: state.addressOf(request),
+    );
     return {'op': 'store.uploaded', 'blob': blob};
   });
 
@@ -252,10 +288,22 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
     final session = _session();
     if (request.headers['if-none-match'] == '"$blob"') {
       // Why: a blob's name is its hash; the client holds this blob.
-      await _store.getBlob(session, client, realm, blob);
+      await _store.getBlob(
+        session,
+        client,
+        realm,
+        blob,
+        address: state.addressOf(request),
+      );
       return Response(304);
     }
-    final bytes = await _store.getBlob(session, client, realm, blob);
+    final bytes = await _store.getBlob(
+      session,
+      client,
+      realm,
+      blob,
+      address: state.addressOf(request),
+    );
     return Response.ok(
       bytes,
       headers: {'content-type': 'application/octet-stream', 'etag': '"$blob"'},
