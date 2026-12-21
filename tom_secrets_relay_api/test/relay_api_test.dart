@@ -46,7 +46,7 @@ void main() {
       'POST /owner',
       'GET /server-key',
     ]);
-    expect(sockets, {'/invite/{invitation}', '/e2e'});
+    expect(sockets, {'/store/subscribe', '/invite/{invitation}', '/e2e'});
   });
 
   test('the configuration sets its own sections by reflection, a section '
