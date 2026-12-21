@@ -1170,39 +1170,15 @@ final class FakeService implements TomSecretsAdminChannel {
           recipientsFiles[to] = kept;
         }
         // The service names the new place in the primary's entry.
-        final file = await tomSecretsDecodeStored(
-          primary.location,
-          primary.stored,
-          tomSecretsVaultCredentials(
-            password: primary.password,
-            keyFile: primary.keyFile,
+        await _putPrimaryEntry(
+          s.name,
+          (old) => old.copyWith(
+            locator: to,
+            serverIdentity: args['serverIdentity'] as String?,
+            realmDevice: (args['sharedKey'] as Map?)?['device'] as String?,
+            realmKey: (args['sharedKey'] as Map?)?['seeds'] as String?,
           ),
-          outerKey: primary.outerKey,
         );
-        final list = TomSecretsPrimaryVaults(file);
-        final old = list.byName(s.name);
-        if (old != null) {
-          list.put(
-            old.copyWith(
-              locator: to,
-              serverIdentity: args['serverIdentity'] as String?,
-              realmDevice: (args['sharedKey'] as Map?)?['device'] as String?,
-              realmKey: (args['sharedKey'] as Map?)?['seeds'] as String?,
-            ),
-          );
-        }
-        primary
-          ..stored = await tomSecretsEncodeStored(
-            primary.location,
-            file,
-            outerKey: primary.outerKey,
-          )
-          ..revision = tomSecretsBlobId(primary.stored);
-        emit({
-          'op': 'store_changed',
-          'store': primary.name,
-          'revision': primary.revision,
-        });
         return {
           'op': 'ok',
           'store': s.name,
@@ -1210,6 +1186,41 @@ final class FakeService implements TomSecretsAdminChannel {
           'revision': s.revision,
           'previous': previous,
           'keptSource': true,
+        };
+      // [D] A server vault's mirror on GitHub (protocol.md 6.17).
+      case 'vault.mirror':
+        _unlocked();
+        mirrorRequests.add(args);
+        final s = store(args['store']! as String);
+        final mirror = args['mirror'] as String?;
+        if (!s.location.startsWith('tsm:') ||
+            (mirror != null && !mirror.startsWith('github:'))) {
+          throw TomSecretsAdminException(
+            'malformed',
+            'mirror',
+            details: {'reason': 'mirror'},
+          );
+        }
+        await _putPrimaryEntry(
+          s.name,
+          (old) => old.copyWith(mirror: mirror, removeMirror: mirror == null),
+        );
+        return {
+          'op': 'ok',
+          'store': s.name,
+          if (mirror != null)
+            'mirror': {'locator': mirror, 'state': 'current', 'version': 4},
+        };
+      case 'vault.restoreFromMirror':
+        _unlocked();
+        restoreRequests.add(args);
+        final s = store(args['store']! as String);
+        return {
+          'op': 'ok',
+          'store': s.name,
+          'version': 4,
+          'revision': s.revision,
+          'logRestarted': true,
         };
       case 'vault.dropCopy':
         _unlocked();
@@ -2067,6 +2078,46 @@ final class FakeService implements TomSecretsAdminChannel {
   /// **[D]** The `vault.relocate` requests, the copies a move left and
   /// those `vault.dropCopy` removed.
   final List<Map<String, Object?>> relocations = [];
+
+  /// Rewrites the primary's entry of [name] with [change], as the service
+  /// does, and tells the app the primary changed.
+  Future<void> _putPrimaryEntry(
+    String name,
+    TomSecretsVaultKeys Function(TomSecretsVaultKeys old) change,
+  ) async {
+    final primary = stores.first;
+    final file = await tomSecretsDecodeStored(
+      primary.location,
+      primary.stored,
+      tomSecretsVaultCredentials(
+        password: primary.password,
+        keyFile: primary.keyFile,
+      ),
+      outerKey: primary.outerKey,
+    );
+    final list = TomSecretsPrimaryVaults(file);
+    final old = list.byName(name);
+    if (old != null) list.put(change(old));
+    primary
+      ..stored = await tomSecretsEncodeStored(
+        primary.location,
+        file,
+        outerKey: primary.outerKey,
+      )
+      ..revision = tomSecretsBlobId(primary.stored);
+    emit({
+      'op': 'store_changed',
+      'store': primary.name,
+      'revision': primary.revision,
+    });
+  }
+
+  /// The `vault.mirror` requests, in order.
+  final List<Map<String, Object?>> mirrorRequests = [];
+
+  /// The `vault.restoreFromMirror` requests, in order.
+  final List<Map<String, Object?>> restoreRequests = [];
+
   final Set<String> movedCopies = {};
   final List<String> droppedCopies = [];
 

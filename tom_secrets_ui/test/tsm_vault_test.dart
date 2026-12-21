@@ -344,5 +344,96 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('tsm-move-vault')), findsNothing);
     });
+
+    testWidgets('Keys: a server vault mirrored on GitHub, then the server '
+        'restored from the mirror', (tester) async {
+      // A primary listing the vault on a tsm server.
+      const team = 'tsm:https://tsm.example.org/acme/main/team.kdbx';
+      final listing = (await tester.runAsync(
+        () => demoVault('primary', demoPassword, (f) {
+          TomSecretsPrimaryVaults(f).put(
+            TomSecretsVaultKeys(
+              name: 'team',
+              locator: team,
+              password: 'team-demo-pw',
+              serverIdentity: base64.encode(_demoKey),
+            ),
+          );
+        }),
+      ))!;
+      final stores = (await tester.runAsync(demoStores))!;
+      service = FakeService([
+        FakeStore('primary', demoPassword, listing),
+        FakeStore('team', 'team-demo-pw', stores[1].stored, location: team),
+      ]);
+      host = TomSecretsHost(
+        service: FakeHost(service),
+        preferences: TomSecretsMemoryPreferences(),
+        clipboard: _Clipboard(),
+      );
+      tester.view.physicalSize = const Size(1700, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        inScopePath('tom_secrets_ui', () => TomSecretsApp(host: host)),
+      );
+      await wait(tester, 1);
+      await tester.enterText(
+        find.byKey(const Key('tsm-unlock-passphrase')),
+        demoPassword,
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-unlock')));
+      await wait(tester, 10);
+      final session = tester
+          .element(find.byKey(const Key('tsm-group-tree')))
+          .read<TomSecretsSession>();
+      await tester.tap(find.text('Keys'));
+      await wait(tester, 4);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('tsm-mirror-team')),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(TomSecretsKeysView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pump();
+      // No mirror yet: nothing to restore from.
+      expect(find.byKey(const Key('tsm-mirror-team')), findsOneWidget);
+      expect(find.byKey(const Key('tsm-restore-team')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('tsm-mirror-team')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('tsm-mirror-location')),
+        'github:demo-owner/team-mirror/team.kdbx',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-mirror-save')));
+      await wait(tester, 6);
+      expect(service.mirrorRequests.single, {
+        'store': 'team',
+        'mirror': 'github:demo-owner/team-mirror/team.kdbx',
+      });
+      expect(
+        session.mirrorOf('team'),
+        'github:demo-owner/team-mirror/team.kdbx',
+      );
+      expect(find.byKey(const Key('tsm-vault-mirror-team')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('tsm-restore-team')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-restore-go')));
+      await wait(tester, 6);
+      expect(service.restoreRequests.single, {'store': 'team'});
+      expect(find.textContaining('head log begins again'), findsOneWidget);
+      // The notice's timer runs out before the tree goes.
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 30));
+    });
   });
 }

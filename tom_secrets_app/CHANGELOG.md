@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.78
+
+- **[D]** A vault on a tsm server can be mirrored on GitHub: the Keys
+  screen's "Mirror on GitHub…" sets or removes the mirror (the row says
+  where), and "Restore the server from the mirror" writes the mirror's
+  newest version to a new or emptied server; the app says the server's
+  head log begins again from that version. While the server is down and
+  the mirror is newer, the vault is shown read-only from it (service
+  0.80.0).
+
 ## 0.1.77
 
 - **[D]** Clients › Alerts tells of a tsm server realm's revoked device

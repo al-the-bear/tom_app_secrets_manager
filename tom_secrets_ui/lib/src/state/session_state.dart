@@ -1405,6 +1405,36 @@ class TomSecretsSession extends ChangeNotifier {
     return answer['previous'] as String?;
   }
 
+  /// **[D]** The mirror on GitHub the primary lists for the `tsm:` vault
+  /// [store] (`tsm.mirror`, protocol.md 6.17), or null.
+  String? mirrorOf(String store) {
+    final primary = _vaults.values.firstOrNull;
+    if (primary == null) return null;
+    return TomSecretsPrimaryVaults(primary.file).byName(store)?.mirror;
+  }
+
+  /// **[D]** Sets the mirror of [store] to the `github:` locator [mirror],
+  /// or removes it (null) (`vault.mirror`); answers the mirror's state after
+  /// its first push (`current`, `pending`, ...), null when removed.
+  Future<String?> setMirror(String store, String? mirror) async {
+    final answer = await connection.request('vault.mirror', {
+      'store': store,
+      'mirror': mirror,
+    });
+    await load();
+    return (answer['mirror'] as Map?)?['state'] as String?;
+  }
+
+  /// **[D]** "Restore the server from the mirror"
+  /// (`vault.restoreFromMirror`): answers the version restored.
+  Future<int> restoreFromMirror(String store) async {
+    final answer = await connection.request('vault.restoreFromMirror', {
+      'store': store,
+    });
+    await load();
+    return answer['version']! as int;
+  }
+
   /// **[D]** Removes the copy a [relocateVault] left at [location]
   /// (`vault.dropCopy`), once the user confirmed.
   Future<void> dropVaultCopy(String location) =>

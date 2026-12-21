@@ -677,6 +677,18 @@ where only you reach it, as a server restored without its identity key is
 a new server every device must pin again. Sealed backups written by the
 server itself are specified (protocol.md 6.25) and not built yet.
 
+**The devices' mirrors on GitHub.** Besides the server's own backups, a
+vault on the server may be mirrored by its devices (protocol.md 6.17):
+the vault's entry in the user's primary names a `github:` locator, and
+the device that writes a version to the server pushes the same encrypted
+file there, as one commit without history. The server takes no part in
+it. While the server is down, devices read a newer version from the
+mirror, read-only; once the server runs again (the same address and the
+identity key from `keys/`, emptied or not), the user restores it from the
+mirror in the manager app (Keys, "Restore the server from the mirror"),
+which writes the mirror's newest version as a new version. The server's
+head log then begins again; the devices' books begin again with it.
+
 ### The store's database
 
 The store keeps its tenancy in a SQL database (protocol.md 6.24): each

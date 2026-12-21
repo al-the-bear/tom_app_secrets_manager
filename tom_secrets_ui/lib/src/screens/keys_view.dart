@@ -723,6 +723,18 @@ class _KeysState extends TomState<TomSecretsKeysView> {
                     style: Theme.of(context).textTheme.labelSmall,
                   ),
                 ),
+                if (session.mirrorOf(store) case final mirror?) ...[
+                  SizedBox(width: TomSecretsSpacing.s),
+                  Flexible(
+                    child: TomText(
+                      tomId: 'keys.vaults.mirrorText',
+                      key: Key('tsm-vault-mirror-$store'),
+                      params: {'mirror': mirror},
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall,
+                    ),
+                  ),
+                ],
               ],
             ),
             subtitle: _guidedOf(context, session, store, location),
@@ -731,6 +743,27 @@ class _KeysState extends TomState<TomSecretsKeysView> {
                 : Wrap(
                     spacing: TomSecretsSpacing.s,
                     children: [
+                      // [D] A server vault's mirror on GitHub (protocol.md
+                      // 6.17).
+                      if (tomSecretsBackendOfLocation(location) == 'tsm')
+                        TomTextButton(
+                          tomId: 'keys.vaults.mirrorButton',
+                          key: Key('tsm-mirror-$store'),
+                          onPressed: _actions.trigger(
+                            'keys.vaults.mirrorButton',
+                            () => _mirror(store),
+                          ),
+                        ),
+                      if (tomSecretsBackendOfLocation(location) == 'tsm' &&
+                          session.mirrorOf(store) != null)
+                        TomTextButton(
+                          tomId: 'keys.vaults.restoreButton',
+                          key: Key('tsm-restore-$store'),
+                          onPressed: _actions.trigger(
+                            'keys.vaults.restoreButton',
+                            () => _restore(store),
+                          ),
+                        ),
                       if (session.kindOf(store) != TomSecretsVaultKind.shared)
                         TomTextButton(
                           tomId: 'keys.vaults.guidedButton',
@@ -987,6 +1020,95 @@ class _KeysState extends TomState<TomSecretsKeysView> {
         newRepositoryKey: repositoryKey,
       ),
     );
+  }
+
+  /// **[D]** "Mirror on GitHub…": the mirror of the server vault [store]
+  /// set, changed or removed (protocol.md 6.17).
+  Future<void> _mirror(String store) async {
+    final session = context.read<TomSecretsSession>();
+    final answer = await TomDialogs.showDialog<({String? mirror})>(
+      context: context,
+      builder: (_) =>
+          _MirrorDialog(store: store, initial: session.mirrorOf(store) ?? ''),
+    );
+    if (answer == null || !mounted) return;
+    String? state;
+    var done = false;
+    await tomSecretsGuarded(context, () async {
+      state = await session.setMirror(store, answer.mirror);
+      done = true;
+    });
+    if (!done || !mounted) return;
+    tomShowNotice(
+      ScaffoldMessenger.maybeOf(context),
+      kind: 'mirror-set',
+      message: answer.mirror == null
+          ? _texts.text(
+              'keys.mirror.removedMessage.text',
+              params: {'store': store},
+            )
+          : _texts.text(
+              'keys.mirror.setMessage.text',
+              params: {'store': store, 'pending': state == 'pending'},
+            ),
+    );
+    await _load();
+  }
+
+  /// **[D]** "Restore the server from the mirror", once confirmed: the
+  /// mirror's newest version written to the vault's server; the server's
+  /// head log begins again from it, which the app says.
+  Future<void> _restore(String store) async {
+    final session = context.read<TomSecretsSession>();
+    final go = await TomDialogs.showDialog<bool>(
+      context: context,
+      builder: (dialog) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'keys.restore.restoreDialog',
+          params: {'store': store},
+          content: SizedBox(
+            width: 480,
+            child: TomText(
+              tomId: 'keys.restore.explanationText',
+              params: {'mirror': session.mirrorOf(store)},
+            ),
+          ),
+          actions: [
+            TomTextButton(
+              tomId: 'common.cancelButton',
+              onPressed: actions.trigger(
+                'common.cancelButton',
+                () => Navigator.pop(dialog, false),
+              ),
+            ),
+            TomFilledButton(
+              tomId: 'keys.restore.restoreButton',
+              key: const Key('tsm-restore-go'),
+              onPressed: actions.trigger(
+                'keys.restore.restoreButton',
+                () => Navigator.pop(dialog, true),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+    if (go != true || !mounted) return;
+    int? version;
+    await tomSecretsGuarded(context, () async {
+      version = await session.restoreFromMirror(store);
+    });
+    if (!mounted || version == null) return;
+    tomShowNotice(
+      ScaffoldMessenger.maybeOf(context),
+      kind: 'mirror-restored',
+      message: _texts.text(
+        'keys.restore.doneMessage.text',
+        params: {'store': store, 'version': version},
+      ),
+    );
+    await _load();
   }
 
   Future<void> _switchGuided(String store) async {
@@ -1250,6 +1372,84 @@ class _KeysState extends TomState<TomSecretsKeysView> {
                 key: const Key('tsm-ages-message'),
               ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+/// **[D]** "Mirror on GitHub…": the mirror's `github:` locator, saved or
+/// removed. It owns its controller, so the field keeps it while the dialog
+/// animates out.
+class _MirrorDialog extends TomStatefulWidget {
+  _MirrorDialog({required this.store, required this.initial});
+
+  final String store;
+  final String initial;
+
+  @override
+  State<_MirrorDialog> createState() => _MirrorDialogState();
+}
+
+class _MirrorDialogState extends TomState<_MirrorDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
+  late final TextEditingController _text = TextEditingController(
+    text: widget.initial,
+  );
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget buildContent(BuildContext context) {
+    final save = _actions.trigger(
+      'keys.mirror.saveButton',
+      () => Navigator.of(context).pop((mirror: _text.text.trim())),
+    );
+    return TomAlertDialog(
+      tomId: 'keys.mirror.mirrorDialog',
+      params: {'store': widget.store},
+      content: SizedBox(
+        width: 520,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TomText(tomId: 'keys.mirror.explanationText'),
+            SizedBox(height: TomSecretsSpacing.s),
+            TomTextField(
+              tomId: 'keys.mirror.locationField',
+              key: const Key('tsm-mirror-location'),
+              controller: _text,
+              autofocus: true,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TomTextButton(
+          tomId: 'common.cancelButton',
+          onPressed: _actions.trigger(
+            'common.cancelButton',
+            () => Navigator.of(context).pop(),
+          ),
+        ),
+        if (widget.initial.isNotEmpty)
+          TomTextButton(
+            tomId: 'keys.mirror.removeButton',
+            key: const Key('tsm-mirror-remove'),
+            onPressed: _actions.trigger(
+              'keys.mirror.removeButton',
+              () => Navigator.of(context).pop((mirror: null)),
+            ),
+          ),
+        TomFilledButton(
+          tomId: 'keys.mirror.saveButton',
+          key: const Key('tsm-mirror-save'),
+          onPressed: save,
         ),
       ],
     );

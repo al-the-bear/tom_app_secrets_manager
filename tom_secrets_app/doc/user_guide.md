@@ -1958,6 +1958,30 @@ its GitHub repository.
 To lock a lost device out of the primary vault's new versions as well, give
 the primary per-device keys too.
 
+### A server vault's mirror on GitHub
+
+A vault on a tsm server can be kept on GitHub as well, so it survives the
+server. Its row on the Keys screen has **"Mirror on GitHub…"**: give a
+place as `github:owner/repository/path/vault.kdbx` (a repository the
+device reaches with its token or its GitHub sign-in), or remove the
+mirror. From then on the device that writes a version to the server
+pushes the same encrypted file there, one commit without history, so the
+repository holds only the newest version. A push GitHub does not take
+waits and goes at the next refresh; it never holds up the save. The row
+says "mirrored to …".
+
+While the server cannot be reached and the mirror holds a newer version
+than the one this device checked last, the vault is shown from the
+mirror, read-only: saves wait until the server is back, and a mirror
+older than what this device has seen is refused. Once the server answers
+again, the vault comes from it as before.
+
+When the server lost the vault (a new or emptied server at the same
+address, under its old identity key), **"Restore the server from the
+mirror"** writes the mirror's newest version to it as a new version. The
+server's head log begins again from that version, and the app says so:
+this device checks the server's log from there on.
+
 ### The emergency sheet
 
 The emergency sheet is what you need to open your vaults without any of
