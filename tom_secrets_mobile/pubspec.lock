@@ -981,10 +981,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_core
-      sha256: "0dc35db3db6a3ef3f7f6f1fe40a37e40edcbea1cc15be2c975f4f083c3fb4913"
+      sha256: "438b75a273ea05596fff999224327cb41ce98aa585b7ca502f5b273cf34cff90"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.5"
+    version: "0.5.6"
   tom_secrets_service:
     dependency: "direct main"
     description:
