@@ -1067,7 +1067,7 @@ Future<int> _restore(
     final done = await service.restoreFrom(export, tokens: tokens);
     out
       ..writeln(
-        'restored the export of ${export.created.toIso8601String()}: '
+        'restored the export of ${tomSecretsBackupTime(export.created)}: '
         '${done.clients} client(s), ${done.realms} realm(s), '
         '${done.vaults} vault(s)',
       )
