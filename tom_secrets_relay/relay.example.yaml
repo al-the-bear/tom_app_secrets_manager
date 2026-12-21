@@ -74,6 +74,7 @@ store:
   challengesPerMinute: 60  # per address
   requestsPerMinute: 1200  # per device key (its sessions and signed requests)
   invitationOpensPerHour: 10  # redemption connections per address
+  watchSeconds: 60         # a subscribed github realm's head asked (6.17)
 
 # [D] The owner key administers clients, policies and realms. Made at the
 # first start in the store's keys/ folder unless publicKey names a key the
