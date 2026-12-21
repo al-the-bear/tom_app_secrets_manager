@@ -605,10 +605,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_build_base
-      sha256: "72531a021f3d193dcd4f3aec290d82a7ed0dafd65cf8a651a51882e95f25f05a"
+      sha256: "8ba4bee7747357cfa1ace47fa0d5c0dba17fbda327d5f931b197084717f176f2"
       url: "https://pub.dev"
     source: hosted
-    version: "2.67.1"
+    version: "2.68.0"
   tom_dcli:
     dependency: transitive
     description:
@@ -637,10 +637,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: a1a689c86546f0a050979804a15f3a9265d34a32c6bd3558a2286fa7cfa7dcc8
+      sha256: "4dab2f82e94a90503f8c4d25adef1e16e08832b45e969a0ea2d3ea3b51a38c2f"
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.0"
+    version: "0.3.2"
   tom_secrets_testkit:
     dependency: "direct dev"
     description:

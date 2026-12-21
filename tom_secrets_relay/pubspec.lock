@@ -903,7 +903,7 @@ packages:
       path: "../tom_secrets_relay_api"
       relative: true
     source: path
-    version: "0.5.0"
+    version: "0.6.0"
   tom_secrets_service:
     dependency: "direct dev"
     description:
