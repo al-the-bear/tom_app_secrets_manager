@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.75
+
+- The Servers screen (tsm_next2j, protocol.md 6.18, 6.26): the owner of
+  tsm servers works from the app. An owner key made or imported (the file
+  `tom_secrets_relay owner keygen` writes), kept in the app's keychain
+  item, its public key copied for the operator; servers pinned by their
+  identity words; per server the proposals (what each does, who proposed
+  and signed it, until when; Sign, Decline), the clients (New client…,
+  Suspend, Resume, Remove: applied, or proposed while the threshold needs
+  other owners), the realms and the invitations; a badge and a
+  notification when a proposal waits for this owner key. Built on
+  tom_secrets_core 0.5.2's owner client.
+
 ## 0.1.74
 
 - Vaults on a tsm server (tsm_next3): created in the New vault dialog ("On

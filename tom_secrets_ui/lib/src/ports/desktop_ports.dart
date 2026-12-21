@@ -15,7 +15,8 @@ import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter/widgets.dart' show BuildContext, Widget;
 import 'package:tom_basics/utilities.dart'
     show TomClipboardPort, TomProtectedClipboard;
-import 'package:tom_core_storage/settings.dart' show TomGatedSecretStore;
+import 'package:tom_core_storage/settings.dart'
+    show TomGatedSecretStore, TomSecretStore;
 import 'package:tom_credentials_ui/tom_credentials_ui.dart'
     show TomKeyFilePicker;
 import 'package:tom_host_ui/tom_host_ui.dart' show TomFlutterClipboardPort;
@@ -420,6 +421,7 @@ final class TomSecretsHost {
     this.serviceHosts,
     this.askServiceAtStart = false,
     this.alertState,
+    this.ownerKeychain,
   });
 
   /// A host with the service only, for tests and a host without desktop
@@ -484,6 +486,12 @@ final class TomSecretsHost {
   /// file, shared with `tsm alerts`), or null where this device computes
   /// no alerts (the phone): then Clients has no Alerts.
   final TomSecretsAlertState? alertState;
+
+  /// **[D]** The keychain the owner key of tsm servers is kept in (the
+  /// app's own item, beside its admin keys), or null where the host keeps
+  /// none (the phone, a test): the Servers screen then makes or imports no
+  /// key.
+  final Future<TomSecretStore?> Function()? ownerKeychain;
 
   /// Installs the service on its own, or null where the host has
   /// no install (the phone, a test).

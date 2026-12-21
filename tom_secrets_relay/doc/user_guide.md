@@ -1197,6 +1197,13 @@ make an invitation, alone.
    (`owner propose <request>` is the same as the request itself, said
    explicitly.) A proposal nobody signs is dropped after 7 days.
 
+An owner who uses the desktop app does the same on its **Servers** screen
+(the app's user guide, "Servers you own"): the owner key made or imported
+there (the file `owner keygen` wrote), the server pinned by its words, the
+proposals read and signed, a new client, a suspension or a removal
+proposed, the clients, realms and invitations read, and a notification
+when a proposal waits for that key.
+
 Changing the owner set is itself an owner request that needs the old
 threshold; it drops every waiting proposal:
 

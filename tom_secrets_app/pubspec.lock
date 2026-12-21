@@ -269,10 +269,10 @@ packages:
     dependency: transitive
     description:
       name: file_selector_android
-      sha256: d670cd0ce77a2e785b18d8b4d0a8d6a222d6a813ec9b7ddf2790a1b4fb6fa92c
+      sha256: "944cc90a64dff8198abf280d96efb79ef1ebc634a4f8b7f23ed6e3b1c26faded"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.2+11"
+    version: "0.5.2+13"
   file_selector_ios:
     dependency: transitive
     description:
@@ -1118,10 +1118,10 @@ packages:
     dependency: transitive
     description:
       name: tom_secrets_core
-      sha256: dc5cb98312e77872563363df8624bb77e608b847a1936beab58d1c8eab14d431
+      sha256: "7406862e4f77f525432bb8ae704a8b2968f8153dd524e16eee3e2885eb58362c"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.1"
+    version: "0.5.2"
   tom_secrets_desktop:
     dependency: "direct main"
     description:

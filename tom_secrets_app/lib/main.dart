@@ -287,6 +287,9 @@ Future<void> main(List<String> args) async {
       relays: relays,
       texts: desktopTexts,
     ),
+    // The owner key of tsm servers (protocol.md 6.26): in the app's own
+    // keychain item, beside its admin keys and the remote-admin link key.
+    ownerKeychain: serviceHost.keychainStore,
     // The alerts on unusual use (protocol.md 7.8): the state beside the
     // pin file, shared with tsm alerts.
     alertState: TomSecretsAlertState(

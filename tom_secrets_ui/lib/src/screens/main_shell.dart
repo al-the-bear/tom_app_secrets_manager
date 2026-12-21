@@ -26,6 +26,7 @@ import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 import '../ports/desktop_ports.dart';
 import '../state/entry_requests.dart';
 import '../state/approval_watch.dart';
+import '../state/owner_console.dart';
 import '../state/auto_type.dart';
 import '../state/autofill.dart';
 import '../state/health.dart';
@@ -47,6 +48,7 @@ import 'conflicts_view.dart';
 import 'import_view.dart';
 import 'keys_view.dart';
 import 'other_builds.dart';
+import 'owner_view.dart';
 import 'pairing_view.dart';
 import 'health_view.dart';
 import 'proposals_view.dart';
@@ -83,6 +85,10 @@ enum TomSecretsDestination {
 
   /// Pairing another device, the paired devices (part-sharing).
   pairing,
+
+  /// The tsm servers this device owns: the owner key, the proposals, the
+  /// clients, realms and invitations (protocol.md 6.26).
+  servers,
 
   /// The user's member key and the directory of members (part-sharing,
   /// phase C).
@@ -397,6 +403,7 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
     TomSecretsDestination.health => tomSecretsId('shell.rail.healthText'),
     TomSecretsDestination.keys => tomSecretsId('shell.rail.keysText'),
     TomSecretsDestination.pairing => tomSecretsId('shell.rail.pairingText'),
+    TomSecretsDestination.servers => tomSecretsId('shell.rail.serversText'),
     TomSecretsDestination.sharing => tomSecretsId('shell.rail.sharingText'),
     TomSecretsDestination.import => tomSecretsId('shell.rail.importText'),
     TomSecretsDestination.settings => tomSecretsId('shell.rail.settingsText'),
@@ -439,6 +446,8 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
         MediaQuery.sizeOf(context).width < tomSecretsNarrowWindowWidth;
     // New requests the paired servers published (the approval watch).
     final watched = context.watch<TomSecretsApprovalWatch?>()?.unseen ?? 0;
+    // Proposals waiting for this device's owner key on its servers.
+    final owner = context.watch<TomSecretsOwnerConsole>();
     final waitingPasskeys =
         context.watch<TomSecretsAutofill?>()?.waitingPasskeys.length ?? 0;
     final github = c.stores.values.where(
@@ -565,6 +574,16 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                                 Icons.devices_other_rounded,
                               ),
                               label: Text(rail[TomSecretsDestination.pairing]!),
+                            ),
+                            NavigationRailDestination(
+                              icon: Badge.count(
+                                key: const Key('tsm-servers-badge'),
+                                count: owner.waiting,
+                                isLabelVisible: owner.waiting > 0,
+                                child: const Icon(Icons.dns_outlined),
+                              ),
+                              selectedIcon: const Icon(Icons.dns_rounded),
+                              label: Text(rail[TomSecretsDestination.servers]!),
                             ),
                             NavigationRailDestination(
                               icon: Badge.count(
@@ -860,6 +879,7 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                         ),
                         TomSecretsDestination.pairing =>
                           TomSecretsPairingView(),
+                        TomSecretsDestination.servers => TomSecretsOwnerView(),
                         TomSecretsDestination.sharing =>
                           TomSecretsSharingView(),
                         TomSecretsDestination.import => TomSecretsImportView(),

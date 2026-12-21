@@ -24,6 +24,7 @@ const _destinations = [
   'Health',
   'Keys',
   'Pairing',
+  'Servers',
   'Sharing',
   'Import',
   'Settings',

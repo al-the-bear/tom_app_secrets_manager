@@ -20,6 +20,7 @@ It goes task by task; the labels in quotes are the ones the app shows.
 - [Exporting](#exporting)
 - [Keys](#keys)
 - [Pairing another device](#pairing-another-device)
+- [Servers you own](#servers-you-own)
 - [Sharing](#sharing)
 - [Conflicts](#conflicts)
 - [Proposals](#proposals)
@@ -695,7 +696,8 @@ The rail on the left holds the screens: **Vaults**, **Environments**,
 **Conflicts** (with the number of conflicted entries), **Clients** (with the
 number of approvals waiting), **Proposals** (with the number of logins
 proposed), **Health**, **Keys** (with the number of keys due),
-**Pairing**, **Sharing**, **Import**, **Settings** and **Status**.
+**Pairing**, **Servers** (with the number of proposals waiting for your
+owner key), **Sharing**, **Import**, **Settings** and **Status**.
 
 The top bar holds:
 
@@ -2302,6 +2304,54 @@ the machine itself, `tsm settings` does the same after asking for the
 master password. The dialog "Settings of *name*" lists each setting by
 its name, as `tsm settings` does, with the vaults its primary lists;
 "Write the settings" sends what changed.
+
+## Servers you own
+
+**Servers** is for the owner of a tsm server: the server that keeps vaults for
+its clients (the relay's operator guide, "The store: a tsm server"). An owner
+request (a new client, a suspension, a removal) is signed with an **owner
+key**. A server may have several owner keys and a threshold, for example 2 of
+{operator, client}: a change is applied once that many of them signed it, and
+waits as a **proposal** until then (at most 7 days). Reading the clients,
+realms, invitations and proposals needs one signature.
+
+**The owner key.** "Make an owner key" makes one on this device;
+"Import a key file…" takes the file `tom_secrets_relay owner keygen` wrote
+(pasted, or chosen with "Choose a file…"). The key is kept in the app's
+own keychain item, beside its admin keys, never in a file. Its fingerprint
+shows as eight words; "Copy the public key" copies the public key to give
+the server's operator, who adds it to the server's owner keys
+(`tom_secrets_relay owner keys set` there). "Forget the owner key" removes
+it from this device; keep a copy of the key file if you want it back.
+
+**A server.** Type its address (`https://tsm.example.org`) and press "Look
+it up": the app reads the server's identity key and shows its eight words
+with its owner keys ("2 of 2 owner keys sign a change"). Compare the words
+with those the operator shows (`tom_secrets_relay owner show`) and press
+"The words are the same: pin it", under a name of your choice. From then
+on the server must prove that identity key before the app sends anything:
+a server whose key changed, or that is not the one pinned, gets nothing.
+"Forget this server here" removes it from the app only.
+
+For the server chosen, the screen shows:
+
+- which owner key this device signs as, and how many sign a change;
+- **Proposals**: what each one does ("Create the client acme (Acme)"),
+  who proposed and signed it, how many signatures it still needs and
+  until when. **Sign** adds this owner key's signature; the signature
+  that reaches the threshold applies the change. **Decline** leaves it
+  unsigned and stops telling you of it; it expires unless the other
+  owners reach the threshold without you;
+- **Clients**, with their state, realms and bytes stored: "New client…"
+  (an id, a name, how many realms it may make), Suspend, Resume and
+  Remove. With several owner keys each change is proposed: "Proposed: it
+  waits for one more owner signature until …";
+- **Realms**, per client, with their storage, vaults, bytes and last
+  write, and **Invitations** with their state.
+
+While the app runs it reads its servers every minute. A proposal that
+waits for your signature puts a badge on **Servers**, and when the window
+is hidden a notification says how many wait and on which servers.
 
 ## Sharing
 

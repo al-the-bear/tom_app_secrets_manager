@@ -26,6 +26,7 @@ import 'screens/pin_fields.dart';
 import 'screens/main_shell.dart';
 import 'screens/service_choice_screen.dart';
 import 'state/approval_watch.dart';
+import 'state/owner_console.dart';
 import 'state/auto_type.dart';
 import 'state/autofill.dart';
 import 'state/first_run_model.dart';
@@ -172,6 +173,15 @@ class _TomSecretsAppState extends TomState<TomSecretsApp>
     window: widget.host.window,
     texts: _texts,
   );
+  // The owner of tsm servers: the owner key in the host's keychain, the
+  // proposals waiting for it polled and told (protocol.md 6.26).
+  late final TomSecretsOwnerConsole _owner = TomSecretsOwnerConsole(
+    keychain: widget.host.ownerKeychain ?? () async => null,
+    preferences: widget.host.preferences,
+    notifier: widget.host.notifier,
+    window: widget.host.window,
+    texts: _texts,
+  );
   // The alerts on unusual use, where this device computes them (7.8).
   late final TomSecretsUsageAlerts? _alerts = widget.host.alertState == null
       ? null
@@ -199,6 +209,7 @@ class _TomSecretsAppState extends TomState<TomSecretsApp>
     _bridge.start();
     _health.start();
     _watch.start();
+    unawaited(_owner.start());
     _alerts?.start();
     unawaited(_quickAccess.registerHotkeys());
     if (widget.connection == null) {
@@ -226,6 +237,7 @@ class _TomSecretsAppState extends TomState<TomSecretsApp>
     _bridge.dispose();
     _health.dispose();
     _watch.dispose();
+    _owner.dispose();
     _alerts?.dispose();
     _quickAccess.dispose();
     _ownBreachCheck?.close();
@@ -255,6 +267,7 @@ class _TomSecretsAppState extends TomState<TomSecretsApp>
       ChangeNotifierProvider.value(value: _health),
       ChangeNotifierProvider.value(value: _quickAccess),
       ChangeNotifierProvider<TomSecretsApprovalWatch?>.value(value: _watch),
+      ChangeNotifierProvider.value(value: _owner),
       // Null where this device computes no alerts (watched as nullable).
       ChangeNotifierProvider<TomSecretsUsageAlerts?>.value(value: _alerts),
       // Null where the host has no AutoFill (watched as nullable).

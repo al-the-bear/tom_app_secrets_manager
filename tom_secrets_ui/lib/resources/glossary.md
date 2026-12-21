@@ -73,3 +73,8 @@ in the OS integrations' own strings). A translation tool takes the files from
 | First run (the wizard) | Ersteinrichtung | Premier lancement | Primer inicio |
 | Sharing (the screen) | Teilen | Partage | Compartir |
 | Status (the screen) | Status | Statut | Situación |
+| owner key (of a tsm server) | Eigentümerschlüssel | clé de propriétaire | clave de propietario |
+| client (of a tsm server) | Mandant | client | cliente |
+| realm | Realm | domaine | dominio |
+| invitation | Einladung | invitation | invitación |
+| Servers (the screen) | Server | Serveurs | Servidores |
