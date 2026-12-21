@@ -159,6 +159,9 @@ Log and step names are paths relative to the folder that holds all three.
   a container, below.
 - `:object`: not part of `:all`: the tsm server's object storage against
   MinIO and its store on PostgreSQL, in containers, below.
+- `:gcs`: not part of `:all`: the tsm server's object storage with its
+  Google Cloud workload identity against a GCS emulator, in a container,
+  below.
 
 The packages are found, never listed: every directory with a `pubspec.yaml`
 (an npm package: a `package.json` with its `package-lock.json`; a Cargo
@@ -902,6 +905,29 @@ longer publishes `minio/minio` to pull. `MINIO_IMAGE`, `MC_IMAGE` and
 `POSTGRES_IMAGE` name other images when the script is started by hand. Without the variables the MinIO tests and the two-instance test are
 skipped and the store runs on SQLite, so `:test` passes on a machine
 without Docker.
+
+## The GCS check
+
+`./ci.sh :gcs` checks the tsm server's `object` storage with
+`credentials: gcp` against a GCS emulator, never against real cloud
+storage. A running Docker is needed. `tool/gcs_storage_check.sh` starts a
+throwaway fake-gcs-server container (`fsouza/fake-gcs-server`; `GCS_IMAGE`
+names another) on a loopback port and runs `tom_secrets_relay`'s
+`test/object_storage_test.dart` with `TSM_GCS_EMULATOR`; the tests make
+their buckets there and serve the workload's token from a metadata server
+of their own (`GCE_METADATA_HOST`):
+
+- a missing bucket stops the server's start with what to do; a bucket
+  without versioning is warned about;
+- a server stores and serves a vault with the token of its service account,
+  and nothing of the object storage's is kept in its secret store;
+- two instances on one bucket: of two creations of a vault, and of two
+  writes of it from the same head, only one wins.
+
+The emulator ignores a delete's generation condition and checks no token;
+`tom_core_server`'s tests check both against a fake of the JSON API. The
+container is removed at the end. Without the variable the GCS tests are
+skipped, so `:test` passes on a machine without Docker.
 
 ## The relay image
 

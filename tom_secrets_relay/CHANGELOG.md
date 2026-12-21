@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.19.0
+
+- `object` storage with a Google Cloud workload identity
+  (`storage.object.credentials: gcp`, protocol.md 6.24): the server's
+  realms in Cloud Storage through its JSON API with the OAuth access token
+  of the service account it runs as, from the metadata server; no key
+  kept; `endpoint` defaults to `https://storage.googleapis.com`. The
+  start-up checks are S3's (a missing bucket, a refused token or no token
+  stop the start; versioning off is a warning), and a vault's index is
+  written with `ifGenerationMatch`, so of two instances on one bucket only
+  one wins a write. Over `tom_core_server` 1.31.0's `TomGcsBlobStore`; the
+  server's bucket is a `TomBucketBlobStore`. Tested against
+  fake-gcs-server (`tom_secrets_build/ci.sh :gcs`, `TSM_GCS_EMULATOR`).
+
 ## 0.18.0
 
 - R4, a third-party tunnel in front of the server (protocol.md 6.22): the

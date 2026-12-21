@@ -43,6 +43,7 @@ const List<String> secretsCiStages = [
   'credential',
   'conformance-root',
   'object',
+  'gcs',
   'signing',
 ];
 
@@ -61,6 +62,7 @@ const Set<String> secretsCiStagesNotInAll = {
   'credential',
   'conformance-root',
   'object',
+  'gcs',
   'signing',
 };
 
@@ -253,10 +255,20 @@ const Map<String, String> secretsCiStageDescriptions = {
       'credentials refused at the start, the versioning warning, two '
       'clients apart by prefix, two server instances as processes of their '
       'own on one database and one bucket); needs a running Docker',
+  'gcs':
+      'the tsm server\'s object storage with credentials: gcp against a GCS '
+      'emulator (fake-gcs-server) in a throwaway container (not part of '
+      ':all; tool/gcs_storage_check.sh): tom_secrets_relay\'s '
+      'test/object_storage_test.dart with the workload\'s token from a '
+      'metadata server in the test (a missing bucket refused at the start, '
+      'the versioning warning, a vault stored with no key kept, two '
+      'instances on one bucket of which only one wins a write); needs a '
+      'running Docker',
   'all':
       'every stage above but :release, :macos-dist, :store, :deb, :mobile, '
       ':ios-store, '
-      ':relay, :system, :credential, :conformance-root and :object, in that '
+      ':relay, :system, :credential, :conformance-root, :object and :gcs, in '
+      'that '
       'order, '
       'continuing past a red',
 };
@@ -790,6 +802,8 @@ class SecretsCiStages {
         await _conformanceRoot(run);
       case 'object':
         await _objectStorage(run);
+      case 'gcs':
+        await _gcsStorage(run);
       case 'signing':
         await _signing(run);
       default:
@@ -994,6 +1008,19 @@ extension on SecretsCiStages {
     await run.step(stage, 'minio', 'object.minio.log', [
       CiCommand('bash', [
         p.join(workspace.buildPackageDir, 'tool', 'object_storage_check.sh'),
+        p.join(workspace.repoRoot, 'tom_secrets_relay'),
+      ], workingDirectory: workspace.buildPackageDir),
+    ]);
+  }
+
+  /// The tsm server's `object` storage with its Google Cloud workload
+  /// identity against a GCS emulator in a throwaway container (never real
+  /// cloud storage).
+  Future<void> _gcsStorage(CiRun run) async {
+    const stage = 'gcs';
+    await run.step(stage, 'emulator', 'gcs.emulator.log', [
+      CiCommand('bash', [
+        p.join(workspace.buildPackageDir, 'tool', 'gcs_storage_check.sh'),
         p.join(workspace.repoRoot, 'tom_secrets_relay'),
       ], workingDirectory: workspace.buildPackageDir),
     ]);

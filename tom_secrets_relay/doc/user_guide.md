@@ -935,15 +935,16 @@ writing.
 
 ## Vaults in object storage
 
-A tsm server in a cloud (S2, S3) or a client's MinIO (S4, S5) keeps its
-realms in **S3-compatible object storage**: the storage kind `object`.
-Amazon S3, Google Cloud Storage (through its XML API with HMAC keys) and
-MinIO work alike. The server gets one bucket of its own; each realm is a
+A tsm server in a cloud (S2, S3) or a client's MinIO (S4, S5) keeps its realms
+in **object storage**: the storage kind `object`. Amazon S3 and MinIO (through
+the S3 API) and Google Cloud Storage (through its own JSON API with the
+server's workload identity, or through its S3-compatible XML API with HMAC
+keys) work alike. The server gets one bucket of its own; each realm is a
 prefix in it, `clients/<client>/realms/<realm>/`, holding the blobs
 (`blobs/<sha256>`) and one index per vault (`index/<vault>.json`, its kept
-versions). The bucket holds ciphertext and records only (hashes, sizes,
-ids and times); the server's keys stay in its storage directory, its realm
-table and secret store in its database.
+versions). The bucket holds ciphertext and records only (hashes, sizes, ids
+and times); the server's keys stay in its storage directory, its realm table
+and secret store in its database.
 
 **Configure it** in `relay.yaml`:
 
@@ -954,7 +955,7 @@ storage:
     bucket: tsm-acme-server       # one bucket per server
     region: eu-central-1          # "auto" for Google Cloud Storage; default us-east-1
     pathStyle: true               # <endpoint>/<bucket>/<key>; false: <bucket>.<host>
-    credentials: keys             # keys (default) or role
+    credentials: keys             # keys (default), role or gcp
 ```
 
 With `credentials: keys` the access keys are kept in the server's secret
@@ -970,8 +971,23 @@ TSM_OBJECT_ACCESS_KEY_ID=... TSM_OBJECT_SECRET_ACCESS_KEY=... \
 (`--access-key-id-env <VAR>` and `--secret-env <VAR>` name other variables;
 the server reads them at its next start.) With `credentials: role` the
 server uses the AWS role it runs under, an ECS task's or an EC2 instance's,
-and keeps no key. A GCP workload identity is not supported yet: in Google
-Cloud, give the server an HMAC key of a service account and use `keys`.
+and keeps no key. With `credentials: gcp` the server uses the Google Cloud
+service account it runs as (a Compute Engine instance's, a GKE workload
+identity's, a Cloud Run service's) and keeps no key either: it asks the
+metadata server for an OAuth access token (cached until a minute before it
+expires) and speaks Cloud Storage's JSON API with it; `endpoint` defaults
+to `https://storage.googleapis.com`, `region` and `pathStyle` are not used:
+
+```yaml
+storage:
+  object:
+    bucket: tsm-acme-server
+    credentials: gcp
+```
+
+Outside Google Cloud there is no metadata server, and the start stops
+with "no credentials" (`GCE_METADATA_HOST` names another metadata server,
+which only a test needs).
 
 A client's policy allows the kind (`storageKinds=local,object`), and its
 admins create `object` realms (`tsm invite --storage object` for the first
@@ -1021,9 +1037,11 @@ its IAM user):
 ```
 
 (A `NotPrincipal` deny also shuts out the account's administrators' own
-roles; keep a break-glass role in it if you need one.) On Google Cloud,
-uniform bucket-level access with the server's service account as the only
-member:
+roles; keep a break-glass role in it if you need one.)
+
+**On Google Cloud**, with `credentials: gcp`: uniform bucket-level access,
+versioning on, and the server's service account as the only member, bound
+on the bucket, with no HMAC key:
 
 ```text
 gcloud storage buckets create gs://tsm-acme-server --uniform-bucket-level-access
@@ -1031,10 +1049,28 @@ gcloud storage buckets update gs://tsm-acme-server --versioning
 gcloud storage buckets add-iam-policy-binding gs://tsm-acme-server \
     --member=serviceAccount:tsm-server@acme-demo.iam.gserviceaccount.com \
     --role=roles/storage.objectUser
-gcloud storage hmac create tsm-server@acme-demo.iam.gserviceaccount.com
+gcloud storage buckets add-iam-policy-binding gs://tsm-acme-server \
+    --member=serviceAccount:tsm-server@acme-demo.iam.gserviceaccount.com \
+    --role=roles/storage.legacyBucketReader
 ```
 
-and no other member bound on the bucket or inherited from the project.
+`roles/storage.objectUser` covers the objects (read, write, list, delete);
+`roles/storage.legacyBucketReader` lets the server read the bucket's
+versioning setting at its start (without it the start warns that the
+versioning is unknown). Run the server as that service account: on Compute
+Engine the instance's service account (with the `cloud-platform` scope),
+on GKE a Kubernetes service account bound to it through Workload Identity
+Federation, on Cloud Run the service's identity. Bind no other member on
+the bucket and inherit none from the project. Through the XML API instead
+(`credentials: keys`, `endpoint: https://storage.googleapis.com`,
+`region: auto`), the same binding plus an HMAC key of that service account
+(`gcloud storage hmac create ...`), kept with `storage object-keys`.
+
+The start-up checks are the same: a missing bucket, a token the bucket
+refuses (the binding is missing) and a store that ignores conditional
+writes stop the start; versioning off is a warning. Of two instances on
+one bucket only one wins a vault's write: the index is written with
+`ifGenerationMatch`, the generation the instance read.
 
 **MinIO on the premises** (S4, S5): a user of its own for the server with a
 policy on its bucket only, and versioning on:

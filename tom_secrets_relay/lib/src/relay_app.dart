@@ -234,8 +234,11 @@ final class TomSecretsRelayApp {
         '${store.tenancy.clients.length} clients, '
         '${store.tenancy.realms.length} realms',
       );
-      if (store.objectStore case final o?) {
-        tomLog.info('store: object storage ${o.bucket} at ${o.endpoint}');
+      if ((store.objectStore, store.config.object) case (final o?, final c?)) {
+        tomLog.info(
+          'store: object storage ${o.bucket} at ${c.endpoint} '
+          '(credentials: ${c.credentials.name})',
+        );
       }
     }
     TomRelayTunnelHost? tunnel;

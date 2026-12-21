@@ -8,8 +8,13 @@
 /// `tsm-ci` versioned and `tsm-ci-plain` not): a missing bucket and wrong
 /// credentials stop the start with what to do, a bucket without versioning
 /// is warned about, two clients' realms are kept apart by their prefixes,
-/// and two server instances on one bucket cannot both win a write. Never
-/// real cloud storage; demo data only.
+/// and two server instances on one bucket cannot both win a write. With
+/// `credentials: gcp`, against a GCS emulator (`ci.sh :gcs` starts
+/// fake-gcs-server and names it in `TSM_GCS_EMULATOR`) and a fake metadata
+/// server in the test: the server's token comes from the metadata server,
+/// no key is kept, a vault is stored and fetched, and of two instances
+/// writing one vault from one head only one wins. Never real cloud storage;
+/// demo data only.
 library;
 
 import 'dart:convert';
@@ -17,11 +22,14 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:tom_core_cloud_credentials/tom_core_cloud_credentials.dart'
     show TomAwsCredentials;
-import 'package:tom_core_server/tom_core_server.dart' show TomS3BlobStore;
+import 'package:tom_core_server/tom_core_server.dart'
+    show TomGcsBlobStore, TomS3BlobStore;
 import 'package:tom_secrets_age/tom_secrets_age.dart';
 import 'package:tom_secrets_relay/tom_secrets_relay.dart';
 
@@ -41,6 +49,100 @@ final String _accessKey = _env['TSM_MINIO_ACCESS_KEY'] ?? '';
 final String _secretKey = _env['TSM_MINIO_SECRET_KEY'] ?? '';
 const _versioned = 'tsm-ci';
 const _plain = 'tsm-ci-plain';
+final String? _gcsEmulator = _env['TSM_GCS_EMULATOR'];
+
+/// A metadata server in the test, handing out [token] for the default
+/// service account as Google Cloud's does; counts the tokens it gave.
+final class _FakeMetadata {
+  _FakeMetadata._(this._server);
+
+  static Future<_FakeMetadata> start() async =>
+      _FakeMetadata._(await HttpServer.bind(InternetAddress.loopbackIPv4, 0))
+        .._serve();
+
+  final HttpServer _server;
+  static const token = 'demo-workload-token';
+  int issued = 0;
+
+  void _serve() {
+    _server.listen((request) async {
+      final ok =
+          request.headers.value('metadata-flavor') == 'Google' &&
+          request.uri.path ==
+              '/computeMetadata/v1/instance/service-accounts/default/token';
+      if (ok) issued++;
+      request.response
+        ..statusCode = ok ? 200 : 404
+        ..headers.contentType = ContentType.json
+        ..write(
+          ok
+              ? jsonEncode({
+                  'access_token': token,
+                  'expires_in': 3599,
+                  'token_type': 'Bearer',
+                })
+              : '{}',
+        );
+      await request.response.close();
+    });
+  }
+
+  /// The environment a server in Google Cloud would see.
+  Map<String, String> get environment => {
+    'GCE_METADATA_HOST': '127.0.0.1:${_server.port}',
+  };
+
+  Future<void> close() => _server.close(force: true);
+}
+
+/// A new bucket at the GCS emulator, versioned or not.
+Future<String> _gcsBucket({bool versioned = true}) async {
+  final name = _unique('tsm-gcs');
+  final r = await http.post(
+    Uri.parse('$_gcsEmulator/storage/v1/b?project=demo'),
+    headers: {'content-type': 'application/json'},
+    body: jsonEncode({
+      'name': name,
+      'versioning': {'enabled': versioned},
+    }),
+  );
+  if (r.statusCode != 200) throw StateError('no bucket: ${r.body}');
+  return name;
+}
+
+TomSecretsObjectStorageConfig _gcs(String bucket) =>
+    TomSecretsObjectStorageConfig(
+      endpoint: Uri.parse(_gcsEmulator!),
+      bucket: bucket,
+      credentials: TomSecretsObjectCredentials.gcp,
+    );
+
+/// An empty secret store (nothing kept) and how to close it.
+Future<(TomSecretsServerSecretStore, Future<void> Function())>
+_emptySecrets() async {
+  final dir = await _emptyStorage();
+  final keys = await TomSecretsServerKeys.load(
+    p.join(dir.path, 'store', 'keys'),
+  );
+  final database = await TomSecretsStoreDatabase.open(
+    const {},
+    p.join(dir.path, 'store'),
+  );
+  return (
+    TomSecretsServerSecretStore.of(keys, database),
+    () async {
+      await database.close();
+      keys.dispose();
+      await dir.delete(recursive: true);
+    },
+  );
+}
+
+/// A storage directory with nothing kept in its secret store.
+Future<Directory> _emptyStorage() async {
+  RelayHarness.initialise();
+  return Directory.systemTemp.createTemp('tom_secrets_relay_gcs');
+}
 
 TomSecretsObjectStorageConfig _object(String bucket) =>
     TomSecretsObjectStorageConfig(
@@ -103,11 +205,13 @@ final class _Instance {
 
   static Future<_Instance> start(
     Directory storage,
-    TomSecretsObjectStorageConfig object,
-  ) async {
+    TomSecretsObjectStorageConfig object, {
+    Map<String, String>? environment,
+  }) async {
     final relay = await RelayHarness.start(
       _relay,
       storage: storage,
+      environment: environment,
       store: TomSecretsStoreConfig(
         object: object,
       ).withDatabase(_databaseOf(storage)),
@@ -373,6 +477,77 @@ void main() {
       expect(role.pathStyle, isFalse);
       expect(role.credentials, TomSecretsObjectCredentials.role);
       expect(TomSecretsStoreConfig.fromMaps().object, isNull);
+      final gcp = TomSecretsObjectStorageConfig.fromMap({
+        'bucket': 'tsm-demo',
+        'credentials': 'gcp',
+      })!;
+      expect(gcp.credentials, TomSecretsObjectCredentials.gcp);
+      expect('${gcp.endpoint}', TomGcsBlobStore.defaultEndpoint);
+    });
+
+    test('with gcp, the token comes from the metadata server; refused '
+        'credentials and no token stop the start and say so', () async {
+      final asked = <String>[];
+      Future<http.Response> answer(int status) async => http.Response(
+        jsonEncode({
+          'error': {'code': status, 'message': 'demo'},
+        }),
+        status,
+      );
+      final client = MockClient((r) async {
+        asked.add('${r.url.host}${r.url.path}');
+        if (r.url.path.startsWith('/computeMetadata/')) {
+          return http.Response(
+            jsonEncode({'access_token': 'demo', 'expires_in': 3599}),
+            200,
+          );
+        }
+        expect(r.headers['authorization'], 'Bearer demo');
+        return answer(403);
+      });
+      final config = TomSecretsObjectStorageConfig.fromMap({
+        'bucket': 'tsm-demo',
+        'credentials': 'gcp',
+      })!;
+      final (secrets, closeSecrets) = await _emptySecrets();
+      addTearDown(closeSecrets);
+      await expectLater(
+        tomSecretsOpenObjectStore(
+          config,
+          secrets,
+          environment: const {},
+          client: client,
+        ),
+        throwsA(
+          isA<TomSecretsObjectStorageException>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('credentials are refused'), contains('IAM')),
+          ),
+        ),
+      );
+      expect(asked.first, contains('metadata.google.internal'));
+      final offline = MockClient((r) async {
+        if (r.url.path.startsWith('/computeMetadata/')) {
+          throw const SocketException('no metadata server');
+        }
+        return answer(200);
+      });
+      await expectLater(
+        tomSecretsOpenObjectStore(
+          config,
+          secrets,
+          environment: const {},
+          client: offline,
+        ),
+        throwsA(
+          isA<TomSecretsObjectStorageException>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('no credentials'), contains('gcp')),
+          ),
+        ),
+      );
     });
 
     test('are refused when the endpoint, bucket or credentials are wrong', () {
@@ -390,7 +565,7 @@ void main() {
           <String, Object?>{
             'endpoint': 'https://x.example',
             'bucket': 'tsm-demo',
-            'credentials': 'gcp',
+            'credentials': 'hmac',
           },
           'storage.object.credentials',
         ),
@@ -812,6 +987,182 @@ void main() {
         },
         timeout: const Timeout(Duration(minutes: 8)),
       );
+    },
+  );
+
+  group(
+    'against a GCS emulator, with the workload identity',
+    skip: _gcsEmulator == null
+        ? 'TSM_GCS_EMULATOR is not set (tom_secrets_build/ci.sh :gcs)'
+        : null,
+    () {
+      late _FakeMetadata metadata;
+      setUp(() async => metadata = await _FakeMetadata.start());
+      tearDown(() => metadata.close());
+
+      test('a missing bucket stops the start and says so', () async {
+        final dir = await _emptyStorage();
+        try {
+          await expectLater(
+            RelayHarness.start(
+              _relay,
+              storage: dir,
+              environment: metadata.environment,
+              store: TomSecretsStoreConfig(object: _gcs('tsm-gcs-missing')),
+            ),
+            throwsA(
+              isA<TomSecretsObjectStorageException>().having(
+                (e) => e.message,
+                'message',
+                contains('does not exist'),
+              ),
+            ),
+          );
+        } finally {
+          await dir.delete(recursive: true);
+        }
+      });
+
+      test('a bucket without versioning is warned about', () async {
+        final (secrets, closeSecrets) = await _emptySecrets();
+        addTearDown(closeSecrets);
+        final warnings = <String>[];
+        final plain = await tomSecretsOpenObjectStore(
+          _gcs(await _gcsBucket(versioned: false)),
+          secrets,
+          environment: metadata.environment,
+          warn: warnings.add,
+        );
+        await plain.close();
+        expect(warnings.single, contains('versioning is off'));
+        warnings.clear();
+        final versioned = await tomSecretsOpenObjectStore(
+          _gcs(await _gcsBucket()),
+          secrets,
+          environment: metadata.environment,
+          warn: warnings.add,
+        );
+        await versioned.close();
+        expect(warnings, isEmpty);
+      });
+
+      test('a server stores a vault with the token of its service account, '
+          'no key kept', () async {
+        final bucket = await _gcsBucket();
+        final dir = await _emptyStorage();
+        final s = await _Instance.start(
+          dir,
+          _gcs(bucket),
+          environment: metadata.environment,
+        );
+        var stopped = false;
+        try {
+          expect(metadata.issued, greaterThan(0));
+          final client = _unique('acme');
+          final admin = await _key(5);
+          await s.client(client, admin);
+          final session = await s.open(admin, 'admin', client, 'main');
+          final v1 = utf8.encode('gcs demo vault v1');
+          expect(
+            (await s.write(
+              admin,
+              'admin',
+              session,
+              client,
+              'main',
+              'primary.kdbx',
+              1,
+              v1,
+            )).json['op'],
+            'store.written',
+          );
+          final id = tomSecretsBlobId(v1);
+          expect(await s.fetch(session, client, 'main', id), v1);
+          final direct = TomGcsBlobStore(
+            bucket: bucket,
+            endpoint: Uri.parse(_gcsEmulator!),
+            accessToken: () async => 'emulator',
+          );
+          addTearDown(direct.close);
+          expect((await direct.listKeys(_segment(client, 'main')))..sort(), [
+            '${tomSecretsObjectRealmPrefix(client, 'main')}blobs/$id',
+            '${tomSecretsObjectRealmPrefix(client, 'main')}index/primary.kdbx.json',
+          ]);
+          // Nothing of the object storage's is kept in the secret store.
+          final keys = await TomSecretsServerKeys.load(
+            p.join(dir.path, 'store', 'keys'),
+          );
+          stopped = true;
+          await s.relay.stop(keepStorage: true);
+          final database = await TomSecretsStoreDatabase.open(
+            const {},
+            p.join(dir.path, 'store'),
+          );
+          try {
+            final secrets = TomSecretsServerSecretStore.of(keys, database);
+            expect(await secrets.read(tomSecretsObjectAccessKeyHandle), isNull);
+            expect(await secrets.read(tomSecretsObjectSecretKeyHandle), isNull);
+          } finally {
+            await database.close();
+            keys.dispose();
+          }
+        } finally {
+          if (!stopped) await s.relay.stop(keepStorage: true);
+          if (dir.existsSync()) await dir.delete(recursive: true);
+        }
+      });
+
+      test('of two instances writing one vault from one head, only one '
+          'wins', () async {
+        final bucket = await _gcsBucket();
+        final (secrets, closeSecrets) = await _emptySecrets();
+        addTearDown(closeSecrets);
+        final client = _unique('bravo');
+        Future<TomSecretsObjectRealmStorage> instance() async =>
+            TomSecretsObjectRealmStorage(
+              await tomSecretsOpenObjectStore(
+                _gcs(bucket),
+                secrets,
+                environment: metadata.environment,
+              ),
+              client,
+              'main',
+            );
+        final r1 = await instance();
+        final r2 = await instance();
+        addTearDown(r1.store.close);
+        addTearDown(r2.store.close);
+        TomSecretsVaultIndex next(TomSecretsVaultIndex? i, List<int> b) =>
+            TomSecretsVaultIndex('primary.kdbx', [
+              {'blob': tomSecretsBlobId(b), 'size': b.length, 'version': '1'},
+              ...?i?.versions,
+            ]);
+        // Both create the vault.
+        final x = utf8.encode('x');
+        final y = utf8.encode('y');
+        final n1 = await r1.index('primary.kdbx');
+        final n2 = await r2.index('primary.kdbx');
+        await r1.write(next(n1, x), Uint8List.fromList(x), 2);
+        await expectLater(
+          r2.write(next(n2, y), Uint8List.fromList(y), 2),
+          throwsA(isA<TomSecretsRealmWriteConflict>()),
+        );
+        // Both write the next version from the same head.
+        final i1 = await r1.index('primary.kdbx');
+        final i2 = await r2.index('primary.kdbx');
+        final z = utf8.encode('z');
+        final w = utf8.encode('w');
+        await r2.write(next(i2, z), Uint8List.fromList(z), 2);
+        await expectLater(
+          r1.write(next(i1, w), Uint8List.fromList(w), 2),
+          throwsA(isA<TomSecretsRealmWriteConflict>()),
+        );
+        expect(
+          (await r1.index('primary.kdbx'))!.head!['blob'],
+          tomSecretsBlobId(z),
+        );
+        await r1.store.deletePrefix('clients/$client');
+      });
     },
   );
 }

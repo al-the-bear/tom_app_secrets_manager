@@ -18,7 +18,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:path/path.dart' as p;
 import 'package:tom_core_server/tom_core_server.dart'
-    show TomAuditAction, TomAuditOutcome, TomS3BlobStore, tomLog;
+    show TomAuditAction, TomAuditOutcome, TomBucketBlobStore, tomLog;
 import 'package:tom_core_storage/tom_core_storage.dart' show TomStorage;
 import 'package:tom_pqc/tom_pqc.dart' show MlKem768X25519;
 import 'package:tom_crypto/tom_crypto.dart' show tomConstantTimeBytesEquals;
@@ -377,7 +377,7 @@ final class TomSecretsStoreService {
     final object = config.object;
     // A bucket that is missing or refuses the credentials stops the start
     // with what to do (TomSecretsObjectStorageException).
-    final TomS3BlobStore? objectStore;
+    final TomBucketBlobStore? objectStore;
     try {
       objectStore = object == null
           ? null
@@ -463,7 +463,7 @@ final class TomSecretsStoreService {
 
   /// **[D]** The server's bucket for `object` realms (protocol.md 6.24), or
   /// null without `storage.object`.
-  final TomS3BlobStore? objectStore;
+  final TomBucketBlobStore? objectStore;
 
   /// **[D]** The owner requests waiting for signatures (K3, protocol.md
   /// 6.26).

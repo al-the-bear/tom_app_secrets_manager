@@ -4,7 +4,7 @@ description: >-
   application carrying pairing rendezvous, approval links and mailboxes of
   age packages between devices, seeing only ciphertext. License: BSD-3-Clause.
 publish_to: none
-version: 0.18.0
+version: 0.19.0
 repository: https://github.com/al-the-bear/tom_app_secrets_manager
 
 environment:
@@ -16,7 +16,7 @@ executables:
 dependencies:
   # The server: endpoints and WebSocket endpoints, the configuration, the
   # rate limiter, the blob store, the scheduler (with tom_core_kernel).
-  tom_core_server: ^1.29.0
+  tom_core_server: ^1.31.0
   # [D] The store's tenancy in a SQLite file by default (protocol.md 6.24):
   # the driver carries SQLite through its build hook (`dart build cli`).
   tom_core_datasource_sqlite: ^0.1.0

@@ -13,8 +13,9 @@ member key) and its check of a server's signed tunnel registration.
 **[D]** It is also the **tsm server**, a store that keeps vaults for
 clients (protocol.md 6.16 to 6.18): clients with policies, realms with
 their own storage (`local`, `github`, `path`, or `object`: an
-S3-compatible bucket, several server instances on one bucket, protocol.md
-6.24), devices authenticated by a
+S3-compatible bucket or Google Cloud Storage with the server's workload
+identity, several server instances on one bucket, protocol.md 6.24),
+devices authenticated by a
 signed challenge against the device lists the clients' admins sign, and
 an owner key that alone administers clients, or several owner keys
 with a threshold, the server's keys optionally wrapped by a cloud KMS
@@ -190,7 +191,8 @@ the proxy's requests arrive from inside the container instead.
   mailboxes and read there with their keys. The store runs on SQLite;
   `tom_secrets_build/ci.sh :object` runs the store tests on PostgreSQL and
   the object storage against MinIO, two server instances as processes of
-  their own on one database and one bucket.
+  their own on one database and one bucket; `ci.sh :gcs` the object
+  storage with `credentials: gcp` against a GCS emulator.
 
 ## Licence
 

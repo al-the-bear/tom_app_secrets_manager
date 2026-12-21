@@ -2,17 +2,20 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// **[D]** The `object` storage kind (protocol.md 6.24): a tsm server's
-/// realms in S3-compatible object storage — Amazon S3, Google Cloud
-/// Storage through its XML API with HMAC keys, MinIO on premises — one
-/// bucket per server, each realm under `clients/<client>/realms/<realm>/`
+/// realms in object storage — Amazon S3 and MinIO on premises through the
+/// S3 API, Google Cloud Storage through its own JSON API with the server's
+/// workload identity (or through the S3 API with HMAC keys) — one bucket per
+/// server, each realm under `clients/<client>/realms/<realm>/`
 /// (`blobs/<sha256>`, `index/<vault>.json`).
 ///
-/// A vault's index is written with a conditional request (`If-Match` on the
-/// index read, `If-None-Match: *` for a new vault), so of two server
-/// instances writing the same vault from the same head only one wins; the
-/// other answers `stale_base`. Requests are signed with SigV4, with the
-/// access keys kept in the server's secret store or the credentials of the
-/// AWS role the server runs under.
+/// A vault's index is written with a conditional request (on S3 `If-Match`
+/// on the index read, `If-None-Match: *` for a new vault; on Cloud Storage
+/// `ifGenerationMatch`), so of two server instances writing the same vault
+/// from the same head only one wins; the other answers `stale_base`. S3
+/// requests are signed with SigV4, with the access keys kept in the server's
+/// secret store or the credentials of the AWS role the server runs under;
+/// Cloud Storage requests carry the OAuth token of the service account the
+/// server runs as, from the metadata server, with no key kept.
 library;
 
 import 'dart:convert';
@@ -22,9 +25,18 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:tom_core_cloud_credentials/tom_core_cloud_credentials.dart'
-    show TomAwsCredentials, TomAwsRoleCredentials;
+    show
+        TomAwsCredentials,
+        TomAwsRoleCredentials,
+        TomCloudCredentialException,
+        TomGoogleMetadataCredential;
 import 'package:tom_core_server/tom_core_server.dart'
-    show TomBlobStore, TomS3BlobStore, TomStorageException;
+    show
+        TomBlobStore,
+        TomBucketBlobStore,
+        TomGcsBlobStore,
+        TomS3BlobStore,
+        TomStorageException;
 
 import '../config.dart' show TomSecretsRelayConfigException;
 import 'realm_storage.dart';
@@ -45,6 +57,12 @@ enum TomSecretsObjectCredentials {
   /// The AWS role the server runs under: an ECS task's or an EC2
   /// instance's.
   role,
+
+  /// The Google Cloud service account the server runs as (a Compute Engine
+  /// instance's, a GKE workload identity's, a Cloud Run service's): Cloud
+  /// Storage's JSON API with the metadata server's OAuth token, no key
+  /// kept.
+  gcp,
 }
 
 /// The `storage.object` settings.
@@ -72,7 +90,22 @@ final class TomSecretsObjectStorageConfig {
       return v;
     }
 
-    final endpoint = Uri.tryParse(required('endpoint'));
+    final credentials = m['credentials']?.toString() ?? 'keys';
+    final kind = TomSecretsObjectCredentials.values
+        .where((k) => k.name == credentials)
+        .firstOrNull;
+    if (kind == null) {
+      throw TomSecretsRelayConfigException(
+        'storage.object.credentials',
+        'keys, role or gcp is expected, not "$credentials"',
+      );
+    }
+    final endpoint = Uri.tryParse(
+      kind == TomSecretsObjectCredentials.gcp &&
+              (m['endpoint']?.toString() ?? '').isEmpty
+          ? TomGcsBlobStore.defaultEndpoint
+          : required('endpoint'),
+    );
     if (endpoint == null ||
         !(endpoint.isScheme('https') || endpoint.isScheme('http')) ||
         endpoint.host.isEmpty) {
@@ -99,16 +132,6 @@ final class TomSecretsObjectStorageConfig {
         'true or false is expected',
       );
     }
-    final credentials = m['credentials']?.toString() ?? 'keys';
-    final kind = TomSecretsObjectCredentials.values
-        .where((k) => k.name == credentials)
-        .firstOrNull;
-    if (kind == null) {
-      throw TomSecretsRelayConfigException(
-        'storage.object.credentials',
-        'keys or role is expected, not "$credentials"',
-      );
-    }
     return TomSecretsObjectStorageConfig(
       endpoint: endpoint,
       bucket: bucket,
@@ -118,17 +141,19 @@ final class TomSecretsObjectStorageConfig {
     );
   }
 
-  /// The service root, without the bucket.
+  /// The service root, without the bucket (with `gcp`
+  /// `https://storage.googleapis.com` unless set).
   final Uri endpoint;
 
   /// The server's bucket.
   final String bucket;
 
-  /// The region the signatures name (`auto` for Google Cloud Storage).
+  /// The region the signatures name (`auto` for Google Cloud Storage
+  /// through its S3 API); not used with `gcp`.
   final String region;
 
   /// `<endpoint>/<bucket>/<key>` (MinIO, most self-hosted stores) rather
-  /// than `<bucket>.<endpoint host>/<key>`.
+  /// than `<bucket>.<endpoint host>/<key>`; not used with `gcp`.
   final bool pathStyle;
 
   /// Where the credentials come from.
@@ -149,18 +174,20 @@ final class TomSecretsObjectStorageException implements Exception {
 }
 
 /// The server's object store for [config]: its credentials read from
-/// [secrets] (or the AWS role, [environment] naming a container endpoint),
-/// the bucket checked (a missing bucket or refused credentials throw
+/// [secrets] (or the AWS role, [environment] naming a container endpoint;
+/// or the Google Cloud service account, [environment] naming a metadata
+/// server in `GCE_METADATA_HOST`), the bucket checked (a missing bucket,
+/// refused credentials or no token throw
 /// [TomSecretsObjectStorageException]), and [warn] told when the bucket
 /// keeps no versions.
-Future<TomS3BlobStore> tomSecretsOpenObjectStore(
+Future<TomBucketBlobStore> tomSecretsOpenObjectStore(
   TomSecretsObjectStorageConfig config,
   TomSecretsServerSecretStore secrets, {
   Map<String, String>? environment,
   http.Client? client,
   void Function(String warning)? warn,
 }) async {
-  final TomS3BlobStore store;
+  final TomBucketBlobStore store;
   switch (config.credentials) {
     case TomSecretsObjectCredentials.keys:
       final id = await secrets.read(tomSecretsObjectAccessKeyHandle);
@@ -196,21 +223,38 @@ Future<TomS3BlobStore> tomSecretsOpenObjectStore(
         credentialsSource: role.source,
         client: client,
       );
+    case TomSecretsObjectCredentials.gcp:
+      final account = TomGoogleMetadataCredential(
+        environment: environment ?? Platform.environment,
+        httpClient: client,
+      );
+      store = TomGcsBlobStore(
+        endpoint: config.endpoint,
+        bucket: config.bucket,
+        accessToken: account.token,
+        client: client,
+      );
   }
   final where = '${config.bucket} at ${config.endpoint}';
   try {
     await store.checkBucket();
   } on TomStorageException catch (e) {
     await store.close();
-    throw TomSecretsObjectStorageException(switch (e.key) {
-      'storage.s3.no_such_bucket' =>
-        'the bucket $where does not exist: create it (one bucket per '
-            'server, versioning on)',
-      'storage.s3.access_denied' =>
-        'the credentials are refused for $where: check the access keys or '
-            'the role\'s bucket policy',
-      _ => '$where cannot be reached: ${e.defaultUserMessage}',
-    });
+    throw TomSecretsObjectStorageException(
+      TomBucketBlobStore.isNoSuchBucket(e)
+          ? 'the bucket $where does not exist: create it (one bucket per '
+                'server, versioning on)'
+          : TomBucketBlobStore.isAccessDenied(e)
+          ? 'the credentials are refused for $where: check '
+                '${config.credentials == TomSecretsObjectCredentials.gcp ? 'the bucket\'s IAM binding of the service account (roles/storage.objectAdmin)' : 'the access keys or the role\'s bucket policy'}'
+          : '$where cannot be reached: ${e.defaultUserMessage}',
+    );
+  } on TomCloudCredentialException catch (e) {
+    await store.close();
+    throw TomSecretsObjectStorageException(
+      'no credentials for $where: ${e.defaultUserMessage} (credentials: '
+      '${config.credentials.name})',
+    );
   } on Object catch (e) {
     await store.close();
     throw TomSecretsObjectStorageException('$where cannot be reached: $e');
@@ -229,10 +273,14 @@ Future<TomS3BlobStore> tomSecretsOpenObjectStore(
   return store;
 }
 
-/// Writes a probe object twice with `If-None-Match: *`: a store that takes
+/// Writes a probe object twice, the second only if none is there (S3's
+/// `If-None-Match: *`, Cloud Storage's `ifGenerationMatch=0`): a store that takes
 /// the second write ignores the condition, and two server instances could
 /// then both win a vault's write, so the start is refused.
-Future<void> _checkConditionalWrites(TomS3BlobStore store, String where) async {
+Future<void> _checkConditionalWrites(
+  TomBucketBlobStore store,
+  String where,
+) async {
   final r = Random.secure();
   final key =
       'server/conditional-probe-'
@@ -247,7 +295,7 @@ Future<void> _checkConditionalWrites(TomS3BlobStore store, String where) async {
     }
     await store.close();
     throw TomSecretsObjectStorageException(
-      '$where ignores conditional writes (If-None-Match): two server '
+      '$where ignores conditional writes: two server '
       'instances could both win a write. Use a store that honours them '
       '(Amazon S3, MinIO, Google Cloud Storage).',
     );
@@ -279,14 +327,15 @@ final class TomSecretsObjectRealmStorage extends TomSecretsRealmStorage {
        _clock = clock ?? DateTime.now;
 
   /// The server's bucket.
-  final TomS3BlobStore store;
+  final TomBucketBlobStore store;
 
   /// `clients/<client>/realms/<realm>/`.
   final String prefix;
 
   final DateTime Function() _clock;
 
-  /// The `ETag` of each index this instance read (null: read as absent), the
+  /// The version (S3's `ETag`, Cloud Storage's generation) of each index
+  /// this instance read (null: read as absent), the
   /// precondition of its write.
   final Map<String, String?> _read = {};
 
