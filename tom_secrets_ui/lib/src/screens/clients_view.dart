@@ -1183,6 +1183,13 @@ class _AuditState extends TomState<_AuditTab> {
   String? _device;
   List<TomSecretsAuditHost> _devices = const [];
 
+  /// **[D]** The tsm server realms whose audit this device keeps as a
+  /// client admin (protocol.md 6.17); one is shown as [_device]
+  /// `store:<realm>`.
+  List<TomSecretsStoreAuditRealm> _stores = const [];
+
+  static const String _storePrefix = 'store:';
+
   /// What the last "Verify the audit of" found: a text of the screen, or
   /// the service's refusal ([_verifyFailure]).
   TomSecretsTextRef? _verified;
@@ -1214,9 +1221,19 @@ class _AuditState extends TomState<_AuditTab> {
       } on TomSecretsAdminException {
         devices = const [];
       }
+      final stores = await api.storeAudits();
       final device = _device;
       final records = device == null
           ? await api.audit(from: now.subtract(_period), to: now, ref: ref)
+          : device.startsWith(_storePrefix)
+          ? [
+              for (final r in await api.storeAudit(
+                device.substring(_storePrefix.length),
+                from: now.subtract(_period),
+                to: now,
+              ))
+                if (ref == null || r.refs.any((x) => x.contains(ref))) r,
+            ]
           : await api.hostAudit(
               device,
               from: now.subtract(_period),
@@ -1226,6 +1243,7 @@ class _AuditState extends TomState<_AuditTab> {
       if (mounted) {
         setState(() {
           _devices = devices;
+          _stores = stores;
           _records = records;
           _error = null;
         });
@@ -1283,7 +1301,7 @@ class _AuditState extends TomState<_AuditTab> {
   Future<void> _export(List<TomSecretsAuditLine> shown) async {
     final files = context.read<TomSecretsHost>().files;
     final name =
-        'audit-${_device ?? 'this-device'}-'
+        'audit-${(_device ?? 'this-device').replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '-')}-'
         '${DateTime.now().toUtc().toIso8601String().substring(0, 10)}.json';
     final bytes = Uint8List.fromList(
       utf8.encode(
@@ -1328,6 +1346,11 @@ class _AuditState extends TomState<_AuditTab> {
     final held = device == null
         ? null
         : _devices.where((d) => d.host == device).firstOrNull;
+    final store = device == null || !device.startsWith(_storePrefix)
+        ? null
+        : _stores
+              .where((s) => s.realm == device.substring(_storePrefix.length))
+              .firstOrNull;
     final shown = [
       for (final r in records ?? const <TomSecretsAuditLine>[])
         if ((_host == null || r.host == _host) &&
@@ -1383,6 +1406,21 @@ class _AuditState extends TomState<_AuditTab> {
                           : TomText(
                               tomId: 'clients.audit.alertDeviceText',
                               params: {'host': d.host},
+                            ),
+                    ),
+                  // The vaults of a tsm server realm (protocol.md 6.17).
+                  for (final st in _stores)
+                    DropdownMenuItem(
+                      key: Key('tsm-audit-store-${st.label}'),
+                      value: '$_storePrefix${st.realm}',
+                      child: st.problem == null
+                          ? TomText(
+                              tomId: 'clients.audit.serverVaultText',
+                              params: {'realm': st.label},
+                            )
+                          : TomText(
+                              tomId: 'clients.audit.serverVaultAlertText',
+                              params: {'realm': st.label},
                             ),
                     ),
                 ],
@@ -1514,7 +1552,7 @@ class _AuditState extends TomState<_AuditTab> {
                         () => _export(shown),
                       ),
               ),
-              if (device != null)
+              if (device != null && store == null)
                 TomTextButton(
                   tomId: 'clients.audit.verifyButton',
                   params: {'device': device},
@@ -1555,6 +1593,38 @@ class _AuditState extends TomState<_AuditTab> {
                       'lastSigned': held.signedTime == null
                           ? null
                           : tomSecretsText(tomSecretsAge(held.signedTime!)),
+                    },
+                    key: const Key('tsm-audit-state'),
+                    style: theme.textTheme.bodySmall,
+                  ),
+          ),
+        // A server realm's audit: checked against the server's identity
+        // key as it arrives (protocol.md 6.17).
+        if (store != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              TomSecretsSpacing.l,
+              0,
+              TomSecretsSpacing.l,
+              TomSecretsSpacing.sm,
+            ),
+            child: store.problem != null
+                ? TomText(
+                    tomId: 'clients.audit.storeBrokenText',
+                    params: {'problem': store.problem, 'seq': store.seq},
+                    key: const Key('tsm-audit-state'),
+                    style: TextStyle(
+                      color: theme.colorScheme.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  )
+                : TomText(
+                    tomId: 'clients.audit.storeHeldText',
+                    params: {
+                      'seq': store.seq,
+                      'received': store.received == null
+                          ? null
+                          : tomSecretsText(tomSecretsAge(store.received!)),
                     },
                     key: const Key('tsm-audit-state'),
                     style: theme.textTheme.bodySmall,

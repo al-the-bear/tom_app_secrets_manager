@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.77
+
+- **[D]** Clients › Alerts tells of a tsm server realm's revoked device
+  trying again, a vault fetched by a device for the first time, the fetch
+  volume and refusal bursts; Clients › Audit log shows the realm's records
+  the server sent ("… (server vaults)"), checked against its identity key.
+
 ## 0.1.76
 
 - Shared vaults on a tsm server (tsm_next3b): "New shared vault…" offers

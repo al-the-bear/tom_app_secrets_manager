@@ -146,6 +146,15 @@ final class TomSecretsRelayApp {
         : null;
     // The subscriptions are pinged as the links are (link.pingSeconds).
     store?.pushPingEvery = settings.keepaliveInterval;
+    // Instances sharing a MariaDB or PostgreSQL database hand each other
+    // the subscriptions' events over tom_core's cluster invalidation bus,
+    // through that database (protocol.md 6.17); one SQLite file is one
+    // instance, which needs none.
+    if (store != null && store.tenancy.database.engine != 'sqlite') {
+      await TomCacheInvalidator.install(
+        TomSqlInvalidationChannel(store.tenancy.database.datasource),
+      );
+    }
     // The address blocks live in the store's database, shared by instances
     // that share it; a relay without the store keeps them in its own
     // SQLite file. A block list of an older relay is taken in once.
@@ -278,6 +287,10 @@ final class TomSecretsRelayApp {
     await tunnel?.stop();
     await _scheduler.close();
     TomRequestAuthenticators.reset();
+    // The cluster channel stops before the database it polls closes.
+    if (TomCacheInvalidator.channel is TomSqlInvalidationChannel) {
+      await TomCacheInvalidator.reset();
+    }
     state.close();
     await http.close(force: true);
     TomRateLimits.reset();

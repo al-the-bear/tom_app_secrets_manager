@@ -3656,7 +3656,7 @@ final class TomSecretsStoreService {
       'client': client,
       'realm': realm,
       'records': [record],
-      'head': await chain.head(keys.identity, server, _now),
+      'auditHead': await chain.head(keys.identity, server, _now),
     });
   }
 
@@ -3812,9 +3812,9 @@ final class TomSecretsStoreService {
     final from = body['from'] is int ? body['from']! as int : 0;
     final chain = realmAudit(realm.client, realm.id);
     return {
-      'op': 'store.audit',
+      'op': 'store.auditRecords',
       'records': chain.since(from),
-      'head': await chain.head(keys.identity, server, _now),
+      'auditHead': await chain.head(keys.identity, server, _now),
     };
   }
 
@@ -3894,7 +3894,7 @@ final class TomSecretsStoreService {
                 'client': s.client,
                 'realm': s.realm,
                 'records': records,
-                'head': await chain.head(keys.identity, server, _now),
+                'auditHead': await chain.head(keys.identity, server, _now),
               };
             },
       onAck: chain == null

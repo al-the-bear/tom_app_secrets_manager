@@ -242,6 +242,10 @@ final class FakeService implements TomSecretsAdminChannel {
   /// The records `audit.host.query` answers, by host.
   final Map<String, List<Map<String, Object?>>> hostAudit = {};
 
+  /// **[D]** The tsm server realms' audit (`audit.stores`,
+  /// `audit.store.query`, protocol.md 6.17): the records by realm.
+  final Map<String, List<Map<String, Object?>>> storeAudit = {};
+
   /// The open development vaults `settings.get` names (protocol.md 7.8).
   final List<String> developmentStores = [];
 
@@ -947,6 +951,34 @@ final class FakeService implements TomSecretsAdminChannel {
         return {
           'op': 'auditHosts',
           'hosts': [for (final h in auditHosts.values) h],
+        };
+      case 'audit.stores':
+        _unlocked();
+        return {
+          'op': 'auditStores',
+          'stores': [
+            for (final e in storeAudit.entries)
+              {
+                'audit': e.key,
+                'address': 'https://${Uri.parse(e.key).host}',
+                'client': Uri.parse(e.key).pathSegments.first,
+                'serverRealm': Uri.parse(e.key).pathSegments.last,
+                'records': e.value.isEmpty ? 0 : e.value.last['seq'],
+                'connected': true,
+                'admin': true,
+              },
+          ],
+        };
+      case 'audit.store.query':
+        _unlocked();
+        final from = args['from'] as int? ?? 0;
+        return {
+          'op': 'auditStore',
+          'audit': args['audit'],
+          'records': [
+            for (final r in storeAudit[args['audit']] ?? const [])
+              if ((r['seq']! as int) > from) r,
+          ],
         };
       case 'audit.host.query':
         _unlocked();

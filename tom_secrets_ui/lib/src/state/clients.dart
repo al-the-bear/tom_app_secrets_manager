@@ -10,7 +10,11 @@ library;
 
 import 'package:flutter/foundation.dart';
 import 'package:tom_secrets_client/admin.dart'
-    show TomSecretsGrantDevice, TomSecretsGrantInfo, tomSecretsSettingKey;
+    show
+        TomSecretsAdminException,
+        TomSecretsGrantDevice,
+        TomSecretsGrantInfo,
+        tomSecretsSettingKey;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show TomSecretsDeviceSettings, TomSecretsSshGrantSecret;
 
@@ -255,6 +259,45 @@ final class TomSecretsAuditHost {
 
   /// The alert in words, or null.
   String? get alert => (wire['alert'] as Map?)?['message'] as String?;
+}
+
+/// **[D]** A tsm server realm's audit as this client admin's device holds
+/// it (`audit.stores`, protocol.md 6.17).
+@immutable
+final class TomSecretsStoreAuditRealm {
+  const TomSecretsStoreAuditRealm._(this.wire);
+
+  /// An `audit.stores` item.
+  factory TomSecretsStoreAuditRealm.fromWire(Map<String, Object?> wire) =>
+      TomSecretsStoreAuditRealm._(Map.unmodifiable(wire));
+
+  /// The item as the service sent it.
+  final Map<String, Object?> wire;
+
+  /// The realm's audit id, `<address>/<client>/<realm>`.
+  String get realm => wire['audit'] as String? ?? '';
+
+  /// The realm in short: `<server host>/<client>/<realm>`.
+  String get label {
+    final address = Uri.tryParse(wire['address'] as String? ?? '');
+    final client = wire['client'];
+    final serverRealm = wire['serverRealm'];
+    if (address == null || client == null || serverRealm == null) {
+      return realm;
+    }
+    return '${address.host}/$client/$serverRealm';
+  }
+
+  /// The last record held and checked.
+  int get seq => wire['records'] as int? ?? 0;
+
+  /// When the last record arrived, or null.
+  DateTime? get received =>
+      DateTime.tryParse(wire['received'] as String? ?? '');
+
+  /// What a batch that did not check showed (`gap`, `changed`, ...), or
+  /// null.
+  String? get problem => wire['problem'] as String?;
 }
 
 /// A record of the audit log (`audit.query`).
@@ -681,6 +724,67 @@ final class TomSecretsClientsApi {
     return [
       for (final r in (answer['records'] as List? ?? const []).cast<Map>())
         TomSecretsAuditLine.fromWire(r.cast<String, Object?>()),
+    ]..sort((a, b) => b.time.compareTo(a.time));
+  }
+
+  /// **[D]** The tsm server realms whose audit this device keeps as a
+  /// client admin (`audit.stores`); none from a service before it.
+  Future<List<TomSecretsStoreAuditRealm>> storeAudits() async {
+    final Map<String, Object?> answer;
+    try {
+      answer = await connection.request('audit.stores');
+    } on TomSecretsAdminException {
+      return const [];
+    }
+    return [
+      for (final r in (answer['stores'] as List? ?? const []).cast<Map>())
+        TomSecretsStoreAuditRealm.fromWire(r.cast<String, Object?>()),
+    ];
+  }
+
+  /// **[D]** The records of the realm's audit whose id is [realm] between
+  /// [from] and [to]
+  /// (`audit.store.query`) as lines of the audit log, newest first: the
+  /// device as the client, the source address as the host, the vault and
+  /// version as the reference, the event (and a refusal's reason) as the
+  /// outcome.
+  Future<List<TomSecretsAuditLine>> storeAudit(
+    String realm, {
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    final answer = await connection.request('audit.store.query', {
+      'audit': realm,
+    });
+    return [
+      for (final r in (answer['records'] as List? ?? const []).cast<Map>())
+        if (DateTime.tryParse(r['at'] as String? ?? '') case final at?
+            when !at.isBefore(from) && !at.isAfter(to))
+          TomSecretsAuditLine.fromWire({
+            'time': r['at'],
+            'seq': r['seq'],
+            'host': r['address'] ?? '',
+            'identity': {
+              if (r['device'] != null) 'exe': '${r['device']}/${r['keyId']}',
+            },
+            'refs': [
+              if (r['vault'] != null)
+                r['version'] == null
+                    ? '${r['vault']}'
+                    : '${r['vault']} v${r['version']}',
+              for (final v in (r['vaults'] as List? ?? const []))
+                if (v is Map)
+                  v['version'] == null
+                      ? '${v['vault']}'
+                      : '${v['vault']} v${v['version']}',
+              for (final d in (r['removed'] as List? ?? const [])) '- $d',
+              for (final d in (r['added'] as List? ?? const [])) '+ $d',
+            ],
+            'outcome': r['reason'] == null
+                ? '${r['event']}'
+                : '${r['event']}: ${r['reason']}',
+            'store': true,
+          }),
     ]..sort((a, b) => b.time.compareTo(a.time));
   }
 

@@ -129,6 +129,20 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
         TomSecretsUsageAlertKind.firstUse => tomSecretsId(
           'alerts.alert.firstUseMessage',
         ),
+        // [D] A tsm server realm's alerts (protocol.md 6.17): the realm
+        // serves vaults to devices.
+        TomSecretsUsageAlertKind.volume when alert.store => tomSecretsId(
+          'alerts.alert.storeVolumeMessage',
+        ),
+        TomSecretsUsageAlertKind.refusals when alert.store => tomSecretsId(
+          'alerts.alert.storeRefusalsMessage',
+        ),
+        TomSecretsUsageAlertKind.revokedDevice => tomSecretsId(
+          'alerts.alert.revokedDeviceMessage',
+        ),
+        TomSecretsUsageAlertKind.newVault => tomSecretsId(
+          'alerts.alert.newVaultMessage',
+        ),
         TomSecretsUsageAlertKind.volume => tomSecretsId(
           'alerts.alert.volumeMessage',
         ),
@@ -148,9 +162,12 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
     return {
       'host': alert.host,
       'program': alert.program,
-      'count': alert.kind == TomSecretsUsageAlertKind.firstUse
+      'count':
+          alert.kind == TomSecretsUsageAlertKind.firstUse ||
+              alert.kind == TomSecretsUsageAlertKind.newVault
           ? alert.items.length
           : alert.count,
+      'outcome': alert.items.isEmpty ? null : alert.items.first.outcome,
       'threshold': alert.threshold,
       'minutes': minutes,
       'hour': minutes >= 60,
@@ -252,6 +269,12 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
           ),
           TomSecretsUsageAlertKind.refusals => tomSecretsId(
             'alerts.notification.refusalsMessage',
+          ),
+          TomSecretsUsageAlertKind.revokedDevice => tomSecretsId(
+            'alerts.notification.revokedDeviceMessage',
+          ),
+          TomSecretsUsageAlertKind.newVault => tomSecretsId(
+            'alerts.notification.newVaultMessage',
           ),
         }),
         texts,

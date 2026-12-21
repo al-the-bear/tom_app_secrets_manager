@@ -34,6 +34,9 @@ abstract interface class RelayEndpoint {
   /// Its storage directory.
   Directory get storage;
 
+  /// The port it listens on.
+  int get port;
+
   /// Stops it; its storage is deleted unless [keepStorage].
   Future<void> stop({bool keepStorage = false});
 }
@@ -99,6 +102,7 @@ final class RelayHarness implements RelayEndpoint {
   @override
   final Directory storage;
 
+  @override
   int get port => app.port;
 
   Uri http(String path) => Uri.parse('http://127.0.0.1:$port$path');
@@ -183,6 +187,7 @@ final class RelayProcess implements RelayEndpoint {
   final Directory storage;
 
   /// The port it listens on.
+  @override
   final int port;
 
   /// What it wrote.

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.21.0
+
+- **[D]** The realm's audit (protocol.md 6.17): every head read, blob
+  fetch, write, removal, device-list and admin-list change and refusal of a
+  realm is recorded with the device, the vault, the version, the time and
+  the source address (never a blob), as a hash chain in
+  `realm-audit/<client>/<realm>.jsonl` whose head the identity key signs
+  (`tsm-store-audithead-v1`); also in the store's audit trail (target
+  `realm`, a fetch's `blob` record with its version and address).
+  `store.audit` and `store.audit.ack` read and acknowledge it as a client
+  admin; a record goes once every client admin acknowledged it and it is
+  30 days old.
+- **[D]** The devices' subscriptions: `GET /v1/store/subscribe`, a
+  WebSocket, pushes new heads of the vaults each device may read, list
+  changes, a revocation (the device's connections closed with 4401), the
+  session's end, outside-write alerts and the audit (to client admins),
+  pinged every `link.pingSeconds`. A subscribed `github` realm's repository
+  is watched every `store.watchSeconds` (new, 60) and a commit the server
+  did not make is pushed; in server-only mode it is the alert
+  `outside_write`. Instances on one MariaDB or PostgreSQL database pass the
+  events to each other over `tom_core_server`'s SQL invalidation channel.
+
 ## 0.20.0
 
 - Files beside a vault (tsm_next3b, protocol.md 6.17): a path

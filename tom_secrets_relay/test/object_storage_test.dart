@@ -33,6 +33,7 @@ import 'package:tom_core_server/tom_core_server.dart'
 import 'package:tom_secrets_age/tom_secrets_age.dart';
 import 'package:tom_secrets_relay/tom_secrets_relay.dart';
 
+import 'push_support.dart';
 import 'relay_harness.dart';
 import 'store_database_support.dart';
 
@@ -933,6 +934,39 @@ void main() {
               expect(lost.status, 409, reason: '$lost');
               expect((lost.json['details']! as Map)['reason'], 'stale_base');
               previous = won.single.json['blob']! as String;
+            }
+            // A device subscribed at one instance hears of a write through
+            // the other: the cluster bus through the database (protocol.md
+            // 6.17).
+            final push = await PushClient.connect(
+              Uri.parse('ws://127.0.0.1:${two.relay.port}/v1/store/subscribe'),
+              s2,
+            );
+            try {
+              await push.next((e) => e['op'] == 'store.subscribed');
+              final latest = utf8.encode('demo vault v6 from one');
+              final through = await one.write(
+                admin,
+                'admin',
+                s1,
+                client,
+                'main',
+                'primary.kdbx',
+                6,
+                latest,
+                previousBlob: previous,
+              );
+              expect(through.json['op'], 'store.written', reason: '$through');
+              final pushed = await push.next(
+                (e) => e['kind'] == 'head',
+                timeout: const Duration(seconds: 8),
+              );
+              expect(
+                (pushed['head']! as Map)['blob'],
+                tomSecretsBlobId(latest),
+              );
+            } finally {
+              await push.close();
             }
             // Each instance keeps its own audit chain; the owner reads both
             // (the client made and suspended at one, resumed at the other).

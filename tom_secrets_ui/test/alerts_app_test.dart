@@ -278,4 +278,79 @@ void main() {
       'refusals': 3,
     });
   });
+
+  testWidgets('a tsm server realm\'s revoked device and new vault are '
+      'alerted from its audit; Clients › Audit shows the realm\'s records '
+      '(protocol.md 6.17)', (tester) async {
+    const realm = 'https://tsm.example.org/acme/main';
+    Map<String, Object?> store(
+      int seq,
+      String event,
+      String device, {
+      String? vault,
+      String? reason,
+      List<String>? removed,
+    }) => {
+      'seq': seq,
+      'at': now.subtract(Duration(minutes: 30 - seq)).toIso8601String(),
+      'event': event,
+      'device': device,
+      'keyId': 'k1',
+      'vault': ?vault,
+      'version': vault == null ? null : '3',
+      'reason': ?reason,
+      'op': event == 'refused' ? 'store.session' : null,
+      'removed': ?removed,
+      'address': '192.0.2.7',
+    };
+    service.storeAudit[realm] = [store(1, 'fetched', 'phone', vault: 'p.kdbx')];
+    final alerts = await unlocked(tester);
+    expect(notifier.shown, isEmpty, reason: 'the baseline raises nothing');
+    service.storeAudit[realm]!.addAll([
+      store(2, 'devices_set', 'mbp', vault: 'p.kdbx', removed: ['phone']),
+      store(3, 'refused', 'phone', reason: 'not_listed'),
+      store(4, 'fetched', 'laptop', vault: 'q.kdbx'),
+    ]);
+    await poll(tester, alerts);
+    expect(
+      notifier.shown.map((n) => n.$1),
+      containsAll([
+        'A revoked device tried again',
+        'A vault fetched by a device for the first time',
+      ]),
+    );
+    expect(
+      notifier.shown
+          .firstWhere((n) => n.$1 == 'A revoked device tried again')
+          .$2,
+      '$realm refused the revoked device `phone/k1` '
+      '(store.session: not_listed). Clients › Alerts.',
+    );
+    await openAlerts(tester);
+    expect(
+      find.byKey(const Key('tsm-alert-$realm:revokedDevice:3')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('tsm-alert-compromised-$realm:revokedDevice:3')),
+      findsNothing,
+      reason: 'a device of the server, not of this user\'s pairing',
+    );
+
+    await tester.tap(find.text('Audit log'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-audit-device')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('tsm-audit-store-tsm.example.org/acme/main')).last,
+    );
+    await wait(tester);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Records 1 to 4 the server sent'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('q.kdbx v3'), findsWidgets);
+    expect(find.textContaining('refused: not_listed'), findsWidgets);
+  });
 }

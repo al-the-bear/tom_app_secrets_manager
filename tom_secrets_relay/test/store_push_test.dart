@@ -188,7 +188,7 @@ void main() {
         records.add(r.cast<String, Object?>());
         events.add('${r['event']}');
       }
-      lastHead = (e['head']! as Map).cast<String, Object?>();
+      lastHead = (e['auditHead']! as Map).cast<String, Object?>();
       return events.contains('refused');
     });
     records.sort((a, b) => (a['seq']! as int).compareTo(b['seq']! as int));
@@ -228,7 +228,7 @@ void main() {
     ];
     final checked = await tomSecretsCheckStoreAudit(
       records: chain,
-      head: (all['head']! as Map).cast<String, Object?>(),
+      head: (all['auditHead']! as Map).cast<String, Object?>(),
       identity: identity,
       client: 'acme',
       realm: 'main',

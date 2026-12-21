@@ -1517,6 +1517,31 @@ without a signature is shown red on the Pairing screen, with what is
 wrong, and you get a notification. A device that is switched off for a
 few days shows the same: look at it before you assume an attack.
 
+#### The audit of your vaults on a tsm server
+
+When your vaults are on a tsm server and this device is an admin of your
+account there (the device that created the account is), the server sends
+it the record of everything done with them: every time a device asked for
+a vault's newest version, fetched it, wrote it, was added to a vault or
+taken off it, or was refused, with the device, the vault, its version, the
+time and the address it came from. The records are chained and signed by
+the server, and this device checks each batch against the server's key
+you compared when you added the server; a batch that does not check is
+not taken and you are told ("The server's records do not check").
+
+Choose the server's account in the Audit log's first list ("… (server
+vaults)") to see them: the device as the client, the address, the vault
+and version, and what happened. The line above them says how many records
+came and when the last one did.
+
+The server also tells your devices of a change at once: another device's
+save reaches this one within a second, and a device you take off a vault's
+device list is cut off at once. A vault kept in a GitHub repository that
+the server adopted, made server-only, that someone writes to directly
+anyway (a device still holding a GitHub token) is reported to every admin
+device of the account: you get a notification, and `tsm status` names it.
+Revoke that device's GitHub access.
+
 #### Alerts on unusual use
 
 From the audit your other devices send it, the app watches for use that
@@ -1532,6 +1557,20 @@ notification and an entry under **Clients › Alerts**:
   secrets in 10 minutes, or in an hour more than 3 times what it usually
   reads in an hour (at least 10).
 - **A program refused again and again**: 5 refusals in 10 minutes.
+
+For your vaults on a tsm server, from the records the server sends:
+
+- **A revoked device tried again**: a device that was taken off the
+  account's device lists (or that read the vaults before) is refused as
+  not listed, for example after you declared it compromised.
+- **A vault fetched by a device for the first time**: the first fetches of
+  one minute come as one alert.
+- **Unusually many vaults read**: a device fetched more than 20 different
+  vaults in 10 minutes.
+- **A device refused again and again**: 5 refusals in 10 minutes.
+
+These have no "Revoke this grant" or "This device was compromised…": take
+the device off the account's device lists to revoke it.
 
 Each alert shows the audit records behind it ("The audit records behind
 it") and three answers:

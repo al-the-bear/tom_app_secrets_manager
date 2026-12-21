@@ -733,15 +733,51 @@ its past. It records, never a secret:
   that signed it;
 - every leaf a realm's head log appended (`head_log`), with the vault and
   the tree head the log then signs (The head log, below);
-- every blob a device fetched (`blob`), with the device, the vault and
-  the size.
+- every blob a device fetched (`blob`), with the device, the vault, its
+  version, the size and the source address;
+- every head read, write, removal, device-list and admin-list change and
+  refusal of a realm (`realm`, key `<client>/<realm>`), with the device,
+  the vault, the version and the source address.
 
 The owner reads it (one owner signature, protocol.md 6.18), across every
 instance's chain, newest first:
 
 ```text
-tom_secrets_relay audit list [--target invitation|owner|head_log|blob]
+tom_secrets_relay audit list [--target invitation|owner|head_log|blob|realm]
     [--client acme] [--key <key>] [--since 2026-12-01T00:00:00Z] [--limit 100]
+```
+
+### The realm's audit and the devices' subscriptions
+
+Besides the owner's trail, each realm has an audit of its own for the
+client's admins (protocol.md 6.17): the same head reads, fetches, writes,
+removals, list changes and refusals, as a hash chain in
+`realm-audit/<client>/<realm>.jsonl` in the store's directory, its head
+signed with the identity key. The client admins' devices receive it as it
+happens and acknowledge it (`realm-audit/<client>/<realm>.state.json`
+keeps how far each did); a record is dropped once every client admin
+acknowledged it and it is 30 days old. Each instance keeps its own chain
+of a realm, as it keeps its own head log.
+
+Devices subscribe to their realm while unlocked: `GET /v1/store/subscribe`
+is a WebSocket (behind a reverse proxy, let it upgrade: Apache needs
+`proxy_wstunnel`, nginx `proxy_set_header Upgrade` and `Connection`). The
+server pushes new heads, device-list changes, revocations (the revoked
+device's connections closed at once), outside-write alerts and the audit,
+and sends `ping` every `link.pingSeconds` (30), so the proxy's idle
+timeout does not close a quiet subscription. Instances on one MariaDB or
+PostgreSQL database pass the events to each other over `tom_core_server`'s
+cluster invalidation bus through that database (its SQL channel, polled
+every 2 seconds), so a device subscribed to one instance hears of a write
+through another.
+
+A subscribed `github` realm's repository is asked for its head every
+`store.watchSeconds` (60), conditionally, so an unchanged head costs no
+GitHub quota:
+
+```yaml
+store:
+  watchSeconds: 60
 ```
 
 ## GitHub realms, adoption and migration

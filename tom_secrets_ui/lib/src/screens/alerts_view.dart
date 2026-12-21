@@ -126,6 +126,10 @@ class _AlertsViewState extends TomState<TomSecretsAlertsView> {
                       Icons.fiber_new_rounded,
                     TomSecretsUsageAlertKind.volume => Icons.stacked_bar_chart,
                     TomSecretsUsageAlertKind.refusals => Icons.block_rounded,
+                    TomSecretsUsageAlertKind.revokedDevice =>
+                      Icons.phonelink_erase_rounded,
+                    TomSecretsUsageAlertKind.newVault =>
+                      Icons.lock_open_rounded,
                   }, color: decision == null ? scheme.error : scheme.outline),
                   SizedBox(width: TomSecretsSpacing.s),
                   tomSecretsGraded(
@@ -222,17 +226,20 @@ class _AlertsViewState extends TomState<TomSecretsAlertsView> {
                           () => _revoke(a),
                         ),
                       ),
-                    TomOutlinedButton(
-                      tomId: 'alerts.alert.compromisedButton',
-                      key: Key('tsm-alert-compromised-${a.id}'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: scheme.error,
+                    // A realm's alert names a device of the server, which
+                    // the Pairing screen does not know.
+                    if (!a.store)
+                      TomOutlinedButton(
+                        tomId: 'alerts.alert.compromisedButton',
+                        key: Key('tsm-alert-compromised-${a.id}'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: scheme.error,
+                        ),
+                        onPressed: _actions.trigger(
+                          'alerts.alert.compromisedButton',
+                          () => _compromised(a),
+                        ),
                       ),
-                      onPressed: _actions.trigger(
-                        'alerts.alert.compromisedButton',
-                        () => _compromised(a),
-                      ),
-                    ),
                     TomFilledButton(
                       tomId: 'alerts.alert.expectedButton',
                       tonal: true,

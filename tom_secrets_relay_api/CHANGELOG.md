@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- **[D]** `storeSubscribe`: `GET /v1/store/subscribe`, a device's
+  subscription to its realm (protocol.md 6.17); the reflection segment
+  regenerated.
+
 ## 0.5.0
 
 - `e2e`: the WebSocket `/v1/e2e`, one end-to-end stream to the server
