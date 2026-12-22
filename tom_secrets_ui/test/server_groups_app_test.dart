@@ -515,6 +515,126 @@ void main() {
     expect(find.textContaining('moving: 0 member(s) followed'), findsOneWidget);
   });
 
+  testWidgets('Enrollment policy…: rules typed and checked, the confirm '
+      'default by platform, signed and saved, named on the line, removed; a '
+      'covered request shows its policy and what its proof showed', (
+    tester,
+  ) async {
+    service.serverGroups['web-api'] = {
+      'group': 'web-api',
+      'control': 'github:demo/vaults',
+      'vaults': ['team'],
+      'members': <String, String>{},
+    };
+    await pairingScreen(tester);
+    await until(tester, find.byKey(const Key('tsm-group-web-api')));
+    await tapVisible(tester, const Key('tsm-group-policy-web-api'));
+    expect(find.byKey(const Key('tsm-group-policy-dialog')), findsOneWidget);
+    FilledButton save() => tester.widget<FilledButton>(
+      inner<FilledButton>(find.byKey(const Key('tsm-group-policy-save'))),
+    );
+    expect(save().onPressed, isNull, reason: 'no rule yet');
+    Future<void> rules(String text) async {
+      await tester.enterText(
+        inner<TextField>(find.byKey(const Key('tsm-group-policy-rules'))),
+        text,
+      );
+      await tester.pump();
+    }
+
+    await rules('kubernetes:issuer=https://oidc.example');
+    expect(find.byKey(const Key('tsm-group-policy-error')), findsOneWidget);
+    expect(
+      find.textContaining('Line 1: a kubernetes rule must name its namespace'),
+      findsOneWidget,
+    );
+    expect(save().onPressed, isNull);
+    await rules(
+      'kubernetes:issuer=https://oidc.example,namespace=web,'
+      'serviceAccount=web-api',
+    );
+    expect(find.byKey(const Key('tsm-group-policy-error')), findsNothing);
+    SwitchListTile confirm() => tester.widget<SwitchListTile>(
+      inner<SwitchListTile>(find.byKey(const Key('tsm-group-policy-confirm'))),
+    );
+    expect(confirm().value, isFalse, reason: 'Kubernetes: no person');
+    await rules('aws:account=123456789012,proof=aws-sts');
+    expect(confirm().value, isTrue, reason: 'AWS: a person by default');
+    await tester.tap(find.byKey(const Key('tsm-group-policy-autoscaling')));
+    await tester.pump();
+    expect(confirm().value, isFalse, reason: 'an autoscaling group');
+    await tester.enterText(
+      inner<TextField>(find.byKey(const Key('tsm-group-policy-max'))),
+      '20',
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('tsm-group-policy-save')));
+    await tester.tap(find.byKey(const Key('tsm-group-policy-save')));
+    await tester.pumpAndSettle();
+    await wait(tester);
+    final sent = service.policySets.single!;
+    expect(sent['rules'], [
+      {
+        'platform': 'aws',
+        'match': {'account': '123456789012'},
+        'proofs': ['aws-sts'],
+      },
+    ]);
+    expect(sent['maxMembers'], 20);
+    expect(sent['confirm'], isFalse);
+    expect(sent['autoscaling'], isTrue);
+    expect(sent['staleAfter'], 24 * 3600);
+    expect(
+      find.textContaining(
+        'joins machines under the policy pol-web-api-0a1b2c3d',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('enrollment policy pol-web-api-0a1b2c3d'),
+      findsOneWidget,
+    );
+
+    // A covered request: its policy and what its proof showed.
+    service.enrollments.add({
+      'id': 'e${'0' * 31}',
+      'group': 'web-api',
+      'device': 'web-api-i-1',
+      'proof': 'aws-sts',
+      'covered': true,
+      'policy': 'pol-web-api-0a1b2c3d',
+      'identity': {
+        'account': '123456789012',
+        'role': 'arn:aws:iam::123456789012:role/web-api',
+      },
+      'received': '2026-12-16T11:00:04Z',
+      'via': 'mailbox',
+      'words': 'amber basin cedar delta ember fjord grove harbor',
+    });
+    await tapVisible(tester, const Key('tsm-groups-refresh'));
+    expect(
+      find.descendant(
+        of: find.byKey(Key('tsm-group-request-e${'0' * 31}')),
+        matching: find.textContaining(
+          'covered by the policy pol-web-api-0a1b2c3d · it shows '
+          'account=123456789012, role=arn:aws:iam::123456789012:role/web-api',
+        ),
+      ),
+      findsOneWidget,
+    );
+
+    // Removed.
+    await tapVisible(tester, const Key('tsm-group-policy-web-api'));
+    await tester.tap(find.byKey(const Key('tsm-group-policy-remove')));
+    await tester.pumpAndSettle();
+    await wait(tester);
+    expect(service.policySets.last, isNull);
+    expect(
+      find.textContaining('has no enrollment policy any more'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('a server paired into a group (E1): the group chosen, its key '
       'file the group\'s, its vaults the group\'s, its read token pasted; '
       'recorded with the group, no key file of its own written', (

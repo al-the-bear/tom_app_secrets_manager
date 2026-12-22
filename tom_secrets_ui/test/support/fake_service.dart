@@ -394,6 +394,9 @@ final class FakeService implements TomSecretsAdminChannel {
   /// **[D]** The members' own tokens (`group.member.token.set`), by device.
   final Map<String, String> memberTokens = {};
 
+  /// **[D]** The `group.policy.set` policies, as sent (null: removed).
+  final List<Map<String, Object?>?> policySets = [];
+
   /// **[D]** The `group.control.move` requests, as sent.
   final List<Map<String, Object?>> groupMoves = [];
 
@@ -1650,6 +1653,7 @@ final class FakeService implements TomSecretsAdminChannel {
                 'vaults': g['vaults'],
                 'readOnly': true,
                 'tokenRepositories': const ['demo/vaults'],
+                'policy': ?(g['policy'] as Map?)?['id'],
                 if (g['movedFrom'] case final String from)
                   'move': {'from': from, 'followed': const <String>[]},
                 if (g['store'] case final Map store)
@@ -1708,6 +1712,15 @@ final class FakeService implements TomSecretsAdminChannel {
         _unlocked();
         memberTokens.remove('${args['device']}');
         return {'op': 'ok', 'version': 4};
+      // [D] The group's enrollment policy (protocol.md 6.27).
+      case 'group.policy.set':
+        _unlocked();
+        final g = serverGroups['${args['group']}']!;
+        final spec = args['policy'] as Map?;
+        policySets.add(spec?.cast<String, Object?>());
+        final id = spec == null ? null : 'pol-${args['group']}-0a1b2c3d';
+        g['policy'] = spec == null ? null : {...spec, 'id': id};
+        return {'op': 'ok', 'version': 6, 'policy': ?id};
       case 'group.control.move':
         _unlocked();
         final g = serverGroups['${args['group']}']!;

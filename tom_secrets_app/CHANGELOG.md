@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.84
+
+- **[D]** Server groups (protocol.md 6.27, E4): "Enrollment policy…" on a
+  group's line: rules typed and checked one per line, the member limit,
+  how long a member may go unseen, the end, autoscaling and whether a
+  person confirms (off by default for Kubernetes and autoscaling groups);
+  signed by this device, named on the group's line, removed. A waiting
+  request the policy covers shows its policy and what its proof showed
+  (core 0.6.3, service 0.86.0).
+
 ## 0.1.83
 
 - **[D]** Server groups (protocol.md 6.27): "New server group…" offers

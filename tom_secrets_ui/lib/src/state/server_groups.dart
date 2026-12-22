@@ -27,6 +27,7 @@ final class TomSecretsServerGroupRow {
       control = '${wire['control'] ?? ''}',
       vaults = [for (final v in (wire['vaults'] as List?) ?? const []) '$v'],
       readOnly = wire['readOnly'] != false,
+      policy = wire['policy'] as String?,
       tokenRepositories = [
         for (final r in (wire['tokenRepositories'] as List?) ?? const []) '$r',
       ],
@@ -60,6 +61,9 @@ final class TomSecretsServerGroupRow {
 
   /// Whether its members write to no repository.
   final bool readOnly;
+
+  /// **[D]** Its enrollment policy's id (protocol.md 6.27), or null.
+  final String? policy;
 
   /// The repositories a member's own token must reach (protocol.md 6.28).
   final List<String> tokenRepositories;
@@ -134,7 +138,14 @@ final class TomSecretsEnrollmentRequest {
       proof = '${wire['proof']}',
       words = '${wire['words'] ?? ''}',
       platform = wire['platform'] as String?,
-      via = '${wire['via'] ?? ''}';
+      via = '${wire['via'] ?? ''}',
+      covered = wire['covered'] == true,
+      policy = wire['policy'] as String?,
+      shows = {
+        for (final MapEntry(:key, :value)
+            in ((wire['identity'] as Map?) ?? const {}).entries)
+          '$key': '$value',
+      };
 
   /// Its id (the first 32 hex digits of its binding).
   final String id;
@@ -154,8 +165,19 @@ final class TomSecretsEnrollmentRequest {
   /// Its platform, or null.
   final String? platform;
 
-  /// How it came: `mailbox` or `file`.
+  /// How it came: `mailbox`, `store`, `control` or `file`.
   final String via;
+
+  /// **[D]** Whether the group's enrollment policy covers it (protocol.md
+  /// 6.27).
+  final bool covered;
+
+  /// **[D]** The policy that covers it, or null.
+  final String? policy;
+
+  /// **[D]** What its platform proof showed (account, role, namespace,
+  /// ...); empty without one.
+  final Map<String, String> shows;
 }
 
 /// The server groups over [connection].
@@ -299,6 +321,19 @@ final class TomSecretsServerGroups extends ChangeNotifier {
       'layout': choice.layout.wireName,
     });
     await load();
+  }
+
+  /// **[D]** Sets [group]'s enrollment policy (`group.policy.set`,
+  /// protocol.md 6.27) from [spec] (`rules`, `maxMembers`, `expires?`,
+  /// `confirm?`, `autoscaling?`, `staleAfter?`); null removes it. The
+  /// service signs it. Answers the policy's id, or null.
+  Future<String?> setPolicy(String group, Map<String, Object?>? spec) async {
+    final answer = await connection.request('group.policy.set', {
+      'group': group,
+      'policy': ?spec,
+    });
+    await load();
+    return answer['policy'] as String?;
   }
 
   /// A new enrollment token for [group], living [ttl]: shown once.

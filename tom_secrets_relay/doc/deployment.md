@@ -386,6 +386,65 @@ it serves from its next fetch. A
 token enrolls one machine once and lives at most a day: use it for
 machines with persistent state, not for images started again and again.
 
+**Machines that come and go** (E4, autoscaling groups, pods): no token
+or key in the deployment at all. The machine proves its platform
+identity, and the group's **enrollment policy**, signed by an approver,
+says who joins. On an approver that is always on (it is the policy's
+enrollment agent and admits without a person; the app's Pairing screen ›
+a group's "Enrollment policy…", or `tsm groups policy`):
+
+```text
+tsm groups policy web-api --max 20 \
+  --rule kubernetes:issuer=https://oidc.eks.eu-central-1.amazonaws.com/id/EXAMPLE,namespace=web,serviceAccount=web-api
+```
+
+The machine gets the bundle (`TSM_ENROLL_BUNDLE_FILE`) and
+`TSM_ENROLL_PROOF=<kind>`; its first `tsm start` asks to join with a
+proof made from its platform, and the service makes a fresh one each time
+it sends the request again. Members the policy admitted that stop sending
+their audit are removed after `--stale-after` (default 24h). What each
+platform needs:
+
+| Platform | Rule | `TSM_ENROLL_PROOF` | What the machine needs | What the approver reaches |
+| --- | --- | --- | --- | --- |
+| AWS, a role | `aws:account=<id>,role=arn:aws:iam::<id>:role/<role>,proof=aws-sts` | `aws-sts` | the role's credentials (instance profile, ECS task role, EKS Pod Identity or IRSA); no permission is needed for `sts:GetCallerIdentity` | `sts.amazonaws.com` (or the rule's `stsRegion`'s endpoint) |
+| AWS, an instance | `aws:account=<id>,region=<region>,proof=aws-iid` with `--aws-certificate <AWS's PEM for the region>` | `aws-iid` | IMDSv2 reachable; it enrolls within 10 minutes of its launch | nothing |
+| Google Cloud | `gcp:project=<project>,serviceAccount=<name>@<project>.iam.gserviceaccount.com` | `gcp` | the metadata server (a Compute Engine instance, or GKE Workload Identity binding the pod's service account) | `www.googleapis.com` (Google's keys) |
+| Azure | `azure:tenant=<tenant id>,principal=<object id>` (or `subscription=`, `resourceGroup=`) | `azure` | a system- or user-assigned managed identity (`AZURE_CLIENT_ID` for a user-assigned one) | `login.microsoftonline.com` (Entra ID's keys) |
+| Kubernetes | `kubernetes:issuer=<the cluster's OIDC issuer>,namespace=<ns>,serviceAccount=<sa>` | `kubernetes` | a projected service-account token with audience `tsm`, at most 10 minutes, at `/var/run/secrets/tokens/tsm` (or `TSM_ENROLL_TOKEN_PATH`) | the issuer's discovery and keys, or `--jwks <file>` for an issuer that is not public |
+
+The Kubernetes pod spec's projected token:
+
+```yaml
+volumes:
+  - name: tsm-token
+    projected:
+      sources:
+        - serviceAccountToken:
+            path: tsm
+            audience: tsm
+            expirationSeconds: 600
+containers:
+  - name: web-api
+    env:
+      - name: TSM_ENROLL_PROOF
+        value: kubernetes
+    volumeMounts:
+      - name: tsm-token
+        mountPath: /var/run/secrets/tokens
+        readOnly: true
+```
+
+No RBAC is needed for the pod (it reads its own token); no TokenReview
+permission is needed either, since the approver checks the token against
+the issuer's keys. The issuer is the cluster's OIDC provider URL on EKS,
+`https://container.googleapis.com/v1/projects/<p>/locations/<l>/clusters/<c>`
+on GKE, and the cluster's OIDC issuer on AKS (enable it with
+`--enable-oidc-issuer`).
+A policy trusts whoever controls what its rule names (security.md, *Server
+groups and enrolling isolated machines*): name the narrowest role, service
+account or namespace, and keep `--max` near the group's size.
+
 The step-by-step guides are the `tsm` guide's *Server groups and
 enrollment* and the service guide's *Server mode*; security.md compares
 the enrollment modes.

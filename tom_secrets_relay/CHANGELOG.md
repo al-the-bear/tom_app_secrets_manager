@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.24.1
+
+- **[D]** A request with a platform proof (E4, protocol.md 6.27) is kept
+  for the client's admins like any other; the group's enrollment agent
+  verifies it against the group's policy and answers it here. The
+  deployment guide's *The machines that use the secrets* names, per
+  platform, the policy rule, `TSM_ENROLL_PROOF`, what the machine needs
+  and what the approver reaches (no RBAC or TokenReview permission for
+  Kubernetes). Built on age 0.5.3, core 0.6.3, service 0.86.0.
+
 ## 0.24.0
 
 - **[D]** Enrollment requests (protocol.md 6.27): `POST /v1/enroll`

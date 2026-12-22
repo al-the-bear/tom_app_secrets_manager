@@ -16,6 +16,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
+import 'package:tom_secrets_core/tom_secrets_core.dart'
+    show
+        TomSecretsEnrollPolicy,
+        TomSecretsEnrollRule,
+        TomSecretsEnrollmentException;
 
 import '../ports/desktop_ports.dart';
 import '../state/control_location.dart';
@@ -281,6 +286,28 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
     }
   }
 
+  /// **[D]** "Enrollment policy…" (protocol.md 6.27, E4): who joins the
+  /// group by their platform identity, signed by this device; or removed.
+  Future<void> _policy(TomSecretsServerGroupRow g) async {
+    final chosen = await TomDialogs.showDialog<_PolicyChoice>(
+      context: context,
+      builder: (_) => _PolicyDialog(g),
+    );
+    if (chosen == null || !mounted) return;
+    String? id;
+    final ok = await _run(
+      () async => id = await _groups.setPolicy(g.group, chosen.spec),
+    );
+    if (ok && mounted) {
+      _say(
+        tomSecretsRef(
+          'serverGroups.policy.savedMessage',
+          params: {'group': g.group, 'policy': id},
+        ),
+      );
+    }
+  }
+
   Future<void> _token(TomSecretsServerGroupRow g) async {
     final ttl = await TomDialogs.showDialog<Duration>(
       context: context,
@@ -402,6 +429,7 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
                 'control': g.control,
                 'moving': g.movingFrom != null,
                 'followed': g.followed.length,
+                'policy': g.policy,
                 'store': g.store == null
                     ? null
                     : '${g.store!.server} (${g.store!.client}/'
@@ -453,6 +481,14 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
                   ),
                 ),
                 TomTextButton(
+                  tomId: 'serverGroups.policyButton',
+                  key: Key('tsm-group-policy-${g.group}'),
+                  onPressed: _actions.trigger(
+                    'serverGroups.policyButton',
+                    () => unawaited(_policy(g)),
+                  ),
+                ),
+                TomTextButton(
                   tomId: 'serverGroups.controlButton',
                   key: Key('tsm-group-control-${g.group}'),
                   onPressed: _actions.trigger(
@@ -491,6 +527,15 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
                   'viaControl': r.via == 'control',
                   'viaMailbox': r.via == 'mailbox',
                   'viaFile': r.via == 'file',
+                  // E4: the policy that covers it and what its proof showed.
+                  'covered': r.covered,
+                  'policy': r.policy,
+                  'shows': r.shows.isEmpty
+                      ? null
+                      : [
+                          for (final MapEntry(:key, :value) in r.shows.entries)
+                            '$key=$value',
+                        ].join(', '),
                 },
               ),
               trailing: Wrap(
@@ -944,6 +989,190 @@ class _MembersDialog extends TomStatelessWidget {
             'serverGroups.members.closeButton',
             () => Navigator.of(context).pop(),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+/// What the Enrollment policy dialog answers: the policy's settings, or
+/// null to remove it.
+typedef _PolicyChoice = ({Map<String, Object?>? spec});
+
+class _PolicyDialog extends TomStatefulWidget {
+  _PolicyDialog(this.group);
+
+  final TomSecretsServerGroupRow group;
+
+  @override
+  State<_PolicyDialog> createState() => _PolicyState();
+}
+
+class _PolicyState extends TomState<_PolicyDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
+  final _rules = TextEditingController();
+  final _max = TextEditingController(text: '10');
+  final _stale = TextEditingController(text: '24');
+  final _expires = TextEditingController();
+  bool _autoscaling = false;
+  bool? _confirm;
+
+  @override
+  void dispose() {
+    _rules.dispose();
+    _max.dispose();
+    _stale.dispose();
+    _expires.dispose();
+    super.dispose();
+  }
+
+  /// The rules typed, one per line, or the refusal of the first that is
+  /// none.
+  ({List<TomSecretsEnrollRule> rules, TomSecretsTextRef? error}) get _parsed {
+    final rules = <TomSecretsEnrollRule>[];
+    final lines = _rules.text.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i].trim().isEmpty) continue;
+      try {
+        rules.add(TomSecretsEnrollRule.parse(lines[i].trim()));
+      } on TomSecretsEnrollmentException catch (e) {
+        return (
+          rules: const [],
+          error: tomSecretsRef(
+            'serverGroups.policy.ruleErrorMessage',
+            params: {'line': i + 1, 'message': e.message},
+          ),
+        );
+      }
+    }
+    return (rules: rules, error: null);
+  }
+
+  @override
+  Widget buildContent(BuildContext context) {
+    final parsed = _parsed;
+    final max = int.tryParse(_max.text.trim());
+    final stale = int.tryParse(_stale.text.trim());
+    final expires = _expires.text.trim().isEmpty
+        ? null
+        : int.tryParse(_expires.text.trim());
+    final confirm =
+        _confirm ??
+        TomSecretsEnrollPolicy.defaultConfirm(
+          parsed.rules,
+          autoscaling: _autoscaling,
+        );
+    final ready =
+        parsed.error == null &&
+        parsed.rules.isNotEmpty &&
+        max != null &&
+        max >= 1 &&
+        stale != null &&
+        stale >= 1 &&
+        (_expires.text.trim().isEmpty || (expires != null && expires >= 1));
+    return TomAlertDialog(
+      tomId: 'serverGroups.policy.policyDialog',
+      params: {'group': widget.group.group},
+      key: const Key('tsm-group-policy-dialog'),
+      content: SizedBox(
+        width: 600,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TomText(
+                tomId: 'serverGroups.policy.explanationText',
+                params: {'current': widget.group.policy},
+              ),
+              TomTextField(
+                tomId: 'serverGroups.policy.rulesField',
+                key: const Key('tsm-group-policy-rules'),
+                controller: _rules,
+                minLines: 3,
+                maxLines: 8,
+                onChanged: (_) => setState(() {}),
+              ),
+              if (parsed.error case final error?)
+                TomSecretsErrorText(
+                  tomSecretsText(error),
+                  textKey: const Key('tsm-group-policy-error'),
+                ),
+              TomTextField(
+                tomId: 'serverGroups.policy.maxField',
+                key: const Key('tsm-group-policy-max'),
+                controller: _max,
+                onChanged: (_) => setState(() {}),
+              ),
+              TomTextField(
+                tomId: 'serverGroups.policy.staleField',
+                key: const Key('tsm-group-policy-stale'),
+                controller: _stale,
+                onChanged: (_) => setState(() {}),
+              ),
+              TomTextField(
+                tomId: 'serverGroups.policy.expiresField',
+                key: const Key('tsm-group-policy-expires'),
+                controller: _expires,
+                onChanged: (_) => setState(() {}),
+              ),
+              TomSwitchListTile(
+                tomId: 'serverGroups.policy.autoscalingSwitch',
+                key: const Key('tsm-group-policy-autoscaling'),
+                contentPadding: EdgeInsets.zero,
+                value: _autoscaling,
+                onChanged: (v) => setState(() => _autoscaling = v),
+              ),
+              TomSwitchListTile(
+                tomId: 'serverGroups.policy.confirmSwitch',
+                key: const Key('tsm-group-policy-confirm'),
+                contentPadding: EdgeInsets.zero,
+                value: confirm,
+                onChanged: (v) => setState(() => _confirm = v),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TomTextButton(
+          tomId: 'common.cancelButton',
+          onPressed: _actions.trigger(
+            'common.cancelButton',
+            () => Navigator.of(context).pop(),
+          ),
+        ),
+        if (widget.group.policy != null)
+          TomTextButton(
+            tomId: 'serverGroups.policy.removeButton',
+            key: const Key('tsm-group-policy-remove'),
+            onPressed: _actions.trigger(
+              'serverGroups.policy.removeButton',
+              () => Navigator.of(context).pop<_PolicyChoice>((spec: null)),
+            ),
+          ),
+        TomFilledButton(
+          tomId: 'serverGroups.policy.saveButton',
+          key: const Key('tsm-group-policy-save'),
+          onPressed: !ready
+              ? null
+              : _actions.trigger(
+                  'serverGroups.policy.saveButton',
+                  () => Navigator.of(context).pop<_PolicyChoice>((
+                    spec: {
+                      'rules': [for (final r in parsed.rules) r.toJson()],
+                      'maxMembers': max,
+                      'staleAfter': stale * 3600,
+                      if (expires != null)
+                        'expires': DateTime.now()
+                            .toUtc()
+                            .add(Duration(days: expires))
+                            .toIso8601String(),
+                      'confirm': confirm,
+                      if (_autoscaling) 'autoscaling': true,
+                    },
+                  )),
+                ),
         ),
       ],
     );

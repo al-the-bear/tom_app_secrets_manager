@@ -2363,6 +2363,21 @@ their members, vaults and control location:
   expired or unknown token is refused and recorded in the audit.
 - **"Admit a request file…"** takes the request `tsm enroll --request`
   wrote on a machine reachable only by SSH.
+- **"Enrollment policy…"** lets machines on AWS, Google Cloud, Azure or
+  Kubernetes join by their platform identity, with no token or key in
+  their deployment (they start with `TSM_ENROLL_PROOF` and the bundle).
+  Type one rule per line, `<platform>:<name>=<value>,...` (for example
+  `kubernetes:issuer=https://…,namespace=web,serviceAccount=web-api`):
+  each must name its account, project, tenant or the cluster's issuer
+  and namespace. Set the most members, how long a member may go unseen
+  before it is removed, when the policy ends, and whether a person
+  confirms each machine (off by default for Kubernetes and autoscaling
+  groups). This device signs it and admits the machines it covers; a
+  machine that waits for a person shows "covered by the policy" and what
+  its proof showed under "Machines asking to join". A policy trusts
+  whoever controls what its rules name (an account's or cluster's admin
+  can start a machine that joins): name the narrowest role or service
+  account.
 - **"Control location…"** moves the group key file to another place:
   the file is written there and the old one points to it. Every member
   follows at its next fetch, without enrolling again; the group's line
