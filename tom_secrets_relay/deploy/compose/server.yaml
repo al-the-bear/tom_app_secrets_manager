@@ -1,0 +1,28 @@
+# The tsm server of the Compose kit with `local` realms on the volume.
+# Every setting: relay.example.yaml beside the package.
+
+port: 47910
+logLevel: production
+
+relay:
+  mode: token
+  tokens:
+    team: replace-with-openssl-rand-hex-24   # the instance token
+  # The TLS proxy in front publishes the port on the Docker network.
+  trustedProxies: [127.0.0.1, '::1', 172.16.0.0/12]
+  storage: /data
+  publicUrl: https://tsm.example.org   # the address devices use (example)
+
+store:
+  enabled: true
+  backupDirectory: /backups
+  backupKeep: 7
+  # Sealed backups (B3): the owner's backup recipients (age1pq1...),
+  # written by `tom_secrets_relay backup keygen <file>`.
+  # backupRecipients:
+  #   - age1pq1...
+
+# R3: an outbound tunnel to a relay (the tunnel profile's, or any).
+# tunnel:
+#   relay: tsm:https://relay.example.org
+#   token: <an instance token of that relay>

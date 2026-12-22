@@ -1,0 +1,330 @@
+# Deploying the tsm server
+
+How to run the tsm server (`tom_secrets_relay` with its store on) from the
+kits in [`deploy/`](../deploy/): the container image, Docker Compose,
+Kubernetes and Helm, the three large clouds, a client's premises, and the
+backups that go with each. What every setting means is in the
+[operator's guide](user_guide.md) and `relay.example.yaml`; which setup
+fits whom is its section
+[Choosing a setup](user_guide.md#choosing-a-setup).
+
+## Contents
+
+- [The kits](#the-kits)
+- [The image](#the-image)
+- [Which kit for which setup](#which-kit-for-which-setup)
+- [Docker Compose](#docker-compose)
+- [On the client's premises](#on-the-clients-premises)
+- [Kubernetes and Helm](#kubernetes-and-helm)
+- [AWS](#aws)
+- [Google Cloud](#google-cloud)
+- [Azure](#azure)
+- [Backups](#backups)
+- [Restoring](#restoring)
+- [Upgrading](#upgrading)
+
+## The kits
+
+| Kit | Folder | For |
+| --- | --- | --- |
+| Docker Compose | `deploy/compose/` | one host: S1, S4, S5; MinIO beside it (`docker-compose.minio.yml`), a relay of your own for R3 (profile `tunnel`), TLS with Caddy (`Caddyfile.example`) |
+| Helm chart | `deploy/helm/tom-secrets-server/` | Kubernetes: S2, S3; one instance as a StatefulSet, several as a Deployment |
+| Plain manifests | `deploy/kubernetes/tom-secrets-server.yaml` | the chart rendered with its defaults, for `kubectl apply` without Helm |
+| AWS | `deploy/cloud/aws/` | EKS values, the IAM policy, an ECS Fargate task definition |
+| Google Cloud | `deploy/cloud/gcp/` | GKE values, the load balancer's BackendConfig and certificate |
+| Azure | `deploy/cloud/azure/` | AKS values |
+
+`tom_secrets_build/ci.sh :compose` starts the Compose kit with MinIO and
+`:helm` installs the chart into a throwaway kind cluster; both then invite
+a client, create its first realm, write and read its primary and write a
+backup. The cloud examples are rendered by `:helm` and checked by hand in
+the clouds.
+
+## The image
+
+`ghcr.io/al-the-bear/tom-secrets-server:<version>`, for `linux/amd64` and
+`linux/arm64`: the server compiled ahead of time on `scratch` with the C
+library it needs, about 26 MB, running as uid 65532 with no shell. It
+reads its configuration from `/config/relay.yaml` unless the command names
+another (`config=<file>`), keeps its storage in `/data` and writes backups
+to `/backups`; both belong to uid 65532. Its health check is its own
+`health` mode.
+
+Pin it by digest in production and check its signature and SBOM with
+cosign and the publisher's public key (`cosign.pub`, published with the
+release):
+
+```text
+cosign verify --key cosign.pub ghcr.io/al-the-bear/tom-secrets-server:0.23.0
+cosign verify-attestation --key cosign.pub --type spdxjson \
+    ghcr.io/al-the-bear/tom-secrets-server:0.23.0
+```
+
+The SBOM lists the Dart packages the server is compiled from (its locked
+closure); the image holds nothing else but that C library. To build the
+image yourself from the repository's root:
+`docker build -f tom_secrets_relay/Dockerfile -t tom-secrets-server .`
+(`tom_secrets_build/ci.sh :relay` does that and writes the SBOM).
+
+## Which kit for which setup
+
+| Setup | Kit | Reach | Storage | Backups |
+| --- | --- | --- | --- | --- |
+| S1 an internet-facing host you run | Compose, Caddy for TLS | R1 | `local`, `object` (MinIO) | B3 sealed to any target; B1 pulled over the VPN |
+| S2 your cloud account | Helm (EKS, GKE, AKS) or ECS | R1, R4 | `object` | B2 bucket versioning and snapshots, B3 into another account |
+| S3 the client's cloud account | Helm, run by the client | R1, R2 | `object` | B2, B3 sealed to the client's backup key |
+| S4 the client's premises | Compose | R2, R3 (the client's relay), R5 | `path` on the NAS, `local` | B1, B3 |
+| S5 your server at the client | Compose | R3 to your relay | `path`, `object` | B5 into the client's storage, a B3 copy for you |
+
+Reach modes: R1 direct HTTPS; R2 a VPN or the LAN; R3 an outbound tunnel
+to a relay; R4 a third-party tunnel (Cloudflare Tunnel, Tailscale
+Funnel); R5 offline admission by files. The operator's guide describes
+each ([Behind a firewall](user_guide.md#behind-a-firewall-the-tunnel-and-offline-admission)).
+
+## Docker Compose
+
+For one host. The kit runs the server read-only as uid 65532 without
+capabilities, its storage on the volume `tsm-data` and its backups on
+`tsm-backups`, and publishes plain HTTP on `127.0.0.1:47910` for the TLS
+proxy in front.
+
+1. Copy `deploy/compose/` to the host, then `cp .env.example .env` and set
+   the image (pinned) in `.env`.
+2. In `server.yaml` replace the instance token (`openssl rand -hex 24`;
+   devices that use mailboxes and approval links need it) and set
+   `relay.publicUrl` to the address devices use.
+3. Start it and read the identity's words, which devices compare once:
+
+   ```text
+   docker compose up -d
+   docker compose logs server | grep "store: identity"
+   ```
+
+4. TLS: Caddy on the host with `Caddyfile.example` (certificates by
+   itself; WebSockets pass through), or your own proxy with WebSockets on
+   every path and a read timeout of at least five minutes.
+5. The owner key: the server made one in its keys folder. Export it once
+   for your own vault, or better, keep it off the server from the start:
+   `tom_secrets_relay owner keygen <file>` on your machine and its public
+   key as `owner.publicKey` in `server.yaml` before the first start.
+6. The first client: `docker compose exec server /app/bin/tom_secrets_relay
+   clients create acme name="Acme" maxRealms=3 storageKinds=local
+   config=/config/server.yaml`, then `invitations create --client acme`
+   (the operator's guide, [The store](user_guide.md#the-store-a-tsm-server)).
+
+**With MinIO** (`object` realms on the same host): set
+`TSM_SERVER_CONFIG=server.object.yaml`, `TSM_MINIO_USER` and
+`TSM_MINIO_PASSWORD` in `.env`, and start both files:
+
+```text
+docker compose -f docker-compose.yml -f docker-compose.minio.yml up -d
+```
+
+MinIO starts, the bucket is made with versioning on, the access keys are
+sealed into the server's secret store (`storage object-keys`), then the
+server starts. Clients get `storageKinds=object`.
+
+**A relay of your own for R3**: `docker compose --profile tunnel up -d`
+starts a store-less relay from `relay.yaml` on port 47911, to run where
+devices reach it; the server names it in its `tunnel:` section with that
+relay's instance token. One relay can carry tunnels of several servers.
+
+## On the client's premises
+
+The Compose kit, with what a closed network needs:
+
+- **Vaults on the NAS (`path`).** Mount the share on the host and into the
+  container (a `volumes:` line `/mnt/nas/tsm:/nas`, writable by uid 65532),
+  then map a realm to a directory on it:
+  `tom_secrets_relay realms map-path acme main /nas/acme/main`.
+  A `path` realm is laid out as a `local` one; the NAS's own snapshots
+  are its first backup.
+- **R2.** Publish the port on the LAN or VPN address only (`TSM_BIND` in
+  `.env`) and give the proxy a certificate of the client's own CA, which
+  the devices trust.
+- **R3 for phones.** The client runs a relay of its own where phones reach
+  it (the `tunnel` profile on another host, or any relay); the server
+  keeps its tunnel there. Devices reach it as
+  `tsm:tunnel+https://<relay>/<server>/…`, end to end encrypted to the
+  server's link key, so the relay sees no content.
+- **R5, offline admission.** A device that cannot reach the server when it
+  is admitted: `invitations create --client acme --file`, the user's
+  `tsm invite --offline`, `invitations import` on the server, the user's
+  `tsm invite --import` (the operator's guide has the steps).
+
+## Kubernetes and Helm
+
+```text
+helm install tsm deploy/helm/tom-secrets-server -n tsm --create-namespace \
+    -f my-values.yaml
+```
+
+`values.yaml` documents every value. The chart sets the port,
+`relay.storage: /data`, `store.enabled`, `store.backupDirectory:
+/backups/exports` and, with `keys.existingSecret`, `storage.keysDirectory`;
+the rest of the configuration is `config:` (or the whole file in
+`existingConfigSecret`, key `server.yaml`, which keeps the instance tokens
+out of a values file). The pod runs as uid 65532 with a read-only root,
+no capabilities and the RuntimeDefault seccomp profile; probes ask
+`/health` (start, liveness) and `/ready` (readiness); a NetworkPolicy lets
+port 47910 in and DNS and TCP 443 out (`networkPolicy.extraEgress` for a
+database, MinIO or the metadata endpoint).
+
+**One instance** (the default): a StatefulSet with a volume for `/data`
+(the keys, the SQLite database, `local` realms) and one for `/backups`.
+
+**Several instances** behind one Service need what they share outside the
+pods: `persistence.enabled: false`, the store in PostgreSQL or MariaDB
+(`config.database`), realms in object storage (`config.storage.object`),
+and one key set for all of them in a Secret. Make the key set before the
+first start and keep a copy in your vault:
+
+```text
+mkdir tsm-keys
+printf 'store: {enabled: true}\nstorage: {keysDirectory: /keys}\n' > keys.yaml
+docker run --rm -u "$(id -u)" -v "$PWD/tsm-keys:/keys" -v "$PWD/keys.yaml:/k.yaml:ro" \
+    ghcr.io/al-the-bear/tom-secrets-server:0.23.0 owner show config=/k.yaml
+kubectl -n tsm create secret generic tsm-keys --from-file=tsm-keys/
+```
+
+`owner show` makes the identity, the owner key and the link key and prints
+their words. Then `replicaCount: 3`, `keys.existingSecret: tsm-keys`. With
+`keys.kms` (K4) run `owner show` where the KMS answers (the same cloud
+identity), so the files are written wrapped.
+
+## AWS
+
+**EKS** (`deploy/cloud/aws/values-eks.yaml`):
+
+1. An S3 bucket for the realms with versioning on, and a KMS key.
+2. The IAM role `tsm-server` with `iam-policy.json` (the bucket, a
+   write-only backup bucket, the key) and the trust of EKS Pod Identity;
+   an association of the namespace's service account
+   `tsm-tom-secrets-server` with it
+   (`aws eks create-pod-identity-association`). The server reads the
+   container credential endpoint; IRSA's web identity token is not read.
+3. TLS at an ALB (AWS Load Balancer Controller, a certificate in ACM,
+   idle timeout 300 s for the WebSockets), health check `/ready` (R1); or
+   R4 with a Cloudflare tunnel in front instead of a public ALB.
+4. `helm install … -f values-eks.yaml`.
+
+**ECS Fargate** (`ecs-task-definition.json`): the task role with the same
+policy (the server reads the task's credential endpoint), EFS with two
+access points owned by uid 65532 for `/data` and `/backups`, the
+configuration file kept on the data access point (`/data/config/server.yaml`),
+behind an ALB as above. One task; several tasks need the database, the
+bucket and the key set as under Kubernetes.
+
+## Google Cloud
+
+**GKE** (`deploy/cloud/gcp/values-gke.yaml`, `backend-config.yaml`):
+
+1. A Cloud Storage bucket with versioning on (`gcloud storage buckets
+   update gs://<bucket> --versioning`), a Cloud KMS key ring and key.
+2. A Google service account `tsm-server` with
+   `roles/storage.objectUser` on the bucket and
+   `roles/cloudkms.cryptoKeyEncrypterDecrypter` on the key, and Workload
+   Identity: `roles/iam.workloadIdentityUser` for
+   `serviceAccount:<project>.svc.id.goog[tsm/tsm-tom-secrets-server]`. The
+   server takes the pod's token from the metadata server
+   (`credentials: gcp`), no key kept.
+3. TLS at Google's load balancer with a managed certificate; the
+   BackendConfig sets the health check to `/ready` and a one-hour timeout
+   for the WebSockets (R1), or R4.
+4. `kubectl -n tsm apply -f backend-config.yaml`, then
+   `helm install … -f values-gke.yaml`.
+
+## Azure
+
+**AKS** (`deploy/cloud/azure/values-aks.yaml`): Azure Blob Storage speaks
+no S3, so realms go to MinIO in the cluster (or an S3 gateway in front of
+Blob Storage) with its keys in the Secret `objectKeys.existingSecret`; the
+key files are wrapped by Key Vault (K4).
+
+1. A Key Vault key; a node pool of its own for the server (taint
+   `dedicated=tsm`), whose managed identity alone is given
+   "Key Vault Crypto User" on the key. The server reaches Key Vault with
+   the identity the instance metadata endpoint gives it; AKS workload
+   identity is not read.
+2. MinIO in the namespace `minio` with a versioned bucket `tsm-server`,
+   `kubectl -n tsm create secret generic tsm-object-keys
+   --from-literal=accessKeyId=… --from-literal=secretAccessKey=…`.
+3. TLS at ingress-nginx with cert-manager, read and send timeouts of an
+   hour (R1), or R4.
+4. `helm install … -f values-aks.yaml`.
+
+## Backups
+
+`tom_secrets_relay backup` writes an export of the store (protocol.md
+6.25) into the backup folder and sends it to every target named:
+
+```text
+tom_secrets_relay backup [--to <target>]... [--sealed | --seal-to <recipients file>]
+```
+
+| Target | Writes |
+| --- | --- |
+| `path:<folder>` | the export into a folder (a NAS share, a second disk), written as `.part` and renamed |
+| `object:<bucket>/<prefix>` | `<prefix>/<export>` and `<prefix>/last-backup.json` into a bucket of `store.backupObject` (its endpoint and credentials; keys sealed with `tom_secrets_relay storage backup-keys`, or `credentials: role` / `gcp`) |
+| `git:<repository>` | a commit on `main` replacing `current/` (plain) or `current.tsm-backup` (sealed) and `last-backup.json`: a bare repository on disk (made when missing) or `https://…` with the token sealed by `storage backup-git-token` |
+
+Every export is also kept in the backup folder (the newest
+`store.backupKeep`), and `/ready`, `tom_secrets_relay backups`, the
+`health` command and the manager app's Servers screen name the last one;
+each target holds `last-backup.json`. A target that fails makes the
+command fail after the export is kept.
+
+**Sealed backups (B3).** An export sealed to the owner's backup keys tells
+whoever holds the file nothing, not even the clients' names: a header
+line, then an `age` file to hybrid (X25519 + ML-KEM-768) recipients.
+
+```text
+tom_secrets_relay backup keygen ~/tsm-backup-identity.txt   # prints the recipient age1pq1…
+```
+
+Keep the identity file in your vault and on your emergency sheet; put the
+recipient (one per line, `#` comments) into `store.backupRecipients`
+(then `backup --sealed`) or a file named by `--seal-to`.
+
+**Snapshots and bucket versioning (B2).** In a cloud the volumes and
+buckets are the first recovery: snapshot the data volume daily (EBS
+snapshots with Data Lifecycle Manager, GCE snapshot schedules, Azure disk
+backups), keep the realms' bucket versioned with a lifecycle rule for old
+versions, and replicate it to another account or region. A sealed export
+(B3) into that other account survives losing the first.
+
+**At the client (S5, B5).** The exports go into the client's own storage
+only (`--to path:` its NAS, or `--to object:` its bucket), and a sealed
+copy for you (`--seal-to` your recipients, `--to` your target) shows you
+nothing.
+
+**When.** The server writes a backup only when asked. Run the command from
+the scheduler of the host you choose (a systemd timer, a Kubernetes
+CronJob with the image and the owner key, legiondary01's task scheduler
+for bigbeast's server): the kits install none.
+
+## Restoring
+
+Onto a new host or an emptied store, with the old key set in its keys
+folder and the server stopped:
+
+```text
+tom_secrets_relay restore <source> [--identity <backup identity file>] \
+    [--token <client>/<realm>=<VAR>]... config=<file>
+```
+
+`<source>` is an export file, a folder it was unpacked into,
+`object:<bucket>/<prefix>` (its `last-backup.json`, or a file name after
+the prefix) or `git:<repository>`; the keys of the backup bucket or the
+git token come from `TSM_BACKUP_ACCESS_KEY_ID` /
+`TSM_BACKUP_SECRET_ACCESS_KEY` and `TSM_BACKUP_GIT_TOKEN`. A sealed export
+needs `--identity`; without it, or with another identity, it is refused.
+Every file is checked against the manifest (and a sealed export's manifest
+against its header) before anything is written.
+
+## Upgrading
+
+Pull the new image (pinned by digest), check its signature, and replace
+the container (`docker compose up -d`, `helm upgrade`). The store migrates
+its database at the start; several instances on one database upgrade one
+after the other (a rolling update). Write a backup first.

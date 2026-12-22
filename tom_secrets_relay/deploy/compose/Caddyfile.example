@@ -1,0 +1,11 @@
+# TLS in front of the Compose kit with Caddy (automatic certificates).
+# Caddy passes WebSockets (pairing, links, subscriptions, tunnels) as they
+# are; keep its idle timeouts above the server's 30-second keepalive.
+tsm.example.org {
+	reverse_proxy 127.0.0.1:47910 {
+		flush_interval -1
+		transport http {
+			read_timeout 5m
+		}
+	}
+}

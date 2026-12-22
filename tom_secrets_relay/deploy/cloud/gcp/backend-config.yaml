@@ -1,0 +1,20 @@
+# GKE: the load balancer's health check on /ready and a long timeout for
+# the WebSockets (pairing, approval links, subscriptions, tunnels); the
+# managed certificate for the host. Apply in the server's namespace.
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: tsm-server
+spec:
+  timeoutSec: 3600
+  healthCheck:
+    type: HTTP
+    requestPath: /ready
+    port: 47910
+---
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: tsm-server
+spec:
+  domains: [tsm.example.org]

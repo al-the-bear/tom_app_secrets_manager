@@ -6,6 +6,9 @@ build, configure and deploy it behind a reverse proxy, how it protects
 itself, and how to keep it running. The package's [README](../README.md)
 is the reference for its endpoints; every setting is in the
 [configuration reference](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/configuration.md#the-relay-servers-relayyaml).
+The kits for Docker Compose, Kubernetes (a Helm chart) and the three large
+clouds, and the backups to every target, are in
+[Deploying the tsm server](deployment.md).
 
 The blocks starting with `$` are real exchanges with a relay started by the
 package's tests, shown as `curl -i` against `https://relay.example.org`.
@@ -89,10 +92,15 @@ imports no vault format.
 
 ## Building it
 
+**The published image** is `ghcr.io/al-the-bear/tom-secrets-server:<version>`
+(amd64 and arm64, signed, with an SBOM; [The image](deployment.md#the-image)).
+
 **To build the container image:** from the `tom_app_secrets_manager`
 repository's `tom_secrets_build`, run `./ci.sh :relay` (needs a running
-Docker). It builds the package's `Dockerfile` and tags the image
-`tom_secrets_relay:<version>`. Or, from the repository's root (the image
+Docker). It builds the package's `Dockerfile`, tags the image
+`tom_secrets_relay:<version>` and
+`ghcr.io/al-the-bear/tom-secrets-server:<version>` and writes its SBOM.
+Or, from the repository's root (the image
 needs the package and its path dependency `tom_secrets_relay_api`;
 `Dockerfile.dockerignore` keeps the rest out of the context):
 
@@ -101,8 +109,9 @@ docker build -f tom_secrets_relay/Dockerfile -t tom_secrets_relay .
 ```
 
 The image is the AOT-compiled relay and `tom_pqc`'s native library on
-`scratch`, with the Dart image's runtime libraries; it runs as uid 65532
-and checks its own health.
+`scratch`, with the Dart image's runtime libraries; it runs as uid 65532,
+keeps its storage in `/data` and backups in `/backups` (both its own), and
+checks its own health.
 
 **To run the AOT bundle without a container:**
 
@@ -429,16 +438,15 @@ one line per check, 503 with `not ready` when one fails. It runs
 `tom_core_server`'s checks (every datasource answering `SELECT 1`, the
 migrations of this process) and the relay's own: the storage directory
 takes a file, the store's object bucket answers (`storage.object`), and
-the store's last backup (none written by the server yet, which holds
-nothing back):
+the store's last backup (`backup: last <time>`, or `none yet` before the
+first):
 
 ```text
 ready
 datasource tsm_store: ok
 migrations system/tsm_store/tsm: ok
 storage /data: ok
-backup: none written by the server (protocol.md 6.25); back the storage
-directory and the database up
+backup: none yet (tom_secrets_relay backup)
 ```
 
 `GET /health` answers 200 while the process runs, whatever `/ready` says:
@@ -687,9 +695,10 @@ trail ([The audit trail](#the-audit-trail)). Redemptions are limited per address
 | `realm-audit/<client>/<realm>.jsonl` | each realm's audit chain and its state (`.state.json`) |
 
 The backup exports go into `store.backupDirectory` (default `backups`
-beside the store's folder, `<relay.storage>/backups`): mode 0750 with the
-exports 0640, so a backup account of the host reads them through the
-folder's group and never the store's own folder (0700).
+beside the store's folder, `<relay.storage>/backups`): a folder the server
+makes gets mode 0750 with the exports 0640, so a backup account of the
+host reads them through the folder's group and never the store's own
+folder (0700); a folder that exists (a volume's root) keeps its mode.
 
 A `github` realm keeps its vaults in its repository (in the folder its
 repository names, else `tsm/`), each write one commit with the vault file
@@ -715,6 +724,18 @@ server's `/ready` and the `health` command's store line name the last one,
 and so does the manager app's Servers screen. Running it regularly is
 your own scheduler's.
 
+**Targets and sealed backups.** `backup --to <target>` also sends the
+export to `path:<folder>`, `object:<bucket>/<prefix>` (with
+`store.backupObject`) or `git:<repository>` (a bare repository on disk or
+an `https` remote), each repeatable, and `--sealed` (to
+`store.backupRecipients`) or `--seal-to <recipients file>` seals it to the
+owner's backup keys first (B3): a header line and an `age` file to hybrid
+recipients, which names not even the clients. `backup keygen <file>` makes
+a backup identity and prints its recipient. The targets, their
+credentials (`storage backup-keys`, `storage backup-git-token`), snapshots
+and bucket versioning (B2) and backups at a client (B5) are in
+[Deploying the tsm server](deployment.md#backups).
+
 Keep a copy of `keys/` apart from the exports, where only you reach it:
 the export holds no secret key, and a server restored without its
 identity key is a new server every device must pin again.
@@ -724,9 +745,13 @@ configure the server as before with `store.enabled: true`, put the old
 `keys/` into the new store folder, leave the server stopped, and run
 
 ```text
-tom_secrets_relay restore <export.tar or the folder it was unpacked into>
+tom_secrets_relay restore <source> [--identity <backup identity file>]
     [--token <client>/<realm>=<VAR>] ... [config=<file>]
 ```
+
+`<source>` is an export (plain or sealed), the folder it was unpacked
+into, `object:<bucket>/<prefix>` or `git:<repository>`; a sealed export
+needs `--identity` and opens with nothing else.
 
 It checks every file against the manifest, refuses an export made under
 another identity key and a store that holds clients already, and puts the
@@ -735,9 +760,6 @@ chains back. A `github` realm's token is read from the variable `--token`
 names; without it the realm waits until its client admin gives the token
 again. Then start the server: the devices find the same identity key, the
 same heads and the same head log, and go on.
-
-The sealed backup of protocol.md 6.25 (B3) and `object:` targets are not
-built: `backup` refuses them.
 
 **The devices' mirrors on GitHub.** Besides the server's own backups, a
 vault on the server may be mirrored by its devices (protocol.md 6.17):
@@ -1424,13 +1446,12 @@ vaults for clients. Its store and administration are built (the store
 section above), and so are invitations and the reach modes R3 (the
 outbound tunnel) and R5 (offline admission), described in the next
 section, the `object` storage and the owner-key options K3 and K4
-(above), the head log (above), and R4 (a third-party tunnel, in "Behind a
-firewall"); backups as files are specified and not built yet. The
-protocol document's sections 6.16 to 6.26 describe them, and the security
-model compares
-the options in
+(above), the head log (above), R4 (a third-party tunnel, in "Behind a
+firewall") and the backups (above). The protocol document's sections 6.16
+to 6.26 describe them, and the security model compares the options in
 [Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).
-Read it to plan a deployment; the commands will follow the description.
+The kit for each setup is in
+[Deploying the tsm server](deployment.md#which-kit-for-which-setup).
 
 A setup is five choices. Whatever you choose, devices pin the server's
 identity key and are admitted by an invitation's link and code, and no

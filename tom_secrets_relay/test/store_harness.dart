@@ -52,13 +52,13 @@ final class StoreHarness {
   StoreHarness._(this.relay, this.server, this.owner);
 
   /// Connects to [relay]'s store.
-  static Future<StoreHarness> of(RelayHarness relay) async {
+  static Future<StoreHarness> of(RelayHarness relay, {String? keys}) async {
     final server =
         ((RelayHarness.json((await relay.send('GET', '/v1/identity')).body)!
                 as Map)['fingerprint'])!
             as String;
     final owner = (await TomSecretsServerKeys.loadOwner(
-      p.join(relay.storage.path, 'store', 'keys'),
+      keys ?? p.join(relay.storage.path, 'store', 'keys'),
     ))!;
     return StoreHarness._(relay, server, owner);
   }

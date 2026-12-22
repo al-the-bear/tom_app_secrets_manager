@@ -16,6 +16,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:tom_core_server/tom_core_server.dart'
     show
@@ -43,6 +44,7 @@ import 'secret_store.dart';
 import 'server_keys.dart';
 import 'store_config.dart';
 import 'store_audit.dart';
+import 'backup_targets.dart';
 import 'store_backup.dart';
 import 'store_database.dart';
 import 'store_push.dart';
@@ -341,7 +343,7 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
     // K4: the key files are read and written wrapped by the KMS, reached
     // with the server's cloud identity; a KMS that refuses stops the start.
     final keys = await TomSecretsServerKeys.load(
-      p.join(directory, 'keys'),
+      config.keysDirectoryOf(directory),
       ownerPublicKey: config.ownerPublicKey,
       ownerKeys: config.ownerKeys,
       wrapper: kms == null ? null : TomSecretsKeyWrapper.of(kms, env),
@@ -563,7 +565,7 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
 
   /// **[D]** The server link key with its statement (protocol.md 6.22).
   Future<({TomSecretsServerLinkKey key, Map<String, Object?> statement})>
-  linkKey() => keys.linkKey(p.join(directory, 'keys'));
+  linkKey() => keys.linkKey(config.keysDirectoryOf(directory));
 
   /// **[D]** `GET /v1/server-key`: the identity key and the link key's
   /// statement.
@@ -2762,64 +2764,104 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
 
   // --- [D] backups (protocol.md 6.25) --------------------------------------
 
-  /// `owner.backup.run {targets?, sealed?}`: an export of the store written
-  /// now, its snapshot taken with this instance's writes held back
-  /// ([withWritesPaused]); into [backupDirectory] (its newest
-  /// `store.backupKeep` kept, `last.json` naming the newest), and copied to
-  /// every `path:<folder>` target. Answers `owner.backupInfo`. A sealed
-  /// export (B3) and `object:` targets are not built (`unsupported`).
+  /// `owner.backup.run {targets?, sealed?, recipients?}`: an export of the
+  /// store written now, its snapshot taken with this instance's writes held
+  /// back ([withWritesPaused]); sealed to the owner's backup recipients
+  /// (B3: the request's `recipients`, else `store.backupRecipients`) when
+  /// [r]'s `sealed`; into [backupDirectory] (its newest `store.backupKeep`
+  /// kept, `last.json` naming the newest) and sent to every target
+  /// (`path:`, `object:`, `git:`, [TomSecretsBackupTarget]). Every target
+  /// is checked before the snapshot. Answers `owner.backupInfo`.
   Future<Map<String, Object?>> backupRun(Map<String, Object?> r) async {
-    if (r['sealed'] == true) {
-      throw const TomSecretsStoreError(
-        400,
-        'unsupported',
-        'sealed backups (B3) are not built; ask for an export without '
-            'sealed',
-        reason: 'sealed',
+    TomSecretsStoreError refuse(String reason, String message) =>
+        TomSecretsStoreError(400, 'malformed', message, reason: reason);
+    final List<TomSecretsBackupTarget> targets;
+    try {
+      targets = [
+        for (final t in (r['targets'] as List?) ?? const [])
+          TomSecretsBackupTarget.parse('$t'),
+      ];
+    } on TomSecretsBackupException catch (e) {
+      throw refuse('target', e.message);
+    }
+    if (targets.whereType<TomSecretsObjectTarget>().isNotEmpty &&
+        config.backupObject == null) {
+      throw refuse(
+        'target',
+        'an object: target needs store.backupObject in the server\'s '
+            'configuration',
       );
     }
-    final targets = <String>[
-      for (final t in (r['targets'] as List?) ?? const []) '$t',
-    ];
-    for (final t in targets) {
-      if (!t.startsWith('path:') || !p.isAbsolute(t.substring(5))) {
-        throw TomSecretsStoreError(
-          400,
-          'unsupported',
-          'a target is path:<absolute folder> on the server\'s host, not '
-              '"$t" (object targets are not built)',
-          reason: 'target',
+    final sealed = r['sealed'] == true;
+    List<TomSecretsAgeRecipient> recipients = const [];
+    if (sealed) {
+      final given = r['recipients'];
+      final texts = given is List
+          ? [for (final g in given) '$g']
+          : config.backupRecipients;
+      try {
+        recipients = tomSecretsBackupRecipients(texts.join('\n'));
+      } on TomSecretsBackupException catch (e) {
+        throw refuse(
+          'recipients',
+          '${e.message} (a sealed backup names its recipients, or set '
+              'store.backupRecipients)',
         );
       }
     }
     final created = _now;
+    final id = [for (var i = 0; i < 16; i++) _random.nextInt(256)];
+    final header = sealed ? tomSecretsBackupHeaderLine(created, id) : null;
     final members = await withWritesPaused(
-      () => tomSecretsBackupMembers(this, created),
+      () => tomSecretsBackupMembers(
+        this,
+        created,
+        headerHash: header == null ? null : sha256.convert(header).toString(),
+      ),
     );
     final tar = tomSecretsBackupTar(members);
-    final name = tomSecretsBackupFileName(created);
-    final folder = Directory(backupDirectory)..createSync(recursive: true);
-    // Group-readable: the host's backup account reads the exports through
-    // the folder's group, never the store's own folder.
-    await tomSecretsChmod(folder.path, 488); // 0750
-    Future<void> put(String dir) async {
-      final temp = File(p.join(dir, '.$name.part'))
-        ..writeAsBytesSync(tar, flush: true);
-      await tomSecretsChmod(temp.path, 416); // 0640
-      temp.renameSync(p.join(dir, name));
+    final bytes = header == null
+        ? tar
+        : await tomSecretsSealBackup(header, tar, recipients);
+    final name = tomSecretsBackupFileName(created, sealed: sealed);
+    final folder = Directory(backupDirectory);
+    if (!folder.existsSync()) {
+      folder.createSync(recursive: true);
+      // Group-readable: the host's backup account reads the exports
+      // through the folder's group, never the store's own folder. A folder
+      // the operator made (a volume's root) keeps the mode it was given.
+      await tomSecretsChmod(folder.path, 488); // 0750
     }
-
-    await put(folder.path);
-    for (final t in targets) {
-      final dir = Directory(t.substring(5))..createSync(recursive: true);
-      await put(dir.path);
-    }
+    final temp = File(p.join(folder.path, '.$name.part'))
+      ..writeAsBytesSync(bytes, flush: true);
+    await tomSecretsChmod(temp.path, 416); // 0640
+    temp.renameSync(p.join(folder.path, name));
     final info = TomSecretsBackupInfo(
       file: name,
-      size: tar.length,
+      size: bytes.length,
       created: created,
-      targets: targets,
+      sealed: sealed,
+      targets: [for (final t in targets) t.spec],
     );
+    final context = TomSecretsBackupTargetContext(
+      object: config.backupObject,
+      secrets: secrets,
+      client: backupHttpClient,
+    );
+    final failed = <String>[];
+    for (final t in targets) {
+      try {
+        await tomSecretsSendBackup(t, (
+          name: name,
+          bytes: bytes,
+          // A sealed export is never unpacked anywhere but where it opens.
+          members: sealed ? const [] : members,
+          info: info,
+        ), context);
+      } on Object catch (e) {
+        failed.add('${t.spec}: $e');
+      }
+    }
     final last = File(p.join(folder.path, '.last.json.part'))
       ..writeAsStringSync(jsonEncode(info.toJson()), flush: true);
     await tomSecretsChmod(last.path, 416);
@@ -2834,11 +2876,32 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
       event: 'owner.backup.run',
       action: TomAuditAction.execute,
       actor: 'owner',
-      outcome: TomAuditOutcome.succeeded,
-      details: {'file': name, 'size': tar.length, 'targets': targets},
+      outcome: failed.isEmpty
+          ? TomAuditOutcome.succeeded
+          : TomAuditOutcome.failed,
+      details: {
+        'file': name,
+        'size': bytes.length,
+        'sealed': sealed,
+        'targets': [for (final t in targets) t.spec],
+        if (failed.isNotEmpty) 'failed': failed,
+      },
     );
+    if (failed.isNotEmpty) {
+      throw TomSecretsStoreError(
+        503,
+        'unavailable',
+        'the export $name is in the backup folder, but a target failed: '
+            '${failed.join('; ')}',
+        reason: 'target',
+      );
+    }
     return {'op': 'owner.backupInfo', ...info.toJson()};
   }
+
+  /// **[D]** The HTTP client of the backup targets (a test's object store
+  /// or git server), or null for the default.
+  http.Client? backupHttpClient;
 
   /// The exports in [backupDirectory], newest first.
   List<TomSecretsBackupInfo> _backupFiles() {
@@ -2851,6 +2914,7 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
             file: p.basename(f.path),
             size: f.lengthSync(),
             created: at,
+            sealed: tomSecretsBackupIsSealedName(f.path),
           ),
     ]..sort((a, b) => b.created.compareTo(a.created));
   }

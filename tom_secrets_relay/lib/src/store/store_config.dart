@@ -5,6 +5,11 @@
 /// sections of the server's configuration (protocol.md 6.16 to 6.18).
 library;
 
+import 'dart:io' show Platform;
+
+import 'package:tom_secrets_age/tom_secrets_age.dart'
+    show TomSecretsAgeRecipient;
+
 import '../config.dart' show TomSecretsRelayConfigException;
 import 'key_wrap.dart';
 import 'object_storage.dart';
@@ -16,6 +21,7 @@ final class TomSecretsStoreConfig {
   const TomSecretsStoreConfig({
     this.enabled = false,
     this.directory,
+    this.keysDirectory,
     this.keepVersions = 20,
     this.maxBlobBytes = 64 * 1024 * 1024,
     this.challengeLifetime = const Duration(seconds: 60),
@@ -38,6 +44,8 @@ final class TomSecretsStoreConfig {
     this.database = const {},
     this.backupDirectory,
     this.backupKeep = 7,
+    this.backupRecipients = const [],
+    this.backupObject,
   });
 
   /// These settings with the data source [database] (the `database:`
@@ -46,6 +54,7 @@ final class TomSecretsStoreConfig {
       TomSecretsStoreConfig(
         enabled: enabled,
         directory: directory,
+        keysDirectory: keysDirectory,
         keepVersions: keepVersions,
         maxBlobBytes: maxBlobBytes,
         challengeLifetime: challengeLifetime,
@@ -68,6 +77,8 @@ final class TomSecretsStoreConfig {
         database: database,
         backupDirectory: backupDirectory,
         backupKeep: backupKeep,
+        backupRecipients: backupRecipients,
+        backupObject: backupObject,
       );
 
   /// The settings of the configuration's `store`, `owner` and `storage`
@@ -155,8 +166,23 @@ final class TomSecretsStoreConfig {
       database: db,
       backupDirectory: s['backupDirectory']?.toString(),
       backupKeep: number(s, 'store', 'backupKeep', d.backupKeep),
+      backupRecipients: _recipients(s['backupRecipients']),
+      backupObject: TomSecretsObjectStorageConfig.fromMap(
+        switch (s['backupObject']) {
+          null => null,
+          final Map m => m.cast<Object?, Object?>(),
+          final v => throw TomSecretsRelayConfigException(
+            'store.backupObject',
+            'a map (endpoint, region, pathStyle, credentials) is expected, '
+                'not "$v"',
+          ),
+        },
+        path: 'store.backupObject',
+        bucketRequired: false,
+      ),
       enabled: flag(s, 'enabled', d.enabled),
       directory: g['directory']?.toString(),
+      keysDirectory: g['keysDirectory']?.toString(),
       object: TomSecretsObjectStorageConfig.fromMap(switch (g['object']) {
         null => null,
         final Map m => m.cast<Object?, Object?>(),
@@ -236,6 +262,16 @@ final class TomSecretsStoreConfig {
   /// host can read them through the folder's group; protocol.md 6.25).
   final String? backupDirectory;
 
+  /// **[D]** The owner's backup recipients (`store.backupRecipients`,
+  /// hybrid `age1pq1…`): a sealed backup (B3, protocol.md 6.25) is sealed
+  /// to them unless the request names its own.
+  final List<String> backupRecipients;
+
+  /// **[D]** The object storage of the `object:<bucket>/<prefix>` backup
+  /// targets (`store.backupObject`: endpoint, region, pathStyle,
+  /// credentials; the bucket is each target's), or null.
+  final TomSecretsObjectStorageConfig? backupObject;
+
   /// **[D]** How many exports the backup folder keeps
   /// (`store.backupKeep`, default 7): the oldest go after each backup.
   final int backupKeep;
@@ -243,6 +279,16 @@ final class TomSecretsStoreConfig {
   /// Where the store keeps its keys, tenancy and realms (`storage.directory`);
   /// null: `store` below the relay's storage directory.
   final String? directory;
+
+  /// **[D]** Where the server's key files are (`storage.keysDirectory`);
+  /// null: `keys` in the store's directory. Several instances of one store
+  /// take the same keys from a folder of their own, e.g. a Kubernetes
+  /// Secret mounted read-only.
+  final String? keysDirectory;
+
+  /// The key folder of a store whose directory is [storeDirectory].
+  String keysDirectoryOf(String storeDirectory) =>
+      keysDirectory ?? '$storeDirectory${Platform.pathSeparator}keys';
 
   /// **[D]** The server's bucket for `object` realms (`storage.object`,
   /// protocol.md 6.24), or null: the server keeps no `object` realm.
@@ -331,4 +377,30 @@ final class TomSecretsStoreConfig {
 
   /// How far a signed request's time may be from the server's.
   final Duration requestClockSkew;
+}
+
+/// The `store.backupRecipients` list: each a hybrid `age` recipient.
+List<String> _recipients(Object? v) {
+  if (v == null) return const [];
+  if (v is! List) {
+    throw TomSecretsRelayConfigException(
+      'store.backupRecipients',
+      'a list of age recipients (age1pq1…) is expected',
+    );
+  }
+  return [
+    for (final r in v)
+      () {
+        try {
+          final parsed = TomSecretsAgeRecipient.parse('$r');
+          if (parsed.isHybrid) return parsed.encoded;
+        } on Object {
+          // Refused below.
+        }
+        throw TomSecretsRelayConfigException(
+          'store.backupRecipients',
+          'a hybrid age recipient (age1pq1…) is expected, not "$r"',
+        );
+      }(),
+  ];
 }

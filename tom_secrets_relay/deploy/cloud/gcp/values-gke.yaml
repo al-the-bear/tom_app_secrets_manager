@@ -1,0 +1,42 @@
+# GKE (S2 or S3, R1): one instance on a persistent disk, `object` realms in
+# Cloud Storage under the pod's Google service account (Workload Identity,
+# no key kept), the key files wrapped by Cloud KMS (K4), TLS at a Google
+# load balancer with a managed certificate. Example values.
+serviceAccount:
+  annotations:
+    iam.gke.io/gcp-service-account: tsm-server@example-project.iam.gserviceaccount.com
+podLabels: {}
+config:
+  relay:
+    publicUrl: https://tsm.example.org
+    tokens: {}
+  keys:
+    kms: gcp:projects/example-project/locations/europe-west3/keyRings/tsm/cryptoKeys/server-keys
+  storage:
+    object:
+      endpoint: https://storage.googleapis.com
+      bucket: tsm-example-server
+      region: auto
+      credentials: gcp
+persistence:
+  storageClass: standard-rwo
+networkPolicy:
+  # Google's load balancer and health checks.
+  ingressFrom:
+    - ipBlock: {cidr: 35.191.0.0/16}
+    - ipBlock: {cidr: 130.211.0.0/22}
+  # The metadata server gives the workload's token (Workload Identity).
+  extraEgress:
+    - to: [{ipBlock: {cidr: 169.254.169.254/32}}]
+      ports: [{port: 80, protocol: TCP}, {port: 988, protocol: TCP}]
+service:
+  annotations:
+    cloud.google.com/backend-config: '{"default": "tsm-server"}'
+    cloud.google.com/neg: '{"ingress": true}'
+ingress:
+  enabled: true
+  className: gce
+  host: tsm.example.org
+  annotations:
+    networking.gke.io/managed-certificates: tsm-server
+    kubernetes.io/ingress.allow-http: "false"

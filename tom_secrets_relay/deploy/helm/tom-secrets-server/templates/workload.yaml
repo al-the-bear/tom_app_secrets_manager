@@ -1,0 +1,141 @@
+{{- $several := gt (int .Values.replicaCount) 1 -}}
+{{- if and $several .Values.persistence.enabled -}}
+{{- fail "replicaCount > 1 needs persistence.enabled=false (the store in a database, realms in object storage)" -}}
+{{- end -}}
+{{- if and $several (not .Values.keys.existingSecret) -}}
+{{- fail "replicaCount > 1 needs keys.existingSecret (one identity for every instance)" -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: {{ if .Values.persistence.enabled }}StatefulSet{{ else }}Deployment{{ end }}
+metadata:
+  name: {{ include "tsm.fullname" . }}
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  {{- if .Values.persistence.enabled }}
+  serviceName: {{ include "tsm.fullname" . }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "tsm.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tsm.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include "tsm.config" . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "tsm.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountToken }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      {{- if .Values.objectKeys.existingSecret }}
+      initContainers:
+        - name: object-keys
+          image: {{ include "tsm.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["storage", "object-keys", "config=/config/server.yaml"]
+          env:
+            - name: TSM_OBJECT_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.objectKeys.existingSecret }}, key: accessKeyId}
+            - name: TSM_OBJECT_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.objectKeys.existingSecret }}, key: secretAccessKey}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            {{- include "tsm.mounts" . | nindent 12 }}
+      {{- end }}
+      containers:
+        - name: server
+          image: {{ include "tsm.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["config=/config/server.yaml"]
+          ports:
+            - name: http
+              containerPort: 47910
+              protocol: TCP
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 30
+            timeoutSeconds: 10
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "tsm.mounts" . | nindent 12 }}
+      volumes:
+        - name: config
+          secret:
+            secretName: {{ include "tsm.configSecret" . }}
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.keys.existingSecret }}
+        - name: keys
+          secret:
+            secretName: {{ .Values.keys.existingSecret }}
+            defaultMode: 0400
+        {{- end }}
+        {{- if not .Values.persistence.enabled }}
+        - name: data
+          emptyDir: {}
+        - name: backups
+          emptyDir: {}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- if .Values.persistence.enabled }}
+  volumeClaimTemplates:
+    {{- range $name, $size := dict "data" .Values.persistence.dataSize "backups" .Values.persistence.backupsSize }}
+    - metadata:
+        name: {{ $name }}
+      spec:
+        accessModes: {{ toYaml $.Values.persistence.accessModes | nindent 10 }}
+        {{- with $.Values.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $size }}
+    {{- end }}
+  {{- end }}

@@ -150,7 +150,12 @@ Log and step names are paths relative to the folder that holds all three.
   store build uploaded for TestFlight, below.
 - `:signing`: not part of `:all`, macOS and Windows: the signing check,
   below. It signs nothing.
-- `:relay`: not part of `:all`: the relay server's container image, below.
+- `:relay`: not part of `:all`: the tsm server's container image and its
+  SBOM, below.
+- `:compose`: not part of `:all`: the Compose kit with MinIO, smoke-tested,
+  below.
+- `:helm`: not part of `:all`: the Helm chart linted and installed into
+  kind, smoke-tested, below.
 - `:system`: not part of `:all`: the Linux system install and the install
   for one user checked in a container, below.
 - `:credential`: not part of `:all`: the unattended start from a sealed
@@ -931,15 +936,51 @@ skipped, so `:test` passes on a machine without Docker.
 
 ## The relay image
 
-`./ci.sh :relay` builds the relay server's container image with Docker
-(a running Docker is needed; without one the stage is red):
-`docker build --pull -t tom_secrets_relay:<version> .` in `tom_secrets_relay`,
-the version its own. Its `Dockerfile` builds the AOT bundle (`dart build cli`:
-the executable and `tom_pqc`'s native library) and puts it on `scratch` with
-the Dart image's `/runtime`; the image runs as uid 65532, reads
-`/config/relay.yaml`, keeps its storage in `/data` and checks its health with
-its own `health` mode. A deployment builds the image where it runs, from the
-same committed source.
+`./ci.sh :relay` builds the tsm server's container image with Docker
+(a running Docker is needed; without one the stage is red) from the
+repository's root with `tom_secrets_relay/Dockerfile`, tagged
+`tom_secrets_relay:<version>` and
+`ghcr.io/al-the-bear/tom-secrets-server:<version>` (the version the
+package's own) with the OCI labels that link it to its repository, and
+writes its SBOM, the locked Dart closure the executable is compiled from
+as SPDX JSON (syft in its image), to `release/server-<version>/`. The
+`Dockerfile` builds the AOT bundle (`dart build cli`: the executable and
+`tom_pqc`'s native library) and puts it on `scratch` with the Dart image's
+`/runtime`; the image runs as uid 65532, reads `/config/relay.yaml`, keeps
+its storage in `/data` and backups in `/backups` (both its own) and checks
+its health with its own `health` mode.
+
+**Publishing** is a person's step: `tool/publish_server_image.sh` builds
+the image for amd64 and arm64 with buildx, pushes `<version>` and `latest`
+to ghcr.io with the token in `GHCR_TOKEN`, signs the pushed digest with
+cosign (the key in `COSIGN_KEY`, default `~/.tom/cosign/cosign.key`, its
+password in `COSIGN_PASSWORD`) and attests the SBOM; run it after
+`:relay`, `:compose` and `:helm` are green.
+
+## The deployment kits
+
+`./ci.sh :compose` builds the image as `:relay` does and runs
+`tool/compose_smoke.sh`: the Compose kit (`tom_secrets_relay/deploy/compose`)
+copied into a folder of the run with MinIO's password and the instance
+tokens made for it, the plain kit and the `tunnel` profile checked by
+`docker compose config`, then the kit with `docker-compose.minio.yml` and
+`server.object.yaml` started under a project of the run (`--wait`), the
+keys folder copied out of the volume, and `tom_secrets_relay`'s
+`test/deploy_smoke_test.dart` against it: a client invited, its first realm
+created in the bucket, the primary written and read back, a backup. The
+run's copy raises the per-address limits, as the test makes its requests
+in a burst. The project and its volumes are removed at the end.
+
+`./ci.sh :helm` builds the image and runs `tool/helm_kind_check.sh`:
+`helm lint --strict` (Helm from its image, `HELM_IMAGE`), the plain
+manifests (`deploy/kubernetes/tom-secrets-server.yaml`) compared with the
+chart rendered with its defaults (`--write` writes them after a change of
+the chart), the cloud examples (`deploy/cloud/*/values-*.yaml`) rendered,
+then a throwaway kind cluster (its kubeconfig the run's own, so the
+user's current context stays), the image loaded, the chart installed with
+an owner key made for the run (`owner.publicKey`), and the smoke test
+through a port-forward. kind and kubectl come from the PATH. The cluster
+is deleted at the end.
 
 ## Configuration
 

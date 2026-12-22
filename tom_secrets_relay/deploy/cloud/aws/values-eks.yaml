@@ -1,0 +1,45 @@
+# EKS (S2 or S3, reach mode R1): one instance with its store on an EBS
+# volume, `object` realms in S3 under the pod's IAM role, the key files
+# wrapped by KMS (K4), TLS at an ALB (AWS Load Balancer Controller).
+# The role comes through EKS Pod Identity (an association of the service
+# account tsm-tom-secrets-server with the role; the server reads the
+# container credential endpoint, not IRSA's web identity token).
+# Example values: replace the account, region, bucket, key and host.
+serviceAccount:
+  annotations: {}
+config:
+  relay:
+    publicUrl: https://tsm.example.org
+    tokens: {}              # give them in existingConfigSecret instead
+  keys:
+    kms: aws:arn:aws:kms:eu-central-1:111122223333:key/00000000-0000-0000-0000-000000000000
+  storage:
+    object:
+      endpoint: https://s3.eu-central-1.amazonaws.com
+      bucket: tsm-example-server
+      region: eu-central-1
+      credentials: role
+  store:
+    backupObject:
+      endpoint: https://s3.eu-central-1.amazonaws.com
+      region: eu-central-1
+      credentials: role
+persistence:
+  storageClass: gp3
+networkPolicy:
+  ingressFrom: []           # the ALB reaches the pods directly (IP targets)
+  # The EKS Pod Identity agent on the node.
+  extraEgress:
+    - to: [{ipBlock: {cidr: 169.254.170.23/32}}]
+      ports: [{port: 80, protocol: TCP}]
+ingress:
+  enabled: true
+  className: alb
+  host: tsm.example.org
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:eu-central-1:111122223333:certificate/00000000-0000-0000-0000-000000000000
+    alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=300
+    alb.ingress.kubernetes.io/healthcheck-path: /ready

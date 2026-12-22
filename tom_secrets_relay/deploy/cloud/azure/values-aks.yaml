@@ -1,0 +1,49 @@
+# AKS (S2 or S3, R1): one instance on a managed disk, `object` realms in
+# MinIO beside it (Azure Blob Storage speaks no S3; an S3 gateway works the
+# same way), the key files wrapped by Key Vault (K4), TLS at ingress-nginx
+# with cert-manager. Example values.
+# Key Vault is reached with the managed identity the instance metadata
+# endpoint gives the pod: the node pool's own (run the server in a node
+# pool of its own, whose identity alone holds "Key Vault Crypto User").
+# AKS workload identity (federated tokens) is not read.
+objectKeys:
+  existingSecret: tsm-object-keys   # accessKeyId, secretAccessKey of MinIO
+config:
+  relay:
+    publicUrl: https://tsm.example.org
+    tokens: {}
+  keys:
+    kms: azure:https://tsm-example.vault.azure.net/keys/server-keys
+  storage:
+    object:
+      endpoint: http://minio.minio.svc.cluster.local:9000
+      bucket: tsm-server
+      region: us-east-1
+      pathStyle: true
+      credentials: keys
+persistence:
+  storageClass: managed-csi
+nodeSelector:
+  agentpool: tsm
+tolerations:
+  - {key: dedicated, operator: Equal, value: tsm, effect: NoSchedule}
+networkPolicy:
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: ingress-nginx}
+  extraEgress:
+    # The instance metadata endpoint (the node pool's managed identity).
+    - to: [{ipBlock: {cidr: 169.254.169.254/32}}]
+      ports: [{port: 80, protocol: TCP}]
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: minio}}}]
+      ports: [{port: 9000, protocol: TCP}]
+ingress:
+  enabled: true
+  className: nginx
+  host: tsm.example.org
+  tlsSecretName: tsm-server-tls
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: 64m

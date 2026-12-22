@@ -1,0 +1,104 @@
+# The tsm server's chart. The deployment guide (doc/deployment.md of
+# tom_secrets_relay) has a section per cloud with the values it needs.
+
+image:
+  repository: ghcr.io/al-the-bear/tom-secrets-server
+  tag: ""            # default: the chart's appVersion
+  digest: ""         # sha256:...; pins the image (wins over the tag)
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# One instance: a StatefulSet with a volume for /data (the store) and one
+# for /backups. Several instances (replicaCount > 1) need persistence off,
+# the store in PostgreSQL or MariaDB (config.database), its realms in
+# object storage (config.storage.object) and the keys of the first start
+# in keys.existingSecret.
+replicaCount: 1
+
+persistence:
+  enabled: true
+  storageClass: ""   # the cluster's default
+  dataSize: 5Gi
+  backupsSize: 5Gi
+  accessModes: [ReadWriteOnce]
+
+# The server's key files from a Secret (several instances share one
+# identity): `kubectl create secret generic tsm-keys
+# --from-file=<the first start's keys folder>`. Empty: the server makes
+# its keys on its volume.
+keys:
+  existingSecret: ""
+
+# The bucket's access keys (accessKeyId, secretAccessKey), sealed into the
+# server's secret store by an init container before each start. Empty:
+# credentials from config.storage.object.credentials (role, gcp).
+objectKeys:
+  existingSecret: ""
+
+# The configuration file (relay.example.yaml has every setting). The chart
+# sets port, relay.storage, store.enabled, store.backupDirectory and, with
+# keys.existingSecret, storage.keysDirectory. Instance tokens are secrets:
+# keep them out of a values file in a repository, or give the whole file
+# in existingConfigSecret (key server.yaml).
+config:
+  logLevel: production
+  relay:
+    mode: token
+    tokens: {}
+    trustedProxies: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+    # publicUrl: https://tsm.example.org
+  store:
+    backupKeep: 7
+  # owner:
+  #   publicKey: <base64>      # tom_secrets_relay owner keygen <file>
+  # keys:
+  #   kms: aws:arn:aws:kms:<region>:<account>:key/<id>
+  # database: {type: postgresql, host: ..., databaseName: ..., ...}
+  # storage:
+  #   object: {endpoint: https://s3.<region>.amazonaws.com, bucket: ...,
+  #            region: <region>, credentials: role}
+existingConfigSecret: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  # The cloud identity: eks.amazonaws.com/role-arn (EKS),
+  # iam.gke.io/gcp-service-account (GKE), azure.workload.identity/client-id
+  # (AKS, with podLabels azure.workload.identity/use: "true"). EKS Pod
+  # Identity needs none: an association names the service account.
+  annotations: {}
+  # The server never calls the Kubernetes API; the cloud identities bring
+  # their own projected tokens.
+  automountToken: false
+
+podLabels: {}
+podAnnotations: {}
+
+service:
+  type: ClusterIP
+  port: 47910
+  annotations: {}
+
+# An Ingress in front (WebSockets on every path; a long read timeout).
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: tsm.example.org
+  tlsSecretName: ""
+
+networkPolicy:
+  enabled: true
+  # Who reaches port 47910 (NetworkPolicyPeer list); empty: anyone.
+  ingressFrom: []
+  # Egress: DNS and TCP 443 (GitHub, the cloud's storage and KMS); more
+  # rules here (the database, MinIO, a relay on another port).
+  extraEgress: []
+
+resources:
+  requests: {cpu: 100m, memory: 256Mi}
+  limits: {memory: 1Gi}
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

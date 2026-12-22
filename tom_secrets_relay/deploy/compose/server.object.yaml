@@ -1,0 +1,30 @@
+# The tsm server of the Compose kit with `object` realms in MinIO
+# (docker-compose.minio.yml). The access keys are sealed by the object-keys
+# service from .env before the first start.
+
+port: 47910
+logLevel: production
+
+relay:
+  mode: token
+  tokens:
+    team: replace-with-openssl-rand-hex-24   # the instance token
+  trustedProxies: [127.0.0.1, '::1', 172.16.0.0/12]
+  storage: /data
+  publicUrl: https://tsm.example.org   # the address devices use (example)
+
+store:
+  enabled: true
+  backupDirectory: /backups
+  backupKeep: 7
+  # Backups may also go to a second bucket: --to object:<bucket>/<prefix>.
+  # backupObject:
+  #   endpoint: http://minio:9000
+
+storage:
+  object:
+    endpoint: http://minio:9000
+    bucket: tsm-server            # TSM_BUCKET in .env
+    region: us-east-1
+    pathStyle: true
+    credentials: keys

@@ -1,0 +1,8 @@
+The tsm server {{ include "tsm.fullname" . }} answers on port {{ .Values.service.port }}
+(plain HTTP: TLS ends at the load balancer or the Ingress).
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "tsm.fullname" . }} 47910
+  curl http://127.0.0.1:47910/ready
+
+Its identity's words (devices compare them once):
+  kubectl -n {{ .Release.Namespace }} logs {{ if .Values.persistence.enabled }}statefulset{{ else }}deployment{{ end }}/{{ include "tsm.fullname" . }} | grep "store: identity"

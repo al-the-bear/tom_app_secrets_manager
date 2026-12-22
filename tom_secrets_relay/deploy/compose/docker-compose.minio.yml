@@ -1,0 +1,63 @@
+# MinIO beside the tsm server for `object` realms (with
+# TSM_SERVER_CONFIG=server.object.yaml in .env):
+#   docker compose -f docker-compose.yml -f docker-compose.minio.yml up -d
+# The bucket is made with versioning on; its access keys are sealed into
+# the server's secret store before the server starts.
+
+services:
+  minio:
+    image: ${MINIO_IMAGE:-cgr.dev/chainguard/minio:latest}
+    restart: unless-stopped
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: ${TSM_MINIO_USER:?set TSM_MINIO_USER in .env}
+      MINIO_ROOT_PASSWORD: ${TSM_MINIO_PASSWORD:?set TSM_MINIO_PASSWORD in .env}
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "/bin/sh", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+
+  bucket:
+    image: ${MC_IMAGE:-cgr.dev/chainguard/minio-client:latest}
+    environment:
+      MC_HOST_tsm: http://${TSM_MINIO_USER}:${TSM_MINIO_PASSWORD}@minio:9000
+    command: ["mb", "--ignore-existing", "tsm/${TSM_BUCKET:-tsm-server}"]
+    depends_on:
+      minio:
+        condition: service_healthy
+
+  versioning:
+    image: ${MC_IMAGE:-cgr.dev/chainguard/minio-client:latest}
+    environment:
+      MC_HOST_tsm: http://${TSM_MINIO_USER}:${TSM_MINIO_PASSWORD}@minio:9000
+    command: ["version", "enable", "tsm/${TSM_BUCKET:-tsm-server}"]
+    depends_on:
+      bucket:
+        condition: service_completed_successfully
+
+  object-keys:
+    image: ${TSM_SERVER_IMAGE:-ghcr.io/al-the-bear/tom-secrets-server:latest}
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    command: ["storage", "object-keys", "config=/config/server.yaml"]
+    environment:
+      TSM_OBJECT_ACCESS_KEY_ID: ${TSM_MINIO_USER}
+      TSM_OBJECT_SECRET_ACCESS_KEY: ${TSM_MINIO_PASSWORD}
+    volumes:
+      - ./${TSM_SERVER_CONFIG:-server.object.yaml}:/config/server.yaml:ro
+      - tsm-data:/data
+    depends_on:
+      versioning:
+        condition: service_completed_successfully
+
+  server:
+    depends_on:
+      object-keys:
+        condition: service_completed_successfully
+
+volumes:
+  minio-data:

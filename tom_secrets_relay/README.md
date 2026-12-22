@@ -26,7 +26,12 @@ The apps reach it as the relay `tsm:<url>` (`tom_secrets_core`'s
 
 Hosting one — building and configuring it, the instance tokens, the limits
 and blocks, a reverse proxy, health checks, storage, logs and upgrading —
-is the [operator's guide](doc/user_guide.md).
+is the [operator's guide](doc/user_guide.md). The deployment kits in
+`deploy/` (Docker Compose with MinIO and a relay for R3, a Helm chart and
+plain Kubernetes manifests, examples for AWS, Google Cloud and Azure) and
+the backups to a folder, a bucket or a git repository, plain or sealed to
+the owner's backup keys, are in
+[Deploying the tsm server](doc/deployment.md).
 
 ## What it serves
 
@@ -158,8 +163,12 @@ docker run -d --network host --read-only --cap-drop ALL \
   tom_secrets_relay
 ```
 
-Mount the configuration at `/config/relay.yaml` and give the storage a
-volume at `/data` (`relay.storage: /data`, owned by uid 65532). With host
+The published image is `ghcr.io/al-the-bear/tom-secrets-server:<version>`
+(amd64 and arm64, signed with cosign, its SBOM attested). Mount the
+configuration at `/config/relay.yaml` and give the storage a volume at
+`/data` (`relay.storage: /data`) and the backups one at `/backups`; the
+image's own folders belong to uid 65532, so an empty named volume does
+too. With host
 networking, bind it to the loopback (`host: 127.0.0.1`) behind the proxy and
 keep the default `trustedProxies`; with a published port, trust the address
 the proxy's requests arrive from inside the container instead.

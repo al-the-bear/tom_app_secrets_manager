@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.23.0
+
+- **[D]** Backup targets (protocol.md 6.25): `tom_secrets_relay backup
+  --to <target>` (repeatable) sends the export to `path:<folder>`,
+  `object:<bucket>/<prefix>` (with `store.backupObject`; keys sealed by
+  `storage backup-keys`, or `role` / `gcp`) and `git:<repository>` (one
+  commit on `main` replacing `current/` or `current.tsm-backup`; a bare
+  repository on disk, made when missing, or an `https` remote with the
+  token sealed by `storage backup-git-token`), each with
+  `last-backup.json`. A target that fails is `unavailable` after the
+  export is kept.
+- **[D]** Sealed backups (B3): `--sealed` (to `store.backupRecipients`)
+  or `--seal-to <recipients file>` writes `tsm-backup-<time>.tsm-backup`:
+  the canonical header line and an `age` file to hybrid recipients, its
+  manifest bound to the header (`headerHash`); it names no client.
+  `backup keygen <file>` makes a backup identity. `restore` takes a plain
+  or sealed export from a file, a folder, `object:` or `git:`, a sealed
+  one with `--identity`.
+- **[D]** `storage.keysDirectory`: the key files in a folder of their own,
+  which several instances take read-only (a Kubernetes Secret); `owner
+  show` also makes the link key, so the whole set is prepared before the
+  first start.
+- A backup folder that exists (a volume's root) keeps its mode; only a
+  folder the server makes is set to 0750.
+- The image has `/data` and `/backups` owned by uid 65532, so empty named
+  volumes are writable; it is published as
+  `ghcr.io/al-the-bear/tom-secrets-server`.
+- Deployment kits in `deploy/`: Docker Compose (MinIO, a relay for R3,
+  Caddy), a Helm chart and plain Kubernetes manifests, examples for EKS,
+  ECS Fargate, GKE and AKS; the guide `doc/deployment.md`.
+- `restore --token a/b=VAR` is parsed again (a value holding `=` was
+  dropped).
+
 ## 0.22.0
 
 - **[D]** The store is off by default (`store.enabled`, default false):

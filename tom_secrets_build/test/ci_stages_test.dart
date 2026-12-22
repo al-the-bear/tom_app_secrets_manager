@@ -44,6 +44,8 @@ void main() {
       ], reason: 'only when named');
       expect(resolve(['object']), ['object'], reason: 'only when named');
       expect(resolve(['gcs']), ['gcs'], reason: 'only when named');
+      expect(resolve(['compose']), ['compose'], reason: 'only when named');
+      expect(resolve(['helm']), ['helm'], reason: 'only when named');
       expect(resolve(['licences', 'analyze', 'licences']), [
         'licences',
         'analyze',
@@ -120,6 +122,14 @@ void main() {
 
   test('the relay image is tagged with the relay\'s version', () {
     expect(secretsRelayImageTag('0.1.0'), 'tom_secrets_relay:0.1.0');
+    expect(
+      secretsServerImage('0.1.0'),
+      'ghcr.io/al-the-bear/tom-secrets-server:0.1.0',
+    );
+    expect(
+      secretsServerImageLabels('0.1.0')['org.opencontainers.image.source'],
+      'https://github.com/al-the-bear/tom_app_secrets_manager',
+    );
   });
 
   group('the mobile release', () {

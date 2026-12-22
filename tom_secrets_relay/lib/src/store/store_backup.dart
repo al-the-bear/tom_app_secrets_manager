@@ -37,6 +37,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:path/path.dart' as p;
+import 'package:tom_secrets_age/tom_secrets_age.dart';
 
 import 'realm_storage.dart';
 import 'tenancy.dart';
@@ -45,14 +46,20 @@ import 'tenancy.dart';
 const String tomSecretsBackupManifestFormat = 'tsm-backup-manifest';
 
 /// The file name of an export made at [created]:
-/// `tsm-backup-<yyyymmdd>T<hhmmss>Z.tar`.
-String tomSecretsBackupFileName(DateTime created) {
+/// `tsm-backup-<yyyymmdd>T<hhmmss>Z.tar`, or `.tsm-backup` when [sealed]
+/// (protocol.md 6.25, B3).
+String tomSecretsBackupFileName(DateTime created, {bool sealed = false}) {
   final t = created.toUtc().toIso8601String();
   final stamp = t.substring(0, 19).replaceAll('-', '').replaceAll(':', '');
-  return 'tsm-backup-${stamp}Z.tar';
+  return 'tsm-backup-${stamp}Z.${sealed ? 'tsm-backup' : 'tar'}';
 }
 
-final RegExp _backupName = RegExp(r'^tsm-backup-(\d{8})T(\d{6})Z\.tar$');
+final RegExp _backupName = RegExp(
+  r'^tsm-backup-(\d{8})T(\d{6})Z\.(tar|tsm-backup)$',
+);
+
+/// Whether the export file [name] is a sealed one (`.tsm-backup`).
+bool tomSecretsBackupIsSealedName(String name) => name.endsWith('.tsm-backup');
 
 /// The time an export's file [name] says it was made, or null for another
 /// file.
@@ -125,6 +132,7 @@ final class TomSecretsBackupInfo {
     required this.file,
     required this.size,
     required this.created,
+    this.sealed = false,
     this.targets = const [],
   });
 
@@ -134,8 +142,12 @@ final class TomSecretsBackupInfo {
         file: json['file']! as String,
         size: (json['size']! as num).toInt(),
         created: DateTime.parse(json['created']! as String),
+        sealed: json['sealed'] == true,
         targets: [for (final t in (json['targets'] as List?) ?? []) '$t'],
       );
+
+  /// Whether it is sealed to the owner's backup recipients (B3).
+  final bool sealed;
 
   /// The file name.
   final String file;
@@ -154,7 +166,7 @@ final class TomSecretsBackupInfo {
     'file': file,
     'size': size,
     'created': _time(created),
-    'sealed': false,
+    'sealed': sealed,
     if (targets.isNotEmpty) 'targets': targets,
   };
 }
@@ -173,10 +185,14 @@ Uint8List _json(Object value) => Uint8List.fromList(
 
 /// The members of an export of [source] made at [created], in order:
 /// `manifest.json` first. Read while the store's writes wait.
+///
+/// A sealed export's manifest carries [headerHash], the SHA-256 of its
+/// header line ([tomSecretsBackupHeaderLine]).
 Future<List<({String path, Uint8List bytes})>> tomSecretsBackupMembers(
   TomSecretsBackupSource source,
-  DateTime created,
-) async {
+  DateTime created, {
+  String? headerHash,
+}) async {
   final files = <({String path, Uint8List bytes})>[];
   void add(String path, List<int> bytes) =>
       files.add((path: path, bytes: Uint8List.fromList(bytes)));
@@ -242,6 +258,7 @@ Future<List<({String path, Uint8List bytes})>> tomSecretsBackupMembers(
   final manifest = {
     'format': tomSecretsBackupManifestFormat,
     'version': 1,
+    'headerHash': ?headerHash,
     'server': source.server,
     'created': _time(created),
     'clients': [for (final c in clients) c.id],
@@ -279,26 +296,79 @@ final class TomSecretsBackupException implements Exception {
 final class TomSecretsBackupExport {
   TomSecretsBackupExport._(this.manifest, this.files);
 
-  /// Reads the export at [path]: a `.tar` file, or a folder it was unpacked
-  /// into (`manifest.json` at its top). Refuses a manifest of another
-  /// format or version, a file it lists that is missing or differs, and a
-  /// file outside the export's layout.
-  static TomSecretsBackupExport read(String path) {
-    final Map<String, Uint8List> raw;
+  /// Reads the export at [path]: a `.tar` file, a sealed `.tsm-backup`
+  /// file (opened with [identities], the owner's backup keys), or a folder
+  /// a plain export was unpacked into (`manifest.json` at its top).
+  /// Refuses a manifest of another format or version, a file it lists that
+  /// is missing or differs, a file outside the export's layout, and a
+  /// sealed export without a key that opens it or whose manifest does not
+  /// name its header.
+  static Future<TomSecretsBackupExport> read(
+    String path, {
+    Iterable<TomSecretsAgeIdentity> identities = const [],
+  }) async {
     if (FileSystemEntity.isDirectorySync(path)) {
-      raw = {
+      return fromFiles({
         for (final f in Directory(path).listSync(recursive: true))
           if (f is File)
             p.relative(f.path, from: path).replaceAll(r'\', '/'): f
                 .readAsBytesSync(),
-      };
-    } else {
-      final archive = TarDecoder().decodeBytes(File(path).readAsBytesSync());
-      raw = {
-        for (final f in archive.files)
-          if (f.isFile) f.name: f.readBytes()!,
-      };
+      });
     }
+    return fromBytes(File(path).readAsBytesSync(), identities: identities);
+  }
+
+  /// The export in [bytes]: a tar archive, or a sealed export (its header
+  /// line, then an `age` file) opened with [identities].
+  static Future<TomSecretsBackupExport> fromBytes(
+    Uint8List bytes, {
+    Iterable<TomSecretsAgeIdentity> identities = const [],
+  }) async {
+    if (bytes.isNotEmpty && bytes.first == 0x7b) {
+      final header = tomSecretsParseBackupHeader(bytes);
+      if (identities.isEmpty) {
+        throw const TomSecretsBackupException(
+          'the export is sealed: give the backup identity that opens it '
+          '(--identity <file>)',
+        );
+      }
+      final Uint8List tar;
+      try {
+        tar = await tomSecretsAgeDecrypt(
+          Uint8List.sublistView(bytes, header.ageOffset),
+          identities,
+        );
+      } on TomSecretsAgeException catch (e) {
+        throw TomSecretsBackupException(
+          e.reason == TomSecretsAgeFailure.noMatch
+              ? 'no backup identity given opens this sealed export'
+              : 'the sealed export is damaged: ${e.message}',
+        );
+      }
+      return fromFiles(_untar(tar), headerHash: header.headerHash);
+    }
+    return fromFiles(_untar(bytes));
+  }
+
+  static Map<String, Uint8List> _untar(Uint8List bytes) {
+    final Archive archive;
+    try {
+      archive = TarDecoder().decodeBytes(bytes);
+    } on Object catch (e) {
+      throw TomSecretsBackupException('not an export archive: $e');
+    }
+    return {
+      for (final f in archive.files)
+        if (f.isFile) f.name: f.readBytes()!,
+    };
+  }
+
+  /// The export of the files [raw] by path (`manifest.json` among them);
+  /// a sealed export's manifest must name [headerHash].
+  static TomSecretsBackupExport fromFiles(
+    Map<String, Uint8List> raw, {
+    String? headerHash,
+  }) {
     final manifestBytes = raw['manifest.json'];
     if (manifestBytes == null) {
       throw const TomSecretsBackupException('no manifest.json');
@@ -310,6 +380,11 @@ final class TomSecretsBackupExport {
       throw TomSecretsBackupException(
         'not a backup export of version 1 (${manifest['format']} '
         '${manifest['version']})',
+      );
+    }
+    if (headerHash != null && manifest['headerHash'] != headerHash) {
+      throw const TomSecretsBackupException(
+        'the sealed export\'s manifest does not name its header: refused',
       );
     }
     final files = <String, Uint8List>{};
@@ -421,4 +496,125 @@ TomSecretsBackupInfo? tomSecretsLastBackup(String backupDirectory) {
   } on Object {
     return null;
   }
+}
+
+// --- [D] the sealed backup (B3, protocol.md 6.25) -----------------------------
+
+/// The header line of a sealed export made at [created] with [id] (16
+/// random bytes): the canonical JSON `{"created","format","id","version"}`
+/// (members sorted, no white space) and a line feed.
+Uint8List tomSecretsBackupHeaderLine(DateTime created, List<int> id) {
+  if (id.length != 16) throw ArgumentError('an id is 16 bytes');
+  final text =
+      '{"created":"${tomSecretsBackupTime(created)}","format":"tsm-backup",'
+      '"id":"${base64Url.encode(id).replaceAll('=', '')}","version":1}\n';
+  return Uint8List.fromList(utf8.encode(text));
+}
+
+/// A sealed export's header as read.
+typedef TomSecretsBackupHeader = ({
+  DateTime created,
+  String id,
+  String headerHash,
+  int ageOffset,
+});
+
+/// The header of the sealed export [bytes]: refused unless its first line
+/// is exactly the canonical header (at most 1,024 bytes: the members
+/// `created` (UTC, whole seconds, `Z`), `format` `tsm-backup`, `id` (16
+/// bytes, base64url without padding), `version` 1, sorted, no white space)
+/// and an `age` file follows.
+TomSecretsBackupHeader tomSecretsParseBackupHeader(Uint8List bytes) {
+  Never refuse(String why) =>
+      throw TomSecretsBackupException('not a sealed export: $why');
+  final end = bytes.indexOf(0x0a);
+  if (end < 0 || end >= 1024) refuse('no header line');
+  final line = Uint8List.sublistView(bytes, 0, end + 1);
+  Map<String, Object?> json;
+  try {
+    json = (jsonDecode(utf8.decode(line)) as Map).cast<String, Object?>();
+  } on Object {
+    refuse('the header is not JSON');
+  }
+  if (json.keys.toList().join(',') != 'created,format,id,version') {
+    refuse('the header names other members, or out of order');
+  }
+  if (json['format'] != 'tsm-backup' || json['version'] != 1) {
+    refuse('another format or version');
+  }
+  final created = '${json['created']}';
+  if (!RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$').hasMatch(created)) {
+    refuse('a time that is not UTC in whole seconds');
+  }
+  final id = '${json['id']}';
+  if (!RegExp(r'^[A-Za-z0-9_-]{22}$').hasMatch(id)) refuse('a short id');
+  final canonical = tomSecretsBackupHeaderLine(
+    DateTime.parse(created),
+    base64Url.decode('$id=='),
+  );
+  if (!_sameBytes(canonical, line)) refuse('the header is not canonical');
+  final rest = Uint8List.sublistView(bytes, end + 1);
+  const ageMagic = 'age-encryption.org/v1';
+  if (rest.length < ageMagic.length ||
+      utf8.decode(rest.sublist(0, ageMagic.length), allowMalformed: true) !=
+          ageMagic) {
+    refuse('no age file after the header');
+  }
+  return (
+    created: DateTime.parse(created),
+    id: id,
+    headerHash: _sha(line),
+    ageOffset: end + 1,
+  );
+}
+
+bool _sameBytes(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// The sealed export: [header] (from [tomSecretsBackupHeaderLine]) and the
+/// export [tar] (whose manifest names the header's hash) as an `age` file
+/// to the owner's backup [recipients] (hybrid `age1pq1…`).
+Future<Uint8List> tomSecretsSealBackup(
+  Uint8List header,
+  Uint8List tar,
+  List<TomSecretsAgeRecipient> recipients,
+) async {
+  if (recipients.isEmpty || recipients.any((r) => !r.isHybrid)) {
+    throw const TomSecretsBackupException(
+      'a sealed backup needs hybrid age recipients (age1pq1…)',
+    );
+  }
+  final sealed = await tomSecretsAgeEncrypt(tar, recipients);
+  return Uint8List.fromList([...header, ...sealed]);
+}
+
+/// The recipients of an `age` recipients file [text]: one per line, blank
+/// lines and `#` comments skipped; each a hybrid recipient (`age1pq1…`).
+List<TomSecretsAgeRecipient> tomSecretsBackupRecipients(String text) {
+  final out = <TomSecretsAgeRecipient>[];
+  for (final raw in const LineSplitter().convert(text)) {
+    final line = raw.trim();
+    if (line.isEmpty || line.startsWith('#')) continue;
+    final TomSecretsAgeRecipient r;
+    try {
+      r = TomSecretsAgeRecipient.parse(line);
+    } on Object {
+      throw TomSecretsBackupException('not an age recipient: $line');
+    }
+    if (!r.isHybrid) {
+      throw TomSecretsBackupException(
+        'a backup recipient is hybrid (age1pq1…), not $line',
+      );
+    }
+    out.add(r);
+  }
+  if (out.isEmpty) {
+    throw const TomSecretsBackupException('the recipients file names none');
+  }
+  return out;
 }

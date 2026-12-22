@@ -81,6 +81,7 @@ TSM_MINIO_ENDPOINT="$endpoint" TSM_MINIO_ACCESS_KEY="$user" \
   TSM_POSTGRES_HOST=127.0.0.1 TSM_POSTGRES_PORT="$pg_port" \
   TSM_POSTGRES_USER=postgres TSM_POSTGRES_PASSWORD="$pg_password" \
   dart test test/store_database_test.dart test/store_test.dart \
+  test/backup_targets_test.dart \
   test/object_storage_test.dart --reporter expanded --concurrency 1
 status=$?
 if [ "$status" -ne 0 ]; then

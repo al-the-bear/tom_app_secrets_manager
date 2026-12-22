@@ -1,0 +1,13 @@
+# A relay of your own for reach mode R3 (--profile tunnel): no store; the
+# server's tunnel registers with an instance token named here.
+
+port: 47910
+logLevel: production
+
+relay:
+  mode: token
+  tokens:
+    tunnel: replace-with-openssl-rand-hex-24
+  trustedProxies: [127.0.0.1, '::1', 172.16.0.0/12]
+  storage: /data
+  publicUrl: https://relay.example.org   # example

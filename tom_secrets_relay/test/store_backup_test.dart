@@ -161,7 +161,7 @@ void main() {
         ..parent.createSync(recursive: true)
         ..writeAsBytesSync(f.readBytes()!);
     }
-    final export = TomSecretsBackupExport.read(unpacked.path);
+    final export = await TomSecretsBackupExport.read(unpacked.path);
     expect(export.server, store.server);
     expect(export.files.length, archive.files.length - 1);
     expect(export.clients.single.id, 'acme');
@@ -334,8 +334,8 @@ void main() {
     File(
       p.join(unpacked.path, 'clients/acme/realms/main/heads/p.kdbx.json'),
     ).writeAsStringSync('{}');
-    expect(
-      () => TomSecretsBackupExport.read(unpacked.path),
+    await expectLater(
+      TomSecretsBackupExport.read(unpacked.path),
       throwsA(
         isA<TomSecretsBackupException>().having(
           (e) => e.message,

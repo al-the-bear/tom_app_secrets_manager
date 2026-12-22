@@ -76,15 +76,22 @@ final class TomSecretsObjectStorageConfig {
     this.credentials = TomSecretsObjectCredentials.keys,
   });
 
-  /// From the `storage.object` map, or null without one.
-  static TomSecretsObjectStorageConfig? fromMap(Map<Object?, Object?>? m) {
+  /// From the `storage.object` map, or null without one. [path] names the
+  /// section in the messages; without [bucketRequired] (the backups'
+  /// `store.backupObject`, whose bucket each target names) the bucket is
+  /// left empty.
+  static TomSecretsObjectStorageConfig? fromMap(
+    Map<Object?, Object?>? m, {
+    String path = 'storage.object',
+    bool bucketRequired = true,
+  }) {
     if (m == null) return null;
     String required(String key) {
       final v = m[key]?.toString();
       if (v == null || v.isEmpty) {
         throw TomSecretsRelayConfigException(
-          'storage.object.$key',
-          'is required with storage.object',
+          '$path.$key',
+          'is required with $path',
         );
       }
       return v;
@@ -96,7 +103,7 @@ final class TomSecretsObjectStorageConfig {
         .firstOrNull;
     if (kind == null) {
       throw TomSecretsRelayConfigException(
-        'storage.object.credentials',
+        '$path.credentials',
         'keys, role or gcp is expected, not "$credentials"',
       );
     }
@@ -110,14 +117,16 @@ final class TomSecretsObjectStorageConfig {
         !(endpoint.isScheme('https') || endpoint.isScheme('http')) ||
         endpoint.host.isEmpty) {
       throw TomSecretsRelayConfigException(
-        'storage.object.endpoint',
+        '$path.endpoint',
         'an http(s) address is expected, not "${m['endpoint']}"',
       );
     }
-    final bucket = required('bucket');
-    if (!RegExp(r'^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$').hasMatch(bucket)) {
+    final bucket = bucketRequired
+        ? required('bucket')
+        : (m['bucket']?.toString() ?? '');
+    if (bucketRequired && !tomSecretsIsBucketName(bucket)) {
       throw TomSecretsRelayConfigException(
-        'storage.object.bucket',
+        '$path.bucket',
         'a bucket name (3 to 63 lower-case letters, digits, dots and '
             'hyphens) is expected, not "$bucket"',
       );
@@ -128,7 +137,7 @@ final class TomSecretsObjectStorageConfig {
         style != 'true' &&
         style != 'false') {
       throw TomSecretsRelayConfigException(
-        'storage.object.pathStyle',
+        '$path.pathStyle',
         'true or false is expected',
       );
     }
@@ -140,6 +149,16 @@ final class TomSecretsObjectStorageConfig {
       credentials: kind,
     );
   }
+
+  /// **[D]** These settings with the bucket [bucket] (a backup target's).
+  TomSecretsObjectStorageConfig withBucket(String bucket) =>
+      TomSecretsObjectStorageConfig(
+        endpoint: endpoint,
+        bucket: bucket,
+        region: region,
+        pathStyle: pathStyle,
+        credentials: credentials,
+      );
 
   /// The service root, without the bucket (with `gcp`
   /// `https://storage.googleapis.com` unless set).
@@ -159,6 +178,18 @@ final class TomSecretsObjectStorageConfig {
   /// Where the credentials come from.
   final TomSecretsObjectCredentials credentials;
 }
+
+/// **[D]** Whether [name] is a bucket name: 3 to 63 lower-case letters,
+/// digits, dots and hyphens, starting and ending with a letter or digit.
+bool tomSecretsIsBucketName(String name) =>
+    RegExp(r'^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$').hasMatch(name);
+
+/// The secret-store handles of the backups' object storage access keys
+/// (`tom_secrets_relay storage backup-keys`).
+const String tomSecretsBackupAccessKeyHandle = 'backup.accessKeyId';
+
+/// See [tomSecretsBackupAccessKeyHandle].
+const String tomSecretsBackupSecretKeyHandle = 'backup.secretAccessKey';
 
 /// A store that cannot be used at start: no bucket, refused credentials,
 /// no keys kept.
@@ -180,18 +211,46 @@ final class TomSecretsObjectStorageException implements Exception {
 /// refused credentials or no token throw
 /// [TomSecretsObjectStorageException]), and [warn] told when the bucket
 /// keeps no versions.
+///
+/// **[D]** A backup target's store ([forBackup]) takes its keys from the
+/// backup handles ([tomSecretsBackupAccessKeyHandle]), else from the
+/// environment (`TSM_BACKUP_ACCESS_KEY_ID`, `TSM_BACKUP_SECRET_ACCESS_KEY`:
+/// a restore on a new host), and skips the conditional-write probe and the
+/// versioning warning.
 Future<TomBucketBlobStore> tomSecretsOpenObjectStore(
   TomSecretsObjectStorageConfig config,
-  TomSecretsServerSecretStore secrets, {
+  TomSecretsServerSecretStore? secrets, {
   Map<String, String>? environment,
   http.Client? client,
   void Function(String warning)? warn,
+  bool forBackup = false,
 }) async {
   final TomBucketBlobStore store;
+  final env = environment ?? Platform.environment;
   switch (config.credentials) {
     case TomSecretsObjectCredentials.keys:
-      final id = await secrets.read(tomSecretsObjectAccessKeyHandle);
-      final secret = await secrets.read(tomSecretsObjectSecretKeyHandle);
+      var id = await secrets?.read(
+        forBackup
+            ? tomSecretsBackupAccessKeyHandle
+            : tomSecretsObjectAccessKeyHandle,
+      );
+      var secret = await secrets?.read(
+        forBackup
+            ? tomSecretsBackupSecretKeyHandle
+            : tomSecretsObjectSecretKeyHandle,
+      );
+      if (forBackup && (id == null || secret == null)) {
+        id = env['TSM_BACKUP_ACCESS_KEY_ID'];
+        secret = env['TSM_BACKUP_SECRET_ACCESS_KEY'];
+      }
+      if (forBackup && (id == null || secret == null)) {
+        throw const TomSecretsObjectStorageException(
+          'no access keys for the backup bucket: run `tom_secrets_relay '
+          'storage backup-keys` on the server\'s host (or set '
+          'TSM_BACKUP_ACCESS_KEY_ID and TSM_BACKUP_SECRET_ACCESS_KEY for a '
+          'restore), or set store.backupObject.credentials: role',
+        );
+      }
       if (id == null || secret == null) {
         throw const TomSecretsObjectStorageException(
           'no access keys are kept: run `tom_secrets_relay storage '
@@ -212,9 +271,7 @@ Future<TomBucketBlobStore> tomSecretsOpenObjectStore(
         client: client,
       );
     case TomSecretsObjectCredentials.role:
-      final role = TomAwsRoleCredentials(
-        environment: environment ?? Platform.environment,
-      );
+      final role = TomAwsRoleCredentials(environment: env);
       store = TomS3BlobStore(
         endpoint: config.endpoint,
         bucket: config.bucket,
@@ -225,7 +282,7 @@ Future<TomBucketBlobStore> tomSecretsOpenObjectStore(
       );
     case TomSecretsObjectCredentials.gcp:
       final account = TomGoogleMetadataCredential(
-        environment: environment ?? Platform.environment,
+        environment: env,
         httpClient: client,
       );
       store = TomGcsBlobStore(
@@ -259,6 +316,7 @@ Future<TomBucketBlobStore> tomSecretsOpenObjectStore(
     await store.close();
     throw TomSecretsObjectStorageException('$where cannot be reached: $e');
   }
+  if (forBackup) return store;
   await _checkConditionalWrites(store, where);
   final versioning = await store.bucketVersioning().catchError(
     (Object _) => 'unknown',

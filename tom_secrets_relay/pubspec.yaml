@@ -4,7 +4,7 @@ description: >-
   application carrying pairing rendezvous, approval links and mailboxes of
   age packages between devices, seeing only ciphertext. License: BSD-3-Clause.
 publish_to: none
-version: 0.22.0
+version: 0.23.0
 repository: https://github.com/al-the-bear/tom_app_secrets_manager
 
 environment:
@@ -60,6 +60,9 @@ dependencies:
   shelf: ^1.4.2
   # [D] The backup export, a tar archive (protocol.md 6.25).
   archive: ^4.7.1
+  # [D] The git: backup target (B1): commits and pushes in pure Dart, no git
+  # executable in the image.
+  tom_git: ^0.3.0
   path: ^1.9.1
   # The store's files made owner-only with libc's chmod: the image on
   # scratch has no chmod program.

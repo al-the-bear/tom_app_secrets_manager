@@ -79,6 +79,17 @@ store:
   # backupDirectory: /data/backups  # owner.backup.run's exports (6.25);
   #                                  # default: backups beside the store's folder
   backupKeep: 7            # exports kept there, the oldest removed
+  # [D] Sealed backups (B3): `backup --sealed` seals the export to these
+  # hybrid recipients (tom_secrets_relay backup keygen <file> prints one).
+  # backupRecipients:
+  #   - age1pq1...           # example, not a default
+  # [D] The bucket `backup --to object:<bucket>/<prefix>` writes to: its
+  # endpoint and credentials (keys: `tom_secrets_relay storage
+  # backup-keys`; role; gcp). The bucket comes from the target.
+  # backupObject:
+  #   endpoint: https://s3.eu-central-1.amazonaws.com   # example
+  #   region: eu-central-1
+  #   credentials: keys
 
 # [D] The owner key administers clients, policies and realms. Made at the
 # first start in the store's keys/ folder unless publicKey names a key the
@@ -122,6 +133,10 @@ database:
 
 storage:
   # directory: /srv/tsm/store   # default: <relay.storage>/store
+  # [D] The key files (identity, owner, link key) in a folder of their own,
+  # e.g. a Kubernetes Secret several instances mount read-only (make the
+  # set first with `tom_secrets_relay owner show`).
+  # keysDirectory: /keys        # default: <storage.directory>/keys
   # [D] The server's bucket for `object` realms (protocol.md 6.24): S3,
   # Google Cloud Storage (HMAC keys), MinIO. Keys: `tom_secrets_relay
   # storage object-keys` on this host; role: the AWS role it runs under.

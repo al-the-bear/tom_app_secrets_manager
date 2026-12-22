@@ -9,7 +9,8 @@
 #
 # The configuration is mounted at /config/relay.yaml (relay.example.yaml
 # lists every setting); the storage directory (`relay.storage`) belongs on
-# a volume at /data. Plain HTTP: a reverse proxy terminates TLS. The health
+# a volume at /data, the backups (`store.backupDirectory`) on one at
+# /backups; both belong to uid 65532. Plain HTTP: a reverse proxy terminates TLS. The health
 # check is the executable's own `health` mode (no curl on scratch).
 
 FROM dart:3.13 AS build
@@ -23,10 +24,14 @@ COPY tom_secrets_relay/pubspec.yaml tom_secrets_relay/pubspec.lock ./
 RUN dart pub get --enforce-lockfile
 COPY tom_secrets_relay/ ./
 RUN dart build cli -t bin/tom_secrets_relay.dart -o /out
+# The mount points, owned by the server's user: an empty named volume
+# takes their owner, so the storage and the backups are writable.
+RUN mkdir -p /mounts/data /mounts/backups
 
 FROM scratch
 COPY --from=build /runtime/ /
 COPY --from=build /out/bundle /app
+COPY --from=build --chown=65532:65532 /mounts/ /
 USER 65532:65532
 WORKDIR /data
 EXPOSE 47910

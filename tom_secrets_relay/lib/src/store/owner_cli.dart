@@ -19,6 +19,7 @@ import 'package:path/path.dart' as p;
 import 'package:tom_core_server/tom_core_server.dart'
     show TomAddressBlocks, TomDataSourceInfo, TomSqlAddressBlockStore;
 import 'package:tom_github_api/tom_github_api.dart' show GitHubApiClient;
+import 'package:tom_secrets_age/tom_secrets_age.dart';
 import 'package:tom_secrets_relay_api/tom_secrets_relay_api.dart';
 
 import '../relay_app.dart';
@@ -29,6 +30,7 @@ import 'object_storage.dart';
 import 'secret_store.dart';
 import 'store_database.dart';
 import 'server_keys.dart';
+import 'backup_targets.dart';
 import 'store_backup.dart';
 import 'store_service.dart';
 
@@ -125,7 +127,7 @@ Future<int> tomSecretsOwnerCommand(
         a.substring(0, a.indexOf('=')): a.substring(a.indexOf('=') + 1),
   };
   final directory = tomSecretsStoreDirectoryOf(configuration);
-  final keysDir = p.join(directory, 'keys');
+  final keysDir = configuration.storeSettings.keysDirectoryOf(directory);
   if (words.isEmpty) {
     err.writeln(_usage);
     return 64;
@@ -177,17 +179,16 @@ Future<int> tomSecretsOwnerCommand(
         );
       case ['keys', 'wrap', ...]:
         return await cli.wrap(env);
-      case ['backup']:
-        return await cli.send({
-          'op': 'owner.backup.run',
-          if (options['target'] != null) 'targets': [options['target']],
-        });
+      case ['backup', 'keygen', final file]:
+        return await _backupKeygen(file, out, err);
+      case ['backup', ...]:
+        return await cli.send(_backupRequest(_commandArgs(args, 'backup')));
       case ['backups']:
         return await cli.send({'op': 'owner.backups'});
       case ['restore', final from, ...]:
         return await _restore(
           from,
-          words,
+          _commandArgs(args, 'restore'),
           configuration,
           out,
           err,
@@ -266,6 +267,12 @@ final class _OwnerCli {
     for (final k in keys.ownerSet.keys) {
       out.writeln('          ${k.label}  ${k.fingerprint}');
     }
+    // The link key too (made at its first use otherwise): a key set
+    // prepared here serves several instances from a read-only folder.
+    final link = await keys.linkKey(keysDir);
+    out.writeln(
+      'link key  ${base64.encode(link.key.publicKey).substring(0, 24)}…',
+    );
     if (keys.wrapper case final w?) {
       out.writeln('keys      wrapped by ${w.config.name}');
     }
@@ -625,10 +632,12 @@ Future<int> _objectKeys(
   StringSink out,
   StringSink err,
 ) async {
-  if (words.length < 2 || words[1] != 'object-keys') {
+  const kinds = {'object-keys', 'backup-keys', 'backup-git-token'};
+  if (words.length < 2 || !kinds.contains(words[1])) {
     err.writeln(_usage);
     return 64;
   }
+  final kind = words[1];
   final Map<String, String> f;
   try {
     f = _flags(words, 2);
@@ -638,16 +647,44 @@ Future<int> _objectKeys(
       ..writeln(_usage);
     return 64;
   }
-  final idVar = f['access-key-id-env'] ?? 'TSM_OBJECT_ACCESS_KEY_ID';
-  final secretVar = f['secret-env'] ?? 'TSM_OBJECT_SECRET_ACCESS_KEY';
-  final id = Platform.environment[idVar]?.trim() ?? '';
-  final secret = Platform.environment[secretVar]?.trim() ?? '';
-  if (id.isEmpty || secret.isEmpty) {
-    err.writeln(
-      'the environment variables $idVar and $secretVar hold the access key '
-      'id and the secret access key',
-    );
-    return 64;
+  final backup = kind != 'object-keys';
+  // The values come from the environment, never the command line.
+  final idVar =
+      f['access-key-id-env'] ??
+      (backup ? 'TSM_BACKUP_ACCESS_KEY_ID' : 'TSM_OBJECT_ACCESS_KEY_ID');
+  final secretVar =
+      f['secret-env'] ??
+      (backup
+          ? 'TSM_BACKUP_SECRET_ACCESS_KEY'
+          : 'TSM_OBJECT_SECRET_ACCESS_KEY');
+  final tokenVar = f['token-env'] ?? 'TSM_BACKUP_GIT_TOKEN';
+  final Map<String, String> values;
+  if (kind == 'backup-git-token') {
+    final token = Platform.environment[tokenVar]?.trim() ?? '';
+    if (token.isEmpty) {
+      err.writeln('the environment variable $tokenVar holds the git token');
+      return 64;
+    }
+    values = {tomSecretsBackupGitTokenHandle: token};
+  } else {
+    final id = Platform.environment[idVar]?.trim() ?? '';
+    final secret = Platform.environment[secretVar]?.trim() ?? '';
+    if (id.isEmpty || secret.isEmpty) {
+      err.writeln(
+        'the environment variables $idVar and $secretVar hold the access '
+        'key id and the secret access key',
+      );
+      return 64;
+    }
+    values = backup
+        ? {
+            tomSecretsBackupAccessKeyHandle: id,
+            tomSecretsBackupSecretKeyHandle: secret,
+          }
+        : {
+            tomSecretsObjectAccessKeyHandle: id,
+            tomSecretsObjectSecretKeyHandle: secret,
+          };
   }
   final keys = await TomSecretsServerKeys.load(
     keysDir,
@@ -660,18 +697,28 @@ Future<int> _objectKeys(
     );
     try {
       final secrets = TomSecretsServerSecretStore.of(keys, database);
-      await secrets.write(tomSecretsObjectAccessKeyHandle, id);
-      await secrets.write(tomSecretsObjectSecretKeyHandle, secret);
+      for (final MapEntry(:key, :value) in values.entries) {
+        await secrets.write(key, value);
+      }
     } finally {
       await database.close();
     }
   } finally {
     keys.dispose();
   }
-  out.writeln(
-    'object storage: the access keys ($id) are kept in the store\'s secret '
-    'store; the server reads them at its next start',
-  );
+  out.writeln(switch (kind) {
+    'backup-git-token' =>
+      'backups: the git token is kept in the store\'s secret store; the next '
+          'backup to a git: target pushes with it',
+    'backup-keys' =>
+      'backups: the access keys (${values[tomSecretsBackupAccessKeyHandle]}) '
+          'are kept in the store\'s secret store; the next backup to an '
+          'object: target uses them',
+    _ =>
+      'object storage: the access keys '
+          '(${values[tomSecretsObjectAccessKeyHandle]}) are kept in the '
+          'store\'s secret store; the server reads them at its next start',
+  });
   return 0;
 }
 
@@ -961,15 +1008,23 @@ tom_secrets_relay invitations list [--client <client>]
 tom_secrets_relay invitations revoke <invitation>
 tom_secrets_relay audit list [--target invitation|owner|head_log|blob]
     [--client <client>] [--key <key>] [--since <RFC 3339 time>] [--limit <n>]
-tom_secrets_relay backup [target=path:<folder>]   (an export now, writes paused)
+tom_secrets_relay backup [--to path:<folder>|object:<bucket>/<prefix>|git:<repository>]...
+    [--sealed | --seal-to <age recipients file>]   (an export now, writes paused)
+tom_secrets_relay backup keygen <identity file>   (a backup key; its recipient seals)
 tom_secrets_relay backups
-tom_secrets_relay restore <export.tar|folder> [--token <client>/<realm>=<VAR>]
+tom_secrets_relay restore <export.tar|.tsm-backup|folder|object:<bucket>/<prefix>|git:<repository>>
+    [--identity <file>] [--token <client>/<realm>=<VAR>]
     (the server stopped, its keys/ put back, an empty store)
 tom_secrets_relay blocks list           (on this host, from the datasource)
 tom_secrets_relay blocks lift <address>
 tom_secrets_relay storage object-keys [--access-key-id-env <VAR>]
     [--secret-env <VAR>]   (default TSM_OBJECT_ACCESS_KEY_ID,
     TSM_OBJECT_SECRET_ACCESS_KEY; read at the server's next start)
+tom_secrets_relay storage backup-keys [--access-key-id-env <VAR>]
+    [--secret-env <VAR>]   (the object: backup targets' bucket; default
+    TSM_BACKUP_ACCESS_KEY_ID, TSM_BACKUP_SECRET_ACCESS_KEY)
+tom_secrets_relay storage backup-git-token [--token-env <VAR>]
+    (the git: backup target's token; default TSM_BACKUP_GIT_TOKEN)
 (each with [config=<file>] as the server's, [key=<owner key file>] to sign
 with another owner key, [server=<url>] to reach another server; owner
 requests go to the running server on its configured host and port; with
@@ -998,11 +1053,26 @@ Future<int> _restore(
     return 78;
   }
   final tokens = <String, String>{};
+  final identities = <TomSecretsAgeIdentity>[];
+  // words: the command's own arguments, `restore <from>` first.
   for (var i = 2; i < words.length; i++) {
-    if (words[i] != '--token' || i + 1 >= words.length) {
-      throw FormatException('unexpected ${words[i]}');
+    final flag = words[i];
+    if ((flag != '--token' && flag != '--identity') || i + 1 >= words.length) {
+      throw FormatException('unexpected $flag');
     }
     final spec = words[++i];
+    if (flag == '--identity') {
+      final file = File(spec);
+      if (!file.existsSync()) throw FormatException('no identity file $spec');
+      for (final line in file.readAsLinesSync()) {
+        final t = line.trim();
+        if (t.isEmpty || t.startsWith('#')) continue;
+        identities.add(
+          TomSecretsAgeHybridIdentity(await TomSecretsMemberKey.parse(t)),
+        );
+      }
+      continue;
+    }
     final eq = spec.indexOf('=');
     if (eq < 0) throw FormatException('--token $spec: <client>/<realm>=<VAR>');
     final value = env[spec.substring(eq + 1)];
@@ -1032,7 +1102,10 @@ Future<int> _restore(
   }
   final directory = tomSecretsStoreDirectoryOf(configuration);
   final identity = File(
-    p.join(directory, 'keys', tomSecretsServerIdentityFile),
+    p.join(
+      configuration.storeSettings.keysDirectoryOf(directory),
+      tomSecretsServerIdentityFile,
+    ),
   );
   if (!identity.existsSync()) {
     err.writeln(
@@ -1044,10 +1117,20 @@ Future<int> _restore(
   }
   final TomSecretsBackupExport export;
   try {
-    export = TomSecretsBackupExport.read(from);
+    export = await tomSecretsReadBackupFrom(
+      from,
+      TomSecretsBackupTargetContext(
+        object: store.backupObject,
+        environment: env,
+      ),
+      identities: identities,
+    );
   } on TomSecretsBackupException catch (e) {
     err.writeln('$e');
     return 65;
+  } on TomSecretsObjectStorageException catch (e) {
+    err.writeln('$e');
+    return 69;
   }
   final api = store.githubApi;
   final service = await TomSecretsStoreService.open(
@@ -1085,4 +1168,83 @@ Future<int> _restore(
   } finally {
     await service.close();
   }
+}
+
+/// The arguments of [args] from the command [command] on, without the
+/// server's own settings (`config=`, `port=`, `host=`) and the owner
+/// options (`key=`, `server=`): a value with `=` stays (a `--token`'s).
+List<String> _commandArgs(List<String> args, String command) {
+  final at = args.indexOf(command);
+  return [
+    for (final a in at < 0 ? args : args.sublist(at))
+      if (!tomSecretsConfigurationArgs([a]).contains(a) &&
+          !tomSecretsOwnerGlobalOptions.any((o) => a.startsWith('$o=')))
+        a,
+  ];
+}
+
+/// **[D]** `backup [--to <target>]... [--sealed | --seal-to <recipients
+/// file>]` as an `owner.backup.run` request (protocol.md 6.25).
+Map<String, Object?> _backupRequest(List<String> w) {
+  final targets = <String>[];
+  var sealed = false;
+  List<String>? recipients;
+  for (var i = 1; i < w.length; i++) {
+    switch (w[i]) {
+      case '--to' when i + 1 < w.length:
+        targets.add(w[++i]);
+      case '--sealed':
+        sealed = true;
+      case '--seal-to' when i + 1 < w.length:
+        sealed = true;
+        final file = File(w[++i]);
+        if (!file.existsSync()) {
+          throw FormatException('no recipients file ${file.path}');
+        }
+        try {
+          recipients = [
+            for (final r in tomSecretsBackupRecipients(file.readAsStringSync()))
+              r.encoded,
+          ];
+        } on TomSecretsBackupException catch (e) {
+          throw FormatException(e.message);
+        }
+      default:
+        throw FormatException('unexpected ${w[i]}');
+    }
+  }
+  return {
+    'op': 'owner.backup.run',
+    if (targets.isNotEmpty) 'targets': targets,
+    if (sealed) 'sealed': true,
+    'recipients': ?recipients,
+  };
+}
+
+/// **[D]** `backup keygen <file>`: a new backup identity (a hybrid `age`
+/// identity, `AGE-SECRET-KEY-PQ-1…`) written to [file] (0600), its
+/// recipient printed for `--seal-to` or `store.backupRecipients`. Keep the
+/// file offline (on the emergency sheet): it is the only way to open the
+/// sealed backups.
+Future<int> _backupKeygen(String file, StringSink out, StringSink err) async {
+  if (File(file).existsSync()) {
+    err.writeln('$file exists: not overwritten');
+    return 73;
+  }
+  final key = await TomSecretsMemberKey.generate();
+  try {
+    final recipient = key.recipient.encoded;
+    File(file).writeAsStringSync(
+      '# tsm server backup identity: opens the sealed backups (keep it '
+      'offline)\n# recipient: $recipient\n${key.revealIdentity()}\n',
+      flush: true,
+    );
+    await tomSecretsOwnerOnly(file);
+    out
+      ..writeln('backup identity written to $file (readable by you only)')
+      ..writeln('recipient   $recipient');
+  } finally {
+    key.dispose();
+  }
+  return 0;
 }

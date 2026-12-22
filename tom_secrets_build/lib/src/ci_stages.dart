@@ -44,6 +44,8 @@ const List<String> secretsCiStages = [
   'conformance-root',
   'object',
   'gcs',
+  'compose',
+  'helm',
   'signing',
 ];
 
@@ -63,6 +65,8 @@ const Set<String> secretsCiStagesNotInAll = {
   'conformance-root',
   'object',
   'gcs',
+  'compose',
+  'helm',
   'signing',
 };
 
@@ -216,9 +220,14 @@ const Map<String, String> secretsCiStageDescriptions = {
       'App Store Connect (xcrun altool) for TestFlight; the API key named by '
       'TSM_ASC_KEY_ID, TSM_ASC_ISSUER_ID and TSM_ASC_KEY_PATH',
   'relay':
-      'the relay server\'s container image (not part of :all): docker build '
+      'the tsm server\'s container image (not part of :all): docker build '
       'of tom_secrets_relay (its Dockerfile: the AOT bundle on scratch), '
-      'tagged tom_secrets_relay:<version>; needs a running Docker',
+      'tagged tom_secrets_relay:<version> and '
+      '$secretsServerImageRepository:<version>, with the SBOM of its locked '
+      'Dart closure (SPDX JSON, syft in its image) in '
+      'release/server-<version>/; pushing and signing '
+      'are tool/publish_server_image.sh, a person\'s step; needs a running '
+      'Docker',
   'system':
       'the Linux system install checked as root in a throwaway container '
       '(not part of :all; tool/system_install_check.sh in the image '
@@ -264,10 +273,26 @@ const Map<String, String> secretsCiStageDescriptions = {
       'the versioning warning, a vault stored with no key kept, two '
       'instances on one bucket of which only one wins a write); needs a '
       'running Docker',
+  'compose':
+      'the tsm server\'s Docker Compose kit (not part of :all; '
+      'tool/compose_smoke.sh): the image built as :relay builds it, the kit '
+      'with MinIO started under a project of its own, then '
+      'tom_secrets_relay\'s test/deploy_smoke_test.dart against it (a client '
+      'invited, its first realm in the bucket, the primary written and read '
+      'back, a backup); the project and its volumes removed; needs a '
+      'running Docker',
+  'helm':
+      'the tsm server\'s Helm chart (not part of :all; '
+      'tool/helm_kind_check.sh): helm lint --strict, the plain manifests '
+      'equal to the chart\'s rendering, the image built as :relay builds it '
+      'and the chart installed into a throwaway kind cluster, then '
+      'test/deploy_smoke_test.dart through a port-forward; needs a running '
+      'Docker, kind and kubectl',
   'all':
       'every stage above but :release, :macos-dist, :store, :deb, :mobile, '
       ':ios-store, '
-      ':relay, :system, :credential, :conformance-root, :object and :gcs, in '
+      ':relay, :system, :credential, :conformance-root, :object, :gcs, '
+      ':compose and :helm, in '
       'that '
       'order, '
       'continuing past a red',
@@ -804,6 +829,10 @@ class SecretsCiStages {
         await _objectStorage(run);
       case 'gcs':
         await _gcsStorage(run);
+      case 'compose':
+        await _composeKit(run);
+      case 'helm':
+        await _helmChart(run);
       case 'signing':
         await _signing(run);
       default:
@@ -1026,10 +1055,13 @@ extension on SecretsCiStages {
     ]);
   }
 
+  /// The tsm server's image, tagged for ghcr, with its SBOM.
   Future<void> _relayImage(CiRun run) async {
     const stage = 'relay';
     final relay = p.join(workspace.repoRoot, 'tom_secrets_relay');
     final version = secretsPubspecVersion(p.join(relay, 'pubspec.yaml'));
+    final out = p.join(workspace.buildPackageDir, 'release', 'server-$version');
+    Directory(out).createSync(recursive: true);
     await run.step(stage, 'image', 'relay.image.log', [
       // The repository's root is the context: the relay and its path
       // dependency tom_secrets_relay_api (Dockerfile.dockerignore).
@@ -1040,8 +1072,67 @@ extension on SecretsCiStages {
         p.join('tom_secrets_relay', 'Dockerfile'),
         '-t',
         secretsRelayImageTag(version),
+        '-t',
+        secretsServerImage(version),
+        for (final MapEntry(:key, :value) in secretsServerImageLabels(
+          version,
+        ).entries) ...['--label', '$key=$value'],
         '.',
       ], workingDirectory: workspace.repoRoot),
+    ]);
+    // The SBOM of what the executable is compiled from: the locked Dart
+    // closure (an AOT binary on scratch carries no package metadata a
+    // scanner could read).
+    await run.step(stage, 'sbom', 'relay.sbom.log', [
+      CiCommand('docker', [
+        'run',
+        '--rm',
+        '-v',
+        '$relay:/src:ro',
+        '-v',
+        '$out:/out',
+        secretsSyftImage,
+        'scan',
+        'dir:/src',
+        '--source-name',
+        'tom-secrets-server',
+        '--source-version',
+        version,
+        '--exclude',
+        './.dart_tool/**',
+        '-o',
+        'spdx-json=/out/${secretsServerSbomFile(version)}',
+      ], workingDirectory: workspace.buildPackageDir),
+    ]);
+  }
+
+  /// The Compose kit with MinIO, smoke-tested.
+  Future<void> _composeKit(CiRun run) async {
+    const stage = 'compose';
+    final relay = p.join(workspace.repoRoot, 'tom_secrets_relay');
+    final version = secretsPubspecVersion(p.join(relay, 'pubspec.yaml'));
+    await _relayImage(run);
+    await run.step(stage, 'smoke', 'compose.smoke.log', [
+      CiCommand('bash', [
+        p.join(workspace.buildPackageDir, 'tool', 'compose_smoke.sh'),
+        relay,
+        secretsServerImage(version),
+      ], workingDirectory: workspace.buildPackageDir),
+    ]);
+  }
+
+  /// The Helm chart linted, rendered and installed into kind.
+  Future<void> _helmChart(CiRun run) async {
+    const stage = 'helm';
+    final relay = p.join(workspace.repoRoot, 'tom_secrets_relay');
+    final version = secretsPubspecVersion(p.join(relay, 'pubspec.yaml'));
+    await _relayImage(run);
+    await run.step(stage, 'kind', 'helm.kind.log', [
+      CiCommand('bash', [
+        p.join(workspace.buildPackageDir, 'tool', 'helm_kind_check.sh'),
+        relay,
+        secretsServerImage(version),
+      ], workingDirectory: workspace.buildPackageDir),
     ]);
   }
 
@@ -2002,3 +2093,30 @@ String? secretsCiNoSuiteReason(String packageDir) {
 
 /// The tag `:relay` gives the relay server's image of [version].
 String secretsRelayImageTag(String version) => 'tom_secrets_relay:$version';
+
+/// The repository the tsm server's image is published to.
+const String secretsServerImageRepository =
+    'ghcr.io/al-the-bear/tom-secrets-server';
+
+/// The published name of the tsm server's image of [version].
+String secretsServerImage(String version) =>
+    '$secretsServerImageRepository:$version';
+
+/// The image's SBOM file (SPDX JSON) beside the release's other files.
+String secretsServerSbomFile(String version) =>
+    'tom-secrets-server-$version.spdx.json';
+
+/// The image that writes the SBOM.
+const String secretsSyftImage = 'anchore/syft:v1.18.1';
+
+/// The OCI labels the image carries (ghcr links it to its repository).
+Map<String, String> secretsServerImageLabels(String version) => {
+  'org.opencontainers.image.source':
+      'https://github.com/al-the-bear/tom_app_secrets_manager',
+  'org.opencontainers.image.title': 'tom-secrets-server',
+  'org.opencontainers.image.description':
+      'The tsm server of the Tom Secrets Manager (relay and store)',
+  'org.opencontainers.image.version': version,
+  'org.opencontainers.image.licenses': 'BSD-3-Clause',
+  'org.opencontainers.image.url': 'https://enterprise-flutter.dev',
+};

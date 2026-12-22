@@ -1,0 +1,61 @@
+# The tsm server as a Docker Compose project (setups S1, S4, S5): the
+# server with its storage on a named volume, behind your TLS proxy.
+# MinIO beside it for `object` realms: the override file
+# docker-compose.minio.yml (with server.object.yaml). The profile tunnel:
+# a relay of your own for reach mode R3 (relay.yaml), to which the server
+# keeps an outbound tunnel.
+# Start: cp .env.example .env; edit .env and server.yaml (or
+# server.object.yaml); then
+#   docker compose up -d                                   # the server
+#   docker compose -f docker-compose.yml -f docker-compose.minio.yml up -d
+#   docker compose --profile tunnel up -d                  # with a relay
+# The deployment guide (doc/deployment.md) walks through it.
+
+name: tsm-server
+
+services:
+  server:
+    image: ${TSM_SERVER_IMAGE:-ghcr.io/al-the-bear/tom-secrets-server:latest}
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: ["config=/config/server.yaml"]
+    volumes:
+      - ./${TSM_SERVER_CONFIG:-server.yaml}:/config/server.yaml:ro
+      - tsm-data:/data
+      - tsm-backups:/backups
+    ports:
+      # Plain HTTP for the TLS proxy in front (Caddy, nginx, a load
+      # balancer); bound to the loopback address unless TSM_BIND says.
+      - "${TSM_BIND:-127.0.0.1}:${TSM_PORT:-47910}:47910"
+    healthcheck:
+      test: ["CMD", "/app/bin/tom_secrets_relay", "health",
+             "config=/config/server.yaml"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+
+  # A relay of your own (no store) for R3: run it where devices reach it,
+  # and name it in the server's tunnel section.
+  relay:
+    profiles: [tunnel]
+    image: ${TSM_SERVER_IMAGE:-ghcr.io/al-the-bear/tom-secrets-server:latest}
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: ["config=/config/relay.yaml"]
+    volumes:
+      - ./relay.yaml:/config/relay.yaml:ro
+      - relay-data:/data
+    ports:
+      - "${TSM_BIND:-127.0.0.1}:${TSM_RELAY_PORT:-47911}:47910"
+
+volumes:
+  tsm-data:
+  tsm-backups:
+  relay-data:
