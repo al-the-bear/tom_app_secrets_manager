@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.81
+
+- **[D]** Server groups (protocol.md 6.27, 6.28): the Pairing screen's
+  Server groups section creates a group with its control location, shows
+  its members (removed one by one), its vaults, an enrollment token and
+  the enrollment bundle once, lists the machines asking to join with their
+  words to approve or refuse, and admits a request file; a server pairing
+  in can join a group; "For every member of …" in Waiting on a server
+  (core 0.6.0, service 0.82.0).
+
 ## 0.1.80
 
 - **[D]** "Restore the server from the mirror" offers another server when

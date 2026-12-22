@@ -2313,6 +2313,49 @@ does not serve the vault. Rotating this device's own key pairs writes the
 key change into the servers' files too. Revoking a server deletes its key
 file; rotate the keys of the vaults it served, as offered.
 
+**Server groups.** The machines that run one service (every instance of
+an application server) form a server group: they share one key file,
+`hosts/groups/<group>.tsmx` in the group's control location, with the
+vaults they serve, their grants and the vault versions they must not go
+below. The Pairing screen's **Server groups** section lists them with
+their members, vaults and control location:
+
+- **"New server group…"** asks for its name, the vaults its members
+  serve, the relay servers whose mailboxes carry its machines' requests
+  (`tsm:<url>`; needed for enrollment tokens) and whether members may
+  write, then for its control location (a repository of its own is
+  better than one beside your vaults).
+- **"Members…"** lists them (active, removed, compromised) with
+  **"Remove…"**: the group key file is written again without that
+  member's slot, and the others go on serving. Removing it is a device
+  change like a revocation. A member taken over is declared compromised
+  on its own line of Paired devices, and the report offers to rotate the
+  group's vaults.
+- **"Vaults…"** changes what the group serves.
+- **"Enrollment token…"** makes a token for one new machine, living 15
+  minutes, an hour or a day, shown once (**"Copy"** puts it on the
+  protected clipboard). Give it, with the bundle, to the machine's
+  deployment as a secret; its first `tsm start` asks to join.
+- **"Enrollment bundle…"** shows what a machine is set up from: the
+  group, its key file, the approvers' public keys and the relays. It
+  names the approvers a machine trusts and carries the relays' instance
+  tokens: never put it into an image.
+- **Machines asking to join** are listed with their words (compare them
+  with what the machine printed) and **"Approve"** or **"Refuse"**;
+  **"Read the mailboxes"** looks for new ones. A request with a used,
+  expired or unknown token is refused and recorded in the audit.
+- **"Admit a request file…"** takes the request `tsm enroll --request`
+  wrote on a machine reachable only by SSH.
+
+A server pairing in (`tsm pair --server --group <group>`) can join a
+group: choose the group on the pairing's choice ("Joins *group*"); its key
+file is then the group's, its vaults the group's, and the token pasted for
+the group's repository is what it reads with.
+
+In **Waiting on a server**, a lasting answer to a group member's request
+offers **"For every member of *group*"**: the grant holds on every
+member, pinned to the program's SHA-256.
+
 **"Revoke"** ends the mutual approvals and writes every vault with
 per-device keys again without the device's slot. A revoked device's row
 has **"Forget"**, which removes its record. The device keeps the keys it

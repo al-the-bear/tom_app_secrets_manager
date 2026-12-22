@@ -30,6 +30,7 @@ import '../state/session_state.dart';
 import '../state/text_ref.dart';
 import '../state/server_token.dart';
 import '../widgets/control_location_dialog.dart';
+import 'server_groups_section.dart';
 import 'server_token_dialog.dart';
 import '../widgets/actions.dart';
 import '../widgets/password_input.dart';
@@ -219,7 +220,11 @@ class _PairingState extends TomState<TomSecretsPairingView> {
           width: 820,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [_pairSection(context), _devicesSection(context)],
+            children: [
+              _pairSection(context),
+              _devicesSection(context),
+              TomSecretsServerGroupsSection(),
+            ],
           ),
         ),
       ),
@@ -442,19 +447,43 @@ class _PairingState extends TomState<TomSecretsPairingView> {
             key: const Key('tsm-pair-server'),
             style: theme.textTheme.bodySmall,
           ),
-          // Its control location, never beside the primary (6.14).
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TomOutlinedButton(
-              tomId: 'pairing.choosing.controlButton',
-              params: {'chosen': m.serverControl != null},
-              key: const Key('tsm-pair-control'),
-              onPressed: _actions.trigger(
-                'pairing.choosing.controlButton',
-                () => unawaited(_chooseServerControl()),
+          // A member of a server group (E1, protocol.md 6.28): its key
+          // file is the group's.
+          if (m.serverGroups.isNotEmpty)
+            Wrap(
+              spacing: TomSecretsSpacing.s,
+              children: [
+                TomChoiceChip(
+                  tomId: 'pairing.choosing.noGroupChip',
+                  key: const Key('tsm-pair-group-none'),
+                  selected: m.serverGroup == null,
+                  onSelected: (_) => unawaited(m.chooseServerGroup(null)),
+                ),
+                for (final g in m.serverGroups)
+                  TomChoiceChip(
+                    tomId: 'pairing.choosing.groupChip',
+                    params: {'group': g},
+                    key: Key('tsm-pair-group-$g'),
+                    selected: m.serverGroup == g,
+                    onSelected: (_) => unawaited(m.chooseServerGroup(g)),
+                  ),
+              ],
+            ),
+          // Its control location, never beside the primary (6.14); a
+          // group's is the group's.
+          if (m.serverGroup == null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TomOutlinedButton(
+                tomId: 'pairing.choosing.controlButton',
+                params: {'chosen': m.serverControl != null},
+                key: const Key('tsm-pair-control'),
+                onPressed: _actions.trigger(
+                  'pairing.choosing.controlButton',
+                  () => unawaited(_chooseServerControl()),
+                ),
               ),
             ),
-          ),
         ],
         for (final c in m.choices)
           TomCheckboxListTile(
@@ -470,7 +499,8 @@ class _PairingState extends TomState<TomSecretsPairingView> {
             dense: true,
             contentPadding: EdgeInsets.zero,
             value: c.chosen,
-            onChanged: m.receiverIsServer && c.vault.primary
+            onChanged:
+                m.receiverIsServer && (c.vault.primary || m.serverGroup != null)
                 ? null
                 : (v) => m.toggle(c, v ?? false),
           ),
@@ -502,7 +532,8 @@ class _PairingState extends TomState<TomSecretsPairingView> {
             ),
           ),
         ],
-        if (m.repositories.isNotEmpty && !m.receiverIsServer) ...[
+        if (m.repositories.isNotEmpty &&
+            (!m.receiverIsServer || m.serverGroup != null)) ...[
           SizedBox(height: TomSecretsSpacing.s),
           TomText(
             tomId: 'pairing.choosing.tokenText',

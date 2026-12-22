@@ -120,6 +120,29 @@ void main() {
     ]);
   });
 
+  test('the service\'s tests get the relay (TSM_RELAY_DIR) by its package '
+      'path, as :test names it; no other package does', () {
+    final workspace = SecretsCiWorkspace(
+      repoRoot: '/w/app',
+      workspaceRoot: '/w',
+      managerRoot: '/w/manager',
+      clientsRoot: '/w/clients',
+    );
+    final relay = {'TSM_RELAY_DIR': p.join('/w/app', 'tom_secrets_relay')};
+    expect(
+      secretsCiTestEnvironment(
+        workspace,
+        'tom_ai/secrets_manager/tom_secrets_service',
+      ),
+      relay,
+    );
+    expect(secretsCiTestEnvironment(workspace, 'tom_secrets_service'), relay);
+    expect(
+      secretsCiTestEnvironment(workspace, 'tom_ai/secrets_manager/x_service'),
+      isEmpty,
+    );
+  });
+
   test('the relay image is tagged with the relay\'s version', () {
     expect(secretsRelayImageTag('0.1.0'), 'tom_secrets_relay:0.1.0');
     expect(

@@ -1,0 +1,887 @@
+// Copyright (c) 2026 Peter Nicolai Alexis Kyaw
+// SPDX-License-Identifier: BSD-3-Clause
+
+/// **[D]** The Server groups section of the Pairing screen (protocol.md
+/// 6.27, 6.28): the groups this device approves for, each with its
+/// members (removed one by one), its vaults, an enrollment token and the
+/// bundle a deployment is given; the machines asking to join, approved or
+/// refused with their words compared; a request file admitted (E2); a new
+/// group with its control location.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart';
+import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
+
+import '../ports/desktop_ports.dart';
+import '../state/control_location.dart';
+import '../state/server_groups.dart';
+import '../state/service_connection.dart';
+import '../state/session_state.dart';
+import '../state/text_ref.dart';
+import '../widgets/actions.dart';
+import '../widgets/control_location_dialog.dart';
+import '../widgets/selectable.dart' show TomSecretsErrorText;
+import '../widgets/style.dart';
+import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+
+/// The Server groups section.
+class TomSecretsServerGroupsSection extends TomStatefulWidget {
+  /// The section.
+  TomSecretsServerGroupsSection({super.key});
+
+  @override
+  State<TomSecretsServerGroupsSection> createState() => _GroupsState();
+}
+
+class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
+  late final TomSecretsServerGroups _groups;
+  TomSecretsTextRef? _error;
+  TomSecretsTextRef? _notice;
+
+  @override
+  void initState() {
+    super.initState();
+    _groups = TomSecretsServerGroups(
+      context.read<TomSecretsServiceConnection>(),
+    )..addListener(_changed);
+    unawaited(_load());
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _groups
+      ..removeListener(_changed)
+      ..dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() => _run(_groups.load);
+
+  /// Runs [step], showing a refusal as the section's error.
+  Future<bool> _run(Future<void> Function() step) async {
+    try {
+      await step();
+      return true;
+    } on TomSecretsAdminException catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = tomSecretsDescribeAdminError(e);
+          _notice = null;
+        });
+      }
+      return false;
+    }
+  }
+
+  void _say(TomSecretsTextRef notice) => setState(() {
+    _notice = notice;
+    _error = null;
+  });
+
+  /// "New server group…": its name, vaults, relays and whether members
+  /// write; then its control location.
+  Future<void> _create() async {
+    final available = context.read<TomSecretsSession>().listedVaultNames;
+    final made = await TomDialogs.showDialog<_NewGroup>(
+      context: context,
+      builder: (_) => _NewGroupDialog(available),
+    );
+    if (made == null || !mounted) return;
+    final control = await showTomSecretsControlLocationDialog(
+      context,
+      appRepositories: TomSecretsServiceAppRepositories(
+        context.read<TomSecretsServiceConnection>(),
+      ),
+      device: made.group,
+      repositories: context.read<TomSecretsSession>().listedVaultRepositories,
+    );
+    if (control == null) return;
+    final ok = await _run(
+      () => _groups.create(
+        made.group,
+        vaults: made.vaults,
+        control: control.control,
+        layout: control.layout.wireName,
+        relays: made.relays,
+        writable: made.writable,
+      ),
+    );
+    if (ok && mounted) {
+      _say(
+        tomSecretsRef(
+          'serverGroups.createdMessage',
+          params: {'group': made.group},
+        ),
+      );
+    }
+  }
+
+  Future<void> _vaults(TomSecretsServerGroupRow g) async {
+    final available = context.read<TomSecretsSession>().listedVaultNames;
+    final chosen = await TomDialogs.showDialog<List<String>>(
+      context: context,
+      builder: (_) => _VaultsDialog(g, available),
+    );
+    if (chosen == null || !mounted) return;
+    await _run(() => _groups.setVaults(g.group, chosen));
+  }
+
+  Future<void> _members(TomSecretsServerGroupRow g) async {
+    List<TomSecretsServerGroupMember> members = const [];
+    if (!await _run(() async => members = await _groups.members(g.group))) {
+      return;
+    }
+    if (!mounted) return;
+    final remove = await TomDialogs.showDialog<String>(
+      context: context,
+      builder: (_) => _MembersDialog(g, members),
+    );
+    if (remove == null || !mounted) return;
+    var done = false;
+    final bool ok;
+    try {
+      done = await _groups.removeMember(g.group, remove);
+      ok = true;
+    } on TomSecretsAdminException catch (e) {
+      if (!mounted) return;
+      // No other trusted device approves it: the device list's Revoke asks
+      // for the master password, which does.
+      setState(() {
+        _notice = null;
+        _error = e.details['reason'] == 'password_needed'
+            ? tomSecretsRef(
+                'serverGroups.passwordNeededMessage',
+                params: {'device': remove},
+              )
+            : tomSecretsDescribeAdminError(e);
+      });
+      return;
+    }
+    if (ok && mounted) {
+      _say(
+        tomSecretsRef(
+          'serverGroups.removedMessage',
+          params: {'device': remove, 'group': g.group, 'done': done},
+        ),
+      );
+    }
+  }
+
+  Future<void> _token(TomSecretsServerGroupRow g) async {
+    final ttl = await TomDialogs.showDialog<Duration>(
+      context: context,
+      builder: (_) => _TokenLifeDialog(g.group),
+    );
+    if (ttl == null || !mounted) return;
+    ({String token, DateTime expires})? made;
+    if (!await _run(
+      () async => made = await _groups.token(g.group, ttl: ttl),
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    await TomDialogs.showDialog<void>(
+      context: context,
+      builder: (_) => _ShowSecretDialog(
+        dialogId: tomSecretsId('serverGroups.token.tokenDialog'),
+        explanationId: tomSecretsId('serverGroups.token.explanationText'),
+        params: {
+          'group': g.group,
+          'expires': tomSecretsShortTime(made!.expires),
+        },
+        secret: made!.token,
+        fieldKey: const Key('tsm-group-token-text'),
+      ),
+    );
+  }
+
+  Future<void> _bundle(TomSecretsServerGroupRow g) async {
+    String? text;
+    if (!await _run(() async => text = await _groups.bundle(g.group))) return;
+    if (!mounted) return;
+    await TomDialogs.showDialog<void>(
+      context: context,
+      builder: (_) => _ShowSecretDialog(
+        dialogId: tomSecretsId('serverGroups.bundle.bundleDialog'),
+        explanationId: tomSecretsId('serverGroups.bundle.explanationText'),
+        params: {'group': g.group},
+        secret: text!,
+        fieldKey: const Key('tsm-group-bundle-text'),
+      ),
+    );
+  }
+
+  Future<void> _answer(TomSecretsEnrollmentRequest r, bool approve) async {
+    final ok = await _run(
+      () => _groups.answer(r.group, r.id, approve: approve),
+    );
+    if (ok && mounted) {
+      _say(
+        tomSecretsRef(
+          'serverGroups.answeredMessage',
+          params: {'device': r.device, 'group': r.group, 'approved': approve},
+        ),
+      );
+    }
+  }
+
+  Future<void> _admit() async {
+    final text = await TomDialogs.showDialog<String>(
+      context: context,
+      builder: (_) => _AdmitDialog(),
+    );
+    if (text == null || !mounted) return;
+    String? group;
+    try {
+      final ok = await _run(() async => group = await _groups.admit(text));
+      if (ok && mounted) {
+        _say(
+          tomSecretsRef(
+            'serverGroups.admittedMessage',
+            params: {'group': group},
+          ),
+        );
+      }
+    } on FormatException {
+      setState(() => _error = tomSecretsRef('serverGroups.noRequestMessage'));
+    }
+  }
+
+  @override
+  Widget buildContent(BuildContext context) {
+    final theme = Theme.of(context);
+    final groups = _groups.groups;
+    final requests = _groups.requests;
+    return TomSecretsSection(
+      key: const Key('tsm-server-groups'),
+      title: TomCtr.text(
+        TomCtr.resolvePath(
+          'serverGroups.serverGroupsSection',
+          TomScope.current,
+        ),
+        'title',
+      ),
+      icon: Icons.dns_rounded,
+      children: [
+        TomText(
+          tomId: 'serverGroups.introText',
+          style: theme.textTheme.bodySmall,
+        ),
+        SizedBox(height: TomSecretsSpacing.s),
+        if (groups.isEmpty)
+          TomText(
+            tomId: 'serverGroups.noneText',
+            style: theme.textTheme.bodySmall,
+          ),
+        for (final g in groups)
+          ListTile(
+            key: Key('tsm-group-${g.group}'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.workspaces_outline),
+            title: Text(g.group),
+            subtitle: TomText(
+              tomId: 'serverGroups.groupText',
+              params: {
+                'members': g.members,
+                'vaults': g.vaults,
+                'control': g.control,
+              },
+            ),
+            trailing: Wrap(
+              spacing: TomSecretsSpacing.xs,
+              runSpacing: TomSecretsSpacing.xs,
+              children: [
+                TomTextButton(
+                  tomId: 'serverGroups.membersButton',
+                  key: Key('tsm-group-members-${g.group}'),
+                  onPressed: _actions.trigger(
+                    'serverGroups.membersButton',
+                    () => unawaited(_members(g)),
+                  ),
+                ),
+                TomTextButton(
+                  tomId: 'serverGroups.vaultsButton',
+                  key: Key('tsm-group-vaults-${g.group}'),
+                  onPressed: _actions.trigger(
+                    'serverGroups.vaultsButton',
+                    () => unawaited(_vaults(g)),
+                  ),
+                ),
+                TomTextButton(
+                  tomId: 'serverGroups.tokenButton',
+                  key: Key('tsm-group-token-${g.group}'),
+                  onPressed: _actions.trigger(
+                    'serverGroups.tokenButton',
+                    () => unawaited(_token(g)),
+                  ),
+                ),
+                TomTextButton(
+                  tomId: 'serverGroups.bundleButton',
+                  key: Key('tsm-group-bundle-${g.group}'),
+                  onPressed: _actions.trigger(
+                    'serverGroups.bundleButton',
+                    () => unawaited(_bundle(g)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (requests.isNotEmpty) ...[
+          SizedBox(height: TomSecretsSpacing.s),
+          TomText(
+            tomId: 'serverGroups.requestsText',
+            style: theme.textTheme.titleSmall,
+          ),
+          for (final r in requests)
+            ListTile(
+              key: Key('tsm-group-request-${r.id}'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.how_to_reg_outlined),
+              title: TomText(
+                tomId: 'serverGroups.requestText',
+                params: {'device': r.device, 'group': r.group},
+              ),
+              subtitle: TomText(
+                tomId: 'serverGroups.requestDetailsText',
+                params: {
+                  'words': r.words,
+                  'token': r.proof == 'token',
+                  'platform': r.platform,
+                },
+              ),
+              trailing: Wrap(
+                spacing: TomSecretsSpacing.xs,
+                runSpacing: TomSecretsSpacing.xs,
+                children: [
+                  TomFilledButton(
+                    tomId: 'serverGroups.approveButton',
+                    key: Key('tsm-group-approve-${r.id}'),
+                    onPressed: _actions.trigger(
+                      'serverGroups.approveButton',
+                      () => unawaited(_answer(r, true)),
+                    ),
+                  ),
+                  TomTextButton(
+                    tomId: 'serverGroups.refuseButton',
+                    key: Key('tsm-group-refuse-${r.id}'),
+                    onPressed: _actions.trigger(
+                      'serverGroups.refuseButton',
+                      () => unawaited(_answer(r, false)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+        if (_notice case final notice?)
+          Text(
+            tomSecretsText(notice),
+            key: const Key('tsm-groups-notice'),
+            style: theme.textTheme.bodySmall,
+          ),
+        if (_error case final error?)
+          TomSecretsErrorText(
+            tomSecretsText(error),
+            textKey: const Key('tsm-groups-error'),
+          ),
+        SizedBox(height: TomSecretsSpacing.s),
+        Wrap(
+          spacing: TomSecretsSpacing.s,
+          runSpacing: TomSecretsSpacing.s,
+          children: [
+            TomOutlinedButton(
+              tomId: 'serverGroups.newButton',
+              key: const Key('tsm-group-new'),
+              onPressed: _actions.trigger(
+                'serverGroups.newButton',
+                () => unawaited(_create()),
+              ),
+            ),
+            TomOutlinedButton(
+              tomId: 'serverGroups.admitButton',
+              key: const Key('tsm-group-admit'),
+              onPressed: _actions.trigger(
+                'serverGroups.admitButton',
+                () => unawaited(_admit()),
+              ),
+            ),
+            TomTextButton(
+              tomId: 'serverGroups.refreshButton',
+              key: const Key('tsm-groups-refresh'),
+              onPressed: _actions.trigger(
+                'serverGroups.refreshButton',
+                () => unawaited(_load()),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// A short local date and time.
+String tomSecretsShortTime(DateTime t) =>
+    '${t.year}-${t.month.toString().padLeft(2, '0')}-'
+    '${t.day.toString().padLeft(2, '0')} '
+    '${t.hour.toString().padLeft(2, '0')}:'
+    '${t.minute.toString().padLeft(2, '0')}';
+
+typedef _NewGroup = ({
+  String group,
+  List<String> vaults,
+  List<String> relays,
+  bool writable,
+});
+
+/// The group id's form (protocol.md 6.28).
+final _groupId = RegExp(r'^[a-z0-9][a-z0-9-]{2,31}$');
+
+class _NewGroupDialog extends TomStatefulWidget {
+  _NewGroupDialog(this.available);
+
+  final List<String> available;
+
+  @override
+  State<_NewGroupDialog> createState() => _NewGroupState();
+}
+
+class _NewGroupState extends TomState<_NewGroupDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
+  final _name = TextEditingController();
+  final _relays = TextEditingController();
+  final _chosen = <String>{};
+  bool _writable = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _relays.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget buildContent(BuildContext context) {
+    final name = _name.text.trim();
+    return TomAlertDialog(
+      tomId: 'serverGroups.create.newGroupDialog',
+      key: const Key('tsm-group-new-dialog'),
+      content: SizedBox(
+        width: 520,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TomText(tomId: 'serverGroups.create.explanationText'),
+            TomTextField(
+              tomId: 'serverGroups.create.nameField',
+              key: const Key('tsm-group-new-name'),
+              controller: _name,
+              onChanged: (_) => setState(() {}),
+            ),
+            SizedBox(height: TomSecretsSpacing.s),
+            for (final v in widget.available)
+              TomCheckboxListTile(
+                tomId: 'serverGroups.create.vaultCheckbox',
+                params: {'name': v},
+                key: Key('tsm-group-new-vault-$v'),
+                dense: true,
+                value: _chosen.contains(v),
+                onChanged: (on) => setState(() {
+                  if (on ?? false) {
+                    _chosen.add(v);
+                  } else {
+                    _chosen.remove(v);
+                  }
+                }),
+              ),
+            TomTextField(
+              tomId: 'serverGroups.create.relaysField',
+              key: const Key('tsm-group-new-relays'),
+              controller: _relays,
+            ),
+            TomSwitchListTile(
+              tomId: 'serverGroups.create.writableSwitch',
+              key: const Key('tsm-group-new-writable'),
+              contentPadding: EdgeInsets.zero,
+              value: _writable,
+              onChanged: (v) => setState(() => _writable = v),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TomTextButton(
+          tomId: 'common.cancelButton',
+          onPressed: _actions.trigger(
+            'common.cancelButton',
+            () => Navigator.of(context).pop(),
+          ),
+        ),
+        TomFilledButton(
+          tomId: 'serverGroups.create.createButton',
+          key: const Key('tsm-group-new-go'),
+          onPressed: !_groupId.hasMatch(name)
+              ? null
+              : _actions.trigger(
+                  'serverGroups.create.createButton',
+                  () => Navigator.of(context).pop<_NewGroup>((
+                    group: name,
+                    vaults: [
+                      for (final v in widget.available)
+                        if (_chosen.contains(v)) v,
+                    ],
+                    relays: [
+                      for (final r in _relays.text.split(RegExp(r'[\s,]+')))
+                        if (r.isNotEmpty) r,
+                    ],
+                    writable: _writable,
+                  )),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _VaultsDialog extends TomStatefulWidget {
+  _VaultsDialog(this.group, this.available);
+
+  final TomSecretsServerGroupRow group;
+  final List<String> available;
+
+  @override
+  State<_VaultsDialog> createState() => _VaultsState();
+}
+
+class _VaultsState extends TomState<_VaultsDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
+  late final _chosen = {...widget.group.vaults};
+
+  @override
+  Widget buildContent(BuildContext context) => TomAlertDialog(
+    tomId: 'serverGroups.vaults.vaultsDialog',
+    params: {'group': widget.group.group},
+    key: const Key('tsm-group-vaults-dialog'),
+    content: SizedBox(
+      width: 480,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final v in {...widget.available, ...widget.group.vaults})
+            TomCheckboxListTile(
+              tomId: 'serverGroups.vaults.vaultCheckbox',
+              params: {'name': v},
+              key: Key('tsm-group-vault-$v'),
+              dense: true,
+              value: _chosen.contains(v),
+              onChanged: (on) => setState(() {
+                if (on ?? false) {
+                  _chosen.add(v);
+                } else {
+                  _chosen.remove(v);
+                }
+              }),
+            ),
+        ],
+      ),
+    ),
+    actions: [
+      TomTextButton(
+        tomId: 'common.cancelButton',
+        onPressed: _actions.trigger(
+          'common.cancelButton',
+          () => Navigator.of(context).pop(),
+        ),
+      ),
+      TomFilledButton(
+        tomId: 'serverGroups.vaults.saveButton',
+        key: const Key('tsm-group-vaults-save'),
+        onPressed: _actions.trigger(
+          'serverGroups.vaults.saveButton',
+          () => Navigator.of(context).pop(_chosen.toList()..sort()),
+        ),
+      ),
+    ],
+  );
+}
+
+/// The members; a pop with a device name removes it.
+class _MembersDialog extends TomStatelessWidget {
+  _MembersDialog(this.group, this.members);
+
+  final TomSecretsServerGroupRow group;
+  final List<TomSecretsServerGroupMember> members;
+
+  @override
+  Widget buildContent(BuildContext context) {
+    final actions = TomSecretsActions();
+    return TomAlertDialog(
+      tomId: 'serverGroups.members.membersDialog',
+      params: {'group': group.group},
+      key: const Key('tsm-group-members-dialog'),
+      content: SizedBox(
+        width: 520,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TomText(tomId: 'serverGroups.members.explanationText'),
+            if (members.isEmpty)
+              TomText(tomId: 'serverGroups.members.noneText'),
+            for (final m in members)
+              ListTile(
+                key: Key('tsm-group-member-${m.device}'),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(m.device),
+                subtitle: TomText(
+                  tomId: 'serverGroups.members.memberText',
+                  params: {
+                    'removed': m.state == 'removed',
+                    'compromised': m.state == 'compromised',
+                    'added': m.added == null
+                        ? null
+                        : tomSecretsShortTime(m.added!),
+                  },
+                ),
+                trailing: m.active
+                    ? TomTextButton(
+                        tomId: 'serverGroups.members.removeButton',
+                        key: Key('tsm-group-remove-${m.device}'),
+                        onPressed: actions.trigger(
+                          'serverGroups.members.removeButton',
+                          () => Navigator.of(context).pop(m.device),
+                        ),
+                      )
+                    : null,
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TomTextButton(
+          tomId: 'serverGroups.members.closeButton',
+          onPressed: actions.trigger(
+            'serverGroups.members.closeButton',
+            () => Navigator.of(context).pop(),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TokenLifeDialog extends TomStatefulWidget {
+  _TokenLifeDialog(this.group);
+
+  final String group;
+
+  @override
+  State<_TokenLifeDialog> createState() => _TokenLifeState();
+}
+
+class _TokenLifeState extends TomState<_TokenLifeDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
+  Duration _ttl = const Duration(hours: 1);
+
+  @override
+  Widget buildContent(BuildContext context) => TomAlertDialog(
+    tomId: 'serverGroups.token.lifeDialog',
+    params: {'group': widget.group},
+    key: const Key('tsm-group-token-life'),
+    content: SizedBox(
+      width: 480,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TomText(tomId: 'serverGroups.token.lifeText'),
+          SizedBox(height: TomSecretsSpacing.s),
+          Wrap(
+            spacing: TomSecretsSpacing.s,
+            children: [
+              for (final (ttl, id) in [
+                (
+                  const Duration(minutes: 15),
+                  tomSecretsId('serverGroups.token.quarterChip'),
+                ),
+                (
+                  const Duration(hours: 1),
+                  tomSecretsId('serverGroups.token.hourChip'),
+                ),
+                (
+                  const Duration(days: 1),
+                  tomSecretsId('serverGroups.token.dayChip'),
+                ),
+              ])
+                TomChoiceChip(
+                  tomId: id,
+                  key: Key('tsm-group-token-ttl-${ttl.inMinutes}'),
+                  selected: _ttl == ttl,
+                  onSelected: (_) => setState(() => _ttl = ttl),
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TomTextButton(
+        tomId: 'common.cancelButton',
+        onPressed: _actions.trigger(
+          'common.cancelButton',
+          () => Navigator.of(context).pop(),
+        ),
+      ),
+      TomFilledButton(
+        tomId: 'serverGroups.token.makeButton',
+        key: const Key('tsm-group-token-make'),
+        onPressed: _actions.trigger(
+          'serverGroups.token.makeButton',
+          () => Navigator.of(context).pop(_ttl),
+        ),
+      ),
+    ],
+  );
+}
+
+/// A secret shown once (a token, a bundle), copied through the protected
+/// clipboard.
+class _ShowSecretDialog extends TomStatelessWidget {
+  _ShowSecretDialog({
+    required this.dialogId,
+    required this.explanationId,
+    required this.params,
+    required this.secret,
+    required this.fieldKey,
+  });
+
+  final String dialogId;
+  final String explanationId;
+  final Map<String, Object?> params;
+  final String secret;
+  final Key fieldKey;
+
+  @override
+  Widget buildContent(BuildContext context) {
+    final actions = TomSecretsActions();
+    final clipboard = context.read<TomSecretsHost>().clipboard;
+    return TomAlertDialog(
+      tomId: dialogId,
+      params: params,
+      key: const Key('tsm-group-secret-dialog'),
+      content: SizedBox(
+        width: 560,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TomText(tomId: explanationId, params: params),
+            SizedBox(height: TomSecretsSpacing.s),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 280),
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  secret,
+                  key: fieldKey,
+                  style: const TextStyle(fontFamily: 'monospace'),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TomTextButton(
+          tomId: 'serverGroups.copyButton',
+          key: const Key('tsm-group-secret-copy'),
+          onPressed: actions.trigger(
+            'serverGroups.copyButton',
+            () => unawaited(clipboard.placeConcealed(secret)),
+          ),
+        ),
+        TomFilledButton(
+          tomId: 'serverGroups.closeButton',
+          key: const Key('tsm-group-secret-close'),
+          onPressed: actions.trigger(
+            'serverGroups.closeButton',
+            () => Navigator.of(context).pop(),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AdmitDialog extends TomStatefulWidget {
+  _AdmitDialog();
+
+  @override
+  State<_AdmitDialog> createState() => _AdmitState();
+}
+
+class _AdmitState extends TomState<_AdmitDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget buildContent(BuildContext context) => TomAlertDialog(
+    tomId: 'serverGroups.admit.admitDialog',
+    key: const Key('tsm-group-admit-dialog'),
+    content: SizedBox(
+      width: 560,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TomText(tomId: 'serverGroups.admit.explanationText'),
+          TomTextField(
+            tomId: 'serverGroups.admit.requestField',
+            key: const Key('tsm-group-admit-text'),
+            controller: _text,
+            minLines: 4,
+            maxLines: 10,
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TomTextButton(
+        tomId: 'common.cancelButton',
+        onPressed: _actions.trigger(
+          'common.cancelButton',
+          () => Navigator.of(context).pop(),
+        ),
+      ),
+      TomFilledButton(
+        tomId: 'serverGroups.admit.admitButton',
+        key: const Key('tsm-group-admit-go'),
+        onPressed: _text.text.trim().isEmpty
+            ? null
+            : _actions.trigger(
+                'serverGroups.admit.admitButton',
+                () => Navigator.of(context).pop(_text.text),
+              ),
+      ),
+    ],
+  );
+}

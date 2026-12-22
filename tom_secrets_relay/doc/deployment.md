@@ -22,6 +22,7 @@ fits whom is its section
 - [Backups](#backups)
 - [Restoring](#restoring)
 - [Upgrading](#upgrading)
+- [The machines that use the secrets](#the-machines-that-use-the-secrets)
 
 ## The kits
 
@@ -64,7 +65,20 @@ The SBOM lists the Dart packages the server is compiled from (its locked
 closure); the image holds nothing else but that C library. To build the
 image yourself from the repository's root:
 `docker build -f tom_secrets_relay/Dockerfile -t tom-secrets-server .`
-(`tom_secrets_build/ci.sh :relay` does that and writes the SBOM).
+(`tom_secrets_build/ci.sh :relay` does that, writes the SBOM and runs
+`tsm doctor --image` on it).
+
+**Nothing secret in an image.** The server makes its identity, owner and
+link keys at its first start, in `/data`; an image never holds them, nor
+a key file, an enrollment token or bundle, an `age` secret key or a
+GitHub token. Check an image you build, the server's or a workload's:
+
+```text
+tsm doctor --image ghcr.io/example/web-api:1.4.0
+```
+
+It exports the image's file system (Docker), looks for them and exits 1
+on a finding; `ci.sh :relay` fails on one.
 
 ## Which kit for which setup
 
@@ -328,3 +342,46 @@ Pull the new image (pinned by digest), check its signature, and replace
 the container (`docker compose up -d`, `helm upgrade`). The store migrates
 its database at the start; several instances on one database upgrade one
 after the other (a rolling update). Write a backup first.
+
+## The machines that use the secrets
+
+The application servers that read secrets run the secrets service in
+server mode, usually as a **server group** (one group per service, every
+instance a member; protocol.md 6.28): one group key file in the group's
+control location, the vaults and grants for all members, each member
+added, removed or declared compromised on its own. A machine joins by
+**enrollment** and always makes its own keys; nothing of it is in the
+image.
+
+**An isolated machine** (reached only by SSH, no route to the
+repositories), step by step:
+
+1. On an approver (a desktop with command-line approvals on), once per
+   group: `tsm groups create web-api --vault api --control
+   github:example-org/tsm-web-api --layout per_type` and `tsm groups
+   bundle web-api --out web-api.tsm-bundle`.
+2. Copy the bundle to the machine (`scp`); on Linux run `sudo tsm install
+   --system` there.
+3. On the machine: `tsm enroll --request --group web-api --bundle
+   web-api.tsm-bundle > node7.tsm-enroll`. Note the words it prints.
+4. Copy the request back; on the approver: `tsm groups admit
+   node7.tsm-enroll` and compare the words.
+5. On the machine: `tsm enroll --import web-api.tsmx` with the group key
+   file copied from the control location (`hosts/groups/web-api.tsmx`),
+   then `tsm start --unlock`. Carry the file again whenever the group
+   changes (a member, a vault, a grant).
+
+**A machine that reaches this server** (E3): create the group with
+`--relay` naming this server, make a token for each new machine (`tsm
+groups token web-api --ttl 1h`) and give it with the bundle to the
+deployment as secrets (`TSM_ENROLL_TOKEN` or `TSM_ENROLL_TOKEN_FILE`,
+`TSM_ENROLL_BUNDLE_FILE`), never in the image. At its first `tsm start`
+the machine sends its request into the approvers' mailboxes here; an
+approver approves it (`tsm groups requests`, `tsm groups answer`, or the
+app's Pairing screen) and the machine serves from its next fetch. A
+token enrolls one machine once and lives at most a day: use it for
+machines with persistent state, not for images started again and again.
+
+The step-by-step guides are the `tsm` guide's *Server groups and
+enrollment* and the service guide's *Server mode*; security.md compares
+the enrollment modes.

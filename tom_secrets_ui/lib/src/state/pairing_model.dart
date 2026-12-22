@@ -257,6 +257,9 @@ class TomSecretsPairingModel extends ChangeNotifier {
   String? get receiver => _receiver;
 
   bool _receiverServer = false;
+  List<String> _serverGroups = const [];
+  String? _serverGroup;
+  String? _groupKeyFile;
 
   /// Whether the device that proved the code pairs as a server in server
   /// mode (protocol.md 9.8): it gets its key file with the vaults ticked,
@@ -277,13 +280,54 @@ class TomSecretsPairingModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The server groups this device keeps (`groups.list`), for a server
+  /// being paired to join (E1, protocol.md 6.28).
+  List<String> get serverGroups => _serverGroups;
+
+  /// The group the server being paired joins, or null.
+  String? get serverGroup => _serverGroup;
+
+  /// Chooses the group [group] (null: none) for the server being paired:
+  /// its key file is then the group's (`group.bundle`'s `keyFile`), its
+  /// vaults the group's, and it reads with the tokens pasted here.
+  Future<void> chooseServerGroup(String? group) async {
+    if (group == null) {
+      _serverGroup = null;
+      _groupKeyFile = null;
+      notifyListeners();
+      return;
+    }
+    final answer = await connection.request('group.bundle', {'group': group});
+    _serverGroup = group;
+    _groupKeyFile = '${(answer['bundle']! as Map)['keyFile']}';
+    for (final c in _choices) {
+      c.chosen = false;
+    }
+    notifyListeners();
+  }
+
+  /// Reads the groups a server being paired may join.
+  Future<void> _loadServerGroups() async {
+    try {
+      final answer = await connection.request('groups.list');
+      _serverGroups = [
+        for (final g in (answer['groups'] as List? ?? const []).cast<Map>())
+          '${g['group']}',
+      ];
+    } on TomSecretsAdminException {
+      _serverGroups = const [];
+    }
+  }
+
   /// The repositories the server being paired reads (its ticked vaults'
-  /// and its control location's): what its own token must reach.
-  List<String> get serverTokenRepositories =>
-      tomSecretsServerTokenRepositories([
-        for (final c in _choices)
-          if (c.chosen && !c.vault.primary) c.vault.locator,
-      ], control: _serverControl?.control);
+  /// and its control location's): what its own token must reach. A group
+  /// member has none of its own: it reads with the tokens pasted.
+  List<String> get serverTokenRepositories => _serverGroup != null
+      ? const []
+      : tomSecretsServerTokenRepositories([
+          for (final c in _choices)
+            if (c.chosen && !c.vault.primary) c.vault.locator,
+        ], control: _serverControl?.control);
 
   /// The control location chosen for a server being paired (protocol.md
   /// 6.14), or null before the user chose one: a server is paired only
@@ -307,6 +351,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// `<control>/hosts/<receiver>.tsmx`; null before a server proved the
   /// code or before its control location was chosen.
   String? get serverKeyFile {
+    if (_receiverServer && _serverGroup != null) return _groupKeyFile;
     final receiver = _receiver;
     final control = _serverControl?.control;
     if (!_receiverServer || receiver == null || control == null) return null;
@@ -785,6 +830,9 @@ class TomSecretsPairingModel extends ChangeNotifier {
   Future<TomSecretsPairingBundle?> _serverBundleFor(String receiver) {
     _receiverServer = true;
     _receiver = receiver;
+    _serverGroup = null;
+    _groupKeyFile = null;
+    unawaited(_loadServerGroups().then((_) => notifyListeners()));
     for (final c in _choices) {
       if (c.vault.primary) c.chosen = false;
     }
@@ -796,7 +844,9 @@ class TomSecretsPairingModel extends ChangeNotifier {
 
   /// Ticks or unticks [choice]; a server never gets the primary.
   void toggle(TomSecretsPairingChoice choice, bool chosen) {
-    if (_receiverServer && choice.vault.primary) return;
+    if (_receiverServer && (choice.vault.primary || _serverGroup != null)) {
+      return;
+    }
     choice.chosen = chosen;
     notifyListeners();
   }
@@ -936,8 +986,12 @@ class TomSecretsPairingModel extends ChangeNotifier {
         // A server holds no vault's keys from the pairing: its key file.
         'keyIds': given.receiverServer ? const <String>[] : keyIds,
         if (given.receiverServer) 'serverMode': true,
+        // A member of a server group (E1, protocol.md 6.28): the group's
+        // key file and control location are its own.
+        if (given.receiverServer && _serverGroup != null)
+          'group': _serverGroup
         // Its control location (protocol.md 6.14).
-        if (given.receiverServer && _serverControl != null) ...{
+        else if (given.receiverServer && _serverControl != null) ...{
           'control': _serverControl!.control,
           'layout': _serverControl!.layout.wireName,
         },
@@ -952,6 +1006,17 @@ class TomSecretsPairingModel extends ChangeNotifier {
         if (tomSecretsPairingLink(_identity!, keys) case final link?)
           'link': {'relay': link.relay, 'linkId': link.linkId},
     });
+    if (given.receiverServer && _serverGroup != null) {
+      // The service added it to the group key file with pair.record.
+      _stage = TomSecretsPairingStage.paired;
+      _message = tomSecretsRef(
+        'pairing.outcome.groupMemberPairedMessage',
+        params: {'receiver': given.receiver, 'group': _serverGroup},
+      );
+      notifyListeners();
+      await loadDevices();
+      return;
+    }
     if (given.receiverServer) {
       // The approvers' token for a control repository without a vault.
       await _keepControlToken(_serverControl);

@@ -397,6 +397,7 @@ class _WatchTabState extends TomState<_WatchTab> {
         folder: chosen.folder,
         pinned: chosen.pinned,
         unitPinned: chosen.unitPinned,
+        forGroup: chosen.forGroup,
       );
     } on TomSecretsAdminException catch (e) {
       if (context.mounted) {
@@ -418,6 +419,7 @@ typedef _WatchAnswer = ({
   String? folder,
   bool pinned,
   bool unitPinned,
+  bool forGroup,
 });
 
 /// The answer to a published request: once by default; a lasting answer
@@ -438,6 +440,8 @@ class _WatchAnswerDialogState extends TomState<_WatchAnswerDialog> {
   bool _pinned = true;
   // Preselected where a systemd unit started the program (protocol.md 7.3).
   bool _unitPinned = true;
+  // Off by default: a grant for one member is the narrower answer.
+  bool _forGroup = false;
   final _folder = TextEditingController();
 
   @override
@@ -548,6 +552,19 @@ class _WatchAnswerDialogState extends TomState<_WatchAnswerDialog> {
                   value: _unitPinned,
                   onChanged: (v) => setState(() => _unitPinned = v),
                 ),
+              if (r.group != null)
+                TomSwitchListTile(
+                  tomId: 'clients.watchAnswer.groupSwitch',
+                  params: {'group': r.group},
+                  key: const Key('tsm-watch-group'),
+                  contentPadding: EdgeInsets.zero,
+                  value: _forGroup,
+                  // A group's grant is pinned by the program's hash.
+                  onChanged: (v) => setState(() {
+                    _forGroup = v;
+                    if (v) _pinned = true;
+                  }),
+                ),
             ],
           ],
         ),
@@ -573,6 +590,7 @@ class _WatchAnswerDialogState extends TomState<_WatchAnswerDialog> {
                     folder: _decision == 'folder' ? _folder.text.trim() : null,
                     pinned: _pinned,
                     unitPinned: _unitPinned && r.unit != null,
+                    forGroup: _forGroup && r.group != null,
                   )),
                 ),
         ),

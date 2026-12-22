@@ -225,7 +225,8 @@ const Map<String, String> secretsCiStageDescriptions = {
       'tagged tom_secrets_relay:<version> and '
       '$secretsServerImageRepository:<version>, with the SBOM of its locked '
       'Dart closure (SPDX JSON, syft in its image) in '
-      'release/server-<version>/; pushing and signing '
+      'release/server-<version>/, and checked with tsm doctor --image (no '
+      'key, key file or token baked in); pushing and signing '
       'are tool/publish_server_image.sh, a person\'s step; needs a running '
       'Docker',
   'system':
@@ -1079,6 +1080,33 @@ extension on SecretsCiStages {
         ).entries) ...['--label', '$key=$value'],
         '.',
       ], workingDirectory: workspace.repoRoot),
+    ]);
+    // No key, key file, token or bundle baked into the image (protocol.md
+    // 6.27): tsm doctor --image exports its file system into the build's
+    // scratch folder and fails the stage on a finding.
+    final tsmDir = p.join(workspace.clientsRoot, 'clients', 'dart', 'tsm');
+    final tsmPackage = CiPackage(
+      name: workspace.relative(tsmDir),
+      directory: tsmDir,
+      isFlutter: false,
+    );
+    final scratch = p.join(workspace.buildPackageDir, 'ztmp');
+    Directory(scratch).createSync(recursive: true);
+    final check = run.tool(tsmPackage, [
+      'run',
+      'bin/tsm.dart',
+      'doctor',
+      '--image',
+      secretsServerImage(version),
+    ]);
+    await run.step(stage, 'image-check', 'relay.image_check.log', [
+      run.tool(tsmPackage, ['pub', 'get']),
+      CiCommand(
+        check.executable,
+        check.arguments,
+        workingDirectory: check.workingDirectory,
+        environment: {...check.environment, 'TMPDIR': scratch},
+      ),
     ]);
     // The SBOM of what the executable is compiled from: the locked Dart
     // closure (an AOT binary on scratch carries no package metadata a
@@ -1982,7 +2010,8 @@ const String secretsReleaseSmokePassword = 'primary-demo-pw';
 Map<String, String> secretsCiTestEnvironment(
   SecretsCiWorkspace workspace,
   String package,
-) => switch (package) {
+) => switch (p.basename(package)) {
+  // The package as :test names it: its path relative to the workspace.
   'tom_secrets_service' => {
     'TSM_RELAY_DIR': p.join(workspace.repoRoot, 'tom_secrets_relay'),
   },

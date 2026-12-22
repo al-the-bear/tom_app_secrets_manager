@@ -26,16 +26,25 @@ abstract final class TomSecretsApprovalWatchKeys {
 
 /// A request a server published, as the watch shows it.
 final class TomSecretsWatchedRequest {
-  const TomSecretsWatchedRequest._(this.host, this.wire);
+  const TomSecretsWatchedRequest._(this.host, this.wire, this.group);
 
-  /// From an item of `watchedApprovals.requests`, or null when malformed.
-  static TomSecretsWatchedRequest? of(String host, Map<String, Object?> wire) {
+  /// From an item of `watchedApprovals.requests`, or null when malformed;
+  /// [group] the server group [host] is a member of.
+  static TomSecretsWatchedRequest? of(
+    String host,
+    Map<String, Object?> wire, {
+    String? group,
+  }) {
     if (wire['approvalId'] is! String || wire['identity'] is! Map) return null;
-    return TomSecretsWatchedRequest._(host, wire);
+    return TomSecretsWatchedRequest._(host, wire, group);
   }
 
   /// The server it waits on.
   final String host;
+
+  /// The server group [host] is a member of (protocol.md 6.28), or null:
+  /// a lasting answer may then hold for every member.
+  final String? group;
 
   /// The request as published (protocol.md 7.5).
   final Map<String, Object?> wire;
@@ -210,7 +219,7 @@ final class TomSecretsApprovalWatch extends ChangeNotifier {
       final hosts = await _hosts();
       final found = <String, List<TomSecretsWatchedRequest>>{};
       final errors = <String, String>{};
-      for (final host in hosts) {
+      for (final MapEntry(key: host, value: group) in hosts.entries) {
         try {
           final answer = await connection.request('approvals.watch', {
             'host': host,
@@ -220,6 +229,7 @@ final class TomSecretsApprovalWatch extends ChangeNotifier {
               ?TomSecretsWatchedRequest.of(
                 host,
                 (r as Map).cast<String, Object?>(),
+                group: group,
               ),
           ];
           if (list.isNotEmpty) found[host] = list;
@@ -258,16 +268,17 @@ final class TomSecretsApprovalWatch extends ChangeNotifier {
     }
   }
 
-  Future<List<String>> _hosts() async {
+  /// The paired devices to watch, each with its server group or null.
+  Future<Map<String, String?>> _hosts() async {
     final answer = await connection.request('pair.list');
     final own = connection.deviceKey;
-    return [
+    return {
       for (final d in (answer['devices'] as List? ?? const []).cast<Map>())
         if (d['revoked'] == null &&
             d['device'] is String &&
             (own == null || d['outerKey'] != own))
-          d['device']! as String,
-    ];
+          d['device']! as String: d['group'] as String?,
+    };
   }
 
   Future<void> _notify(List<TomSecretsWatchedRequest> fresh) async {
@@ -297,8 +308,9 @@ final class TomSecretsApprovalWatch extends ChangeNotifier {
 
   /// Answers [request]: [decision] (`once`, `always`, `confirm`, `folder`,
   /// `never`), [secret] (`ref`, `store`, `all`), [folder] for a folder
-  /// decision, [pinned] (the program's file as it is now). The server takes
-  /// it at its next fetch of the primary.
+  /// decision, [pinned] (the program's file as it is now), [forGroup] a
+  /// lasting grant for every member of the request's server group (pinned
+  /// by hash, protocol.md 6.28). The server takes it at its next fetch.
   Future<void> answer(
     TomSecretsWatchedRequest request, {
     required String decision,
@@ -306,6 +318,7 @@ final class TomSecretsApprovalWatch extends ChangeNotifier {
     String? folder,
     bool pinned = true,
     bool unitPinned = true,
+    bool forGroup = false,
   }) async {
     final lasting = decision != 'once' && decision != 'never';
     await connection.request('approvals.watch.answer', {
@@ -318,6 +331,7 @@ final class TomSecretsApprovalWatch extends ChangeNotifier {
       // Only inside the systemd unit the program was measured in
       // (protocol.md 7.3); the service ignores it where it names none.
       if (lasting && unitPinned) 'unit': true,
+      if (lasting && forGroup && request.group != null) 'forGroup': true,
     });
     final list = _requests[request.host];
     list?.removeWhere((r) => r.approvalId == request.approvalId);

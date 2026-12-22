@@ -381,6 +381,16 @@ final class FakeService implements TomSecretsAdminChannel {
   final Map<String, List<Map<String, Object?>>> published = {};
   final List<Map<String, Object?>> watchAnswers = [];
 
+  /// **[D]** The server groups (protocol.md 6.28): each group's record
+  /// (`group`, `control`, `vaults`, `members`: device to state).
+  final Map<String, Map<String, Object?>> serverGroups = {};
+
+  /// **[D]** The enrollment requests waiting (`group.enrollments` items).
+  final List<Map<String, Object?>> enrollments = [];
+
+  /// **[D]** The enrollment tokens made, by group.
+  final List<String> enrollTokens = [];
+
   /// The device settings, as the service keeps them.
   Map<String, Object?> device = const TomSecretsDeviceSettings().toJson();
 
@@ -1552,6 +1562,7 @@ final class FakeService implements TomSecretsAdminChannel {
               serviceKey: record?['serviceKey'] as String?,
               outerKey: record?['slotKey'] as String?,
               serverMode: record?['serverMode'] == true,
+              group: record?['group'] as String?,
             ),
           );
         return {'op': 'ok'};
@@ -1617,6 +1628,119 @@ final class FakeService implements TomSecretsAdminChannel {
           revoked: DateTime.utc(2026, 11, 16),
         );
         return {'op': 'ok'};
+      // [D] Server groups and enrollment (protocol.md 6.27, 6.28).
+      case 'groups.list':
+        _unlocked();
+        return {
+          'op': 'groups',
+          'groups': [
+            for (final g in serverGroups.values)
+              {
+                'group': g['group'],
+                'members': (g['members']! as Map).values
+                    .where((s) => s == 'active')
+                    .length,
+                'control': g['control'],
+                'vaults': g['vaults'],
+              },
+          ],
+        };
+      case 'group.create':
+        _unlocked();
+        final group = '${args['group']}';
+        if (serverGroups.containsKey(group)) {
+          throw TomSecretsAdminException('exists', 'the group exists');
+        }
+        serverGroups[group] = {
+          'group': group,
+          'control': args['control'] ?? 'github:demo/vaults',
+          'vaults': [...?(args['vaults'] as List?)],
+          'members': <String, String>{},
+        };
+        return {'op': 'ok', 'version': 1};
+      case 'group.vaults.set':
+        _unlocked();
+        serverGroups['${args['group']}']!['vaults'] = [
+          ...?(args['vaults'] as List?),
+        ];
+        return {'op': 'ok', 'version': 2};
+      case 'group.members':
+        _unlocked();
+        final members =
+            serverGroups['${args['group']}']!['members']!
+                as Map<String, String>;
+        return {
+          'op': 'groupMembers',
+          'group': args['group'],
+          'members': [
+            for (final MapEntry(:key, :value) in members.entries)
+              {'device': key, 'state': value, 'added': '2026-12-16T11:00:00Z'},
+          ],
+        };
+      case 'group.member.remove':
+        _unlocked();
+        final members =
+            serverGroups['${args['group']}']!['members']!
+                as Map<String, String>;
+        members['${args['device']}'] = 'removed';
+        return {
+          'op': 'deviceChange',
+          'changeId': 'chg-1',
+          'state': 'done',
+          'approvers': <String>[],
+        };
+      case 'group.token.create':
+        _unlocked();
+        final token =
+            'tsmenroll1.${args['group']}.y77tjflv753tzhze.'
+            '0iZfiiDtbH8RfWxVojChKxJU9fbyMKoRgS6t55l6lvo';
+        enrollTokens.add(token);
+        return {
+          'op': 'enrollToken',
+          'token': token,
+          'expires': '2026-12-16T12:00:00Z',
+        };
+      case 'group.bundle':
+        _unlocked();
+        final g = serverGroups['${args['group']}']!;
+        return {
+          'op': 'enrollBundle',
+          'bundle': {
+            'format': 'tsm-enrollment-bundle',
+            'version': 1,
+            'group': g['group'],
+            'keyFile': '${g['control']}/hosts/groups/${g['group']}.tsmx',
+            'approvers': [
+              {
+                'device': 'mbp',
+                'approverKey': {'ed25519': 'AA==', 'mlDsa65': 'AA=='},
+                'slotKey': 'AA==',
+              },
+            ],
+          },
+        };
+      case 'group.enrollments':
+        _unlocked();
+        return {
+          'op': 'groupEnrollments',
+          'requests': [...enrollments],
+        };
+      case 'group.enroll.answer':
+        _unlocked();
+        final request = '${args['request']}';
+        final group = '${args['group']}';
+        final waiting = enrollments.where((r) => r['id'] == request);
+        final device = waiting.isNotEmpty
+            ? '${waiting.first['device']}'
+            : request.trimLeft().startsWith('{')
+            ? '${(jsonDecode(request) as Map)['device']}'
+            : throw TomSecretsAdminException('not_found', 'no such request');
+        enrollments.removeWhere((r) => r['id'] == request);
+        if (args['decision'] == 'approve') {
+          (serverGroups[group]!['members']! as Map<String, String>)[device] =
+              'active';
+        }
+        return {'op': 'ok', 'version': 3};
       case 'pair.list':
         _unlocked();
         return {
