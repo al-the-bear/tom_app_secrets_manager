@@ -132,13 +132,13 @@ void main() {
     expect(
       secretsCiTestEnvironment(
         workspace,
-        'tom_ai/secrets_manager/tom_secrets_service',
+        'secrets_manager/tom_secrets_service',
       ),
       relay,
     );
     expect(secretsCiTestEnvironment(workspace, 'tom_secrets_service'), relay);
     expect(
-      secretsCiTestEnvironment(workspace, 'tom_ai/secrets_manager/x_service'),
+      secretsCiTestEnvironment(workspace, 'secrets_manager/x_service'),
       isEmpty,
     );
   });
