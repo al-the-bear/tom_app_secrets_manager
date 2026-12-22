@@ -43,6 +43,8 @@ void main() {
       'POST /store/ops',
       'PUT /store/blobs/{client}/{realm}/{blob}',
       'GET /store/blobs/{client}/{realm}/{blob}',
+      'POST /enroll',
+      'POST /enroll/status',
       'POST /owner',
       'GET /server-key',
     ]);
