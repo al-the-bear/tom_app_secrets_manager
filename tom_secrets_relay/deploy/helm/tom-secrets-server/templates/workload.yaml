@@ -1,3 +1,4 @@
+{{- if .Values.server.enabled }}
 {{- $several := gt (int .Values.replicaCount) 1 -}}
 {{- if and $several .Values.persistence.enabled -}}
 {{- fail "replicaCount > 1 needs persistence.enabled=false (the store in a database, realms in object storage)" -}}
@@ -139,3 +140,4 @@ spec:
             storage: {{ $size }}
     {{- end }}
   {{- end }}
+{{- end }}

@@ -86,6 +86,8 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
   // Preselected: a program a systemd unit started keeps its grant only
   // inside that unit (protocol.md 7.3); unticking is allowed.
   bool _unit = true;
+  bool _podImage = true;
+  bool _podProgram = false;
   String? _picked;
   // The vault a new passkey goes into, when no vault holds its site.
   String? _vault;
@@ -144,6 +146,8 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
             !(prompt?.browser ?? false),
         pick: picking && _decision != 'never' ? _picked : null,
         unit: lasting && _unit && _decision != 'never' && prompt?.unit != null,
+        podImage: _podImage,
+        podProgram: _podProgram,
         store: (prompt?.passkeyNeedsVault ?? false) && _decision == 'once'
             ? _vault
             : null,
@@ -340,6 +344,26 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                 ),
                 icon: Icons.terminal_rounded,
                 children: [
+                  // A program in a pod (a node service, protocol.md 6.29):
+                  // the pod names it; its paths are its container's.
+                  if (prompt.pod case final pod?) ...[
+                    line(
+                      tomSecretsId('approval.lines.podText'),
+                      '${pod['namespace']}/${pod['pod']} '
+                      '(${pod['container']})',
+                    ),
+                    line(
+                      tomSecretsId('approval.lines.serviceAccountText'),
+                      pod['serviceAccount'] as String?,
+                    ),
+                    line(
+                      tomSecretsId('approval.lines.imageText'),
+                      [
+                        pod['image'],
+                        pod['imageDigest'],
+                      ].whereType<String>().join(' @ '),
+                    ),
+                  ],
                   line(
                     prompt.script != null
                         ? tomSecretsId('approval.lines.interpreterText')
@@ -1029,15 +1053,40 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                         value: _unit,
                         onChanged: (v) => setState(() => _unit = v == true),
                       ),
-                    TomCheckboxListTile(
-                      tomId: 'approval.decision.pinCheckbox',
-                      key: const Key('tsm-approval-pin'),
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      value: _pin == 'hash',
-                      onChanged: (v) =>
-                          setState(() => _pin = v == true ? 'hash' : 'off'),
-                    ),
+                    if (prompt.pod case final pod?
+                        when _decision != 'never') ...[
+                      if (pod['imageDigest'] case final String digest)
+                        TomCheckboxListTile(
+                          tomId: 'approval.decision.podImageCheckbox',
+                          params: {'digest': _shortDigest(digest)},
+                          key: const Key('tsm-approval-pod-image'),
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          value: _podImage,
+                          onChanged: (v) =>
+                              setState(() => _podImage = v == true),
+                        ),
+                      TomCheckboxListTile(
+                        tomId: 'approval.decision.podProgramCheckbox',
+                        key: const Key('tsm-approval-pod-program'),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: _podProgram,
+                        onChanged: (v) =>
+                            setState(() => _podProgram = v == true),
+                      ),
+                    ],
+                    // A pod's grant pins its image, not a file of the node.
+                    if (prompt.pod == null)
+                      TomCheckboxListTile(
+                        tomId: 'approval.decision.pinCheckbox',
+                        key: const Key('tsm-approval-pin'),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: _pin == 'hash',
+                        onChanged: (v) =>
+                            setState(() => _pin = v == true ? 'hash' : 'off'),
+                      ),
                     if (prompt.wantClientToken && _decision == 'always')
                       TomText(
                         tomId: 'approval.notes.clientTokenText',
@@ -1194,3 +1243,7 @@ Widget _tsmScope(
           style: style,
         );
 }
+
+/// `sha256:` and the first 12 hex digits of an image digest.
+String _shortDigest(String digest) =>
+    digest.length > 19 ? digest.substring(0, 19) : digest;

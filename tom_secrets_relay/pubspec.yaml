@@ -4,7 +4,7 @@ description: >-
   application carrying pairing rendezvous, approval links and mailboxes of
   age packages between devices, seeing only ciphertext. License: BSD-3-Clause.
 publish_to: none
-version: 0.24.1
+version: 0.24.2
 repository: https://github.com/al-the-bear/tom_app_secrets_manager
 
 environment:
@@ -74,7 +74,7 @@ dev_dependencies:
   tom_secrets_core: ^0.6.3
   # Two real secrets services pairing their approval link through this
   # relay (the end-to-end test of the link).
-  tom_secrets_service: ^0.86.0
+  tom_secrets_service: ^0.87.0
   lints: ^6.0.0
   test: ^1.25.6
   web_socket_channel: ^3.0.0

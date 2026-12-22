@@ -1,0 +1,41 @@
+{{- if .Values.nodeService.enabled }}
+# The node service's identity: its token enrolls the node (E4) and reads
+# the node's own kubelet pod list.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "tsm.fullname" . }}-node
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: node-service
+automountServiceAccountToken: false
+---
+# `GET /pods` on the kubelet is authorized as `nodes/proxy` `get`. That
+# permission is broad (it also lets its holder reach the kubelet's other
+# read endpoints on every node); only the node service's account has it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "tsm.fullname" . }}-node
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [nodes/proxy]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "tsm.fullname" . }}-node
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "tsm.fullname" . }}-node
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "tsm.fullname" . }}-node
+    namespace: {{ .Release.Namespace }}
+{{- end }}

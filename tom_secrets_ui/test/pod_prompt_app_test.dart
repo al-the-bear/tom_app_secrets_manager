@@ -1,0 +1,147 @@
+// Copyright (c) 2026 Peter Nicolai Alexis Kyaw
+// SPDX-License-Identifier: BSD-3-Clause
+
+/// **[D]** The approval of a program in a pod (a node service, protocol.md
+/// 6.29, 7.3) against the fake service: the pod, its service account and
+/// image shown; "Only for this image" preselected (sent as nothing, the
+/// default), unticked sent as `image: false`; "Only for this program in the
+/// pod" sent as `program`; no file pin offered. Demo data only.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tom_basics/utilities.dart';
+import 'package:tom_secrets_ui/tom_secrets_ui.dart';
+
+import 'support/fake_service.dart';
+import 'support/scope.dart';
+
+final class _Clipboard implements TomClipboardPort {
+  @override
+  Future<TomClipboardReceipt?> placeConcealed(String text) async =>
+      TomClipboardReceipt(text);
+
+  @override
+  Future<bool> clearIfHolding(TomClipboardReceipt receipt) async => true;
+}
+
+final class _Window implements TomSecretsWindowHost {
+  @override
+  Future<void> show() async {}
+  @override
+  Future<void> hide() async {}
+  @override
+  Future<bool> isVisible() async => true;
+  @override
+  Future<void> quit() async {}
+}
+
+Map<String, Object?> _prompt(String id) => {
+  'approvalId': id,
+  'host': 'node-1',
+  'identity': {
+    'kind': 'exe',
+    'exe': '/app/api',
+    'args': <String>[],
+    'cwd': '/',
+    'pod': {
+      'cluster': 'demo',
+      'namespace': 'web',
+      'serviceAccount': 'web-api',
+      'pod': 'web-api-7f3k',
+      'podUid': '6f2a1c1e-4b0a-4f3e-9f0e-0e7d1d2b3c4d',
+      'container': 'api',
+      'image': 'registry.example/web-api:1.4',
+      'imageDigest':
+          'sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1',
+    },
+  },
+  'refs': ['team/Api/Token'],
+};
+
+void main() {
+  late FakeService service;
+  late TomSecretsHost host;
+
+  setUp(() async {
+    service = FakeService(await demoStores());
+    host = TomSecretsHost(
+      service: FakeHost(service),
+      preferences: TomSecretsMemoryPreferences(),
+      clipboard: _Clipboard(),
+      window: _Window(),
+    );
+  });
+
+  Future<void> wait(WidgetTester tester, [int rounds = 3]) async {
+    for (var i = 0; i < rounds; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+    }
+  }
+
+  Future<void> unlocked(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1700, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(inPackage(() => TomSecretsApp(host: host)));
+    await wait(tester, 1);
+    await tester.enterText(
+      find.byKey(const Key('tsm-unlock-passphrase')),
+      demoPassword,
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-unlock')));
+    await wait(tester, 10);
+  }
+
+  final imageBox = find.byKey(const Key('tsm-approval-pod-image'));
+  final programBox = find.byKey(const Key('tsm-approval-pod-program'));
+
+  testWidgets('the pod, its account and image shown; the image pin '
+      'preselected, no file pin', (tester) async {
+    await unlocked(tester);
+    service.ask(_prompt('p-1'));
+    await wait(tester);
+    expect(find.text('web/web-api-7f3k (api)'), findsOneWidget);
+    expect(find.text('web-api'), findsOneWidget);
+    expect(
+      find.text(
+        'registry.example/web-api:1.4 @ sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tsm-approval-decision-always')));
+    await tester.pump();
+    expect(
+      find.text('Only for this image (sha256:a1a1a1a1a1a1)'),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<CheckboxListTile>(inner<CheckboxListTile>(imageBox)).value,
+      isTrue,
+    );
+    expect(find.byKey(const Key('tsm-approval-pin')), findsNothing);
+    await tester.tap(find.byKey(const Key('tsm-approval-answer')));
+    await wait(tester);
+    expect(service.approvals.single.containsKey('image'), isFalse);
+    expect(service.approvals.single.containsKey('program'), isFalse);
+  });
+
+  testWidgets('unticked image and ticked program are sent', (tester) async {
+    await unlocked(tester);
+    service.ask(_prompt('p-2'));
+    await wait(tester);
+    await tester.tap(find.byKey(const Key('tsm-approval-decision-always')));
+    await tester.pump();
+    await tester.tap(imageBox);
+    await tester.tap(programBox);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-approval-answer')));
+    await wait(tester);
+    expect(service.approvals.single, containsPair('image', false));
+    expect(service.approvals.single, containsPair('program', true));
+  });
+}

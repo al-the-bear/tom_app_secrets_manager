@@ -8,6 +8,11 @@ image:
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
+# The tsm server (relay and store). Off: the chart runs only the node
+# service below (the group's tsm server elsewhere).
+server:
+  enabled: true
+
 # One instance: a StatefulSet with a volume for /data (the store) and one
 # for /backups. Several instances (replicaCount > 1) need persistence off,
 # the store in PostgreSQL or MariaDB (config.database), its realms in
@@ -102,3 +107,50 @@ resources:
 nodeSelector: {}
 tolerations: []
 affinity: {}
+
+# K-A, the node service (protocol.md 6.29; the secrets manager's
+# doc/kubernetes.md): the secrets service on every node, in server mode, a
+# member of a server group enrolled by the node pod's service-account
+# token (E4, the group's policy names this release's namespace and
+# service account <release>-tom-secrets-server-node). Pods reach it by the
+# hostPath socket and are served once a grant names their service account
+# (`k8s <cluster>/<namespace>/<serviceAccount>`). Root on a node can pose
+# as any pod on it: one node pool per sensitivity.
+nodeService:
+  enabled: false
+  image:
+    repository: ghcr.io/al-the-bear/tom-secrets-node
+    tag: ""          # default: the chart's appVersion
+    digest: ""       # sha256:...; pins the image
+    pullPolicy: IfNotPresent
+  # The cluster's name in grants (k8s <cluster>/...); required.
+  cluster: ""
+  # The server group the nodes join (tsm groups create), for NOTES.
+  group: ""
+  # The group's enrollment bundle (tsm groups bundle <group> > bundle.json;
+  # kubectl create secret generic tsm-node-bundle --from-file=bundle.json).
+  bundle:
+    existingSecret: ""
+  # The audience of the enrollment token; the policy rule expects `tsm`.
+  enrollAudience: tsm
+  # Where pods find the socket (they mount it read-only) and where the
+  # service keeps its state on the node.
+  socketDir: /run/tsm
+  dataDir: /var/lib/tsm
+  kubelet:
+    # The CA the kubelet's serving certificate is checked against, and the
+    # volume it is in (e.g. a hostPath of the node's kubelet PKI).
+    caFile: ""
+    caVolume: {}
+    # A kubelet serving a self-signed certificate (kubeadm's default
+    # without serverTLSBootstrap): reached on the node's own address.
+    insecureTls: false
+  # e.g. system-node-critical (where the cluster allows it here).
+  priorityClassName: ""
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  extraEgress: []
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}

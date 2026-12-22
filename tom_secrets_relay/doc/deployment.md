@@ -184,6 +184,13 @@ no capabilities and the RuntimeDefault seccomp profile; probes ask
 port 47910 in and DNS and TCP 443 out (`networkPolicy.extraEgress` for a
 database, MinIO or the metadata endpoint).
 
+**The node service** (K-A): the same chart also runs the secrets service
+on every node for the cluster's pods (`nodeService.enabled`; a DaemonSet,
+its service account with `nodes/proxy` `get`, a NetworkPolicy), alone with
+`server.enabled: false`. Its values, a pod's spec and its limits are the
+secrets manager's Kubernetes guide
+(<https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/kubernetes.md>).
+
 **One instance** (the default): a StatefulSet with a volume for `/data`
 (the keys, the SQLite database, `local` realms) and one for `/backups`.
 

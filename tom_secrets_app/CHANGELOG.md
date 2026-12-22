@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.85
+
+- **[D]** The approval prompt of a program in a pod (a Kubernetes node
+  service, protocol.md 6.29): the pod, its service account and its image
+  shown; "Only for this image (digest)" preselected and "Only for this
+  program in the pod" offered; no file pin for a pod. Built on service
+  0.87.0.
+
 ## 0.1.84
 
 - **[D]** Server groups (protocol.md 6.27, E4): "Enrollment policy…" on a

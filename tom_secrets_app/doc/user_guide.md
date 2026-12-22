@@ -1449,6 +1449,14 @@ in that unit, and the same program started by hand or by another program is
 refused without asking. Untick it for a program you also start yourself.
 Root can move a process into a unit; your other programs cannot.
 
+A program in a Kubernetes pod (a node service, see the secrets manager's
+Kubernetes guide) shows its pod, its service account and its image instead
+of a file to pin. A lasting answer names the pod's service account and
+offers "Only for this image (sha256:…)", ticked: the grant then holds only
+for that image digest, and the same service account running another image
+is refused without asking. "Only for this program in the pod" narrows it
+to the program measured.
+
 ![Save a passkey for a site?](images/approval-passkey-light.png)
 
 **An SSH signature** (the ssh-agent) opens "A program wants to use an SSH

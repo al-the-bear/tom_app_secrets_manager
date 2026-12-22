@@ -1,0 +1,147 @@
+{{- if .Values.nodeService.enabled }}
+{{- $n := .Values.nodeService -}}
+{{- if not $n.cluster -}}
+{{- fail "nodeService.cluster names the cluster in its grants (k8s <cluster>/<namespace>/<serviceAccount>)" -}}
+{{- end -}}
+{{- if not $n.bundle.existingSecret -}}
+{{- fail "nodeService.bundle.existingSecret: the server group's enrollment bundle (tsm groups bundle), key bundle.json" -}}
+{{- end -}}
+# K-A, the node service (protocol.md 6.29): the secrets service in server
+# mode on every node, a member of the group nodeService.group, enrolled by
+# the node pod's service-account token (E4). It identifies the pods that
+# call it through their cgroup and the node's own kubelet. Root on a node
+# can pose as any pod on it: keep secrets of different sensitivity on
+# different node pools.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "tsm.fullname" . }}-node
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: node-service
+spec:
+  selector:
+    matchLabels:
+      {{- include "tsm.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: node-service
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # One node at a time: its pods wait for the socket meanwhile.
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        {{- include "tsm.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: node-service
+        {{- with $n.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "tsm.fullname" . }}-node
+      # The kubelet is asked with the projected token below only.
+      automountServiceAccountToken: false
+      # The callers' processes are measured by their host PIDs.
+      hostPID: true
+      {{- with $n.priorityClassName }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: service
+          image: {{ if $n.image.digest }}{{ $n.image.repository }}@{{ $n.image.digest }}{{ else }}{{ $n.image.repository }}:{{ default .Chart.AppVersion $n.image.tag }}{{ end }}
+          imagePullPolicy: {{ $n.image.pullPolicy }}
+          env:
+            - {name: TSM_KUBERNETES_CLUSTER, value: {{ $n.cluster | quote }}}
+            - name: TSM_NODE_IP
+              valueFrom: {fieldRef: {fieldPath: status.hostIP}}
+            - {name: TSM_KUBELET_TOKEN_PATH, value: /var/run/secrets/tokens/kubelet}
+            {{- if $n.kubelet.caFile }}
+            - {name: TSM_KUBELET_CA, value: {{ $n.kubelet.caFile | quote }}}
+            {{- end }}
+            {{- if $n.kubelet.insecureTls }}
+            - {name: TSM_KUBELET_INSECURE_TLS, value: "true"}
+            {{- end }}
+            - {name: TSM_NODE_SOCKET, value: {{ printf "%s/client.sock" $n.socketDir | quote }}}
+            - {name: TSM_DATA_DIR, value: /var/lib/tsm}
+            - {name: TSM_RUNTIME_DIR, value: /run/tsm-service}
+            - {name: TSM_ENROLL_PROOF, value: kubernetes}
+            - {name: TSM_ENROLL_TOKEN_PATH, value: /var/run/secrets/tokens/tsm}
+            - {name: TSM_ENROLL_BUNDLE_FILE, value: /bundle/bundle.json}
+          securityContext:
+            runAsUser: 0
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+              # Reading other users' /proc entries and their programs.
+              add: [SYS_PTRACE, DAC_READ_SEARCH, CHOWN, FOWNER]
+          readinessProbe:
+            # Ready once unlocked: pods are served from then on.
+            exec:
+              command: [/bin/sh, -c, "tsm status --json | grep -q '\"locked\": *false'"]
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: [tsm, status]
+            periodSeconds: 30
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              # The pods' socket goes first; the service then stops on
+              # the container's SIGTERM.
+              exec:
+                command: [/bin/sh, -c, "rm -f {{ $n.socketDir }}/client.sock; sleep 2"]
+          resources:
+            {{- toYaml $n.resources | nindent 12 }}
+          volumeMounts:
+            - {name: socket, mountPath: {{ $n.socketDir | quote }}}
+            - {name: state, mountPath: /var/lib/tsm}
+            - {name: run, mountPath: /run/tsm-service}
+            - {name: tmp, mountPath: /tmp}
+            - {name: bundle, mountPath: /bundle, readOnly: true}
+            - {name: tokens, mountPath: /var/run/secrets/tokens, readOnly: true}
+            {{- if $n.kubelet.caFile }}
+            - {name: kubelet-ca, mountPath: {{ dir $n.kubelet.caFile | quote }}, readOnly: true}
+            {{- end }}
+      volumes:
+        # The pods' socket: a hostPath they mount read-only.
+        - name: socket
+          hostPath: {path: {{ $n.socketDir | quote }}, type: DirectoryOrCreate}
+        # The service's state survives a restart and an update of the pod:
+        # the node does not enroll again.
+        - name: state
+          hostPath: {path: {{ $n.dataDir | quote }}, type: DirectoryOrCreate}
+        - name: run
+          emptyDir: {medium: Memory}
+        - name: tmp
+          emptyDir: {medium: Memory}
+        - name: bundle
+          secret: {secretName: {{ $n.bundle.existingSecret | quote }}}
+        - name: tokens
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: tsm
+                  audience: {{ $n.enrollAudience | quote }}
+                  expirationSeconds: 600
+              - serviceAccountToken:
+                  path: kubelet
+                  expirationSeconds: 3600
+        {{- if $n.kubelet.caFile }}
+        - name: kubelet-ca
+          {{- toYaml $n.kubelet.caVolume | nindent 10 }}
+        {{- end }}
+      {{- with $n.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $n.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

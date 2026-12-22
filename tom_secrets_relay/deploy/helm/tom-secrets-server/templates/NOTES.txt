@@ -1,3 +1,4 @@
+{{- if .Values.server.enabled }}
 The tsm server {{ include "tsm.fullname" . }} answers on port {{ .Values.service.port }}
 (plain HTTP: TLS ends at the load balancer or the Ingress).
 
@@ -6,3 +7,12 @@ The tsm server {{ include "tsm.fullname" . }} answers on port {{ .Values.service
 
 Its identity's words (devices compare them once):
   kubectl -n {{ .Release.Namespace }} logs {{ if .Values.persistence.enabled }}statefulset{{ else }}deployment{{ end }}/{{ include "tsm.fullname" . }} | grep "store: identity"
+{{- end }}
+{{- if .Values.nodeService.enabled }}
+
+The node service runs on every node as the DaemonSet {{ include "tsm.fullname" . }}-node
+(cluster {{ .Values.nodeService.cluster }}). Pods reach it through the hostPath
+{{ .Values.nodeService.socketDir }}/client.sock with TSM_RUNTIME_DIR={{ .Values.nodeService.socketDir }}
+and TSM_NODE_SERVICE=1; a pod is served only once a grant names its
+service account (tsm allow group:{{ .Values.nodeService.group }} "k8s {{ .Values.nodeService.cluster }}/<namespace>/<serviceAccount>" <ref>).
+{{- end }}

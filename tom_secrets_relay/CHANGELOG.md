@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.24.2
+
+- **[D]** The Helm chart 0.24.0 also runs the node service (K-A,
+  protocol.md 6.29): `nodeService.enabled` adds a DaemonSet of the secrets
+  service on every node (the host's PID namespace, the pods' socket on a
+  hostPath, its state on the node, one node at a time, ready once
+  unlocked), its service account with `nodes/proxy` `get` and a
+  NetworkPolicy; `server.enabled: false` runs it without the tsm server.
+  The deployment guide points to the Kubernetes guide.
+
 ## 0.24.1
 
 - **[D]** A request with a platform proof (E4, protocol.md 6.27) is kept

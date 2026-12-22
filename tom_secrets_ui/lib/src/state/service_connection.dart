@@ -300,6 +300,8 @@ class TomSecretsServiceConnection extends ChangeNotifier {
     String? pick,
     bool unit = false,
     String? store,
+    bool podImage = true,
+    bool podProgram = false,
   }) async {
     final waiting = _approvals[approvalId];
     final token = decision == 'always' && (waiting?.wantClientToken ?? false)
@@ -317,6 +319,10 @@ class TomSecretsServiceConnection extends ChangeNotifier {
       'pick': ?pick,
       if (unit) 'unit': true,
       'store': ?store,
+      // A pod's lasting grant: its image digest unless untick, its program
+      // when asked (protocol.md 7.3).
+      if (!podImage) 'image': false,
+      if (podProgram) 'program': true,
     });
     _approvals.remove(approvalId);
     notifyListeners();
@@ -1225,6 +1231,12 @@ final class TomSecretsApprovalPrompt {
   /// The systemd system unit it runs in (Linux, protocol.md 7.1), or null;
   /// a lasting answer may hold only inside it (`unit`, protocol.md 7.3).
   String? get unit => identity['unit'] as String?;
+
+  /// **[D]** The pod it runs in, as a node service's kubelet names it
+  /// (`{cluster, namespace, serviceAccount, pod, container, image,
+  /// imageDigest}`, protocol.md 6.29), or null.
+  Map<String, Object?>? get pod =>
+      (identity['pod'] as Map?)?.cast<String, Object?>();
 
   /// Who started [parentExe] (a helper's tool: the terminal that ran git),
   /// or null; a helper's lasting grant names it too (tsm_vuln6).

@@ -1,0 +1,29 @@
+{{- if and .Values.nodeService.enabled .Values.networkPolicy.enabled }}
+# The node service listens on no port: pods reach it by its socket.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tsm.fullname" . }}-node
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "tsm.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: node-service
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    # GitHub, the group's tsm server, the relays, the cloud's APIs.
+    - ports:
+        - {port: 443, protocol: TCP}
+    # The node's kubelet.
+    - ports:
+        - {port: 10250, protocol: TCP}
+    {{- with .Values.nodeService.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}
