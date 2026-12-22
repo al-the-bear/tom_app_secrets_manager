@@ -545,18 +545,8 @@ class TomSecretsPairingModel extends ChangeNotifier {
     return answer['version'] as int? ?? 0;
   }
 
-  /// Keeps the token [choice] carries for its control repository in the
-  /// primary (`token.set` with `control`), so every approver writes there.
-  Future<void> _keepControlToken(TomSecretsControlChoice? choice) async {
-    final token = choice?.token;
-    final repository = choice?.repository;
-    if (token == null || repository == null) return;
-    await connection.request('token.set', {
-      'repository': repository,
-      'token': token,
-      'control': true,
-    });
-  }
+  Future<void> _keepControlToken(TomSecretsControlChoice? choice) =>
+      tomSecretsKeepControlToken(connection, choice);
 
   /// Cuts the history of the primary's repository [repository] (`compact`
   /// with a retention of 0), so the files a moved server left there are no

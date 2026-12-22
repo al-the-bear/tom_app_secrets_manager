@@ -12,6 +12,9 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'control_location.dart'
+    show TomSecretsControlChoice, tomSecretsKeepControlToken;
+import 'server_token.dart' show TomSecretsServerTokenKept;
 import 'service_connection.dart';
 
 /// A server group as `groups.list` names it.
@@ -22,7 +25,17 @@ final class TomSecretsServerGroupRow {
     : group = '${wire['group']}',
       members = (wire['members'] as num?)?.toInt() ?? 0,
       control = '${wire['control'] ?? ''}',
-      vaults = [for (final v in (wire['vaults'] as List?) ?? const []) '$v'];
+      vaults = [for (final v in (wire['vaults'] as List?) ?? const []) '$v'],
+      readOnly = wire['readOnly'] != false,
+      tokenRepositories = [
+        for (final r in (wire['tokenRepositories'] as List?) ?? const []) '$r',
+      ],
+      movingFrom = (wire['move'] as Map?)?['from'] as String?,
+      followed = [
+        for (final d
+            in ((wire['move'] as Map?)?['followed'] as List?) ?? const [])
+          '$d',
+      ];
 
   /// The group's id.
   final String group;
@@ -35,6 +48,19 @@ final class TomSecretsServerGroupRow {
 
   /// The vaults it serves.
   final List<String> vaults;
+
+  /// Whether its members write to no repository.
+  final bool readOnly;
+
+  /// The repositories a member's own token must reach (protocol.md 6.28).
+  final List<String> tokenRepositories;
+
+  /// While its key file moves: the old file, a pointer until every member
+  /// followed; else null.
+  final String? movingFrom;
+
+  /// The members that followed a move in progress.
+  final List<String> followed;
 }
 
 /// A member of a group as `group.members` names it.
@@ -44,7 +70,17 @@ final class TomSecretsServerGroupMember {
   TomSecretsServerGroupMember.of(Map<String, Object?> wire)
     : device = '${wire['device']}',
       state = '${wire['state'] ?? 'active'}',
-      added = DateTime.tryParse('${wire['added']}')?.toLocal();
+      added = DateTime.tryParse('${wire['added']}')?.toLocal(),
+      tokenRepositories = switch (wire['token']) {
+        final Map token => [
+          for (final r in (token['repositories'] as List?) ?? const []) '$r',
+        ],
+        _ => null,
+      },
+      tokenExpires = switch (wire['token']) {
+        final Map token => DateTime.tryParse('${token['expires']}')?.toLocal(),
+        _ => null,
+      };
 
   /// Its device name.
   final String device;
@@ -54,6 +90,16 @@ final class TomSecretsServerGroupMember {
 
   /// When it joined.
   final DateTime? added;
+
+  /// What its own token reaches, or null when it has none (protocol.md
+  /// 6.28).
+  final List<String>? tokenRepositories;
+
+  /// When its own token expires, or null.
+  final DateTime? tokenExpires;
+
+  /// Whether it reads with a token of its own.
+  bool get hasToken => tokenRepositories != null;
 
   /// Whether it still serves.
   bool get active => state == 'active';
@@ -129,22 +175,23 @@ final class TomSecretsServerGroups extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Creates [group] serving [vaults] in [control] (null: beside the
-  /// primary) with [layout]; [relays] (`tsm:<url>`) carry its members' and
-  /// enrolling machines' mail; members write only when [writable].
+  /// Creates [group] serving [vaults] in the control location [control]
+  /// (null: beside the primary; its token for a repository without a vault
+  /// kept first); [relays] (`tsm:<url>`) carry its members' and enrolling
+  /// machines' mail; members write only when [writable].
   Future<void> create(
     String group, {
     required List<String> vaults,
-    String? control,
-    String? layout,
+    TomSecretsControlChoice? control,
     List<String> relays = const [],
     bool writable = false,
   }) async {
+    await tomSecretsKeepControlToken(connection, control);
     await connection.request('group.create', {
       'group': group,
       'vaults': vaults,
-      'control': ?control,
-      'layout': ?layout,
+      'control': ?control?.control,
+      'layout': ?control?.layout.wireName,
       if (relays.isNotEmpty) 'relays': relays,
       'readOnly': !writable,
     });
@@ -178,6 +225,49 @@ final class TomSecretsServerGroups extends ChangeNotifier {
     });
     await load();
     return answer['state'] == 'done';
+  }
+
+  /// Checks [token] as [device]'s own (protocol.md 6.28) and seals it to
+  /// that member in [group]'s key file (`group.member.token.set`, sealed
+  /// under the bundle key). Throws `TomSecretsAdminException` (`malformed`
+  /// reason `token` with `problem`, as `tomSecretsServerTokenProblem` words
+  /// it).
+  Future<TomSecretsServerTokenKept> keepMemberToken(
+    String group,
+    String device,
+    String token, {
+    bool allowWrite = false,
+  }) async => TomSecretsServerTokenKept.fromJson(
+    await connection.requestSealed(
+      'group.member.token.set',
+      fields: {
+        'group': group,
+        'device': device,
+        if (allowWrite) 'allowWrite': true,
+      },
+      sealed: {'token': utf8.encode(token)},
+    ),
+  );
+
+  /// Takes [device]'s own token out of [group]'s key file.
+  Future<void> clearMemberToken(String group, String device) async {
+    await connection.request('group.member.token.set', {
+      'group': group,
+      'device': device,
+      'clear': true,
+    });
+  }
+
+  /// Moves [group]'s key file to [choice] (`group.control.move`, protocol.md
+  /// 6.28): its members follow at their next fetch.
+  Future<void> moveControl(String group, TomSecretsControlChoice choice) async {
+    await tomSecretsKeepControlToken(connection, choice);
+    await connection.request('group.control.move', {
+      'group': group,
+      'control': choice.control,
+      'layout': choice.layout.wireName,
+    });
+    await load();
   }
 
   /// A new enrollment token for [group], living [ttl]: shown once.

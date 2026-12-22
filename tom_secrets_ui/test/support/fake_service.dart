@@ -391,6 +391,12 @@ final class FakeService implements TomSecretsAdminChannel {
   /// **[D]** The enrollment tokens made, by group.
   final List<String> enrollTokens = [];
 
+  /// **[D]** The members' own tokens (`group.member.token.set`), by device.
+  final Map<String, String> memberTokens = {};
+
+  /// **[D]** The `group.control.move` requests, as sent.
+  final List<Map<String, Object?>> groupMoves = [];
+
   /// The device settings, as the service keeps them.
   Map<String, Object?> device = const TomSecretsDeviceSettings().toJson();
 
@@ -1642,6 +1648,10 @@ final class FakeService implements TomSecretsAdminChannel {
                     .length,
                 'control': g['control'],
                 'vaults': g['vaults'],
+                'readOnly': true,
+                'tokenRepositories': const ['demo/vaults'],
+                if (g['movedFrom'] case final String from)
+                  'move': {'from': from, 'followed': const <String>[]},
               },
           ],
         };
@@ -1674,9 +1684,51 @@ final class FakeService implements TomSecretsAdminChannel {
           'group': args['group'],
           'members': [
             for (final MapEntry(:key, :value) in members.entries)
-              {'device': key, 'state': value, 'added': '2026-12-16T11:00:00Z'},
+              {
+                'device': key,
+                'state': value,
+                'added': '2026-12-16T11:00:00Z',
+                if (memberTokens.containsKey(key))
+                  'token': {
+                    'repositories': const ['demo/vaults'],
+                    'readOnly': true,
+                    'expires': '2027-12-16T00:00:00.000Z',
+                  },
+              },
           ],
         };
+      case 'group.member.token.set' when args['clear'] == true:
+        _unlocked();
+        memberTokens.remove('${args['device']}');
+        return {'op': 'ok', 'version': 4};
+      case 'group.control.move':
+        _unlocked();
+        final g = serverGroups['${args['group']}']!;
+        final tokened = [
+          for (final d in (g['members']! as Map<String, String>).keys)
+            if (memberTokens.containsKey(d)) d,
+        ];
+        final repository = RegExp(
+          r'^github:([^/]+/[^/]+)',
+        ).firstMatch('${args['control']}')?[1];
+        if (repository != null &&
+            repository != 'demo/vaults' &&
+            tokened.isNotEmpty) {
+          throw TomSecretsAdminException(
+            'malformed',
+            'the own tokens do not reach $repository',
+            details: {
+              'reason': 'token',
+              'problem': 'token_missing_repository',
+              'repositories': [repository],
+              'members': tokened,
+            },
+          );
+        }
+        groupMoves.add({...args});
+        g['movedFrom'] = '${g['control']}/hosts/groups/${args['group']}.tsmx';
+        g['control'] = args['control'];
+        return {'op': 'ok', 'version': 5};
       case 'group.member.remove':
         _unlocked();
         final members =
@@ -2454,6 +2506,29 @@ final class FakeService implements TomSecretsAdminChannel {
           'op': 'ok',
           if (fields['check'] != true) 'version': 9,
           'repositories': fields['repositories'] ?? const ['demo/vaults'],
+          'readOnly': true,
+          'expires': '2027-12-16T00:00:00.000Z',
+        };
+      // [D] A group member's own token (protocol.md 6.28).
+      case 'group.member.token.set':
+        _unlocked();
+        final token = utf8.decode(sealed['token']!);
+        if (token.contains('elsewhere')) {
+          throw TomSecretsAdminException(
+            'malformed',
+            'the token does not reach demo/vaults',
+            details: {
+              'reason': 'token',
+              'problem': 'token_missing_repository',
+              'repositories': ['demo/vaults'],
+            },
+          );
+        }
+        memberTokens['${fields['device']}'] = token;
+        return {
+          'op': 'ok',
+          'version': 3,
+          'repositories': const ['demo/vaults'],
           'readOnly': true,
           'expires': '2027-12-16T00:00:00.000Z',
         };

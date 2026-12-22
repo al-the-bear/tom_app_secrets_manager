@@ -2325,12 +2325,22 @@ their members, vaults and control location:
   (`tsm:<url>`; needed for enrollment tokens) and whether members may
   write, then for its control location (a repository of its own is
   better than one beside your vaults).
-- **"Members…"** lists them (active, removed, compromised) with
-  **"Remove…"**: the group key file is written again without that
-  member's slot, and the others go on serving. Removing it is a device
-  change like a revocation. A member taken over is declared compromised
-  on its own line of Paired devices, and the report offers to rotate the
-  group's vaults.
+- **"Members…"** lists them (active, removed, compromised) with what
+  each one's own token reaches, and per member:
+  - **"Its own token…"**: the guide to a fine-grained GitHub token named
+    `tsm-<member>` (the repositories of the group's vaults and control
+    location, never your primary's; read-only for a read-only group),
+    GitHub's page opened filled in, the pasted token checked and sealed
+    to that member alone in the group key file. Once every member has
+    one, the file carries none of your vaults' tokens. The key reminders
+    name it, and a compromised member's report names the token to delete.
+  - **"Remove its token"**: the member reads with the vaults' tokens
+    again.
+  - **"Remove…"**: the group key file is written again without that
+    member's slot, and the others go on serving. Removing it is a device
+    change like a revocation. A member taken over is declared compromised
+    on its own line of Paired devices, and the report offers to rotate
+    the group's vaults.
 - **"Vaults…"** changes what the group serves.
 - **"Enrollment token…"** makes a token for one new machine, living 15
   minutes, an hour or a day, shown once (**"Copy"** puts it on the
@@ -2346,6 +2356,12 @@ their members, vaults and control location:
   expired or unknown token is refused and recorded in the audit.
 - **"Admit a request file…"** takes the request `tsm enroll --request`
   wrote on a machine reachable only by SSH.
+- **"Control location…"** moves the group key file to another place:
+  the file is written there and the old one points to it. Every member
+  follows at its next fetch, without enrolling again; the group's line
+  says how many have followed, and the old file is deleted once all have.
+  The move is refused while a member's own token does not reach the new
+  repository: give it that repository first.
 
 A server pairing in (`tsm pair --server --group <group>`) can join a
 group: choose the group on the pairing's choice ("Joins *group*"); its key

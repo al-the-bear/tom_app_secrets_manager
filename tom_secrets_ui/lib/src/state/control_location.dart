@@ -15,6 +15,22 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import 'service_connection.dart';
 
+/// Keeps the token [choice] carries for its control repository in the
+/// primary (`token.set` with `control`), so every approver writes there.
+Future<void> tomSecretsKeepControlToken(
+  TomSecretsServiceConnection connection,
+  TomSecretsControlChoice? choice,
+) async {
+  final token = choice?.token;
+  final repository = choice?.repository;
+  if (token == null || repository == null) return;
+  await connection.request('token.set', {
+    'repository': repository,
+    'token': token,
+    'control': true,
+  });
+}
+
 /// What the control-location dialog answers.
 final class TomSecretsControlChoice {
   /// [layout] with its [control] location; [token] the GitHub token the

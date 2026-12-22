@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.82
+
+- **[D]** Server groups (protocol.md 6.28): "Members…" gives each member
+  its own GitHub token through the token guide (checked, sealed to that
+  member in the group key file) and shows its reach; "Control location…"
+  moves a group's key file, its members following without enrolling
+  again, the group's line saying how many have; a new group's control
+  repository token is kept as a server's is. The group's buttons sit
+  under its line (core 0.6.2, service 0.84.0).
+
 ## 0.1.81
 
 - **[D]** Server groups (protocol.md 6.27, 6.28): the Pairing screen's

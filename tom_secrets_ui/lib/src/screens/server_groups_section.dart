@@ -4,9 +4,10 @@
 /// **[D]** The Server groups section of the Pairing screen (protocol.md
 /// 6.27, 6.28): the groups this device approves for, each with its
 /// members (removed one by one), its vaults, an enrollment token and the
-/// bundle a deployment is given; the machines asking to join, approved or
-/// refused with their words compared; a request file admitted (E2); a new
-/// group with its control location.
+/// bundle a deployment is given; each member's own token; the machines
+/// asking to join, approved or refused with their words compared; a
+/// request file admitted (E2); a new group with its control location, and
+/// a group's key file moved to another one.
 library;
 
 import 'dart:async';
@@ -27,6 +28,7 @@ import '../widgets/control_location_dialog.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import 'server_token_dialog.dart';
 
 /// The Server groups section.
 class TomSecretsServerGroupsSection extends TomStatefulWidget {
@@ -109,8 +111,7 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
       () => _groups.create(
         made.group,
         vaults: made.vaults,
-        control: control.control,
-        layout: control.layout.wireName,
+        control: control,
         relays: made.relays,
         writable: made.writable,
       ),
@@ -141,11 +142,32 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
       return;
     }
     if (!mounted) return;
-    final remove = await TomDialogs.showDialog<String>(
+    final chosen = await TomDialogs.showDialog<_MemberAction>(
       context: context,
       builder: (_) => _MembersDialog(g, members),
     );
-    if (remove == null || !mounted) return;
+    if (chosen == null || !mounted) return;
+    switch (chosen.action) {
+      case 'remove':
+        await _remove(g, chosen.device);
+      case 'token':
+        await _memberToken(g, chosen.device);
+      case 'clearToken':
+        final ok = await _run(
+          () => _groups.clearMemberToken(g.group, chosen.device),
+        );
+        if (ok && mounted) {
+          _say(
+            tomSecretsRef(
+              'serverGroups.tokenClearedMessage',
+              params: {'device': chosen.device},
+            ),
+          );
+        }
+    }
+  }
+
+  Future<void> _remove(TomSecretsServerGroupRow g, String remove) async {
     var done = false;
     final bool ok;
     try {
@@ -171,6 +193,80 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
         tomSecretsRef(
           'serverGroups.removedMessage',
           params: {'device': remove, 'group': g.group, 'done': done},
+        ),
+      );
+    }
+  }
+
+  /// "Its own token…" on a member (protocol.md 6.28): the guide to its
+  /// fine-grained token, checked by the service and sealed to it in the
+  /// group's key file.
+  Future<void> _memberToken(TomSecretsServerGroupRow g, String device) async {
+    final chosen = await showTomSecretsServerTokenDialog(
+      context,
+      host: device,
+      repositories: g.tokenRepositories,
+      readOnly: g.readOnly,
+      keep: (token, allowWrite) => _groups.keepMemberToken(
+        g.group,
+        device,
+        token,
+        allowWrite: allowWrite,
+      ),
+    );
+    if (chosen != null && mounted) {
+      _say(
+        tomSecretsRef(
+          'serverGroups.tokenKeptMessage',
+          params: {'device': device, 'group': g.group},
+        ),
+      );
+    }
+  }
+
+  /// "Control location…" on a group (protocol.md 6.28): its key file moved,
+  /// the members following at their next fetch.
+  Future<void> _moveControl(TomSecretsServerGroupRow g) async {
+    final choice = await showTomSecretsControlLocationDialog(
+      context,
+      appRepositories: TomSecretsServiceAppRepositories(
+        context.read<TomSecretsServiceConnection>(),
+      ),
+      device: g.group,
+      repositories: context.read<TomSecretsSession>().listedVaultRepositories,
+      current: g.control,
+    );
+    if (choice == null || !mounted) return;
+    try {
+      await _groups.moveControl(g.group, choice);
+    } on TomSecretsAdminException catch (e) {
+      if (!mounted) return;
+      final members = [
+        for (final m in (e.details['members'] as List? ?? const [])) '$m',
+      ];
+      setState(() {
+        _notice = null;
+        _error = members.isNotEmpty
+            ? tomSecretsRef(
+                'serverGroups.moveTokenMessage',
+                params: {
+                  'members': members,
+                  'repositories': [
+                    for (final r
+                        in (e.details['repositories'] as List? ?? const []))
+                      '$r',
+                  ],
+                },
+              )
+            : tomSecretsDescribeAdminError(e);
+      });
+      return;
+    }
+    if (mounted) {
+      _say(
+        tomSecretsRef(
+          'serverGroups.movedMessage',
+          params: {'group': g.group, 'control': choice.control},
         ),
       );
     }
@@ -282,7 +378,7 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
             tomId: 'serverGroups.noneText',
             style: theme.textTheme.bodySmall,
           ),
-        for (final g in groups)
+        for (final g in groups) ...[
           ListTile(
             key: Key('tsm-group-${g.group}'),
             dense: true,
@@ -295,9 +391,19 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
                 'members': g.members,
                 'vaults': g.vaults,
                 'control': g.control,
+                'moving': g.movingFrom != null,
+                'followed': g.followed.length,
               },
             ),
-            trailing: Wrap(
+          ),
+          // The group's actions under its line: as a ListTile's trailing they
+          // wrap outside the tile, where a tap cannot reach them.
+          Padding(
+            padding: EdgeInsetsDirectional.only(
+              start: TomSecretsSpacing.xl,
+              bottom: TomSecretsSpacing.s,
+            ),
+            child: Wrap(
               spacing: TomSecretsSpacing.xs,
               runSpacing: TomSecretsSpacing.xs,
               children: [
@@ -333,9 +439,18 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
                     () => unawaited(_bundle(g)),
                   ),
                 ),
+                TomTextButton(
+                  tomId: 'serverGroups.controlButton',
+                  key: Key('tsm-group-control-${g.group}'),
+                  onPressed: _actions.trigger(
+                    'serverGroups.controlButton',
+                    () => unawaited(_moveControl(g)),
+                  ),
+                ),
               ],
             ),
           ),
+        ],
         if (requests.isNotEmpty) ...[
           SizedBox(height: TomSecretsSpacing.s),
           TomText(
@@ -618,6 +733,10 @@ class _VaultsState extends TomState<_VaultsDialog> {
 }
 
 /// The members; a pop with a device name removes it.
+/// What the Members dialog answers: the member and `remove`, `token` or
+/// `clearToken`.
+typedef _MemberAction = ({String device, String action});
+
 class _MembersDialog extends TomStatelessWidget {
   _MembersDialog(this.group, this.members);
 
@@ -654,16 +773,51 @@ class _MembersDialog extends TomStatelessWidget {
                     'added': m.added == null
                         ? null
                         : tomSecretsShortTime(m.added!),
+                    'token': m.hasToken,
+                    'repositories': m.tokenRepositories ?? const <String>[],
+                    'expires': m.tokenExpires == null
+                        ? null
+                        : tomSecretsShortTime(m.tokenExpires!),
                   },
                 ),
                 trailing: m.active
-                    ? TomTextButton(
-                        tomId: 'serverGroups.members.removeButton',
-                        key: Key('tsm-group-remove-${m.device}'),
-                        onPressed: actions.trigger(
-                          'serverGroups.members.removeButton',
-                          () => Navigator.of(context).pop(m.device),
-                        ),
+                    ? Wrap(
+                        spacing: TomSecretsSpacing.xs,
+                        children: [
+                          TomTextButton(
+                            tomId: 'serverGroups.members.tokenButton',
+                            key: Key('tsm-group-member-token-${m.device}'),
+                            onPressed: actions.trigger(
+                              'serverGroups.members.tokenButton',
+                              () => Navigator.of(
+                                context,
+                              ).pop((device: m.device, action: 'token')),
+                            ),
+                          ),
+                          if (m.hasToken)
+                            TomTextButton(
+                              tomId: 'serverGroups.members.clearTokenButton',
+                              key: Key(
+                                'tsm-group-member-clear-token-${m.device}',
+                              ),
+                              onPressed: actions.trigger(
+                                'serverGroups.members.clearTokenButton',
+                                () => Navigator.of(
+                                  context,
+                                ).pop((device: m.device, action: 'clearToken')),
+                              ),
+                            ),
+                          TomTextButton(
+                            tomId: 'serverGroups.members.removeButton',
+                            key: Key('tsm-group-remove-${m.device}'),
+                            onPressed: actions.trigger(
+                              'serverGroups.members.removeButton',
+                              () => Navigator.of(
+                                context,
+                              ).pop((device: m.device, action: 'remove')),
+                            ),
+                          ),
+                        ],
                       )
                     : null,
               ),
@@ -673,6 +827,7 @@ class _MembersDialog extends TomStatelessWidget {
       actions: [
         TomTextButton(
           tomId: 'serverGroups.members.closeButton',
+          key: const Key('tsm-group-members-close'),
           onPressed: actions.trigger(
             'serverGroups.members.closeButton',
             () => Navigator.of(context).pop(),

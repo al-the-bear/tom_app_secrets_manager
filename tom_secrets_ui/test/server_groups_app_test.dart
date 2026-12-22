@@ -274,6 +274,122 @@ void main() {
     expect(find.textContaining('1 member(s)'), findsOneWidget);
   });
 
+  testWidgets('Members…: a member\'s own token through the guide, checked '
+      'and kept, shown with its reach, and taken out again; Control '
+      'location…: the group\'s key file moved, refused while a member\'s '
+      'token does not reach the new place', (tester) async {
+    service.serverGroups['web-api'] = {
+      'group': 'web-api',
+      'control': 'github:demo/vaults',
+      'vaults': ['team'],
+      'members': <String, String>{'web-api-7f3k': 'active'},
+    };
+    await pairingScreen(tester);
+    await until(tester, find.byKey(const Key('tsm-group-web-api')));
+
+    // Its own token: the guide names tsm-<member>; a token that does not
+    // reach the group's repository is refused, then one that does is kept.
+    await tapVisible(tester, const Key('tsm-group-members-web-api'));
+    await tester.tap(
+      find.byKey(const Key('tsm-group-member-token-web-api-7f3k')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tsm-server-token')), findsOneWidget);
+    expect(find.textContaining('tsm-web-api-7f3k'), findsWidgets);
+    expect(find.textContaining('demo/vaults'), findsWidgets);
+    await tester.enterText(
+      inner<TextField>(find.byKey(const Key('tsm-server-token-field'))),
+      'github_pat_demo_elsewhere',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-server-token-check')));
+    await wait(tester, 3);
+    expect(find.byKey(const Key('tsm-server-token-error')), findsOneWidget);
+    expect(service.memberTokens, isEmpty);
+    await tester.enterText(
+      inner<TextField>(find.byKey(const Key('tsm-server-token-field'))),
+      'github_pat_demo_member',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-server-token-check')));
+    await wait(tester, 3);
+    await tester.tap(find.byKey(const Key('tsm-server-token-done')));
+    await wait(tester, 3);
+    expect(service.memberTokens, {'web-api-7f3k': 'github_pat_demo_member'});
+    expect(
+      service.requests.lastWhere((r) => r['op'] == 'group.member.token.set'),
+      allOf(
+        containsPair('device', 'web-api-7f3k'),
+        containsPair('token', '(sealed)'),
+      ),
+    );
+    expect(find.textContaining('reads with its own token now'), findsOneWidget);
+    await tapVisible(tester, const Key('tsm-group-members-web-api'));
+    expect(
+      find.textContaining('own token reaching demo/vaults until 2027-12-16'),
+      findsOneWidget,
+    );
+
+    // The key file moves: refused while the member's token does not reach
+    // the new repository; the members named.
+    await tester.tap(find.byKey(const Key('tsm-group-members-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tsm-group-members-dialog')), findsNothing);
+    await tapVisible(tester, const Key('tsm-group-control-web-api'));
+    expect(find.byKey(const Key('tsm-control-location')), findsOneWidget);
+    await tester.enterText(
+      inner<TextField>(find.byKey(const Key('tsm-control-repository-field'))),
+      'demo-owner/web-api-control',
+    );
+    await tester.enterText(
+      inner<TextField>(find.byKey(const Key('tsm-control-token'))),
+      'github_pat_demo_control',
+    );
+    await tester.tap(find.byKey(const Key('tsm-control-choose')));
+    await wait(tester, 3);
+    expect(service.groupMoves, isEmpty);
+    expect(
+      find.textContaining(
+        'The own tokens of web-api-7f3k do not reach '
+        'demo-owner/web-api-control',
+      ),
+      findsOneWidget,
+    );
+
+    // Its token taken out: the move goes through; the members follow.
+    await tapVisible(tester, const Key('tsm-group-members-web-api'));
+    await tester.tap(
+      find.byKey(const Key('tsm-group-member-clear-token-web-api-7f3k')),
+    );
+    await tester.pumpAndSettle();
+    await wait(tester);
+    expect(service.memberTokens, isEmpty);
+    expect(find.textContaining("the vaults' tokens again"), findsOneWidget);
+    await tapVisible(tester, const Key('tsm-group-control-web-api'));
+    await tester.enterText(
+      inner<TextField>(find.byKey(const Key('tsm-control-repository-field'))),
+      'demo-owner/web-api-control',
+    );
+    await tester.enterText(
+      inner<TextField>(find.byKey(const Key('tsm-control-token'))),
+      'github_pat_demo_control',
+    );
+    await tester.tap(find.byKey(const Key('tsm-control-choose')));
+    await wait(tester, 3);
+    expect(service.groupMoves.single, containsPair('group', 'web-api'));
+    expect(
+      service.groupMoves.single['control'],
+      'github:demo-owner/web-api-control',
+    );
+    expect(service.tokenRequests.last, {
+      'repository': 'demo-owner/web-api-control',
+      'token': 'github_pat_demo_control',
+      'control': true,
+    });
+    expect(find.textContaining('the old one points there'), findsOneWidget);
+    expect(find.textContaining('moving: 0 member(s) followed'), findsOneWidget);
+  });
+
   testWidgets('a server paired into a group (E1): the group chosen, its key '
       'file the group\'s, its vaults the group\'s, its read token pasted; '
       'recorded with the group, no key file of its own written', (
