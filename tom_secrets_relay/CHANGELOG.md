@@ -9,6 +9,9 @@
   platform, the policy rule, `TSM_ENROLL_PROOF`, what the machine needs
   and what the approver reaches (no RBAC or TokenReview permission for
   Kubernetes). Built on age 0.5.3, core 0.6.3, service 0.86.0.
+- A server that stops closes its subscriptions with 1000: the 1001 it
+  sent is refused by `web_socket` 1.x as a peer's code, which made the
+  stop fail with a subscription open.
 
 ## 0.24.0
 

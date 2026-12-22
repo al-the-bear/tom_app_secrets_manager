@@ -31,6 +31,11 @@ import 'server_keys.dart';
 /// session ended: subscribe again after a new sign-in, or not at all.
 const int tomSecretsSubscriptionRevoked = 4401;
 
+/// The close code of every subscription when the server stops: a normal
+/// closure (1000; a WebSocket peer may send no other code below 3000), the
+/// devices subscribe again once it answers.
+const int tomSecretsSubscriptionStopping = 1000;
+
 /// A realm's audit chain.
 final class TomSecretsRealmAudit {
   /// The chain of [client]/[realm] kept under [directory].
@@ -504,7 +509,7 @@ final class TomSecretsStorePush {
   /// Closes every subscription.
   Future<void> close() async {
     for (final s in _subscribers.toList()) {
-      await s._close(1001, 'the server stops');
+      await s._close(tomSecretsSubscriptionStopping, 'the server stops');
     }
     for (final end in _realmWatches.values) {
       unawaited(end.then((f) => f(), onError: (_) {}));
