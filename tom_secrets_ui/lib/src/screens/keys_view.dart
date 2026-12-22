@@ -31,7 +31,7 @@ import '../state/clients.dart';
 import '../state/rotation.dart';
 import '../state/server_token.dart';
 import '../state/service_connection.dart';
-import '../state/new_vault.dart' show tomSecretsBackendOfLocation;
+import '../state/new_vault.dart';
 import '../state/session_state.dart';
 import '../state/text_ref.dart';
 import '../widgets/emergency_sheet_offer.dart';
@@ -41,6 +41,7 @@ import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'renew_token_dialog.dart';
 import 'server_token_dialog.dart';
 import 'device_keys_dialog.dart';
+import 'new_vault_dialog.dart' show TomSecretsServerFields;
 import 'rotate_dialog.dart';
 import 'vault_browser.dart' show tomSecretsGuarded;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
@@ -1060,55 +1061,52 @@ class _KeysState extends TomState<TomSecretsKeysView> {
   /// head log begins again from it, which the app says.
   Future<void> _restore(String store) async {
     final session = context.read<TomSecretsSession>();
-    final go = await TomDialogs.showDialog<bool>(
+    final location = _locationOf(session, store);
+    if (location == null) return;
+    final target = await TomDialogs.showDialog<_RestoreTarget>(
       context: context,
-      builder: (dialog) {
-        final actions = TomSecretsActions();
-        return TomAlertDialog(
-          tomId: 'keys.restore.restoreDialog',
-          params: {'store': store},
-          content: SizedBox(
-            width: 480,
-            child: TomText(
-              tomId: 'keys.restore.explanationText',
-              params: {'mirror': session.mirrorOf(store)},
-            ),
-          ),
-          actions: [
-            TomTextButton(
-              tomId: 'common.cancelButton',
-              onPressed: actions.trigger(
-                'common.cancelButton',
-                () => Navigator.pop(dialog, false),
-              ),
-            ),
-            TomFilledButton(
-              tomId: 'keys.restore.restoreButton',
-              key: const Key('tsm-restore-go'),
-              onPressed: actions.trigger(
-                'keys.restore.restoreButton',
-                () => Navigator.pop(dialog, true),
-              ),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _RestoreDialog(
+        store: store,
+        mirror: session.mirrorOf(store) ?? '',
+        location: location,
+      ),
     );
-    if (go != true || !mounted) return;
-    int? version;
+    if (target == null || !mounted) return;
+    ({int version, String? location})? restored;
     await tomSecretsGuarded(context, () async {
-      version = await session.restoreFromMirror(store);
+      restored = await session.restoreFromMirror(
+        store,
+        location: target.location,
+        serverIdentity: target.serverIdentity,
+      );
     });
-    if (!mounted || version == null) return;
+    final done = restored;
+    if (!mounted || done == null) return;
     tomShowNotice(
       ScaffoldMessenger.maybeOf(context),
       kind: 'mirror-restored',
-      message: _texts.text(
-        'keys.restore.doneMessage.text',
-        params: {'store': store, 'version': version},
-      ),
+      message: done.location == null
+          ? _texts.text(
+              'keys.restore.doneMessage.text',
+              params: {'store': store, 'version': done.version},
+            )
+          : _texts.text(
+              'keys.restore.movedMessage.text',
+              params: {
+                'store': store,
+                'version': done.version,
+                'location': done.location,
+              },
+            ),
     );
     await _load();
+  }
+
+  /// The locator the primary lists for [store], or null.
+  String? _locationOf(TomSecretsSession session, String store) {
+    final primary = session.vaults.firstOrNull;
+    if (primary == null) return null;
+    return TomSecretsPrimaryVaults(primary.file).byName(store)?.locator;
   }
 
   Future<void> _switchGuided(String store) async {
@@ -1381,6 +1379,217 @@ class _KeysState extends TomState<TomSecretsKeysView> {
 /// **[D]** "Mirror on GitHub…": the mirror's `github:` locator, saved or
 /// removed. It owns its controller, so the field keeps it while the dialog
 /// animates out.
+/// Where "Restore the server from the mirror" writes: the vault's own
+/// server ([location] null), or a realm of another server.
+typedef _RestoreTarget = ({String? location, String? serverIdentity});
+
+/// **[D]** "Restore the server from the mirror" (protocol.md 6.17): onto
+/// the vault's own server (new or emptied, its keys put back), or onto a
+/// realm of another server when the old one and its keys are lost (its
+/// words compared as for a new server vault).
+class _RestoreDialog extends TomStatefulWidget {
+  _RestoreDialog({
+    required this.store,
+    required this.mirror,
+    required this.location,
+  });
+
+  final String store;
+  final String mirror;
+  final String location;
+
+  @override
+  State<_RestoreDialog> createState() => _RestoreDialogState();
+}
+
+class _RestoreDialogState extends TomState<_RestoreDialog> {
+  late final _actions = TomSecretsActions(widget.constructionScope);
+  bool _newServer = false;
+  final _address = TextEditingController();
+  final _client = TextEditingController();
+  final _realm = TextEditingController();
+  final _serverKey = TextEditingController();
+  TomSecretsServerIdentity? _server;
+  bool _confirmed = false;
+  bool _reading = false;
+  TomSecretsTextRef? _error;
+
+  @override
+  void dispose() {
+    for (final c in [_address, _client, _realm, _serverKey]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  /// The new realm's locator for the vault (its name and outer encryption
+  /// kept), or why it cannot be named.
+  ({String? location, TomSecretsTextRef? refusal}) get _target {
+    try {
+      return (
+        location: tomSecretsNewVaultLocation(
+          TomSecretsNewVaultSpec(
+            name: widget.store,
+            place: TomSecretsNewVaultPlace.tsmServer,
+            outer: widget.location.endsWith(tomSecretsOuterSuffix),
+            serverAddress: _address.text,
+            client: _client.text,
+            realm: _realm.text,
+          ),
+          widget.location,
+        ),
+        refusal: null,
+      );
+    } on ArgumentError catch (e) {
+      return (location: null, refusal: tomSecretsNewVaultRefusal(e));
+    }
+  }
+
+  bool get _ready {
+    if (!_newServer) return true;
+    final location = _target.location;
+    return location != null &&
+        location != widget.location &&
+        _server != null &&
+        _confirmed;
+  }
+
+  Future<void> _readServer() async {
+    setState(() {
+      _reading = true;
+      _server = null;
+      _confirmed = false;
+      _error = null;
+    });
+    try {
+      final server = await tomSecretsServerIdentityAt(
+        _address.text,
+        given: _serverKey.text,
+      );
+      if (mounted) setState(() => _server = server);
+    } on ArgumentError catch (e) {
+      if (mounted) setState(() => _error = tomSecretsNewVaultRefusal(e));
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
+  }
+
+  @override
+  Widget buildContent(BuildContext context) {
+    final refusal = _newServer && _address.text.isNotEmpty
+        ? _target.refusal
+        : null;
+    final error = _error ?? refusal;
+    return TomAlertDialog(
+      tomId: 'keys.restore.restoreDialog',
+      params: {'store': widget.store},
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TomText(
+                tomId: 'keys.restore.explanationText',
+                params: {'mirror': widget.mirror},
+              ),
+              SizedBox(height: TomSecretsSpacing.s),
+              RadioGroup<bool>(
+                groupValue: _newServer,
+                onChanged: (v) {
+                  if (v != null) {
+                    setState(() {
+                      _newServer = v;
+                      _error = null;
+                    });
+                  }
+                },
+                child: Column(
+                  children: [
+                    TomRadioListTile(
+                      tomId: 'keys.restore.sameServerRadio',
+                      key: const Key('tsm-restore-same'),
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      value: false,
+                    ),
+                    TomRadioListTile(
+                      tomId: 'keys.restore.newServerRadio',
+                      key: const Key('tsm-restore-new'),
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      value: true,
+                    ),
+                  ],
+                ),
+              ),
+              if (_newServer) ...[
+                TomText(
+                  tomId: 'keys.restore.newServerText',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                SizedBox(height: TomSecretsSpacing.s),
+                TomSecretsServerFields(
+                  address: _address,
+                  client: _client,
+                  realm: _realm,
+                  serverKey: _serverKey,
+                  server: _server,
+                  confirmed: _confirmed,
+                  enabled: true,
+                  reading: _reading,
+                  onChanged: () => setState(() {
+                    _server = null;
+                    _confirmed = false;
+                    _error = null;
+                  }),
+                  onNameChanged: () => setState(() => _error = null),
+                  onRead: _readServer,
+                  onConfirmed: (v) => setState(() => _confirmed = v),
+                ),
+              ],
+              if (error != null) ...[
+                SizedBox(height: TomSecretsSpacing.s),
+                TomSecretsErrorText(
+                  tomSecretsText(error),
+                  textKey: const Key('tsm-restore-error'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TomTextButton(
+          tomId: 'common.cancelButton',
+          onPressed: _actions.trigger(
+            'common.cancelButton',
+            () => Navigator.of(context).pop(),
+          ),
+        ),
+        TomFilledButton(
+          tomId: 'keys.restore.restoreButton',
+          key: const Key('tsm-restore-go'),
+          onPressed: !_ready
+              ? null
+              : _actions.trigger(
+                  'keys.restore.restoreButton',
+                  () => Navigator.of(context).pop<_RestoreTarget>(
+                    _newServer
+                        ? (
+                            location: _target.location,
+                            serverIdentity: _server!.identity,
+                          )
+                        : (location: null, serverIdentity: null),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
 class _MirrorDialog extends TomStatefulWidget {
   _MirrorDialog({required this.store, required this.initial});
 

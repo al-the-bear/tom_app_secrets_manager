@@ -23,6 +23,7 @@ import 'package:tom_secrets_client/admin.dart'
         tomSecretsIdentityFingerprint,
         tomSecretsIdentityWords;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
+import 'package:tom_flutter_ui/tom_flutter_ui.dart' show TomFilledButton;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import 'support/fake_service.dart';
@@ -346,7 +347,9 @@ void main() {
     });
 
     testWidgets('Keys: a server vault mirrored on GitHub, then the server '
-        'restored from the mirror', (tester) async {
+        'restored from the mirror, then restored onto another server', (
+      tester,
+    ) async {
       // A primary listing the vault on a tsm server.
       const team = 'tsm:https://tsm.example.org/acme/main/team.kdbx';
       final listing = (await tester.runAsync(
@@ -430,6 +433,56 @@ void main() {
       await wait(tester, 6);
       expect(service.restoreRequests.single, {'store': 'team'});
       expect(find.textContaining('head log begins again'), findsOneWidget);
+
+      // The server and its keys lost: onto another server, its words
+      // compared first (the first notice gone).
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-restore-team')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-restore-new')));
+      await tester.pumpAndSettle();
+      Future<void> type(Key key, String text) async {
+        await tester.enterText(find.byKey(key), text);
+        await tester.pump();
+      }
+
+      await type(const Key('tsm-server-address'), 'https://tsm2.example.org');
+      await type(const Key('tsm-server-client'), 'acme');
+      await type(const Key('tsm-server-realm'), 'main');
+      await type(const Key('tsm-server-key'), base64.encode(_demoKey));
+      TomFilledButton go() => tester.widget<TomFilledButton>(
+        find.byKey(const Key('tsm-restore-go')),
+      );
+      expect(go().onPressed, isNull);
+      await tester.tap(find.byKey(const Key('tsm-server-read')));
+      await wait(tester, 3);
+      expect(find.byKey(const Key('tsm-server-words')), findsOneWidget);
+      expect(
+        go().onPressed,
+        isNull,
+        reason: 'not before the words are confirmed',
+      );
+      await tester.tap(find.byKey(const Key('tsm-server-words-same')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-restore-go')));
+      await wait(tester, 6);
+      await tester.pump(const Duration(seconds: 1));
+      expect(service.restoreRequests.last, {
+        'store': 'team',
+        'location': 'tsm:https://tsm2.example.org/acme/main/team.kdbx',
+        'serverIdentity': base64.encode(_demoKey),
+      });
+      expect(
+        find.textContaining('other devices take the new place'),
+        findsOneWidget,
+      );
+      expect(
+        TomSecretsPrimaryVaults(
+          session.vaults.first.file,
+        ).byName('team')!.locator,
+        'tsm:https://tsm2.example.org/acme/main/team.kdbx',
+      );
       // The notice's timer runs out before the tree goes.
       await tester.pump(const Duration(seconds: 30));
       await tester.pumpWidget(const SizedBox());

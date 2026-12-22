@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.80
+
+- **[D]** "Restore the server from the mirror" offers another server when
+  the old one and its keys are lost: its address, client and realm (or
+  its pasted key), its words compared, then the vault restored there and
+  its entry moved; the other devices follow at their next sync (service
+  0.81.0).
+
 ## 0.1.79
 
 - **[D]** The Servers screen shows each tsm server's last backup (its

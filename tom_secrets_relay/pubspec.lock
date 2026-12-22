@@ -765,26 +765,26 @@ packages:
     dependency: "direct main"
     description:
       name: tom_core_secrets
-      sha256: "8595524a25c5d3053e3a53cad0a3f82b285a4a83773dcab875a3c72afcfb0389"
+      sha256: "0cb20d2bf16f978960bd652f1fc24c153ad478e77fa112dd3a551183e6ee65d4"
       url: "https://pub.dev"
     source: hosted
-    version: "1.1.0"
+    version: "1.2.0"
   tom_core_secrets_providers:
     dependency: "direct main"
     description:
       name: tom_core_secrets_providers
-      sha256: "85c556420e37f225d35b81a737060f7864c83a80b7aed15010aa7370c1950b7e"
+      sha256: "2200b8b3a3fe47d78d3f95ca5accba5a3bef9a1f9bde5d7d0f9ca66391cea218"
       url: "https://pub.dev"
     source: hosted
-    version: "1.3.0"
+    version: "1.5.0"
   tom_core_server:
     dependency: "direct main"
     description:
       name: tom_core_server
-      sha256: "62e9fc44cb01d1940b6ebf12d594ca04dbf1ec487788ebd5950d44f788df2b29"
+      sha256: d00dea0e2bb3d76c74549e69f8782e55a55db976ac9962a2ba9431654b9b3343
       url: "https://pub.dev"
     source: hosted
-    version: "1.36.0"
+    version: "1.38.0"
   tom_core_storage:
     dependency: "direct main"
     description:
@@ -805,10 +805,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_crypto
-      sha256: e19995a2877a6134bd1dd8d298359c9f6d1fbf8fe25eb06820f411d18f805cda
+      sha256: "8b801e969c5319d2cdf8bc05c874e10912e97b4a1ebcdad8419ab0219fa18ba8"
       url: "https://pub.dev"
     source: hosted
-    version: "1.13.0"
+    version: "1.14.0"
   tom_file_system:
     dependency: transitive
     description:

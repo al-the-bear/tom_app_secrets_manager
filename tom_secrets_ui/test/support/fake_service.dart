@@ -1215,11 +1215,24 @@ final class FakeService implements TomSecretsAdminChannel {
         _unlocked();
         restoreRequests.add(args);
         final s = store(args['store']! as String);
+        // [D] Onto another server: the entry names the new place.
+        final to = args['location'] as String?;
+        if (to != null) {
+          s.location = to;
+          await _putPrimaryEntry(
+            s.name,
+            (old) => old.copyWith(
+              locator: to,
+              serverIdentity: args['serverIdentity'] as String?,
+            ),
+          );
+        }
         return {
           'op': 'ok',
           'store': s.name,
           'version': 4,
           'revision': s.revision,
+          'location': ?to,
           'logRestarted': true,
         };
       case 'vault.dropCopy':

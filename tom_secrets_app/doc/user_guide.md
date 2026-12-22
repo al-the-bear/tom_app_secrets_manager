@@ -1976,11 +1976,23 @@ mirror, read-only: saves wait until the server is back, and a mirror
 older than what this device has seen is refused. Once the server answers
 again, the vault comes from it as before.
 
-When the server lost the vault (a new or emptied server at the same
-address, under its old identity key), **"Restore the server from the
-mirror"** writes the mirror's newest version to it as a new version. The
-server's head log begins again from that version, and the app says so:
-this device checks the server's log from there on.
+When the server lost the vault, **"Restore the server from the mirror"**
+offers two places:
+
+- **Its own server** (a new or emptied server at the same address, under
+  its old identity key, put back from its backup): the mirror's newest
+  version is written to it as a new version. The server's head log begins
+  again from that version, and the app says so: this device checks the
+  server's log from there on.
+- **Another server**, when the old one and its keys are lost for good:
+  give its address, your client and the realm (or paste its key when it
+  is reached through a tunnel), read its words and confirm they are the
+  ones its owner gave you. The vault is created there with this device
+  as your client's admin (the owner creates the client first), its entry
+  in your primary names the new server, and its mirror stays. Your other
+  devices take the new place at their next sync. A mirror older than the
+  version this device has seen is refused, and a shared vault is not
+  restored this way (its members' key is not in the mirror).
 
 ### The emergency sheet
 

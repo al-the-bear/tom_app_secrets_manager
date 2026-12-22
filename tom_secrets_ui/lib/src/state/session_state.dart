@@ -1426,13 +1426,25 @@ class TomSecretsSession extends ChangeNotifier {
   }
 
   /// **[D]** "Restore the server from the mirror"
-  /// (`vault.restoreFromMirror`): answers the version restored.
-  Future<int> restoreFromMirror(String store) async {
+  /// (`vault.restoreFromMirror`): onto the vault's own server, or with
+  /// [location] and [serverIdentity] onto a realm of another server (the
+  /// old one and its keys lost). Answers the version restored and the new
+  /// location when it moved.
+  Future<({int version, String? location})> restoreFromMirror(
+    String store, {
+    String? location,
+    String? serverIdentity,
+  }) async {
     final answer = await connection.request('vault.restoreFromMirror', {
       'store': store,
+      'location': ?location,
+      'serverIdentity': ?serverIdentity,
     });
     await load();
-    return answer['version']! as int;
+    return (
+      version: answer['version']! as int,
+      location: answer['location'] as String?,
+    );
   }
 
   /// **[D]** Removes the copy a [relocateVault] left at [location]

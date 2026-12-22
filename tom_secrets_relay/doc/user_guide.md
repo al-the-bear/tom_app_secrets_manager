@@ -749,7 +749,13 @@ mirror, read-only; once the server runs again (the same address and the
 identity key from `keys/`, emptied or not), the user restores it from the
 mirror in the manager app (Keys, "Restore the server from the mirror"),
 which writes the mirror's newest version as a new version. The server's
-head log then begins again; the devices' books begin again with it.
+head log then begins again; the devices' books begin again with it. When
+the server and its keys are lost for good, the same button restores onto
+a realm of another server instead: the user compares the new server's
+words, the vault is created there with the user's device as the client's
+admin (you create the client on the new server first, naming that device
+as its admin), and the vault's entry in the user's primary names the new
+server; the user's other devices follow at their next sync.
 
 ### The store's database
 

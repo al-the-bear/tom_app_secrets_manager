@@ -861,10 +861,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_crypto
-      sha256: e19995a2877a6134bd1dd8d298359c9f6d1fbf8fe25eb06820f411d18f805cda
+      sha256: "8b801e969c5319d2cdf8bc05c874e10912e97b4a1ebcdad8419ab0219fa18ba8"
       url: "https://pub.dev"
     source: hosted
-    version: "1.13.0"
+    version: "1.14.0"
   tom_file_system:
     dependency: transitive
     description:
@@ -989,10 +989,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_service
-      sha256: "0541f80e2c752235c55b9cd889c9fc9e37683cb4cb35ace2074fd4b705e58d0e"
+      sha256: "435519f96424e25f8ff623be3da06627a9172fcdad641e2c9064df32d37ba77b"
       url: "https://pub.dev"
     source: hosted
-    version: "0.80.0"
+    version: "0.81.0"
   tom_secrets_ui:
     dependency: "direct main"
     description:
