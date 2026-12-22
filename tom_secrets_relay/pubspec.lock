@@ -818,7 +818,7 @@ packages:
     source: hosted
     version: "0.2.1"
   tom_git:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: tom_git
       sha256: "3b297d9282d858b54d3a0fe126ac480ab263dda76eddf4c9a55ed34ff22a6413"
