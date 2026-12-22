@@ -292,6 +292,7 @@ final class TomSecretsRelayState {
         'owner',
         'server-key',
         'e2e',
+        'enroll',
       }.contains(segments[1]),
       3 =>
         const {
@@ -307,7 +308,8 @@ final class TomSecretsRelayState {
                   'session',
                   'ops',
                   'subscribe',
-                }.contains(segments[2])),
+                }.contains(segments[2])) ||
+            (segments[1] == 'enroll' && segments[2] == 'status'),
       4 =>
         segments[1] == 'mailbox' ||
             (segments[1] == 'tunnel' && segments[3] == 'serve'),

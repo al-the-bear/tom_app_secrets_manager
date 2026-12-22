@@ -37,6 +37,11 @@ const List<String> tomSecretsRelayDosRules = ['second', 'minute', 'day'];
 /// `/health` and `/ready`.
 const String tomSecretsRelayCountedPath = '/v1/';
 
+/// **[D]** Enrollment requests and status questions per address per minute
+/// (`POST /v1/enroll`, `/v1/enroll/status`, protocol.md 6.27): a waiting
+/// machine asks about once a minute.
+const int tomSecretsEnrollRequestsPerMinute = 12;
+
 /// One of the relay's limits that refuses without blocking: its
 /// `tom_core_server` [rule], which requests it counts ([matches]), and how
 /// its refusal reads ([message], `at most <n> <what>`) — in the store's
@@ -184,6 +189,24 @@ List<TomSecretsRelayLimit> tomSecretsRelayLimits(
         (_) =>
             'at most ${store.requestsPerMinute} store requests per device '
             'per minute',
+        store: true,
+      ),
+      // [D] A machine's enrollment request and its state (protocol.md
+      // 6.27): public, so counted per address like the challenges.
+      TomSecretsRelayLimit(
+        TomRateLimitRule(
+          name: 'enrollRequests',
+          scope: TomRateLimitScope.address,
+          limit: tomSecretsEnrollRequestsPerMinute,
+          window: const Duration(minutes: 1),
+          pathPrefixes: const ['/v1/enroll'],
+          anonymousOnly: false,
+          blocks: false,
+        ),
+        (r) => _under(r, '/v1/enroll'),
+        (_) =>
+            'at most $tomSecretsEnrollRequestsPerMinute enrollment requests '
+            'per address per minute',
         store: true,
       ),
       TomSecretsRelayLimit(

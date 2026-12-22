@@ -885,6 +885,21 @@ store:
   watchSeconds: 60
 ```
 
+### Enrollment requests
+
+A workload machine joining a server group (protocol.md 6.27) may post
+its enrollment request here: `POST /v1/enroll` (public, the request
+signed by the key it names, for a client and realm that exist) keeps it,
+sealed in the store's secret store, for the client's admins, who list and
+answer it over their sessions (`store.enrollments`,
+`store.enroll.answer`); the machine asks after it with
+`POST /v1/enroll/status`. The server decides nothing: it checks the
+request's signatures, the client and the realm, and limits a client to
+32 waiting requests of at most 32 KiB, kept 7 days, and an address to 12
+enrollment requests and status questions a minute. Behind a reverse
+proxy, pass `/v1/enroll` and `/v1/enroll/status` like the other `/v1`
+paths.
+
 ## GitHub realms, adoption and migration
 
 A client's realm can keep its vaults in a GitHub repository instead of a

@@ -15,6 +15,7 @@
 /// | `PUT` / `GET /v1/store/blobs/<client>/<realm>/<blob>` | a vault's blobs |
 /// | `GET /v1/store/subscribe` | WebSocket: a device's subscription to its realm (protocol.md 6.17) |
 /// | `POST /v1/owner` | the owner's requests |
+/// | `POST /v1/enroll`, `POST /v1/enroll/status` | a workload machine's enrollment request and its state (protocol.md 6.27) |
 /// | `GET /v1/invite/<invitation>` | WebSocket: an invitation's redemption (protocol.md 6.19) |
 /// | `GET /v1/server-key` | the identity key and the server link key's statement |
 /// | `GET /v1/e2e` | WebSocket: one end-to-end stream to the server link key behind a third-party tunnel (protocol.md 6.22, R4) |
@@ -123,6 +124,27 @@ abstract class TomSecretsRelayService {
     String realm,
     String blob,
   );
+
+  /// **[D]** A workload machine's enrollment request (`enroll.request`,
+  /// protocol.md 6.27): public, the request signed by the key it names.
+  @TomPublicAccess()
+  @TomEndpoint(
+    methods: [TomHttpMethod.post],
+    uri: '/enroll',
+    consumes: TomMimeType.octetStream,
+    produces: TomMimeType.json,
+  )
+  Future<Response> enroll(Request request);
+
+  /// **[D]** Where an enrollment request stands (`enroll.status`).
+  @TomPublicAccess()
+  @TomEndpoint(
+    methods: [TomHttpMethod.post],
+    uri: '/enroll/status',
+    consumes: TomMimeType.octetStream,
+    produces: TomMimeType.json,
+  )
+  Future<Response> enrollStatus(Request request);
 
   /// **[D]** An owner request signed with the owner key (protocol.md 6.18).
   @TomRoleAccess([TomSecretsRelayRoles.owner])

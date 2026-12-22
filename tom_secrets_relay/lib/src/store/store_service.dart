@@ -47,6 +47,7 @@ import 'store_audit.dart';
 import 'backup_targets.dart';
 import 'store_backup.dart';
 import 'store_database.dart';
+import 'store_enrollments.dart';
 import 'store_push.dart';
 import 'tenancy.dart';
 
@@ -496,6 +497,24 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
   /// conditionally); null where the server has none.
   final TomSecretsGitHubClientFactory? _githubClients;
   final DateTime Function() _clock;
+
+  /// **[D]** The enrollment requests machines posted (protocol.md 6.27).
+  late final TomSecretsStoreEnrollments enrollments =
+      TomSecretsStoreEnrollments(
+        secrets: secrets,
+        tenancy: tenancy,
+        clock: _clock,
+      );
+
+  /// **[D]** `POST /v1/enroll` from [address]: an enrollment request.
+  Future<Map<String, Object?>> enroll(
+    Map<String, Object?> body, {
+    required String address,
+  }) => enrollments.post(body, address: address);
+
+  /// **[D]** `POST /v1/enroll/status`: where a request stands.
+  Future<Map<String, Object?>> enrollStatus(Map<String, Object?> body) =>
+      enrollments.status(body);
   final _random = Random.secure();
 
   /// The key the session tokens are made with.
@@ -1347,6 +1366,11 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
       'store.admins.set' => _setAdmins(s, body),
       'store.audit' => _auditBatch(s, realm, body),
       'store.audit.ack' => _auditAck(s, realm, body),
+      'store.enrollments' => _adminOnly(s, () => enrollments.list(s.client)),
+      'store.enroll.answer' => _adminOnly(
+        s,
+        () => enrollments.answer(s.client, body),
+      ),
       _ => throw TomSecretsStoreError(
         400,
         'unsupported',
@@ -4197,6 +4221,21 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
 
   /// `store.audit.ack {upTo}`: this client admin's device holds the
   /// realm's audit up to `upTo`.
+  /// [body] for a client admin's session only (the enrollment requests are
+  /// the client admins', protocol.md 6.27).
+  Future<Map<String, Object?>> _adminOnly(
+    TomSecretsStoreSession s,
+    Future<Map<String, Object?>> Function() body,
+  ) {
+    if (!s.admin) {
+      throw _denied(
+        'not_listed',
+        'enrollment requests are the client admins\'',
+      );
+    }
+    return body();
+  }
+
   Future<Map<String, Object?>> _auditAck(
     TomSecretsStoreSession s,
     TomSecretsRealmRecord realm,

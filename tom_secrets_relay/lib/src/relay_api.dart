@@ -198,6 +198,18 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
   }
 
   @override
+  Future<Response> enroll(Request request) => _storeAnswer(
+    () async => _store.enroll(
+      await _jsonBody(request),
+      address: state.addressOf(request),
+    ),
+  );
+
+  @override
+  Future<Response> enrollStatus(Request request) =>
+      _storeAnswer(() async => _store.enrollStatus(await _jsonBody(request)));
+
+  @override
   Future<Response> storeSession(Request request) => _storeAnswer(
     () async => _store.auth(
       await _jsonBody(request),

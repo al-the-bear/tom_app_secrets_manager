@@ -371,14 +371,18 @@ repositories), step by step:
    then `tsm start --unlock`. Carry the file again whenever the group
    changes (a member, a vault, a grant).
 
-**A machine that reaches this server** (E3): create the group with
-`--relay` naming this server, make a token for each new machine (`tsm
+**A machine that reaches this server** (E3): create the group with this
+server as its store (`tsm groups create web-api --vault api
+--store-server https://tsm.example.org --store-client acme --store-realm
+main`, on a device that is an admin of the client; or `--relay` naming
+this server for its mailboxes), make a token for each new machine (`tsm
 groups token web-api --ttl 1h`) and give it with the bundle to the
 deployment as secrets (`TSM_ENROLL_TOKEN` or `TSM_ENROLL_TOKEN_FILE`,
 `TSM_ENROLL_BUNDLE_FILE`), never in the image. At its first `tsm start`
-the machine sends its request into the approvers' mailboxes here; an
-approver approves it (`tsm groups requests`, `tsm groups answer`, or the
-app's Pairing screen) and the machine serves from its next fetch. A
+the machine posts its request here (`POST /v1/enroll`); an approver
+approves it (`tsm groups requests`, `tsm groups answer`, or the app's
+Pairing screen), the server tells the machine where its key file is, and
+it serves from its next fetch. A
 token enrolls one machine once and lives at most a day: use it for
 machines with persistent state, not for images started again and again.
 

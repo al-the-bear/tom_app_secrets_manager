@@ -5,7 +5,7 @@ description: >-
   segment, so the server's reflection is generated again only when these
   change. License: BSD-3-Clause.
 publish_to: none
-version: 0.7.0
+version: 0.8.0
 repository: https://github.com/al-the-bear/tom_app_secrets_manager
 
 environment:

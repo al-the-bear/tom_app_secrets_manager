@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.24.0
+
+- **[D]** Enrollment requests (protocol.md 6.27): `POST /v1/enroll`
+  (`enroll.request {request, client, realm}`, public; the request must
+  carry the signatures of the key it names) keeps a workload machine's
+  request sealed for the client's admins, who list and answer it
+  (`store.enrollments`, `store.enroll.answer`); `POST /v1/enroll/status`
+  tells the machine `waiting`, `approved` with the group key file's
+  locator, `refused` or `expired`. At most 32 waiting per client, 32 KiB
+  each, kept 7 days; 12 enrollment requests per address a minute.
+
 ## 0.23.0
 
 - **[D]** Backup targets (protocol.md 6.25): `tom_secrets_relay backup

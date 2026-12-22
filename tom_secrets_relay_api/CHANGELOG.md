@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- **[D]** The endpoints `POST /enroll` and `POST /enroll/status`
+  (`enroll`, `enrollStatus`, public): a workload machine's enrollment
+  request and its state (protocol.md 6.27).
+
 ## 0.7.0
 
 - `TomSecretsRelayServerConfiguration.configurationSections` declares the
