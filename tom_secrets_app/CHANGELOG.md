@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.83
+
+- **[D]** Server groups (protocol.md 6.27): "New server group…" offers
+  "Machines post their requests to a tsm server" (address, client, realm,
+  the server's words compared before Create), sent as the group's
+  `store`, which its bundle carries; the group's line names its tsm
+  server; each waiting request names the way it came (the tsm server, a
+  relay mailbox, the control location, a request file) (service 0.85.0).
+
 ## 0.1.82
 
 - **[D]** Server groups (protocol.md 6.28): "Members…" gives each member

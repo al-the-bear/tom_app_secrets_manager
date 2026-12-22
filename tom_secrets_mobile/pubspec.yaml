@@ -25,7 +25,7 @@ dependencies:
   # The vault set and the GitHub opener of the service, run in the app
   # without an offline cache: the vaults are held in memory only. No service
   # runs on a phone (part-mobile).
-  tom_secrets_service: ^0.84.0
+  tom_secrets_service: ^0.85.0
   tom_secrets_core: ^0.6.2
   tom_secrets_client: ^0.3.0
   tom_core_storage: ^0.1.3

@@ -19,6 +19,12 @@ import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
 
 import '../ports/desktop_ports.dart';
 import '../state/control_location.dart';
+import '../state/new_vault.dart'
+    show
+        TomSecretsServerIdentity,
+        tomSecretsNewVaultRefusal,
+        tomSecretsServerAddress,
+        tomSecretsServerIdentityAt;
 import '../state/server_groups.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
@@ -28,6 +34,7 @@ import '../widgets/control_location_dialog.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import 'new_vault_dialog.dart' show TomSecretsServerFields;
 import 'server_token_dialog.dart';
 
 /// The Server groups section.
@@ -114,6 +121,8 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
         control: control,
         relays: made.relays,
         writable: made.writable,
+        store: made.store,
+        storeIdentity: made.storeIdentity,
       ),
     );
     if (ok && mounted) {
@@ -393,6 +402,10 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
                 'control': g.control,
                 'moving': g.movingFrom != null,
                 'followed': g.followed.length,
+                'store': g.store == null
+                    ? null
+                    : '${g.store!.server} (${g.store!.client}/'
+                          '${g.store!.realm})',
               },
             ),
           ),
@@ -473,6 +486,11 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
                   'words': r.words,
                   'token': r.proof == 'token',
                   'platform': r.platform,
+                  // The way the request came (protocol.md 6.27).
+                  'viaStore': r.via == 'store',
+                  'viaControl': r.via == 'control',
+                  'viaMailbox': r.via == 'mailbox',
+                  'viaFile': r.via == 'file',
                 },
               ),
               trailing: Wrap(
@@ -558,6 +576,8 @@ typedef _NewGroup = ({
   List<String> vaults,
   List<String> relays,
   bool writable,
+  TomSecretsGroupStore? store,
+  String? storeIdentity,
 });
 
 /// The group id's form (protocol.md 6.28).
@@ -579,11 +599,65 @@ class _NewGroupState extends TomState<_NewGroupDialog> {
   final _chosen = <String>{};
   bool _writable = false;
 
+  // The tsm server machines post their requests to (protocol.md 6.27).
+  bool _onServer = false;
+  final _serverAddress = TextEditingController();
+  final _client = TextEditingController();
+  final _realm = TextEditingController();
+  final _serverKey = TextEditingController();
+  TomSecretsServerIdentity? _server;
+  bool _wordsConfirmed = false;
+  bool _reading = false;
+  TomSecretsTextRef? _error;
+
   @override
   void dispose() {
     _name.dispose();
     _relays.dispose();
+    _serverAddress.dispose();
+    _client.dispose();
+    _realm.dispose();
+    _serverKey.dispose();
     super.dispose();
+  }
+
+  /// Reads the tsm server's identity (or takes the key pasted) and shows
+  /// its words to compare, as the New vault dialog does.
+  Future<void> _readServer() async {
+    setState(() {
+      _reading = true;
+      _server = null;
+      _wordsConfirmed = false;
+      _error = null;
+    });
+    try {
+      final server = await tomSecretsServerIdentityAt(
+        _serverAddress.text,
+        given: _serverKey.text,
+      );
+      if (mounted) setState(() => _server = server);
+    } on ArgumentError catch (e) {
+      if (mounted) setState(() => _error = tomSecretsNewVaultRefusal(e));
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
+  }
+
+  /// The server chosen, once its words are confirmed and the client and
+  /// realm named; null otherwise.
+  TomSecretsGroupStore? get _store {
+    final server = tomSecretsServerAddress(_serverAddress.text);
+    final client = _client.text.trim();
+    final realm = _realm.text.trim();
+    if (!_onServer ||
+        server == null ||
+        _server == null ||
+        !_wordsConfirmed ||
+        client.isEmpty ||
+        realm.isEmpty) {
+      return null;
+    }
+    return (server: server, client: client, realm: realm);
   }
 
   @override
@@ -594,46 +668,82 @@ class _NewGroupState extends TomState<_NewGroupDialog> {
       key: const Key('tsm-group-new-dialog'),
       content: SizedBox(
         width: 520,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TomText(tomId: 'serverGroups.create.explanationText'),
-            TomTextField(
-              tomId: 'serverGroups.create.nameField',
-              key: const Key('tsm-group-new-name'),
-              controller: _name,
-              onChanged: (_) => setState(() {}),
-            ),
-            SizedBox(height: TomSecretsSpacing.s),
-            for (final v in widget.available)
-              TomCheckboxListTile(
-                tomId: 'serverGroups.create.vaultCheckbox',
-                params: {'name': v},
-                key: Key('tsm-group-new-vault-$v'),
-                dense: true,
-                value: _chosen.contains(v),
-                onChanged: (on) => setState(() {
-                  if (on ?? false) {
-                    _chosen.add(v);
-                  } else {
-                    _chosen.remove(v);
-                  }
-                }),
+        // The tsm server's fields make it taller than a small window.
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TomText(tomId: 'serverGroups.create.explanationText'),
+              TomTextField(
+                tomId: 'serverGroups.create.nameField',
+                key: const Key('tsm-group-new-name'),
+                controller: _name,
+                onChanged: (_) => setState(() {}),
               ),
-            TomTextField(
-              tomId: 'serverGroups.create.relaysField',
-              key: const Key('tsm-group-new-relays'),
-              controller: _relays,
-            ),
-            TomSwitchListTile(
-              tomId: 'serverGroups.create.writableSwitch',
-              key: const Key('tsm-group-new-writable'),
-              contentPadding: EdgeInsets.zero,
-              value: _writable,
-              onChanged: (v) => setState(() => _writable = v),
-            ),
-          ],
+              SizedBox(height: TomSecretsSpacing.s),
+              for (final v in widget.available)
+                TomCheckboxListTile(
+                  tomId: 'serverGroups.create.vaultCheckbox',
+                  params: {'name': v},
+                  key: Key('tsm-group-new-vault-$v'),
+                  dense: true,
+                  value: _chosen.contains(v),
+                  onChanged: (on) => setState(() {
+                    if (on ?? false) {
+                      _chosen.add(v);
+                    } else {
+                      _chosen.remove(v);
+                    }
+                  }),
+                ),
+              TomTextField(
+                tomId: 'serverGroups.create.relaysField',
+                key: const Key('tsm-group-new-relays'),
+                controller: _relays,
+              ),
+              TomSwitchListTile(
+                tomId: 'serverGroups.create.writableSwitch',
+                key: const Key('tsm-group-new-writable'),
+                contentPadding: EdgeInsets.zero,
+                value: _writable,
+                onChanged: (v) => setState(() => _writable = v),
+              ),
+              TomSwitchListTile(
+                tomId: 'serverGroups.create.storeSwitch',
+                key: const Key('tsm-group-new-store'),
+                contentPadding: EdgeInsets.zero,
+                value: _onServer,
+                onChanged: (v) => setState(() => _onServer = v),
+              ),
+              if (_onServer) ...[
+                TomText(tomId: 'serverGroups.create.storeText'),
+                TomSecretsServerFields(
+                  address: _serverAddress,
+                  client: _client,
+                  realm: _realm,
+                  serverKey: _serverKey,
+                  server: _server,
+                  confirmed: _wordsConfirmed,
+                  enabled: true,
+                  reading: _reading,
+                  onChanged: () => setState(() {
+                    _server = null;
+                    _wordsConfirmed = false;
+                    _error = null;
+                  }),
+                  onNameChanged: () => setState(() => _error = null),
+                  onRead: _readServer,
+                  onConfirmed: (v) => setState(() => _wordsConfirmed = v),
+                ),
+              ],
+              if (_error case final error?)
+                TomSecretsErrorText(
+                  tomSecretsText(error),
+                  textKey: const Key('tsm-group-new-error'),
+                ),
+            ],
+          ),
         ),
       ),
       actions: [
@@ -647,7 +757,7 @@ class _NewGroupState extends TomState<_NewGroupDialog> {
         TomFilledButton(
           tomId: 'serverGroups.create.createButton',
           key: const Key('tsm-group-new-go'),
-          onPressed: !_groupId.hasMatch(name)
+          onPressed: !_groupId.hasMatch(name) || (_onServer && _store == null)
               ? null
               : _actions.trigger(
                   'serverGroups.create.createButton',
@@ -662,6 +772,8 @@ class _NewGroupState extends TomState<_NewGroupDialog> {
                         if (r.isNotEmpty) r,
                     ],
                     writable: _writable,
+                    store: _store,
+                    storeIdentity: _store == null ? null : _server!.identity,
                   )),
                 ),
         ),

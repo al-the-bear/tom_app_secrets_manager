@@ -31,6 +31,15 @@ final class TomSecretsServerGroupRow {
         for (final r in (wire['tokenRepositories'] as List?) ?? const []) '$r',
       ],
       movingFrom = (wire['move'] as Map?)?['from'] as String?,
+      store = switch (wire['store']) {
+        {
+          'server': final String server,
+          'client': final String client,
+          'realm': final String realm,
+        } =>
+          (server: server, client: client, realm: realm),
+        _ => null,
+      },
       followed = [
         for (final d
             in ((wire['move'] as Map?)?['followed'] as List?) ?? const [])
@@ -61,7 +70,16 @@ final class TomSecretsServerGroupRow {
 
   /// The members that followed a move in progress.
   final List<String> followed;
+
+  /// The tsm server machines post their requests to (protocol.md 6.27), or
+  /// null.
+  final TomSecretsGroupStore? store;
 }
+
+/// **[D]** A group's tsm server as `groups.list` names it, or as the New
+/// server group dialog chose it (with its identity key, whose words the
+/// user compared).
+typedef TomSecretsGroupStore = ({String server, String client, String realm});
 
 /// A member of a group as `group.members` names it.
 @immutable
@@ -179,12 +197,18 @@ final class TomSecretsServerGroups extends ChangeNotifier {
   /// (null: beside the primary; its token for a repository without a vault
   /// kept first); [relays] (`tsm:<url>`) carry its members' and enrolling
   /// machines' mail; members write only when [writable].
+  ///
+  /// [store] is the tsm server machines post their requests to, with its
+  /// identity key [storeIdentity] (base64) whose words the user compared;
+  /// this device must be an admin of its client.
   Future<void> create(
     String group, {
     required List<String> vaults,
     TomSecretsControlChoice? control,
     List<String> relays = const [],
     bool writable = false,
+    TomSecretsGroupStore? store,
+    String? storeIdentity,
   }) async {
     await tomSecretsKeepControlToken(connection, control);
     await connection.request('group.create', {
@@ -192,6 +216,13 @@ final class TomSecretsServerGroups extends ChangeNotifier {
       'vaults': vaults,
       'control': ?control?.control,
       'layout': ?control?.layout.wireName,
+      if (store != null && storeIdentity != null)
+        'store': {
+          'server': store.server,
+          'client': store.client,
+          'realm': store.realm,
+          'serverIdentity': storeIdentity,
+        },
       if (relays.isNotEmpty) 'relays': relays,
       'readOnly': !writable,
     });

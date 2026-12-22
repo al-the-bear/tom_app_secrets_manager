@@ -1652,6 +1652,12 @@ final class FakeService implements TomSecretsAdminChannel {
                 'tokenRepositories': const ['demo/vaults'],
                 if (g['movedFrom'] case final String from)
                   'move': {'from': from, 'followed': const <String>[]},
+                if (g['store'] case final Map store)
+                  'store': {
+                    'server': store['server'],
+                    'client': store['client'],
+                    'realm': store['realm'],
+                  },
               },
           ],
         };
@@ -1666,6 +1672,7 @@ final class FakeService implements TomSecretsAdminChannel {
           'control': args['control'] ?? 'github:demo/vaults',
           'vaults': [...?(args['vaults'] as List?)],
           'members': <String, String>{},
+          'store': ?args['store'],
         };
         return {'op': 'ok', 'version': 1};
       case 'group.vaults.set':
@@ -1762,6 +1769,13 @@ final class FakeService implements TomSecretsAdminChannel {
             'version': 1,
             'group': g['group'],
             'keyFile': '${g['control']}/hosts/groups/${g['group']}.tsmx',
+            if (g['store'] case final Map store)
+              'store': {
+                'server': store['server'],
+                'identity': store['serverIdentity'],
+                'client': store['client'],
+                'realm': store['realm'],
+              },
             'approvers': [
               {
                 'device': 'mbp',

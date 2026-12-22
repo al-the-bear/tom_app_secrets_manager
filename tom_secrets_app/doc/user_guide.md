@@ -2324,7 +2324,12 @@ their members, vaults and control location:
   serve, the relay servers whose mailboxes carry its machines' requests
   (`tsm:<url>`; needed for enrollment tokens) and whether members may
   write, then for its control location (a repository of its own is
-  better than one beside your vaults).
+  better than one beside your vaults). **"Machines post their requests to
+  a tsm server"** names a tsm server whose client you administer: its
+  address, the client and the realm; **"Read the server"** shows the
+  server's words, and the group is created only once you confirmed they
+  are the words its owner gave. The group's line then names that server,
+  and its enrollment bundle carries it.
 - **"Members…"** lists them (active, removed, compromised) with what
   each one's own token reaches, and per member:
   - **"Its own token…"**: the guide to a fine-grained GitHub token named
@@ -2351,7 +2356,9 @@ their members, vaults and control location:
   names the approvers a machine trusts and carries the relays' instance
   tokens: never put it into an image.
 - **Machines asking to join** are listed with their words (compare them
-  with what the machine printed) and **"Approve"** or **"Refuse"**;
+  with what the machine printed), whether they came with a token, and the
+  way each came (through the tsm server, a relay mailbox, the control
+  location, or as a request file), with **"Approve"** or **"Refuse"**;
   **"Read the mailboxes"** looks for new ones. A request with a used,
   expired or unknown token is refused and recorded in the audit.
 - **"Admit a request file…"** takes the request `tsm enroll --request`

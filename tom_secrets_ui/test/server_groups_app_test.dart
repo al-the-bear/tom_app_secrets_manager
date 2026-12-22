@@ -274,6 +274,131 @@ void main() {
     expect(find.textContaining('1 member(s)'), findsOneWidget);
   });
 
+  testWidgets('a group whose machines post to a tsm server: its words '
+      'compared before Create, sent as store, named on the group\'s line and '
+      'in the bundle; each request names the way it came', (tester) async {
+    await tester.runAsync(() async {
+      final primary = await demoVault('primary', demoPassword, (f) {
+        TomSecretsPrimaryVaults(f).put(
+          TomSecretsVaultKeys(
+            name: 'team',
+            locator: 'github:al-the-bear/demo-vaults/team.kdbx',
+            password: 'team-demo-pw',
+          ),
+        );
+      });
+      service.stores[0]
+        ..stored = primary
+        ..revision = tomSecretsBlobId(primary);
+    });
+    await pairingScreen(tester);
+    await tapVisible(tester, const Key('tsm-group-new'));
+    await tester.enterText(
+      inner<TextField>(find.byKey(const Key('tsm-group-new-name'))),
+      'web-api',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-group-new-vault-team')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-group-new-store')));
+    await tester.pump();
+    FilledButton create() => tester.widget<FilledButton>(
+      inner<FilledButton>(find.byKey(const Key('tsm-group-new-go'))),
+    );
+    expect(create().onPressed, isNull, reason: 'no server yet');
+    final key = base64.encode(List<int>.generate(64, (i) => i + 7));
+    Future<void> type(Key k, String text) async {
+      await tester.enterText(inner<TextField>(find.byKey(k)), text);
+      await tester.pump();
+    }
+
+    await type(const Key('tsm-server-address'), 'tsm.example.org');
+    await type(const Key('tsm-server-client'), 'acme');
+    await type(const Key('tsm-server-realm'), 'servers');
+    await type(const Key('tsm-server-key'), key);
+    await tester.ensureVisible(find.byKey(const Key('tsm-server-read')));
+    await tester.tap(find.byKey(const Key('tsm-server-read')));
+    await wait(tester, 3);
+    expect(find.byKey(const Key('tsm-server-words')), findsOneWidget);
+    expect(create().onPressed, isNull, reason: 'the words not compared yet');
+    await tester.ensureVisible(find.byKey(const Key('tsm-server-words-same')));
+    await tester.tap(find.byKey(const Key('tsm-server-words-same')));
+    await tester.pump();
+    expect(create().onPressed, isNotNull);
+    await tester.ensureVisible(find.byKey(const Key('tsm-group-new-go')));
+    await tester.tap(find.byKey(const Key('tsm-group-new-go')));
+    await until(tester, find.byKey(const Key('tsm-control-location')));
+    await tester.tap(find.byKey(const Key('tsm-control-choose')));
+    await until(tester, find.byKey(const Key('tsm-group-web-api')));
+    final created = service.requests.lastWhere(
+      (r) => r['op'] == 'group.create',
+    );
+    expect(created['store'], {
+      'server': 'https://tsm.example.org',
+      'client': 'acme',
+      'realm': 'servers',
+      'serverIdentity': key,
+    });
+    expect(
+      find.textContaining('tsm server https://tsm.example.org (acme/servers)'),
+      findsOneWidget,
+    );
+
+    // The bundle carries it.
+    await tapVisible(tester, const Key('tsm-group-bundle-web-api'));
+    await until(tester, find.byKey(const Key('tsm-group-bundle-text')));
+    expect(
+      find.textContaining('"server": "https://tsm.example.org"'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tsm-group-secret-close')));
+    await tester.pumpAndSettle();
+
+    // Requests by each way.
+    for (final (id, via) in [
+      ('a${'0' * 31}', 'store'),
+      ('b${'0' * 31}', 'mailbox'),
+      ('c${'0' * 31}', 'control'),
+      ('d${'0' * 31}', 'file'),
+    ]) {
+      service.enrollments.add({
+        'id': id,
+        'group': 'web-api',
+        'device': 'web-api-$via',
+        'proof': via == 'file' ? 'none' : 'token',
+        'covered': false,
+        'received': '2026-12-16T11:00:04Z',
+        'via': via,
+        'words': 'amber basin cedar delta ember fjord grove harbor',
+      });
+    }
+    await tapVisible(tester, const Key('tsm-groups-refresh'));
+    for (final (via, text) in [
+      ('store', 'through the tsm server'),
+      ('mailbox', 'through a relay mailbox'),
+      ('control', 'through the control location'),
+      ('file', 'without a token · as a request file'),
+    ]) {
+      expect(
+        find.descendant(
+          of: find.byKey(
+            Key(
+              'tsm-group-request-${switch (via) {
+                'store' => 'a',
+                'mailbox' => 'b',
+                'control' => 'c',
+                _ => 'd',
+              }}${'0' * 31}',
+            ),
+          ),
+          matching: find.textContaining(text),
+        ),
+        findsOneWidget,
+        reason: via,
+      );
+    }
+  });
+
   testWidgets('Members…: a member\'s own token through the guide, checked '
       'and kept, shown with its reach, and taken out again; Control '
       'location…: the group\'s key file moved, refused while a member\'s '
