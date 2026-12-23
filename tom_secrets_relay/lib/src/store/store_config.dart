@@ -46,6 +46,8 @@ final class TomSecretsStoreConfig {
     this.backupKeep = 7,
     this.backupRecipients = const [],
     this.backupObject,
+    this.awsStsRegions = const {'us-east-1'},
+    this.awsStsEndpoints,
   });
 
   /// These settings with the data source [database] (the `database:`
@@ -79,6 +81,8 @@ final class TomSecretsStoreConfig {
         backupKeep: backupKeep,
         backupRecipients: backupRecipients,
         backupObject: backupObject,
+        awsStsRegions: awsStsRegions,
+        awsStsEndpoints: awsStsEndpoints,
       );
 
   /// The settings of the configuration's `store`, `owner` and `storage`
@@ -135,6 +139,25 @@ final class TomSecretsStoreConfig {
         );
       }
     }
+    final awsStsRegions = _strings(s['awsStsRegions'], 'store.awsStsRegions');
+    for (final r in awsStsRegions) {
+      if (!RegExp(r'^[a-z]{2}(-[a-z]+)+-\d$').hasMatch(r)) {
+        throw TomSecretsRelayConfigException(
+          'store.awsStsRegions',
+          'an AWS region such as us-east-1 or eu-central-1 is expected, not '
+              '"$r"',
+        );
+      }
+    }
+    final awsStsEndpoints = s['awsStsEndpoints'] == null
+        ? null
+        : {
+            for (final e in _strings(
+              s['awsStsEndpoints'],
+              'store.awsStsEndpoints',
+            ))
+              _stsEndpoint(e),
+          };
     final o = owner ?? const {};
     final g = storage ?? const {};
     int number(Map<Object?, Object?> m, String path, String key, int def) {
@@ -160,6 +183,8 @@ final class TomSecretsStoreConfig {
 
     return TomSecretsStoreConfig(
       githubApi: githubApi,
+      awsStsRegions: awsStsRegions.isEmpty ? d.awsStsRegions : awsStsRegions,
+      awsStsEndpoints: awsStsEndpoints,
       watchInterval: Duration(
         seconds: number(s, 'store', 'watchSeconds', d.watchInterval.inSeconds),
       ),
@@ -307,6 +332,17 @@ final class TomSecretsStoreConfig {
   final Map<String, dynamic> database;
 
   /// **[D]** The GitHub API the `github` realms are reached through
+  /// **[D]** The STS regions an AWS identity proof of the tenant key service
+  /// may be signed for (`store.awsStsRegions`, protocol.md 6.33; default
+  /// `us-east-1`, the global endpoint).
+  final Set<String> awsStsRegions;
+
+  /// **[D]** The STS endpoints such a proof may be sent to
+  /// (`store.awsStsEndpoints`; null: the regions' own,
+  /// `https://sts.amazonaws.com/` and `https://sts.<region>.amazonaws.com/`).
+  /// A proof naming any other endpoint is refused before anything is sent.
+  final Set<Uri>? awsStsEndpoints;
+
   /// (`store.githubApi`): GitHub Enterprise Server's `https://<host>/api/v3`;
   /// null: `https://api.github.com`.
   final String? githubApi;
@@ -403,4 +439,28 @@ List<String> _recipients(Object? v) {
         );
       }(),
   ];
+}
+
+Set<String> _strings(Object? value, String path) => switch (value) {
+  null => const {},
+  final List<Object?> list => {for (final v in list) '$v'},
+  final String one => {one},
+  _ => throw TomSecretsRelayConfigException(path, 'a list is expected'),
+};
+
+Uri _stsEndpoint(String text) {
+  final u = Uri.tryParse(text);
+  final loopback =
+      u != null &&
+      (u.host == '127.0.0.1' || u.host == 'localhost' || u.host == '::1');
+  if (u == null ||
+      u.host.isEmpty ||
+      !(u.scheme == 'https' || (u.scheme == 'http' && loopback))) {
+    throw TomSecretsRelayConfigException(
+      'store.awsStsEndpoints',
+      'an STS endpoint, https://<host>/ (http only on the loopback '
+          'address), is expected, not "$text"',
+    );
+  }
+  return u.path.isEmpty ? u.replace(path: '/') : u;
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.25.1
+
+- **[D]** The tenant key service's AWS identity (protocol.md 6.33):
+  `store.awsStsRegions` (default `us-east-1`) lists the STS regions a
+  `TSM-AWS` proof may be signed for, `store.awsStsEndpoints` replaces the
+  endpoints it may name (a VPC endpoint, a test's fake); a proof naming
+  any other endpoint is refused before anything is sent. Tested against a
+  fake STS: the trusted role accepted, another role, account or server
+  refused, a replayed proof refused without reaching STS, STS down
+  `unavailable`.
+
 ## 0.25.0
 
 - **[D]** The tenant key service (protocol.md 6.33): `POST /v1/keys`

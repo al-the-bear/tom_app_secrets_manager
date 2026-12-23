@@ -520,6 +520,8 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
     tenancy: tenancy,
     serverId: server,
     clock: _clock,
+    awsRegions: config.awsStsRegions,
+    awsEndpoints: config.awsStsEndpoints,
     record: (client, realm, fields) =>
         _realmRecord(client, realm, fields, trail: true),
   );

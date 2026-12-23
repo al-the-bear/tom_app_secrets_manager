@@ -926,6 +926,19 @@ product that proves a workload identity the tenant trusts (protocol.md
   (issuer, subject, audience; account, role), the grants, and per vault
   an RSA-3072 import key. No credential of the program. Every request and
   refusal goes into the realm's audit with the caller's request id.
+- **An AWS identity:** a program on AWS sends `Authorization: TSM-AWS
+  <proof>`, a signed, unsent `sts:GetCallerIdentity` request naming the
+  server's identity fingerprint. The server checks it is that request,
+  for this server, signed within five minutes and never presented
+  before, then sends it to STS, whose answer names the caller's account
+  and role; the tenant's `aws` trust must name both. `store.awsStsRegions`
+  lists the regions a proof may be signed for (default `us-east-1`, the
+  global endpoint `https://sts.amazonaws.com/`); add the regional ones a
+  program signs for (`eu-central-1` sends to
+  `https://sts.eu-central-1.amazonaws.com/`). `store.awsStsEndpoints`
+  replaces the endpoints (a VPC endpoint, or a test's fake); a proof
+  naming any other endpoint is refused before anything is sent. STS
+  that cannot be reached answers `unavailable`.
 - **Its limits:** 600 requests per address and minute; answers come from
   the store in milliseconds. Behind a reverse proxy, pass `/v1/keys` like
   the other `/v1` paths, over TLS 1.2 or later.

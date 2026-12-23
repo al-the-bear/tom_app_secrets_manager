@@ -221,6 +221,8 @@ final class TomSecretsKeyService {
     required this.serverId,
     required DateTime Function() clock,
     http.Client? httpClient,
+    this.awsRegions = const {'us-east-1'},
+    this.awsEndpoints,
     this.rsaBits = 3072,
     this.pendingLifetime = const Duration(hours: 1),
   }) : _clock = clock,
@@ -242,6 +244,13 @@ final class TomSecretsKeyService {
 
   /// The id an AWS identity proof names.
   final String serverId;
+
+  /// The STS regions an AWS identity proof may be signed for.
+  final Set<String> awsRegions;
+
+  /// The STS endpoints an AWS identity proof may name and is sent to; null:
+  /// the [awsRegions]' own.
+  final Set<Uri>? awsEndpoints;
 
   /// The import keys' size.
   final int rsaBits;
@@ -486,6 +495,8 @@ final class TomSecretsKeyService {
         case 'tsm-aws':
           final identity = await TomAwsCallerIdentityVerifier(
             serverId: serverId,
+            regions: awsRegions,
+            endpoints: awsEndpoints,
             replayGuard: _replay,
             httpClient: _http,
             clock: _clock,

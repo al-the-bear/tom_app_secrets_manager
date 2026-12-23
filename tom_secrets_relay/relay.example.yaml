@@ -76,6 +76,11 @@ store:
   requestsPerMinute: 1200  # per device key (its sessions and signed requests)
   invitationOpensPerHour: 10  # redemption connections per address
   watchSeconds: 60         # a subscribed github realm's head asked (6.17)
+  # [D] The tenant key service's AWS identity proofs (6.33): the STS
+  # regions a proof may be signed for, and optionally the endpoints it may
+  # name (default: the regions' own).
+  awsStsRegions: [us-east-1]
+  # awsStsEndpoints: [https://sts.amazonaws.com/]
   # backupDirectory: /data/backups  # owner.backup.run's exports (6.25);
   #                                  # default: backups beside the store's folder
   backupKeep: 7            # exports kept there, the oldest removed
