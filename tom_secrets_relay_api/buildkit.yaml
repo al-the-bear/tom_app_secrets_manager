@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../../../../../.tom/json-schema/buildkit/buildkit.schema.json
 # buildkit configuration of tom_secrets_relay_api
 
-project_id: SECRELAYAPI
+project_id: TSRAPI
 
 tom_reflection_generator:
   generate_for:
