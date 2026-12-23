@@ -8,7 +8,8 @@
 /// (what each does, who proposed and signed it, until when; Sign and
 /// Decline), the clients (a new client, suspend, resume, remove: applied,
 /// or proposed while the threshold needs other owners), the realms and the
-/// invitations.
+/// invitations. Below them the tenant key service of the clients this
+/// device is an admin of (protocol.md 6.33).
 library;
 
 import 'dart:async';
@@ -28,11 +29,16 @@ import '../widgets/actions.dart';
 import '../widgets/password_input.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
 import '../widgets/style.dart';
+import 'tenant_keys_section.dart';
 
 /// The Servers screen over the [TomSecretsOwnerConsole] provided above it.
 class TomSecretsOwnerView extends TomStatefulWidget {
-  /// The screen.
-  TomSecretsOwnerView({super.key});
+  /// The screen; [tenantKeys] shows the tenant key service's sections
+  /// (they need the service connection and the session above it).
+  TomSecretsOwnerView({super.key, this.tenantKeys = true});
+
+  /// Whether the tenant key service's sections are shown.
+  final bool tenantKeys;
 
   @override
   State<TomSecretsOwnerView> createState() => _OwnerViewState();
@@ -363,6 +369,7 @@ class _OwnerViewState extends TomState<TomSecretsOwnerView> {
           ],
         ),
         if (selected != null) ..._server(context, console, selected),
+        if (widget.tenantKeys) TomSecretsTenantKeysSection(),
       ],
     );
   }

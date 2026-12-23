@@ -226,7 +226,7 @@ void main() {
                 ),
                 ChangeNotifierProvider.value(value: console),
               ],
-              child: TomSecretsOwnerView(),
+              child: TomSecretsOwnerView(tenantKeys: false),
             ),
           ),
         ),

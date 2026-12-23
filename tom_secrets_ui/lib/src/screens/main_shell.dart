@@ -87,7 +87,8 @@ enum TomSecretsDestination {
   pairing,
 
   /// The tsm servers this device owns: the owner key, the proposals, the
-  /// clients, realms and invitations (protocol.md 6.26).
+  /// clients, realms and invitations (protocol.md 6.26); and the tenant
+  /// keys of the clients this device is an admin of (6.33).
   servers,
 
   /// The user's member key and the directory of members (part-sharing,

@@ -908,11 +908,12 @@ With the store on, the server also answers `POST /v1/keys`: each client's
 product that proves a workload identity the tenant trusts (protocol.md
 6.33). Tom UAM wraps a tenant's token-signing keys with it.
 
-- **What the tenant does,** with `tsm tenant-keys` as a client admin
-  device: trusts an identity (`trust uam --issuer https://uam.example.org
-  --subject tom-uam --audience tsm-key-service`, or an AWS account and
-  role), creates or lets the program import a key at
-  `<realm>/<vault>/<key>`, grants it `encrypt`, `decrypt`, `read`, and if
+- **What the tenant does,** as a client admin device, on the desktop
+  app's Servers screen (Tenant keys) or with `tsm tenant-keys`: trusts
+  an identity (`trust uam --issuer https://uam.example.org --subject
+  tom-uam --audience tsm-key-service`, or an AWS account and role),
+  creates or lets the program import a key at `<realm>/<vault>/<key>`,
+  grants it `encrypt`, `decrypt`, `read`, and if
   it chooses `rotate` and `import`, and disables (revokes), enables,
   rotates or deletes the key (`delete --yes`: its material gone, a
   tombstone kept).

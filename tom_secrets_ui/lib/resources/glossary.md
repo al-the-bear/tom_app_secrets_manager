@@ -78,3 +78,6 @@ in the OS integrations' own strings). A translation tool takes the files from
 | realm | Realm | domaine | dominio |
 | invitation | Einladung | invitation | invitación |
 | Servers (the screen) | Server | Serveurs | Servidores |
+| tenant key (of a tsm server client) | Mandantenschlüssel | clé du client | clave del cliente |
+| trusted identity (of the tenant key service) | vertrauenswürdige Identität | identité de confiance | identidad de confianza |
+| to disable a key (revoke) | deaktivieren (widerrufen) | désactiver (révoquer) | desactivar (revocar) |

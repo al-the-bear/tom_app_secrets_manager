@@ -1548,7 +1548,8 @@ refusal as `key_wrap`, `key_unwrap`, `key_status`, ..., `key_refused` with
 the principal as the client, the key and version, and the program's
 request id (`request …`), so you match it to that program's own log; each
 change you made (`key_admin_…`) with your device. You trust identities,
-grant operations, and disable, enable, rotate or delete keys with `tsm
+grant operations, and disable, enable, rotate or delete keys on the
+**Servers** screen ([Tenant keys](#tenant-keys)), or with `tsm
 tenant-keys`.
 
 The server also tells your devices of a change at once: another device's
@@ -2528,6 +2529,53 @@ For the server chosen, the screen shows:
 While the app runs it reads its servers every minute. A proposal that
 waits for your signature puts a badge on **Servers**, and when the window
 is hidden a notification says how many wait and on which servers.
+
+### Tenant keys
+
+Below the servers you own, **Tenant keys** manages the keys an account
+(a client) of a tsm server keeps there for its programs: Tom UAM wraps
+and unwraps its data keys with them, signing in with a workload identity
+the account trusts. This device must be an admin of the client (the
+device that redeemed the account's invitation is); every change is a
+request signed by this device and sent through its service. The desktop
+app only: the phone is no client admin.
+
+**The clients.** The clients your server vaults are in are listed by
+themselves. "Add a client…" adds another: the server's address, the
+client, and the server's words, computed here from its key (or from the
+key you paste, through a tunnel), which you compare with those the
+operator gave you before you tick "They are the words the server's
+operator gave me". Requests then go only to the server holding that key.
+"Forget this client here" removes one you added, on this device only.
+
+**Keys.** Each key shows its path (`<realm>/<vault>/<key>`, Tom UAM names
+a vault's default key `tenant-key`), its state, the current version and
+how many versions it has, and its grants per identity. "New key…" makes
+one (a 256-bit key the server makes and keeps sealed; it never leaves
+the server). On a key:
+
+- **Rotate** makes a new version current: wrapping uses it from now on,
+  and what older versions wrapped still unwraps;
+- **Disable (revoke)** refuses every use from the program's next request,
+  until **Enable** turns it on again; nothing is lost;
+- **Delete…** destroys its material for good: nothing it wrapped can be
+  unwrapped again. You type the key's path to confirm. A tombstone stays,
+  so a program is told the key is deleted rather than missing.
+
+**Trusted identities.** "Add an OIDC identity…" trusts tokens of an
+issuer for a subject and audience (a Kubernetes service account, a cloud
+workload identity, a CI job): the app reads the issuer's OpenID discovery
+once and says so when the issuer does not answer, names another issuer or
+has no key set. "Add an AWS identity…" trusts an account and role (a
+signed caller-identity request). Only the trust is kept, never a
+credential. Removing a trust removes its grants on every key.
+
+**Grants.** "Grants…" on a key ticks, per trusted identity, what it may
+do: Encrypt (wrap), Decrypt (unwrap), Read its state, Rotate, Import.
+An identity with nothing ticked loses its grant; the button beside a
+grant revokes it. A program is refused from its next request after a
+grant goes. Every use and every change is in the account's records
+(Clients › Audit log, "… (server vaults)").
 
 ## Sharing
 

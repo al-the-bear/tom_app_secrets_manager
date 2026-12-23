@@ -2937,6 +2937,16 @@ class TomSecretsSession extends ChangeNotifier {
       for (final k in TomSecretsPrimaryVaults(primary).list()) k.name,
   ];
 
+  /// **[D]** The locators of the vaults the primary lists, each with its
+  /// tsm server's identity key (base64; null for a vault on no tsm server):
+  /// the clients whose tenant keys this device may manage (protocol.md
+  /// 6.33).
+  List<({String locator, String? serverIdentity})> get listedVaultServers => [
+    if (_primaryFile case final primary?)
+      for (final k in TomSecretsPrimaryVaults(primary).list())
+        (locator: k.locator, serverIdentity: k.serverIdentity),
+  ];
+
   /// The `github:` repositories (`owner/name`) of the vaults the primary
   /// lists, its own excluded: where a server's control location may go
   /// (protocol.md 6.14).

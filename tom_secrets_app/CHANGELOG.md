@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.87
+
+- **[D]** Servers › Tenant keys (protocol.md 6.33): the clients on tsm
+  servers this device is an admin of (named by its server vaults, or
+  added by address with the server's words compared); per client its
+  keys (state, versions, grants per identity) created, rotated, disabled
+  ("revoked"), enabled and deleted with the path typed again; OIDC
+  identities trusted (the issuer's discovery checked once) and AWS ones,
+  removed with their grants; grants ticked per identity and key, and
+  revoked. Through the service's `serverRealm.keys`; desktop only.
+
 ## 0.1.86
 
 - **[D]** Clients › Audit log ("… (server vaults)") shows the tenant key

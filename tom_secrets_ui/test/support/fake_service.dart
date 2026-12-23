@@ -388,6 +388,119 @@ final class FakeService implements TomSecretsAdminChannel {
   /// **[D]** The enrollment requests waiting (`group.enrollments` items).
   final List<Map<String, Object?>> enrollments = [];
 
+  /// **[D]** The tenant key service (protocol.md 6.33) of each client,
+  /// by `<server>/<client>`: its keys (path → `{state, current, versions}`),
+  /// trusts (id → trust) and grants (path → principal → ops), as
+  /// `serverRealm.keys` changes them; [tenantAdmins] the clients this
+  /// device is an admin of (any other is refused as the server would).
+  final Map<String, Map<String, Map<String, Object?>>> tenants = {};
+
+  /// See [tenants].
+  final Set<String> tenantAdmins = {};
+
+  Map<String, Object?> _tenantKeys(Map<String, Object?> args) {
+    final id = '${args['server']}/${args['client']}';
+    if (!tenantAdmins.contains(id)) {
+      throw TomSecretsAdminException(
+        'denied',
+        'this device is no admin of the client',
+        details: const {'reason': 'admin'},
+      );
+    }
+    final t = tenants.putIfAbsent(
+      id,
+      () => {'keys': {}, 'trusts': {}, 'grants': {}},
+    );
+    final keys = t['keys']!;
+    final trusts = t['trusts']!;
+    final grants = t['grants']!;
+    final request = (args['request']! as Map).cast<String, Object?>();
+    final path = '${request['key']}';
+    Never invalid(String m) => throw TomSecretsAdminException(
+      'invalid_input',
+      m,
+      details: const {'reason': 'key'},
+    );
+    Map<String, Object?> key() =>
+        (keys[path] as Map<String, Object?>?) ?? invalid('no key at $path');
+    switch (request['op']) {
+      case 'key.list':
+        return {
+          'op': 'key.listed',
+          'keys': [
+            for (final MapEntry(:key, :value) in keys.entries)
+              {
+                'key': key,
+                ...(value! as Map<String, Object?>),
+                'grants': grants[key] ?? const {},
+              },
+          ],
+          'trusts': trusts.values.toList(),
+        };
+      case 'key.create':
+        if (keys.containsKey(path)) invalid('a key is at $path already');
+        keys[path] = {
+          'state': 'enabled',
+          'current': 1,
+          'versions': [
+            {
+              'version': 1,
+              'created': '2026-12-23T08:00:00Z',
+              'state': 'enabled',
+            },
+          ],
+        };
+      case 'key.disable':
+        key()['state'] = 'disabled';
+      case 'key.enable':
+        key()['state'] = 'enabled';
+      case 'key.rotate':
+        final k = key();
+        final next = (k['current']! as int) + 1;
+        k['current'] = next;
+        k['versions'] = [
+          ...(k['versions']! as List),
+          {
+            'version': next,
+            'created': '2026-12-23T09:00:00Z',
+            'state': 'enabled',
+          },
+        ];
+      case 'key.delete':
+        if (request['confirm'] != path) invalid('confirm names the path');
+        final k = key()..['state'] = 'deleted';
+        k['versions'] = [
+          for (final v in (k['versions']! as List).cast<Map>())
+            {...v, 'state': 'destroyed'},
+        ];
+      case 'key.trust.set':
+        final trust = (request['trust']! as Map).cast<String, Object?>();
+        trusts['${trust['id']}'] = trust;
+      case 'key.trust.remove':
+        if (trusts.remove(request['id']) == null) invalid('no such trust');
+        for (final g in grants.values) {
+          (g! as Map).remove(request['id']);
+        }
+      case 'key.grant.set':
+        if (!trusts.containsKey(request['principal'])) {
+          invalid('a grant names a trust');
+        }
+        ((grants[path] ??= <String, Object?>{})
+            as Map)['${request['principal']}'] = [
+          ...(request['ops']! as List),
+        ];
+      case 'key.grant.revoke':
+        final forKey = grants[path] as Map?;
+        if (forKey?.remove(request['principal']) == null) {
+          invalid('no grant of this principal');
+        }
+        if (forKey!.isEmpty) grants.remove(path);
+      default:
+        invalid('no key service operation ${request['op']}');
+    }
+    return {'op': 'key.done', 'key': path};
+  }
+
   /// **[D]** The enrollment tokens made, by group.
   final List<String> enrollTokens = [];
 
@@ -1637,6 +1750,10 @@ final class FakeService implements TomSecretsAdminChannel {
           revoked: DateTime.utc(2026, 11, 16),
         );
         return {'op': 'ok'};
+      // [D] The tenant key service (protocol.md 6.33).
+      case 'serverRealm.keys':
+        _unlocked();
+        return {'op': 'ok', 'keyService': _tenantKeys(args)};
       // [D] Server groups and enrollment (protocol.md 6.27, 6.28).
       case 'groups.list':
         _unlocked();

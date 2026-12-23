@@ -57,6 +57,7 @@ export 'src/screens/status_view.dart';
 export 'src/screens/vault_browser.dart';
 export 'src/state/approval_watch.dart';
 export 'src/state/owner_console.dart';
+export 'src/state/tenant_keys.dart';
 export 'src/state/control_location.dart';
 export 'src/state/server_token.dart';
 export 'src/state/relay_failure_text.dart';

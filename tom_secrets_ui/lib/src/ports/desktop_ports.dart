@@ -422,6 +422,7 @@ final class TomSecretsHost {
     this.askServiceAtStart = false,
     this.alertState,
     this.ownerKeychain,
+    this.oidcIssuerCheck,
   });
 
   /// A host with the service only, for tests and a host without desktop
@@ -492,6 +493,12 @@ final class TomSecretsHost {
   /// none (the phone, a test): the Servers screen then makes or imports no
   /// key.
   final Future<TomSecretStore?> Function()? ownerKeychain;
+
+  /// **[D]** Checks an OIDC issuer's discovery before the Servers screen
+  /// adds a trust of the tenant key service (protocol.md 6.33); null: over
+  /// HTTP (`tomSecretsCheckOidcIssuer`). Throws
+  /// `TomSecretsOidcIssuerRefused`.
+  final Future<void> Function(String issuer)? oidcIssuerCheck;
 
   /// Installs the service on its own, or null where the host has
   /// no install (the phone, a test).
