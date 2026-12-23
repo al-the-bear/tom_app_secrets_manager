@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.86
+
+- **[D]** Clients › Audit log ("… (server vaults)") shows the tenant key
+  service's records (protocol.md 6.33): the principal as the client, the
+  key and version, the caller's request id, a refusal's kind. Built on
+  service 0.88.0.
+
 ## 0.1.85
 
 - **[D]** The approval prompt of a program in a pod (a Kubernetes node

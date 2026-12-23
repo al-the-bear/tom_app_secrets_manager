@@ -4,7 +4,7 @@ description: >-
   application carrying pairing rendezvous, approval links and mailboxes of
   age packages between devices, seeing only ciphertext. License: BSD-3-Clause.
 publish_to: none
-version: 0.24.2
+version: 0.25.0
 repository: https://github.com/al-the-bear/tom_app_secrets_manager
 
 environment:
@@ -46,8 +46,10 @@ dependencies:
   tom_core_relay: ^0.2.0
   tom_core_relay_client: ^0.1.0
   crypto: ^3.0.6
+  # The key service's import keys (RSA-3072, protocol.md 6.33).
+  pointycastle: ^4.0.0
   # The secret store's AES-256-GCM (tom_core's AEAD).
-  tom_crypto: ^1.12.0
+  tom_crypto: ^1.14.0
   # [D] The store (protocol.md 6.16-6.18): the devices' slot keys.
   tom_pqc: ^0.1.2
   # [D] The composite identity and owner keys: the framework's server
@@ -56,7 +58,7 @@ dependencies:
   cryptography: ^2.9.0
   tom_core_storage: ^0.1.8
   tom_github_api: ^1.7.0
-  tom_secrets_client: ^0.3.0
+  tom_secrets_client: ^0.3.6
   shelf: ^1.4.2
   # [D] The backup export, a tar archive (protocol.md 6.25).
   archive: ^4.7.1
@@ -74,7 +76,7 @@ dev_dependencies:
   tom_secrets_core: ^0.6.3
   # Two real secrets services pairing their approval link through this
   # relay (the end-to-end test of the link).
-  tom_secrets_service: ^0.87.0
+  tom_secrets_service: ^0.88.0
   lints: ^6.0.0
   test: ^1.25.6
   web_socket_channel: ^3.0.0

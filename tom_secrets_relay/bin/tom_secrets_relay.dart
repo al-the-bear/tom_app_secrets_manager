@@ -19,11 +19,19 @@
 /// last backup. `backup` writes an export now (protocol.md 6.25), and
 /// `restore` puts one back into a stopped server's empty store.
 ///
+/// **[D]** `tom_secrets_relay keyharness [host=<a>] [port=<n>]
+/// [control=<n>]` starts the tenant key service's test harness instead
+/// (protocol.md 6.33, the operator guide): a throwaway server with a test
+/// tenant, key and issuer, its state printed as one JSON line, running
+/// until it is interrupted. Demo data only.
+///
 /// This file is the reflection root (`buildkit.yaml`): regenerate
 /// `tom_secrets_relay.reflection.dart` with `buildkit :reflectiongenerator`
 /// after changing a reflected type.
 library;
 
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:tom_core_server/tom_core_server.dart';
@@ -32,6 +40,10 @@ import 'package:tom_secrets_relay/tom_secrets_relay.dart';
 import 'tom_secrets_relay.reflection.dart';
 
 Future<void> main(List<String> args) async {
+  if (args.isNotEmpty && args.first == 'keyharness') {
+    await _keyHarness(args.sublist(1));
+    return;
+  }
   final health = args.isNotEmpty && args.first == 'health';
   if (health) args = args.sublist(1);
   final owner = args.isNotEmpty && tomSecretsOwnerCommands.contains(args.first);
@@ -69,4 +81,30 @@ Future<void> main(List<String> args) async {
     hardening.warnings.forEach(tomLog.warn);
   }
   await TomSecretsRelayApp.start(configuration);
+}
+
+/// The key service's test harness until SIGINT or SIGTERM.
+Future<void> _keyHarness(List<String> args) async {
+  String? value(String name) => args
+      .where((a) => a.startsWith('$name='))
+      .map((a) => a.substring(name.length + 1))
+      .lastOrNull;
+  initializeReflection();
+  tomSecretsRelayInitialize();
+  tomLog.setLogLevelByName('ERRORS');
+  final harness = await TomSecretsKeyHarness.start(
+    host: value('host') ?? '127.0.0.1',
+    port: int.parse(value('port') ?? '0'),
+    controlPort: int.parse(value('control') ?? '0'),
+  );
+  stdout.writeln(jsonEncode(harness.state));
+  final done = Completer<void>();
+  for (final signal in [ProcessSignal.sigint, ProcessSignal.sigterm]) {
+    signal.watch().listen((_) {
+      if (!done.isCompleted) done.complete();
+    });
+  }
+  await done.future;
+  await harness.stop();
+  exit(0);
 }

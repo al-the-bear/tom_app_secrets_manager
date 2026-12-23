@@ -42,6 +42,11 @@ const String tomSecretsRelayCountedPath = '/v1/';
 /// machine asks about once a minute.
 const int tomSecretsEnrollRequestsPerMinute = 12;
 
+/// **[D]** Tenant key service requests per address per minute (`POST
+/// /v1/keys`, protocol.md 6.33): a key service's callers ask a few times
+/// per tenant every 15 minutes, and several of them may share an address.
+const int tomSecretsKeyRequestsPerMinute = 600;
+
 /// One of the relay's limits that refuses without blocking: its
 /// `tom_core_server` [rule], which requests it counts ([matches]), and how
 /// its refusal reads ([message], `at most <n> <what>`) — in the store's
@@ -206,6 +211,24 @@ List<TomSecretsRelayLimit> tomSecretsRelayLimits(
         (r) => _under(r, '/v1/enroll'),
         (_) =>
             'at most $tomSecretsEnrollRequestsPerMinute enrollment requests '
+            'per address per minute',
+        store: true,
+      ),
+      // [D] The tenant key service (protocol.md 6.33): public, the
+      // principal proved per request, so counted per address.
+      TomSecretsRelayLimit(
+        TomRateLimitRule(
+          name: 'keyRequests',
+          scope: TomRateLimitScope.address,
+          limit: tomSecretsKeyRequestsPerMinute,
+          window: const Duration(minutes: 1),
+          pathPrefixes: const ['/v1/keys'],
+          anonymousOnly: false,
+          blocks: false,
+        ),
+        (r) => _under(r, '/v1/keys'),
+        (_) =>
+            'at most $tomSecretsKeyRequestsPerMinute key service requests '
             'per address per minute',
         store: true,
       ),

@@ -47,6 +47,7 @@ import 'store_audit.dart';
 import 'backup_targets.dart';
 import 'store_backup.dart';
 import 'store_database.dart';
+import 'key_service.dart';
 import 'store_enrollments.dart';
 import 'store_push.dart';
 import 'tenancy.dart';
@@ -511,6 +512,31 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
     Map<String, Object?> body, {
     required String address,
   }) => enrollments.post(body, address: address);
+
+  /// **[D]** The tenant key service (protocol.md 6.33): the clients' own
+  /// key-encryption keys, used by workload identities they trust.
+  late final TomSecretsKeyService keyService = TomSecretsKeyService(
+    secrets: secrets,
+    tenancy: tenancy,
+    serverId: server,
+    clock: _clock,
+    record: (client, realm, fields) =>
+        _realmRecord(client, realm, fields, trail: true),
+  );
+
+  /// **[D]** `POST /v1/keys` from [address]: a key service request of a
+  /// principal proving itself with [credential].
+  Future<Map<String, Object?>> keyRequest(
+    Map<String, Object?> body, {
+    required TomSecretsKeyCredential? credential,
+    String? requestId,
+    String? address,
+  }) => keyService.request(
+    body,
+    credential: credential,
+    requestIdHeader: requestId,
+    address: address,
+  );
 
   /// **[D]** `POST /v1/enroll/status`: where a request stands.
   Future<Map<String, Object?>> enrollStatus(Map<String, Object?> body) =>
@@ -1987,6 +2013,12 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
       'store.realm.adopt' => _adoptRealm(client, body),
       'store.realm.serverOnly' => _serverOnly(client, body),
       'store.realm.migrate' => _migrateRealm(client, body),
+      final String op when op.startsWith('key.') => keyService.admin(
+        client.id,
+        request.device,
+        request.keyId,
+        body,
+      ),
       _ => throw TomSecretsStoreError(
         400,
         'unsupported',

@@ -293,6 +293,7 @@ final class TomSecretsRelayState {
         'server-key',
         'e2e',
         'enroll',
+        'keys',
       }.contains(segments[1]),
       3 =>
         const {

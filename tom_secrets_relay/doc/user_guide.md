@@ -27,6 +27,7 @@ package's tests, shown as `curl -i` against `https://relay.example.org`.
 - [Logs](#logs)
 - [Upgrading](#upgrading)
 - [The store: a tsm server](#the-store-a-tsm-server)
+- [The tenant key service](#the-tenant-key-service)
 - [GitHub realms, adoption and migration](#github-realms-adoption-and-migration)
 - [Behind a firewall: the tunnel and offline admission](#behind-a-firewall-the-tunnel-and-offline-admission)
 - [Vaults in object storage](#vaults-in-object-storage)
@@ -899,6 +900,68 @@ request's signatures, the client and the realm, and limits a client to
 enrollment requests and status questions a minute. Behind a reverse
 proxy, pass `/v1/enroll` and `/v1/enroll/status` like the other `/v1`
 paths.
+
+## The tenant key service
+
+With the store on, the server also answers `POST /v1/keys`: each client's
+(tenant's) own AES-256 key-encryption keys, used by a program of another
+product that proves a workload identity the tenant trusts (protocol.md
+6.33). Tom UAM wraps a tenant's token-signing keys with it.
+
+- **What the tenant does,** with `tsm tenant-keys` as a client admin
+  device: trusts an identity (`trust uam --issuer https://uam.example.org
+  --subject tom-uam --audience tsm-key-service`, or an AWS account and
+  role), creates or lets the program import a key at
+  `<realm>/<vault>/<key>`, grants it `encrypt`, `decrypt`, `read`, and if
+  it chooses `rotate` and `import`, and disables (revokes), enables,
+  rotates or deletes the key (`delete --yes`: its material gone, a
+  tombstone kept).
+- **What the program does,** with `tom_secrets_client`'s
+  `key_service.dart`: wrap, unwrap (any version not deleted), version,
+  status, rotate, and the wrapped import of a key it generated or opened
+  from a file (pending until it confirms; discarded after an hour).
+- **What the server keeps:** the keys sealed in the store's secret store
+  (under the identity key; with `keys.kms`, a KMS wraps that), the trusts
+  (issuer, subject, audience; account, role), the grants, and per vault
+  an RSA-3072 import key. No credential of the program. Every request and
+  refusal goes into the realm's audit with the caller's request id.
+- **Its limits:** 600 requests per address and minute; answers come from
+  the store in milliseconds. Behind a reverse proxy, pass `/v1/keys` like
+  the other `/v1` paths, over TLS 1.2 or later.
+
+### The key service's test harness
+
+For another product's integration tests (Tom UAM's test stack),
+`tom_secrets_relay keyharness` starts a throwaway server in a temporary
+directory with:
+
+- a test tenant `test-tenant`, realm `keys`, vault `uam` and key
+  `tenant-key`;
+- a demo OIDC issuer the tenant trusts (subject `tom-uam`, audience
+  `tsm-key-service`), whose principal `uam` is granted `encrypt`,
+  `decrypt`, `read`, `rotate` and `import` on the key.
+
+```text
+dart run bin/tom_secrets_relay.dart keyharness port=47930 control=47931
+# prints one JSON line: service, control, keyReference, issuer, ...
+```
+
+Options `host=` (`0.0.0.0` in a container), `port=` (the service) and
+`control=` (the controls; `0` picks a free port). On the control port:
+
+| Request | What |
+| --- | --- |
+| `GET /state` | the service's address, `keyReference` (`tsm-key:http://127.0.0.1:47930/test-tenant/keys/uam/tenant-key`), the issuer, subject, audience and principal, `reachable` |
+| `POST /token` | `{"token": ...}`, an identity token of the issuer; body `{subject?, audience?, lifetimeSeconds?}` for a token the tenant does not trust |
+| `POST /control/disable`, `/control/enable` | revoke the key and enable it again (`key_disabled` meanwhile) |
+| `POST /control/delete` | delete it (`key_deleted`, a tombstone) |
+| `POST /control/rotate` | a new current version, as the tenant |
+| `POST /control/revoke-grant`, `/control/grant` | revoke the principal's grant (`not_authorized`) and give it again |
+| `POST /control/cut`, `/control/restore` | close the service's port (an unreachable service) and open it again |
+
+The harness is an open relay without TLS holding demo data; it stops on
+SIGINT or SIGTERM and removes its directory. In Dart tests,
+`TomSecretsKeyHarness.start()` runs the same in-process.
 
 ## GitHub realms, adoption and migration
 

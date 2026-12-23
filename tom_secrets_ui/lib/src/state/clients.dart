@@ -765,7 +765,11 @@ final class TomSecretsClientsApi {
             'seq': r['seq'],
             'host': r['address'] ?? '',
             'identity': {
-              if (r['device'] != null) 'exe': '${r['device']}/${r['keyId']}',
+              if (r['device'] != null)
+                'exe': '${r['device']}/${r['keyId']}'
+              // The tenant key service's caller (protocol.md 6.33).
+              else if (r['principal'] != null)
+                'exe': 'principal ${r['principal']}',
             },
             'refs': [
               if (r['vault'] != null)
@@ -779,9 +783,16 @@ final class TomSecretsClientsApi {
                       : '${v['vault']} v${v['version']}',
               for (final d in (r['removed'] as List? ?? const [])) '- $d',
               for (final d in (r['added'] as List? ?? const [])) '+ $d',
+              if (r['key'] != null)
+                r['version'] == null
+                    ? 'key ${r['key']}'
+                    : 'key ${r['key']} v${r['version']}',
+              if (r['requestId'] != null) 'request ${r['requestId']}',
             ],
             'outcome': r['reason'] == null
-                ? '${r['event']}'
+                ? (r['kind'] == null
+                      ? '${r['event']}'
+                      : '${r['event']}: ${r['kind']}')
                 : '${r['event']}: ${r['reason']}',
             'store': true,
           }),

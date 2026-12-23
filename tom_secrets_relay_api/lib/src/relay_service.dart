@@ -15,6 +15,7 @@
 /// | `PUT` / `GET /v1/store/blobs/<client>/<realm>/<blob>` | a vault's blobs |
 /// | `GET /v1/store/subscribe` | WebSocket: a device's subscription to its realm (protocol.md 6.17) |
 /// | `POST /v1/owner` | the owner's requests |
+/// | `POST /v1/keys` | the tenant key service: wrap, unwrap, version, status, rotate, import (protocol.md 6.33) |
 /// | `POST /v1/enroll`, `POST /v1/enroll/status` | a workload machine's enrollment request and its state (protocol.md 6.27) |
 /// | `GET /v1/invite/<invitation>` | WebSocket: an invitation's redemption (protocol.md 6.19) |
 /// | `GET /v1/server-key` | the identity key and the server link key's statement |
@@ -135,6 +136,19 @@ abstract class TomSecretsRelayService {
     produces: TomMimeType.json,
   )
   Future<Response> enroll(Request request);
+
+  /// **[D]** A request of the tenant key service (protocol.md 6.33):
+  /// public at this level, the principal proved by its workload identity
+  /// (`Authorization: Bearer <OIDC token>` or `TSM-AWS <proof>`) against the
+  /// tenant's trusts.
+  @TomPublicAccess()
+  @TomEndpoint(
+    methods: [TomHttpMethod.post],
+    uri: '/keys',
+    consumes: TomMimeType.octetStream,
+    produces: TomMimeType.json,
+  )
+  Future<Response> keys(Request request);
 
   /// **[D]** Where an enrollment request stands (`enroll.status`).
   @TomPublicAccess()

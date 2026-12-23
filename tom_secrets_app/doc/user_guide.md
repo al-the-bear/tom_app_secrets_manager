@@ -1542,6 +1542,15 @@ vaults)") to see them: the device as the client, the address, the vault
 and version, and what happened. The line above them says how many records
 came and when the last one did.
 
+The account's tenant key service (keys a program of another product, Tom
+UAM, uses with an identity you trust) records there too: each use and
+refusal as `key_wrap`, `key_unwrap`, `key_status`, ..., `key_refused` with
+the principal as the client, the key and version, and the program's
+request id (`request …`), so you match it to that program's own log; each
+change you made (`key_admin_…`) with your device. You trust identities,
+grant operations, and disable, enable, rotate or delete keys with `tsm
+tenant-keys`.
+
 The server also tells your devices of a change at once: another device's
 save reaches this one within a second, and a device you take off a vault's
 device list is cut off at once. A vault kept in a GitHub repository that

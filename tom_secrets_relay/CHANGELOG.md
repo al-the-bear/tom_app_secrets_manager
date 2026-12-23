@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.25.0
+
+- **[D]** The tenant key service (protocol.md 6.33): `POST /v1/keys`
+  wraps, unwraps, reads the version and status of, rotates and imports a
+  client's own AES-256 key-encryption keys for a principal proving a
+  workload identity the client trusts (an OIDC token checked against its
+  issuer's discovery and key set, or an AWS identity proof); per-key
+  grants (`encrypt`, `decrypt`, `read`, `rotate`, `import`); the client's
+  admins manage keys, trusts and grants as signed requests (`key.*`);
+  disabled, deleted and pending keys refused with their own kinds; a
+  wrapped import (CKM_RSA_AES_KEY_WRAP) through a per-vault RSA-3072
+  import key, pending until confirmed and discarded after an hour; every
+  request and refusal in the realm's audit with its request id; 600
+  requests per address and minute (`TomSecretsKeyService`).
+- **[D]** `tom_secrets_relay keyharness` and `TomSecretsKeyHarness`: a
+  throwaway server with a test tenant, key and issuer, and controls that
+  disable, enable, delete and rotate the key, revoke the grant, and cut
+  and restore the service, for other products' integration tests.
+
 ## 0.24.2
 
 - **[D]** The Helm chart 0.24.0 also runs the node service (K-A,

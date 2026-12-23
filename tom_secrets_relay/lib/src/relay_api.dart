@@ -206,6 +206,23 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
   );
 
   @override
+  Future<Response> keys(Request request) => _storeAnswer(() async {
+    final authorization = request.headers['authorization'];
+    final space = authorization?.indexOf(' ') ?? -1;
+    return _store.keyRequest(
+      await _jsonBody(request),
+      credential: authorization == null || space <= 0
+          ? null
+          : (
+              scheme: authorization.substring(0, space),
+              value: authorization.substring(space + 1).trim(),
+            ),
+      requestId: request.headers['x-request-id'],
+      address: state.addressOf(request),
+    );
+  });
+
+  @override
   Future<Response> enrollStatus(Request request) =>
       _storeAnswer(() async => _store.enrollStatus(await _jsonBody(request)));
 
