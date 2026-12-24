@@ -5,8 +5,8 @@ description: >-
   vaults as ciphertext, their realms and device lists, invitations,
   pairing and approval links.
 type: application
-version: 0.24.0
-appVersion: "0.23.0"
+version: 0.25.0
+appVersion: "0.25.1"
 home: https://enterprise-flutter.dev
 icon: https://raw.githubusercontent.com/al-the-bear/tom_app_secrets_manager/main/design/tsm-icon.svg
 sources:

@@ -46,6 +46,8 @@ const List<String> secretsCiStages = [
   'gcs',
   'compose',
   'helm',
+  'node-image',
+  'node-kind',
   'signing',
 ];
 
@@ -67,6 +69,8 @@ const Set<String> secretsCiStagesNotInAll = {
   'gcs',
   'compose',
   'helm',
+  'node-image',
+  'node-kind',
   'signing',
 };
 
@@ -289,11 +293,29 @@ const Map<String, String> secretsCiStageDescriptions = {
       'and the chart installed into a throwaway kind cluster, then '
       'test/deploy_smoke_test.dart through a port-forward; needs a running '
       'Docker, kind and kubectl',
+  'node-image':
+      'the node service\'s image for Kubernetes (not part of :all; '
+      'tool/node_image.sh): tom-secrets-node built from the checked-out '
+      'tom_secrets_service, tom_secrets_core, tom_secrets_age and tsm for '
+      'linux/amd64 and linux/arm64 (the other architecture under QEMU), '
+      'each checked (tsm and the service run, the entrypoint without a '
+      'bootstrap ends at once), then tsm doctor --image finds nothing '
+      'baked in; needs a running Docker',
+  'node-kind':
+      'the node service end to end (not part of :all; '
+      'tool/node_kind_check.sh): the image :node-image builds and a variant '
+      'with another digest loaded into a throwaway kind cluster, then '
+      'tom_secrets_service\'s test/node_kind_test.dart: this machine '
+      'approves the server group with a Kubernetes E4 policy of kind\'s '
+      'issuer, the chart\'s DaemonSet enrolls and becomes ready, a granted '
+      'pod reads a secret, another service account and another image are '
+      'refused, the pod stops on SIGTERM; needs a running Docker, kind and '
+      'kubectl',
   'all':
       'every stage above but :release, :macos-dist, :store, :deb, :mobile, '
       ':ios-store, '
       ':relay, :system, :credential, :conformance-root, :object, :gcs, '
-      ':compose and :helm, in '
+      ':compose, :helm, :node-image and :node-kind, in '
       'that '
       'order, '
       'continuing past a red',
@@ -834,6 +856,10 @@ class SecretsCiStages {
         await _composeKit(run);
       case 'helm':
         await _helmChart(run);
+      case 'node-image':
+        await _nodeImage(run);
+      case 'node-kind':
+        await _nodeKind(run);
       case 'signing':
         await _signing(run);
       default:
@@ -1163,6 +1189,77 @@ extension on SecretsCiStages {
       ], workingDirectory: workspace.buildPackageDir),
     ]);
   }
+
+  /// The node service's image (K-A), for both architectures, checked.
+  Future<void> _nodeImage(CiRun run) async {
+    const stage = 'node-image';
+    final version = _nodeImageVersion;
+    final tsmDir = p.join(workspace.clientsRoot, 'clients', 'dart', 'tsm');
+    await run.step(stage, 'image', 'node.image.log', [
+      CiCommand('bash', [
+        p.join(workspace.buildPackageDir, 'tool', 'node_image.sh'),
+        workspace.managerRoot,
+        tsmDir,
+        p.join(
+          workspace.buildPackageDir,
+          '.dart_tool',
+          'node-image',
+          'context',
+        ),
+        version,
+      ], workingDirectory: workspace.buildPackageDir),
+    ]);
+    // No key, key file, token or bundle baked into the image (protocol.md
+    // 6.27), as for the tsm server's.
+    final tsmPackage = CiPackage(
+      name: workspace.relative(tsmDir),
+      directory: tsmDir,
+      isFlutter: false,
+    );
+    final scratch = p.join(workspace.buildPackageDir, 'ztmp');
+    Directory(scratch).createSync(recursive: true);
+    final check = run.tool(tsmPackage, [
+      'run',
+      'bin/tsm.dart',
+      'doctor',
+      '--image',
+      secretsNodeImage(version),
+    ]);
+    await run.step(stage, 'image-check', 'node.image_check.log', [
+      run.tool(tsmPackage, ['pub', 'get']),
+      CiCommand(
+        check.executable,
+        check.arguments,
+        workingDirectory: check.workingDirectory,
+        environment: {...check.environment, 'TMPDIR': scratch},
+      ),
+    ]);
+  }
+
+  /// The node service in a throwaway kind cluster.
+  Future<void> _nodeKind(CiRun run) async {
+    const stage = 'node-kind';
+    await _nodeImage(run);
+    await run.step(stage, 'kind', 'node.kind.log', [
+      CiCommand('bash', [
+        p.join(workspace.buildPackageDir, 'tool', 'node_kind_check.sh'),
+        p.join(workspace.managerRoot, 'tom_secrets_service'),
+        p.join(
+          workspace.repoRoot,
+          'tom_secrets_relay',
+          'deploy',
+          'helm',
+          'tom-secrets-server',
+        ),
+        secretsNodeImage(_nodeImageVersion),
+      ], workingDirectory: workspace.buildPackageDir),
+    ]);
+  }
+
+  /// The node image's version: the secrets service's it carries.
+  String get _nodeImageVersion => secretsPubspecVersion(
+    p.join(workspace.managerRoot, 'tom_secrets_service', 'pubspec.yaml'),
+  );
 
   /// The C client a CMake project fetches (`FetchContent` of
   /// `tom_secrets_clients`, the passkey plugin's) taken from the
@@ -2130,6 +2227,15 @@ const String secretsServerImageRepository =
 /// The published name of the tsm server's image of [version].
 String secretsServerImage(String version) =>
     '$secretsServerImageRepository:$version';
+
+/// The repository the node service's image is published to (K-A).
+const String secretsNodeImageRepository =
+    'ghcr.io/al-the-bear/tom-secrets-node';
+
+/// The published name of the node service's image of [version] (the
+/// secrets service's version).
+String secretsNodeImage(String version) =>
+    '$secretsNodeImageRepository:$version';
 
 /// The image's SBOM file (SPDX JSON) beside the release's other files.
 String secretsServerSbomFile(String version) =>

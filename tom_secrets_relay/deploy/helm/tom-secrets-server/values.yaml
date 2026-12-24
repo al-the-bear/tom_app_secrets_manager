@@ -120,7 +120,9 @@ nodeService:
   enabled: false
   image:
     repository: ghcr.io/al-the-bear/tom-secrets-node
-    tag: ""          # default: the chart's appVersion
+    # The node image versions with the secrets service it carries
+    # (tom_secrets_service), not with the tsm server (appVersion).
+    tag: "0.89.0"
     digest: ""       # sha256:...; pins the image
     pullPolicy: IfNotPresent
   # The cluster's name in grants (k8s <cluster>/...); required.
@@ -151,6 +153,11 @@ nodeService:
   nodeSelector: {}
   tolerations: []
   extraEgress: []
+  # More volumes and their mounts for the service container (e.g. a vault
+  # or control location on a node's file system: a `file:` locator names
+  # the same path in the container).
+  extraVolumes: []
+  extraVolumeMounts: []
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 512Mi}

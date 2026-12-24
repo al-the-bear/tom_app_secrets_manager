@@ -156,6 +156,10 @@ Log and step names are paths relative to the folder that holds all three.
   below.
 - `:helm`: not part of `:all`: the Helm chart linted and installed into
   kind, smoke-tested, below.
+- `:node-image`: not part of `:all`: the node service's image for
+  Kubernetes, for amd64 and arm64, checked, below.
+- `:node-kind`: not part of `:all`: the node service end to end in a kind
+  cluster, below.
 - `:system`: not part of `:all`: the Linux system install and the install
   for one user checked in a container, below.
 - `:credential`: not part of `:all`: the unattended start from a sealed
@@ -981,6 +985,43 @@ user's current context stays), the image loaded, the chart installed with
 an owner key made for the run (`owner.publicKey`), and the smoke test
 through a port-forward. kind and kubectl come from the PATH. The cluster
 is deleted at the end.
+
+## The node service's image
+
+`./ci.sh :node-image` runs `tool/node_image.sh`: the build context
+assembled from the checked-out `tom_secrets_service` (with its path
+dependencies `tom_secrets_core` and `tom_secrets_age`) and `tsm`, their
+tracked files without tests and documents, beside `node/` (the
+`Dockerfile` and the entrypoint), then `tom-secrets-node:<version>-arm64`
+and `-amd64` built (the other architecture than the machine's under QEMU,
+which takes a while; the version is the service's), each checked: `tsm`
+and the service run, the entrypoint without a bootstrap or an enrollment
+ends at once saying so. The machine's architecture is tagged
+`ghcr.io/al-the-bear/tom-secrets-node:<version>`, and `tsm doctor --image`
+finds nothing baked into it.
+
+`./ci.sh :node-kind` builds it and runs `tool/node_kind_check.sh`: a
+throwaway kind cluster whose node mounts a folder of the run at the same
+path, the image and a variant with another digest loaded, then
+`tom_secrets_service`'s `test/node_kind_test.dart`: a service of this
+machine approves the server group `kind-nodes` (its control location and
+the team vault in the shared folder) with a Kubernetes E4 policy of kind's
+own issuer and key set; the chart (`server.enabled=false`,
+`nodeService.enabled`) installed from the image; the DaemonSet enrolls by
+its pod's token, is admitted by the policy and becomes ready (its
+readiness probe `tsm status --json`); a pod of a granted service account
+reads the secret through `/run/tsm/client.sock` (`TSM_NODE_SERVICE=1`), a
+pod of another account is refused (`pod`), a grant pinned to the image's
+digest serves it and refuses the variant (`image`); the DaemonSet's pod
+deleted stops within the grace period, and its replacement serves again
+without enrolling again. `TSM_NODE_KIND_KEEP=1` keeps a red run's cluster.
+
+**Publishing** is a person's step: `tool/publish_node_image.sh` builds the
+same context for amd64 and arm64 with buildx, pushes `<version>` and
+`latest` to `ghcr.io/al-the-bear/tom-secrets-node` with the token in
+`GHCR_TOKEN` and signs the pushed digest with cosign; run it after
+`:node-image` and `:node-kind` are green, then pin the digest in the chart
+(`nodeService.image.digest`).
 
 ## Configuration
 

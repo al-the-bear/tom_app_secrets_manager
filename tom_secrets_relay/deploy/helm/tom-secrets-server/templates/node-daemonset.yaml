@@ -52,7 +52,7 @@ spec:
       {{- end }}
       containers:
         - name: service
-          image: {{ if $n.image.digest }}{{ $n.image.repository }}@{{ $n.image.digest }}{{ else }}{{ $n.image.repository }}:{{ default .Chart.AppVersion $n.image.tag }}{{ end }}
+          image: {{ if $n.image.digest }}{{ $n.image.repository }}@{{ $n.image.digest }}{{ else }}{{ $n.image.repository }}:{{ required "nodeService.image.tag (the node image's version) or .digest" $n.image.tag }}{{ end }}
           imagePullPolicy: {{ $n.image.pullPolicy }}
           env:
             - {name: TSM_KUBERNETES_CLUSTER, value: {{ $n.cluster | quote }}}
@@ -108,6 +108,9 @@ spec:
             {{- if $n.kubelet.caFile }}
             - {name: kubelet-ca, mountPath: {{ dir $n.kubelet.caFile | quote }}, readOnly: true}
             {{- end }}
+            {{- with $n.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
       volumes:
         # The pods' socket: a hostPath they mount read-only.
         - name: socket
@@ -135,6 +138,9 @@ spec:
         {{- if $n.kubelet.caFile }}
         - name: kubelet-ca
           {{- toYaml $n.kubelet.caVolume | nindent 10 }}
+        {{- end }}
+        {{- with $n.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
       {{- with $n.nodeSelector }}
       nodeSelector:
