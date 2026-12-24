@@ -122,7 +122,7 @@ nodeService:
     repository: ghcr.io/al-the-bear/tom-secrets-node
     # The node image versions with the secrets service it carries
     # (tom_secrets_service), not with the tsm server (appVersion).
-    tag: "0.91.0"
+    tag: "0.92.0"
     digest: ""       # sha256:...; pins the image
     pullPolicy: IfNotPresent
   # The cluster's name in grants (k8s <cluster>/...); required.
@@ -194,7 +194,7 @@ sidecar:
   image:
     repository: ghcr.io/al-the-bear/tom-secrets-node
     # The node image: the secrets service's version, as nodeService's.
-    tag: "0.91.0"
+    tag: "0.92.0"
     digest: ""       # sha256:...; pins the image
     pullPolicy: IfNotPresent
   # The cluster's name in grants (k8s <cluster>/...); required.
@@ -230,3 +230,43 @@ sidecar:
       env: []
     # More volumes of the example pod (for sidecar.extraVolumeMounts).
     extraVolumes: []
+
+# K-D, sync into Kubernetes Secrets (protocol.md 6.29): a controller (the
+# secrets service in server mode, a member of the server group `group`,
+# enrolled by its own token) that writes the values whose entries ask for
+# it (tsm.sync.kubernetes) into Secrets of `namespaces`, labelled
+# app.kubernetes.io/managed-by: tom-secrets-manager, and removes those no
+# entry asks for any more. A production secret (outside a development
+# vault) is written only under the approvers' exception (a grant
+# "k8s-sync <cluster>/<namespace>" naming it, with an expiry).
+# WARNING: once synced, a value is protected by etcd (and its encryption
+# at rest), etcd's backups and whoever may `get secrets` in the namespace
+# or create a pod there; tsm's audit ends at the write.
+sync:
+  enabled: false
+  image:
+    repository: ghcr.io/al-the-bear/tom-secrets-node
+    tag: "0.92.0"
+    digest: ""       # sha256:...; pins the image
+    pullPolicy: IfNotPresent
+  # The cluster's name in the exceptions (k8s-sync <cluster>/...); required.
+  cluster: ""
+  # The server group it joins, for NOTES (its bundle below).
+  group: ""
+  # The group's enrollment bundle, in the release's namespace.
+  bundle:
+    existingSecret: ""
+  enrollAudience: tsm
+  # The namespaces whose Secrets it writes; a Role in each lets it get,
+  # list, create, update and delete Secrets there, nothing else.
+  namespaces: []
+  # Seconds between passes.
+  interval: 60
+  # The API server's port behind the kubernetes Service (NetworkPolicy).
+  apiServerPort: 6443
+  serviceAccountName: tsm-sync
+  extraVolumes: []
+  extraVolumeMounts: []
+  resources:
+    requests: {cpu: 20m, memory: 96Mi}
+    limits: {memory: 384Mi}

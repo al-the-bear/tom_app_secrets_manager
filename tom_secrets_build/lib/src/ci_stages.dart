@@ -315,7 +315,10 @@ const Map<String, String> secretsCiStageDescriptions = {
       'the mount (K-B); the pod stops on SIGTERM; then '
       'test/sidecar_kind_test.dart: the chart\'s sidecar example enrolls '
       'per pod and its application reads its secret, the start timed, a '
-      'member gone stale removed (K-C); needs a running Docker, kind, '
+      'member gone stale removed (K-C); then test/sync_kind_test.dart: the '
+      'chart\'s sync controller writes labelled Secrets, a production secret '
+      'only under the approvers\' exception, updated and removed (K-D); '
+      'needs a running Docker, kind, '
       'kubectl and the CSI driver\'s chart and images online',
   'all':
       'every stage above but :release, :macos-dist, :store, :deb, :mobile, '

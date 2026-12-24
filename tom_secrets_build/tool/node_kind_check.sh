@@ -12,7 +12,9 @@
 # and becomes ready, pods read and are refused (K-A), mount through the CSI
 # driver (K-B); then test/sidecar_kind_test.dart: the chart's sidecar
 # example enrolls per pod and serves its application, its start timed, a
-# member gone stale removed (K-C). The cluster and the folder
+# member gone stale removed (K-C); then test/sync_kind_test.dart: the
+# chart's sync controller writes labelled Secrets, a production secret only
+# under the approvers' exception (K-D). The cluster and the folder
 # are deleted at the end, red or green. Helm runs from its image
 # (HELM_IMAGE); kind and kubectl from the PATH. Demo data only.
 #
@@ -79,7 +81,8 @@ cd "$service" || exit 1
 TSM_NODE_KIND_IMAGE="$image" TSM_NODE_KIND_OTHER_IMAGE="$other" \
   TSM_NODE_KIND_SHARE="$share" TSM_NODE_KIND_CHART="$chart" \
   HELM_IMAGE="$helm_image" \
-  dart test test/node_kind_test.dart test/sidecar_kind_test.dart -j 1 \
+  dart test test/node_kind_test.dart test/sidecar_kind_test.dart \
+  test/sync_kind_test.dart -j 1 \
   --reporter expanded
 status=$?
 if [ "$status" -ne 0 ]; then
@@ -93,7 +96,8 @@ if [ "$status" -ne 0 ]; then
     | tail -40
   kubectl -n apps-sc logs -l app.kubernetes.io/component=sidecar-example \
     --all-containers --tail=60
-  echo "FAIL: the node service and the sidecar in kind"
+  kubectl -n tsm-sync logs -l app.kubernetes.io/component=sync --tail=60
+  echo "FAIL: the node service, the sidecar and the sync in kind"
   exit "$status"
 fi
-echo "PASS: the node service and the sidecar in kind"
+echo "PASS: the node service, the sidecar and the sync in kind"

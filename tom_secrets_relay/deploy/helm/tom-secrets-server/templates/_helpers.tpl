@@ -60,3 +60,8 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 - {name: keys, mountPath: /keys, readOnly: true}
 {{- end }}
 {{- end -}}
+
+{{/* tsm sync's --namespace arguments (K-D). */}}
+{{- define "tsm.sync.namespaceArgs" -}}
+{{- range .namespaces }} --namespace {{ . }}{{ end -}}
+{{- end -}}

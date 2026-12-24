@@ -34,3 +34,13 @@ grant of "k8s {{ .Values.sidecar.cluster }}/{{ .Release.Namespace }}/{{ .Values.
 Other charts include the named templates tsm.sidecar.initContainer,
 tsm.sidecar.volumes, tsm.sidecar.clientEnv and tsm.sidecar.clientMount.
 {{- end }}
+{{- if .Values.sync.enabled }}
+
+The sync controller {{ include "tsm.fullname" . }}-sync writes the values whose entries
+name a Secret (tsm.sync.kubernetes: <namespace>/<name>) into
+{{ join ", " .Values.sync.namespaces }}, labelled app.kubernetes.io/managed-by: tom-secrets-manager.
+A production secret needs the approvers' exception: tsm allow group:{{ .Values.sync.group }}
+"k8s-sync {{ .Values.sync.cluster }}/<namespace>" <ref> --expires 30d.
+WARNING: a synced value is protected by etcd, its backups and the namespace's
+get secrets RBAC from then on; tsm's audit ends at the write.
+{{- end }}

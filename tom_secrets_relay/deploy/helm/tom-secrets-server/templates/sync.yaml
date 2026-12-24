@@ -1,0 +1,163 @@
+{{- if .Values.sync.enabled }}
+{{- $s := .Values.sync -}}
+{{- if not $s.cluster -}}
+{{- fail "sync.cluster names the cluster in the sync exceptions (k8s-sync <cluster>/<namespace>)" -}}
+{{- end -}}
+{{- if not $s.bundle.existingSecret -}}
+{{- fail "sync.bundle.existingSecret: the server group's enrollment bundle (tsm groups bundle), key bundle.json" -}}
+{{- end -}}
+{{- if not $s.namespaces -}}
+{{- fail "sync.namespaces: the namespaces whose Secrets it writes" -}}
+{{- end -}}
+# K-D, sync into Kubernetes Secrets (protocol.md 6.29). WARNING: a synced
+# value is protected by etcd, its backups and the namespace's `get secrets`
+# RBAC from then on; tsm's audit ends at the write.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $s.serviceAccountName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sync
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tsm.fullname" . }}-sync
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sync
+spec:
+  # One writer.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "tsm.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: sync
+  template:
+    metadata:
+      labels:
+        {{- include "tsm.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: sync
+    spec:
+      # Its own token reaches the API server (the Roles below).
+      serviceAccountName: {{ $s.serviceAccountName }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: sync
+          image: {{ if $s.image.digest }}{{ $s.image.repository }}@{{ $s.image.digest }}{{ else }}{{ $s.image.repository }}:{{ required "sync.image.tag (the node image's version) or .digest" $s.image.tag }}{{ end }}
+          imagePullPolicy: {{ $s.image.pullPolicy }}
+          env:
+            - name: TSM_SYNC
+              value: {{ printf "--to kubernetes --cluster %s --interval %v%s" $s.cluster $s.interval (include "tsm.sync.namespaceArgs" $s) | quote }}
+            - {name: TSM_DATA_DIR, value: /var/lib/tsm}
+            - {name: TSM_RUNTIME_DIR, value: /run/tsm-service}
+            - {name: TSM_ENROLL_PROOF, value: kubernetes}
+            - {name: TSM_ENROLL_TOKEN_PATH, value: /var/run/secrets/tokens/tsm}
+            - {name: TSM_ENROLL_BUNDLE_FILE, value: /bundle/bundle.json}
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            exec:
+              command: [tsm, status, --ready]
+            periodSeconds: 10
+          resources:
+            {{- toYaml $s.resources | nindent 12 }}
+          volumeMounts:
+            - {name: state, mountPath: /var/lib/tsm}
+            - {name: run, mountPath: /run/tsm-service}
+            - {name: tmp, mountPath: /tmp}
+            - {name: bundle, mountPath: /bundle, readOnly: true}
+            - {name: tokens, mountPath: /var/run/secrets/tokens, readOnly: true}
+            {{- with $s.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: state
+          emptyDir: {medium: Memory}
+        - name: run
+          emptyDir: {medium: Memory}
+        - name: tmp
+          emptyDir: {medium: Memory}
+        - name: bundle
+          secret: {secretName: {{ $s.bundle.existingSecret | quote }}}
+        - name: tokens
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: tsm
+                  audience: {{ $s.enrollAudience | quote }}
+                  expirationSeconds: 600
+        {{- with $s.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+{{- range $s.namespaces }}
+---
+# Secrets of {{ . }} only: what tsm sync reads, writes and removes there.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "tsm.fullname" $ }}-sync
+  namespace: {{ . }}
+  labels:
+    {{- include "tsm.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, list, create, update, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "tsm.fullname" $ }}-sync
+  namespace: {{ . }}
+  labels:
+    {{- include "tsm.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "tsm.fullname" $ }}-sync
+subjects:
+  - kind: ServiceAccount
+    name: {{ $s.serviceAccountName }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- if .Values.networkPolicy.enabled }}
+---
+# It listens on no port; it reaches DNS, GitHub and the group's servers
+# (443) and the API server.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tsm.fullname" . }}-sync
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "tsm.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: sync
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - ports:
+        - {port: 443, protocol: TCP}
+        - {port: {{ $s.apiServerPort }}, protocol: TCP}
+{{- end }}
+{{- end }}

@@ -193,7 +193,12 @@ the driver's provider folder). For a sidecar per pod (K-C) the chart
 carries named templates (`tsm.sidecar.initContainer`,
 `tsm.sidecar.volumes`, `tsm.sidecar.clientEnv`, `tsm.sidecar.clientMount`)
 for another chart's pod template, and `sidecar.example` renders a
-Deployment built with them. Its values, a pod's spec and its limits are the
+Deployment built with them. With `sync.enabled` it runs the sync controller
+(K-D: a Deployment writing the values entries ask for into Kubernetes
+Secrets of `sync.namespaces`, a Role per namespace on Secrets alone).
+**Warning:** a synced value is then protected by etcd (encrypt Secrets at
+rest), etcd's backups and every account that may `get secrets` or create a
+pod in the namespace; tsm's audit ends at the write. Its values, a pod's spec and its limits are the
 secrets manager's Kubernetes guide
 (<https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/kubernetes.md>).
 
