@@ -1,0 +1,72 @@
+{{- if .Values.sidecar.example.enabled }}
+{{- $s := .Values.sidecar -}}
+{{- $e := $s.example -}}
+# K-C: an example of the sidecar per pod (protocol.md 6.29), built from the
+# chart's named templates. Each pod enrolls into the group sidecar.group by
+# its own token; a grant of `k8s <cluster>/<namespace>/<serviceAccount>`
+# serves it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $e.serviceAccountName }}
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sidecar-example
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $e.name }}
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sidecar-example
+spec:
+  replicas: {{ $e.replicas }}
+  selector:
+    matchLabels:
+      {{- include "tsm.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: sidecar-example
+  template:
+    metadata:
+      labels:
+        {{- include "tsm.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: sidecar-example
+    spec:
+      serviceAccountName: {{ $e.serviceAccountName }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        {{- include "tsm.sidecar.initContainer" $s | nindent 8 }}
+      containers:
+        - name: app
+          image: {{ $e.app.image }}
+          imagePullPolicy: {{ $e.app.imagePullPolicy }}
+          command:
+            {{- toYaml $e.app.command | nindent 12 }}
+          env:
+            {{- include "tsm.sidecar.clientEnv" $s | nindent 12 }}
+            {{- with $e.app.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          securityContext:
+            runAsUser: {{ $e.app.runAsUser }}
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            {{- include "tsm.sidecar.clientMount" $s | nindent 12 }}
+            - {name: app-tmp, mountPath: /tmp}
+      volumes:
+        {{- include "tsm.sidecar.volumes" $s | nindent 8 }}
+        - name: app-tmp
+          emptyDir: {}
+        {{- with $e.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+{{- end }}

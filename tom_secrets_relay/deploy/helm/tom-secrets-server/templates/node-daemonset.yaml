@@ -91,9 +91,10 @@ spec:
               # Reading other users' /proc entries and their programs.
               add: [SYS_PTRACE, DAC_READ_SEARCH, CHOWN, FOWNER]
           readinessProbe:
-            # Ready once unlocked: pods are served from then on.
+            # Ready once it serves (unlocked, its key file current): pods
+            # are served from then on.
             exec:
-              command: [/bin/sh, -c, "tsm status --json | grep -q '\"locked\": *false'"]
+              command: [tsm, status, --ready]
             periodSeconds: 10
             failureThreshold: 3
           livenessProbe:

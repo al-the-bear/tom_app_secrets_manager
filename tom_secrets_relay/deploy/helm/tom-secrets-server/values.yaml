@@ -122,7 +122,7 @@ nodeService:
     repository: ghcr.io/al-the-bear/tom-secrets-node
     # The node image versions with the secrets service it carries
     # (tom_secrets_service), not with the tsm server (appVersion).
-    tag: "0.90.0"
+    tag: "0.91.0"
     digest: ""       # sha256:...; pins the image
     pullPolicy: IfNotPresent
   # The cluster's name in grants (k8s <cluster>/...); required.
@@ -179,3 +179,54 @@ nodeService:
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 512Mi}
+
+# K-C, the sidecar per pod (protocol.md 6.29): the secrets service in
+# server mode beside an application, a member of the server group `group`
+# enrolled per pod by the pod's own service-account token (E4). The chart
+# carries named templates another chart's pod template includes, each
+# given these values (`include "tsm.sidecar.initContainer" .Values.sidecar`):
+# tsm.sidecar.initContainer (a native sidecar: an init container with
+# restartPolicy: Always, ready before the application starts),
+# tsm.sidecar.volumes, tsm.sidecar.clientEnv and tsm.sidecar.clientMount
+# (for the application's container). No mutating webhook: the pod template
+# names the sidecar itself. sidecar.example renders a Deployment using them.
+sidecar:
+  image:
+    repository: ghcr.io/al-the-bear/tom-secrets-node
+    # The node image: the secrets service's version, as nodeService's.
+    tag: "0.91.0"
+    digest: ""       # sha256:...; pins the image
+    pullPolicy: IfNotPresent
+  # The cluster's name in grants (k8s <cluster>/...); required.
+  cluster: ""
+  # The server group the pods join, for NOTES (its bundle below).
+  group: ""
+  # The group's enrollment bundle, in the application's namespace:
+  # kubectl -n <ns> create secret generic tsm-sidecar-bundle --from-file=bundle.json
+  bundle:
+    existingSecret: ""
+  # The audience of the pod's enrollment token; the policy rule expects `tsm`.
+  enrollAudience: tsm
+  # Where the application finds the socket (an emptyDir both mount).
+  socketDir: /run/tsm
+  # More mounts for the sidecar container (e.g. a `file:` vault).
+  extraVolumeMounts: []
+  resources:
+    requests: {cpu: 20m, memory: 96Mi}
+    limits: {memory: 384Mi}
+  # An example Deployment with the sidecar and an application.
+  example:
+    enabled: false
+    name: tsm-sidecar-example
+    replicas: 1
+    # Its service account (created), which the group's policy names.
+    serviceAccountName: tsm-sidecar-example
+    app:
+      image: busybox:1.36
+      imagePullPolicy: IfNotPresent
+      command: [sleep, infinity]
+      # The application runs as another user than the sidecar (root).
+      runAsUser: 1000
+      env: []
+    # More volumes of the example pod (for sidecar.extraVolumeMounts).
+    extraVolumes: []

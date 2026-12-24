@@ -25,3 +25,12 @@ the values in its parameter objects ([{ref, field?, path, mode?}]). The same
 grants decide; the values are then files in the pod's mount.
 {{- end }}
 {{- end }}
+{{- if .Values.sidecar.example.enabled }}
+
+The sidecar example {{ .Values.sidecar.example.name }} runs a native sidecar beside its
+application: each pod enrolls into {{ .Values.sidecar.group }} by its own token (the
+policy names the service account {{ .Values.sidecar.example.serviceAccountName }}), and a
+grant of "k8s {{ .Values.sidecar.cluster }}/{{ .Release.Namespace }}/{{ .Values.sidecar.example.serviceAccountName }}" serves it.
+Other charts include the named templates tsm.sidecar.initContainer,
+tsm.sidecar.volumes, tsm.sidecar.clientEnv and tsm.sidecar.clientMount.
+{{- end }}

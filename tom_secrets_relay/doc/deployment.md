@@ -189,7 +189,11 @@ on every node for the cluster's pods (`nodeService.enabled`; a DaemonSet,
 its service account with `nodes/proxy` `get`, a NetworkPolicy), alone with
 `server.enabled: false`; with `nodeService.csi.enabled` it is also the
 Secrets Store CSI driver's provider `tsm` (K-B: `tokenreviews` `create`,
-the driver's provider folder). Its values, a pod's spec and its limits are the
+the driver's provider folder). For a sidecar per pod (K-C) the chart
+carries named templates (`tsm.sidecar.initContainer`,
+`tsm.sidecar.volumes`, `tsm.sidecar.clientEnv`, `tsm.sidecar.clientMount`)
+for another chart's pod template, and `sidecar.example` renders a
+Deployment built with them. Its values, a pod's spec and its limits are the
 secrets manager's Kubernetes guide
 (<https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/kubernetes.md>).
 

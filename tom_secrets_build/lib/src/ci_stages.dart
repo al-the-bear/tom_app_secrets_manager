@@ -312,8 +312,11 @@ const Map<String, String> secretsCiStageDescriptions = {
       'refused; with the Secrets Store CSI driver installed from its chart, '
       'a granted pod mounts its value as a file, another account\'s mount '
       'is refused and the driver\'s rotation brings a changed value into '
-      'the mount (K-B); the pod stops on SIGTERM; needs a running Docker, '
-      'kind, kubectl and the CSI driver\'s chart and images online',
+      'the mount (K-B); the pod stops on SIGTERM; then '
+      'test/sidecar_kind_test.dart: the chart\'s sidecar example enrolls '
+      'per pod and its application reads its secret, the start timed, a '
+      'member gone stale removed (K-C); needs a running Docker, kind, '
+      'kubectl and the CSI driver\'s chart and images online',
   'all':
       'every stage above but :release, :macos-dist, :store, :deb, :mobile, '
       ':ios-store, '
