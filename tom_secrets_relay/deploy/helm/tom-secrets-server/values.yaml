@@ -122,7 +122,7 @@ nodeService:
     repository: ghcr.io/al-the-bear/tom-secrets-node
     # The node image versions with the secrets service it carries
     # (tom_secrets_service), not with the tsm server (appVersion).
-    tag: "0.92.0"
+    tag: "0.94.0"
     digest: ""       # sha256:...; pins the image
     pullPolicy: IfNotPresent
   # The cluster's name in grants (k8s <cluster>/...); required.
@@ -194,7 +194,7 @@ sidecar:
   image:
     repository: ghcr.io/al-the-bear/tom-secrets-node
     # The node image: the secrets service's version, as nodeService's.
-    tag: "0.92.0"
+    tag: "0.94.0"
     digest: ""       # sha256:...; pins the image
     pullPolicy: IfNotPresent
   # The cluster's name in grants (k8s <cluster>/...); required.
@@ -246,7 +246,7 @@ sync:
   enabled: false
   image:
     repository: ghcr.io/al-the-bear/tom-secrets-node
-    tag: "0.92.0"
+    tag: "0.94.0"
     digest: ""       # sha256:...; pins the image
     pullPolicy: IfNotPresent
   # The cluster's name in the exceptions (k8s-sync <cluster>/...); required.
@@ -270,3 +270,48 @@ sync:
   resources:
     requests: {cpu: 20m, memory: 96Mi}
     limits: {memory: 384Mi}
+
+# L-B, the network gateway (protocol.md 6.30): members of a server group,
+# enrolled by their pods' tokens (E4), serving functions over HTTPS; each
+# session is opened with the function's platform identity and served as its
+# grants (gateway <subject>) allow. Off by default.
+gateway:
+  enabled: false
+  image:
+    repository: ghcr.io/al-the-bear/tom-secrets-node
+    tag: "0.94.0"
+    digest: ""       # sha256:...; pins the image
+    pullPolicy: IfNotPresent
+  replicas: 1
+  # The port it listens on (and the Service's).
+  port: 8443
+  # The server group it joins, for NOTES (its bundle below).
+  group: ""
+  # The group's enrollment bundle, in the release's namespace.
+  bundle:
+    existingSecret: ""
+  enrollAudience: tsm
+  # The platform identities it takes, in the enrollment rules' form
+  # (protocol.md 6.27): {rules: [{platform, match, jwks?, proofs?}],
+  # clusters: {<issuer>: <cluster name>}}. Grants still decide what each
+  # one gets.
+  trust:
+    rules: []
+    clusters: {}
+  # A kubernetes.io/tls Secret (tls.crt, tls.key) all replicas serve;
+  # required with more than one replica. Unset: each member makes a
+  # self-signed certificate at its start (its session signs its hash).
+  tls:
+    existingSecret: ""
+  service:
+    # ClusterIP, or LoadBalancer with TCP passthrough (an internal NLB on
+    # AWS: deploy/cloud/aws).
+    type: ClusterIP
+    port: 8443
+    annotations: {}
+  # NetworkPolicy peers allowed to its port (default: any).
+  allowFrom: []
+  serviceAccountName: tsm-gateway
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
