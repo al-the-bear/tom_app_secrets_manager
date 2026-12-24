@@ -171,6 +171,8 @@ Log and step names are paths relative to the folder that holds all three.
 - `:gcs`: not part of `:all`: the tsm server's object storage with its
   Google Cloud workload identity against a GCS emulator, in a container,
   below.
+- `:localstack`: not part of `:all`: `tsm sync` into AWS Secrets Manager and
+  Parameter Store against LocalStack, in a container, below.
 
 The packages are found, never listed: every directory with a `pubspec.yaml`
 (an npm package: a `package.json` with its `package-lock.json`; a Cargo
@@ -937,6 +939,28 @@ The emulator ignores a delete's generation condition and checks no token;
 `tom_core_server`'s tests check both against a fake of the JSON API. The
 container is removed at the end. Without the variable the GCS tests are
 skipped, so `:test` passes on a machine without Docker.
+
+
+## The LocalStack check
+
+`./ci.sh :localstack` checks `tsm sync --to aws-secrets-manager` and `--to
+aws-ssm` (L-D) against LocalStack, never against a real AWS account. A
+running Docker is needed. `tool/localstack_sync_check.sh` starts a throwaway
+LocalStack container (`localstack/localstack:3.8`; `LOCALSTACK_IMAGE` names
+another) with Secrets Manager and Systems Manager on a loopback port and runs
+tsm's `test/cloud_sync_localstack_test.dart` with `TSM_LOCALSTACK_ENDPOINT`:
+the service in the test's process plans, tsm writes through tom_core's AWS
+providers with LocalStack's keys:
+
+- a production secret is refused until the approvers' `cloud-sync`
+  exception;
+- then written tagged `tom-writer: tom-secrets-manager` with its version and
+  reference, updated when the value changes, deleted when the entry stops
+  asking.
+
+The container is removed at the end. A skipped test fails the step; without
+the variable the tests are skipped, so `:test` passes on a machine without
+Docker.
 
 ## The relay image
 
