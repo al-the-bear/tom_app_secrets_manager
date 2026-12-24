@@ -83,7 +83,9 @@ void main() {
   late StoreHarness store;
   late StoreDevice admin;
 
+  var started = DateTime.now().toUtc();
   setUp(() async {
+    started = DateTime.now().toUtc();
     sts = await _FakeSts.start();
     relay = await RelayHarness.start(
       _relay,
@@ -145,14 +147,16 @@ void main() {
 
   // Two proofs signed in the same second with the same credentials are the
   // same request (Signature V4 has no nonce): each proof here is signed a
-  // second earlier than the one before, inside the five-minute window.
+  // second earlier than the one before, counted from the test's start
+  // ([started]; not from the clock, which a slow request moves on by a
+  // second), inside the five-minute window.
   var signed = 0;
 
   /// A proof signed as [role] in [account] for [serverId] (default the
   /// server's identity fingerprint), sent to the fake STS.
   String proof({String role = 'UAM', String? account, String? serverId}) =>
       TomAwsIdentityProof.create(
-        now: DateTime.now().toUtc().subtract(Duration(seconds: ++signed)),
+        now: started.subtract(Duration(seconds: ++signed)),
         credentials: TomAwsCredentials(
           accessKeyId: 'AKIADEMO$role',
           secretAccessKey: 'demo-secret-not-real',
