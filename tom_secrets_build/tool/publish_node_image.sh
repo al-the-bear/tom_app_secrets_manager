@@ -26,9 +26,11 @@
 set -eu
 
 build="$(cd "$(dirname "$0")/.." && pwd)"
-workspace="$(cd "$build/../.." && pwd)"
-manager="${TSM_MANAGER_ROOT:-$workspace/tom_ai/secrets_manager}"
-tsm="${TSM_CLIENTS_ROOT:-$workspace/tom_ai/secrets_clients}/clients/dart/tsm"
+# The two other repositories where the CI finds them (repositories.yaml,
+# the workspace layout, or side-by-side clones), unless named.
+eval "$(cd "$build" && dart run bin/repository_roots.dart)"
+manager="${TSM_MANAGER_ROOT:-$manager}"
+tsm="${TSM_CLIENTS_ROOT:-$clients}/clients/dart/tsm"
 version="$(sed -n 's/^version: *//p' "$manager/tom_secrets_service/pubspec.yaml")"
 repository="ghcr.io/al-the-bear/tom-secrets-node"
 out="$build/release/node-$version"

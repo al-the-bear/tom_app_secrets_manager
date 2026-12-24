@@ -187,7 +187,9 @@ database, MinIO or the metadata endpoint).
 **The node service** (K-A): the same chart also runs the secrets service
 on every node for the cluster's pods (`nodeService.enabled`; a DaemonSet,
 its service account with `nodes/proxy` `get`, a NetworkPolicy), alone with
-`server.enabled: false`. Its values, a pod's spec and its limits are the
+`server.enabled: false`; with `nodeService.csi.enabled` it is also the
+Secrets Store CSI driver's provider `tsm` (K-B: `tokenreviews` `create`,
+the driver's provider folder). Its values, a pod's spec and its limits are the
 secrets manager's Kubernetes guide
 (<https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/kubernetes.md>).
 

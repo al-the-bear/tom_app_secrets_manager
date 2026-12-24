@@ -309,8 +309,11 @@ const Map<String, String> secretsCiStageDescriptions = {
       'approves the server group with a Kubernetes E4 policy of kind\'s '
       'issuer, the chart\'s DaemonSet enrolls and becomes ready, a granted '
       'pod reads a secret, another service account and another image are '
-      'refused, the pod stops on SIGTERM; needs a running Docker, kind and '
-      'kubectl',
+      'refused; with the Secrets Store CSI driver installed from its chart, '
+      'a granted pod mounts its value as a file, another account\'s mount '
+      'is refused and the driver\'s rotation brings a changed value into '
+      'the mount (K-B); the pod stops on SIGTERM; needs a running Docker, '
+      'kind, kubectl and the CSI driver\'s chart and images online',
   'all':
       'every stage above but :release, :macos-dist, :store, :deb, :mobile, '
       ':ios-store, '

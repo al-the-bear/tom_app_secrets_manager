@@ -23,6 +23,11 @@ spec:
     # The node's kubelet.
     - ports:
         - {port: 10250, protocol: TCP}
+    {{- if and .Values.nodeService.csi.enabled (not .Values.nodeService.csi.issuer) }}
+    # The API server's TokenReview (K-B).
+    - ports:
+        - {port: {{ .Values.nodeService.csi.apiServerPort }}, protocol: TCP}
+    {{- end }}
     {{- with .Values.nodeService.extraEgress }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

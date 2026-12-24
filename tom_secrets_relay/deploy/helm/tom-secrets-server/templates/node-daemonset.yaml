@@ -71,6 +71,17 @@ spec:
             - {name: TSM_ENROLL_PROOF, value: kubernetes}
             - {name: TSM_ENROLL_TOKEN_PATH, value: /var/run/secrets/tokens/tsm}
             - {name: TSM_ENROLL_BUNDLE_FILE, value: /bundle/bundle.json}
+            {{- if $n.csi.enabled }}
+            # K-B: the Secrets Store CSI driver's provider `tsm`.
+            - {name: TSM_CSI_SOCKET, value: {{ printf "%s/tsm.sock" $n.csi.providersDir | quote }}}
+            - {name: TSM_CSI_AUDIENCE, value: {{ $n.csi.audience | quote }}}
+            {{- if $n.csi.issuer }}
+            - {name: TSM_CSI_ISSUER, value: {{ $n.csi.issuer | quote }}}
+            {{- else }}
+            - {name: TSM_CSI_API_TOKEN_PATH, value: /var/run/secrets/tokens/api}
+            - {name: TSM_CSI_API_CA, value: /var/run/secrets/tokens/ca.crt}
+            {{- end }}
+            {{- end }}
           securityContext:
             runAsUser: 0
             readOnlyRootFilesystem: true
@@ -95,7 +106,7 @@ spec:
               # The pods' socket goes first; the service then stops on
               # the container's SIGTERM.
               exec:
-                command: [/bin/sh, -c, "rm -f {{ $n.socketDir }}/client.sock; sleep 2"]
+                command: [/bin/sh, -c, "rm -f {{ $n.socketDir }}/client.sock{{ if $n.csi.enabled }} {{ $n.csi.providersDir }}/tsm.sock{{ end }}; sleep 2"]
           resources:
             {{- toYaml $n.resources | nindent 12 }}
           volumeMounts:
@@ -105,6 +116,9 @@ spec:
             - {name: tmp, mountPath: /tmp}
             - {name: bundle, mountPath: /bundle, readOnly: true}
             - {name: tokens, mountPath: /var/run/secrets/tokens, readOnly: true}
+            {{- if $n.csi.enabled }}
+            - {name: providers, mountPath: {{ $n.csi.providersDir | quote }}}
+            {{- end }}
             {{- if $n.kubelet.caFile }}
             - {name: kubelet-ca, mountPath: {{ dir $n.kubelet.caFile | quote }}, readOnly: true}
             {{- end }}
@@ -135,6 +149,22 @@ spec:
               - serviceAccountToken:
                   path: kubelet
                   expirationSeconds: 3600
+              {{- if and $n.csi.enabled (not $n.csi.issuer) }}
+              # The TokenReview calls (K-B): the API server's audience and
+              # the cluster's CA.
+              - serviceAccountToken:
+                  path: api
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - {key: ca.crt, path: ca.crt}
+              {{- end }}
+        {{- if $n.csi.enabled }}
+        # The driver's provider folder: the provider socket tsm.sock.
+        - name: providers
+          hostPath: {path: {{ $n.csi.providersDir | quote }}, type: DirectoryOrCreate}
+        {{- end }}
         {{- if $n.kubelet.caFile }}
         - name: kubelet-ca
           {{- toYaml $n.kubelet.caVolume | nindent 10 }}

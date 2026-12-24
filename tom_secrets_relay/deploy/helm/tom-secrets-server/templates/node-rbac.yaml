@@ -23,6 +23,12 @@ rules:
   - apiGroups: [""]
     resources: [nodes/proxy]
     verbs: [get]
+  {{- if and .Values.nodeService.csi.enabled (not .Values.nodeService.csi.issuer) }}
+  # K-B: the pods' tokens the CSI driver passes are checked by TokenReview.
+  - apiGroups: [authentication.k8s.io]
+    resources: [tokenreviews]
+    verbs: [create]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

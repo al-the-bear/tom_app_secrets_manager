@@ -17,11 +17,11 @@
 #   4. checks each: tsm and the service execute, and the entrypoint without
 #      a bootstrap or an enrollment ends at once with what is missing.
 #
-# Arguments: the tom_ai/secrets_manager folder, the tsm package folder,
+# Arguments: the secrets manager repository's folder, the tsm package folder,
 # the context folder, the version, optionally --context-only.
 set -u
 
-manager="${1:?the tom_ai/secrets_manager folder}"
+manager="${1:?the secrets manager repository folder}"
 tsm="${2:?the tsm package folder}"
 context="${3:?the context folder}"
 version="${4:?the version}"

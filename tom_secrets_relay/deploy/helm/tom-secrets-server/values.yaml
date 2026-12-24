@@ -122,7 +122,7 @@ nodeService:
     repository: ghcr.io/al-the-bear/tom-secrets-node
     # The node image versions with the secrets service it carries
     # (tom_secrets_service), not with the tsm server (appVersion).
-    tag: "0.89.0"
+    tag: "0.90.0"
     digest: ""       # sha256:...; pins the image
     pullPolicy: IfNotPresent
   # The cluster's name in grants (k8s <cluster>/...); required.
@@ -158,6 +158,24 @@ nodeService:
   # the same path in the container).
   extraVolumes: []
   extraVolumeMounts: []
+  # K-B, the Secrets Store CSI provider: the node service also serves the
+  # Secrets Store CSI driver (installed beside it, with
+  # tokenRequests: [{audience: <audience>}] and enableSecretRotation), as
+  # the provider `tsm` (a SecretProviderClass's provider: tsm).
+  csi:
+    enabled: false
+    # The driver's provider folder on the node (its providersDir).
+    providersDir: /var/run/secrets-store-csi-providers
+    # The audience of the pods' tokens the driver requests for the
+    # provider (its CSIDriver's tokenRequests).
+    audience: tsm-csi
+    # Empty: the tokens are checked by the TokenReview API (the ClusterRole
+    # below grants it). Else the cluster's service-account issuer: the
+    # tokens are checked against its key set, without API access.
+    issuer: ""
+    # The API server's port as the pods reach it (the NetworkPolicy's
+    # egress; kind and kubeadm serve 6443 behind the kubernetes Service).
+    apiServerPort: 6443
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 512Mi}

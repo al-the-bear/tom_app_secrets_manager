@@ -15,4 +15,13 @@ The node service runs on every node as the DaemonSet {{ include "tsm.fullname" .
 {{ .Values.nodeService.socketDir }}/client.sock with TSM_RUNTIME_DIR={{ .Values.nodeService.socketDir }}
 and TSM_NODE_SERVICE=1; a pod is served only once a grant names its
 service account (tsm allow group:{{ .Values.nodeService.group }} "k8s {{ .Values.nodeService.cluster }}/<namespace>/<serviceAccount>" <ref>).
+{{- if .Values.nodeService.csi.enabled }}
+
+It is also the Secrets Store CSI provider `tsm`
+({{ .Values.nodeService.csi.providersDir }}/tsm.sock). Install the Secrets Store CSI
+driver with tokenRequests: [{audience: {{ .Values.nodeService.csi.audience }}}] (and
+enableSecretRotation for rotation); a SecretProviderClass of provider tsm names
+the values in its parameter objects ([{ref, field?, path, mode?}]). The same
+grants decide; the values are then files in the pod's mount.
+{{- end }}
 {{- end }}
