@@ -537,8 +537,56 @@ fast = ["ujson"]
       expect(secretsPythonProblems(dir), [
         contains('declares licence MIT'),
         contains('no BSD-3 licence file'),
-        contains('requires requests'),
+        contains('requires requests and has no requirements.lock'),
       ]);
+    });
+
+    test('a locked project: every requirement pinned, every pinned '
+        'distribution installed with a permissive licence file', () {
+      const mit =
+          'Permission is hereby granted, free of charge, to any person '
+          'obtaining a copy of this software.';
+      final pins = secretsPythonLockPins(
+        '# a comment\n'
+        'cffi==2.1.1 \\\n    --hash=sha256:00\n'
+        'Cryptography==51.0.1 \\\n    --hash=sha256:11\n'
+        'py_cparser==3.12\n',
+      );
+      expect(pins, {
+        'cffi': '2.1.1',
+        'cryptography': '51.0.1',
+        'py-cparser': '3.12',
+      });
+      expect(
+        secretsPythonLockedProblemsOf(
+          'x',
+          ['cryptography>=48.0', 'CFFI; python_version >= "3.11"'],
+          pins,
+          {
+            'cffi': [mit],
+            'cryptography': ['dual licensed', _bsd3],
+            'py-cparser': [_bsd3],
+          },
+        ),
+        isEmpty,
+      );
+      expect(
+        secretsPythonLockedProblemsOf(
+          'x',
+          ['cryptography>=48.0', 'requests'],
+          pins,
+          {
+            'cffi': ['GNU GENERAL PUBLIC LICENSE Version 3'],
+            'cryptography': [_bsd3],
+            'py-cparser': null,
+          },
+        ),
+        [
+          contains('requires requests, which its requirements.lock does not'),
+          contains('links cffi 2.1.1, which ships no permissive licence'),
+          contains('pins py-cparser 3.12, which is not installed'),
+        ],
+      );
     });
   });
 

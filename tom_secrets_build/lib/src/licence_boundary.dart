@@ -27,7 +27,11 @@ import 'ci_workspace.dart'
     show
         secretsMavenRequirements,
         secretsPyprojectStrings,
-        secretsPythonRequirements;
+        secretsPythonLock,
+        secretsPythonLockPins,
+        secretsPythonRequirementName,
+        secretsPythonRequirements,
+        secretsPythonVenvPython;
 
 /// The one package that may depend on [secretsKdbxStore].
 const String secretsKdbxGateway = 'tom_secrets_core';
@@ -195,11 +199,12 @@ List<String> secretsBoundaryProblems(
 }
 
 /// Every problem of the Python project whose `pyproject.toml` is in
-/// [packageDir]: its declared licence (`license`, BSD-3-Clause), its licence
-/// file, and any requirement ([secretsPythonRequirements]) — a project that
-/// requires nothing has the Python standard library (PSF-2.0) as its whole
-/// closure; no check reads the closure of one that requires something.
-/// Empty when it passes.
+/// [packageDir]: its declared licence (`license`, BSD-3-Clause) and its
+/// licence file. A project that requires nothing has the Python standard
+/// library (PSF-2.0) as its whole closure; one that requires distributions
+/// ([secretsPythonRequirements]) needs its `requirements.lock`, and its
+/// closure is read from its venv as `:licences` installed it
+/// ([secretsPythonLockedProblemsOf]). Empty when it passes.
 List<String> secretsPythonProblems(String packageDir) {
   final manifest = File(p.join(packageDir, 'pyproject.toml'));
   final text = manifest.readAsStringSync();
@@ -220,11 +225,107 @@ List<String> secretsPythonProblems(String packageDir) {
     problems.add('$name has no BSD-3 licence file.');
   }
   final requirements = secretsPythonRequirements(text);
-  if (requirements.isNotEmpty) {
+  if (requirements.isEmpty) return problems;
+  final lock = File(p.join(packageDir, secretsPythonLock));
+  if (!lock.existsSync()) {
     problems.add(
-      '$name requires ${requirements.join(', ')}: no check reads a Python '
-      'closure yet.',
+      '$name requires ${requirements.join(', ')} and has no '
+      '$secretsPythonLock: the closure check reads the lock.',
     );
+    return problems;
+  }
+  final pins = secretsPythonLockPins(lock.readAsStringSync());
+  return [
+    ...problems,
+    ...secretsPythonLockedProblemsOf(
+      name,
+      requirements,
+      pins,
+      _installedLicenceTexts(packageDir, pins.keys.toList()),
+    ),
+  ];
+}
+
+/// The licence file texts of each distribution of [names] as installed in
+/// the venv of [packageDir] (null: not installed), read by its Python: the
+/// files of its `.dist-info/licenses/` and its `LICENSE*` / `COPYING*`.
+Map<String, List<String>?> _installedLicenceTexts(
+  String packageDir,
+  List<String> names,
+) {
+  final python = secretsPythonVenvPython(packageDir);
+  if (!File(python).existsSync()) {
+    return {for (final n in names) n: null};
+  }
+  const script = '''
+import importlib.metadata as m, json, sys
+out = {}
+for n in sys.argv[1:]:
+    try:
+        d = m.distribution(n)
+    except m.PackageNotFoundError:
+        out[n] = None
+        continue
+    out[n] = [str(d.locate_file(f)) for f in (d.files or [])
+              if "/licenses/" in str(f).replace("\\\\", "/")
+              or f.name.upper().startswith(("LICEN", "COPYING"))]
+print(json.dumps(out))
+''';
+  final result = Process.runSync(python, ['-c', script, ...names]);
+  if (result.exitCode != 0) return {for (final n in names) n: null};
+  final listed = (jsonDecode(result.stdout as String) as Map)
+      .cast<String, Object?>();
+  return {
+    for (final n in names)
+      n: switch (listed[n]) {
+        final List files => [
+          for (final f in files.cast<String>())
+            if (File(f).existsSync()) File(f).readAsStringSync(),
+        ],
+        _ => null,
+      },
+  };
+}
+
+/// Every problem of the locked Python project [name]: each of its
+/// [requirements] pinned in its lock ([pins], normalised names to
+/// versions), and each pinned distribution installed with a permissive
+/// licence file ([licences]: its licence file texts, null when it is not
+/// installed). Empty when it passes.
+List<String> secretsPythonLockedProblemsOf(
+  String name,
+  List<String> requirements,
+  Map<String, String> pins,
+  Map<String, List<String>?> licences,
+) {
+  final problems = <String>[];
+  for (final requirement in requirements) {
+    if (!pins.containsKey(secretsPythonRequirementName(requirement))) {
+      problems.add(
+        '$name requires $requirement, which its $secretsPythonLock does '
+        'not pin.',
+      );
+    }
+  }
+  for (final dist in pins.keys.toList()..sort()) {
+    final texts = licences[dist];
+    if (texts == null) {
+      problems.add(
+        '$name pins $dist ${pins[dist]}, which is not installed in its venv '
+        '(:licences installs the lock first).',
+      );
+      continue;
+    }
+    final permissive = texts.any((t) {
+      final family = tomClassifyLicence(t);
+      return family != null && secretsAdmittedLicences.contains(family);
+    });
+    if (!permissive) {
+      problems.add(
+        '$name links $dist ${pins[dist]}, which ships no permissive licence '
+        'file.',
+      );
+    }
   }
   return problems;
 }

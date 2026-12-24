@@ -70,11 +70,12 @@ const Set<String> secretsCiSkippedDirectories = {
 
 /// Dependency manifests of the languages other than Dart. Each one found is a
 /// closure the licence-boundary check must read, so `:licences` reports it red
-/// rather than passing it unread, except five the check reads: a Go module
+/// rather than passing it unread, except those the check reads: a Go module
 /// that requires nothing ([secretsGoModuleRequirements]), whose closure is the
-/// Go standard library alone (BSD-3), a Python project that requires nothing
-/// ([secretsPythonRequirements]), whose closure is the Python standard
-/// library alone (PSF-2.0, permissive), a Maven project whose dependencies
+/// Go standard library alone (BSD-3), or has its go.sum; a Python project
+/// that requires nothing ([secretsPythonRequirements]), whose closure is the
+/// Python standard library alone (PSF-2.0, permissive), or has its
+/// `requirements.lock` ([secretsPythonLock]); a Maven project whose dependencies
 /// are all test-scoped ([secretsMavenRequirements]), whose closure is the
 /// JDK alone (GPL-2.0 with the Classpath Exception, which binds nothing
 /// linked to it), an npm package with its
@@ -186,6 +187,38 @@ Map<String, Map<String, List<String>>> secretsPyprojectStrings(String text) {
 /// `dependencies` and every list of `[project.optional-dependencies]`. The
 /// build system's `requires` are build tools, never linked, as an npm
 /// package's dev dependencies are not.
+/// The lock of a Python project that requires distributions: pinned with
+/// hashes (`pip install --require-hashes`), beside its `pyproject.toml`.
+const String secretsPythonLock = 'requirements.lock';
+
+/// The venv a locked Python project is installed into, in its folder.
+const String secretsPythonVenv = '.venv';
+
+/// The Python of the venv in [projectDir].
+String secretsPythonVenvPython(String projectDir) => Platform.isWindows
+    ? p.join(projectDir, secretsPythonVenv, 'Scripts', 'python.exe')
+    : p.join(projectDir, secretsPythonVenv, 'bin', 'python');
+
+/// The distributions a `requirements.lock` pins (`name==version` lines),
+/// their names normalised ([secretsPythonName]) to their versions.
+Map<String, String> secretsPythonLockPins(String lock) => {
+  for (final m in RegExp(
+    r'^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s\\;]+)',
+    multiLine: true,
+  ).allMatches(lock))
+    secretsPythonName(m.group(1)!): m.group(2)!,
+};
+
+/// A distribution's name as PEP 503 compares it: lower case, runs of
+/// `-`, `_` and `.` as one `-`.
+String secretsPythonName(String name) =>
+    name.toLowerCase().replaceAll(RegExp(r'[-_.]+'), '-');
+
+/// The distribution a requirement (`cryptography>=48.0; extra`) names.
+String secretsPythonRequirementName(String requirement) => secretsPythonName(
+  RegExp(r'^[A-Za-z0-9._-]+').stringMatch(requirement.trim()) ?? requirement,
+);
+
 List<String> secretsPythonRequirements(String pyproject) {
   final strings = secretsPyprojectStrings(pyproject);
   return [
@@ -403,6 +436,7 @@ class SecretsCiWorkspace {
       if (!isStandardLibraryGoModule(manifest) &&
           !isLockedGoModule(manifest) &&
           !isStandardLibraryPythonProject(manifest) &&
+          !isLockedPythonProject(manifest) &&
           !isJdkOnlyMavenProject(manifest) &&
           !isLockedNpmManifest(manifest) &&
           !isLockedCargoManifest(manifest))
@@ -462,11 +496,13 @@ class SecretsCiWorkspace {
   ];
 
   /// The absolute directories of the Python projects that require nothing
-  /// ([isStandardLibraryPythonProject]), sorted: the stages check and test
-  /// them.
+  /// ([isStandardLibraryPythonProject]) or have their lock
+  /// ([isLockedPythonProject]), sorted: the stages check and test them (a
+  /// locked one in its venv, [secretsPythonVenvPython]).
   List<String> pythonPackageDirs() => [
     for (final manifest in foreignManifests())
-      if (isStandardLibraryPythonProject(manifest))
+      if (isStandardLibraryPythonProject(manifest) ||
+          isLockedPythonProject(manifest))
         p.normalize(p.join(workspaceRoot, p.dirname(manifest))),
   ];
 
@@ -536,6 +572,19 @@ class SecretsCiWorkspace {
       secretsPythonRequirements(
         File(p.join(workspaceRoot, manifest)).readAsStringSync(),
       ).isEmpty;
+
+  /// Whether the workspace-relative [manifest] is a `pyproject.toml` that
+  /// declares requirements and has its `requirements.lock` beside it: the
+  /// closure pinned with hashes, installed into the project's venv, whose
+  /// distributions' licence files [secretsPythonProblems] reads.
+  bool isLockedPythonProject(String manifest) =>
+      p.basename(manifest) == 'pyproject.toml' &&
+      File(
+        p.join(workspaceRoot, p.dirname(manifest), secretsPythonLock),
+      ).existsSync() &&
+      secretsPythonRequirements(
+        File(p.join(workspaceRoot, manifest)).readAsStringSync(),
+      ).isNotEmpty;
 
   /// The workspace lock every flutter-invoking session takes.
   String flutterLockPath({Map<String, String>? environment}) =>

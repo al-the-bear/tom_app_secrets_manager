@@ -56,9 +56,12 @@ void main() {
 
   // A Python project that requires nothing has the standard library
   // (PSF-2.0) as its whole closure: its own licence is checked, and that it
-  // still requires nothing.
+  // still requires nothing. A locked one's closure is read from its venv
+  // (`:licences` installed the lock): every requirement pinned, every pinned
+  // distribution with a permissive licence file.
   for (final manifest in workspace.foreignManifests()) {
-    if (workspace.isStandardLibraryPythonProject(manifest)) {
+    if (workspace.isStandardLibraryPythonProject(manifest) ||
+        workspace.isLockedPythonProject(manifest)) {
       test(manifest, () {
         expect(
           secretsPythonProblems(workspace.repositoryDir(p.dirname(manifest))),

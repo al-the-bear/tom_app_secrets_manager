@@ -92,7 +92,8 @@ const Map<String, String> secretsCiStageDescriptions = {
       'every Maven project that links only the JDK; go vet in every Go '
       'module that '
       'requires nothing or has its go.sum; compileall in every '
-      'Python package; on macOS '
+      'Python package (a locked one in its venv with its lock installed); '
+      'on macOS '
       'the AutoFill provider\'s extension target compiled (unsigned)',
   'test':
       'every package suite, strictly serial, one full log per package '
@@ -121,9 +122,10 @@ const Map<String, String> secretsCiStageDescriptions = {
       'pub get in every package, then the licence-boundary check: no '
       'copyleft licence in any closure, KDBX only through tom_secrets_core; '
       'the npm and Cargo closures from their locks; the Go modules\' '
-      'linked closures from their go.sum; Maven and Python '
-      'projects that link nothing beyond their platform; every other non-Dart manifest is '
-      'red until its closure is checked',
+      'linked closures from their go.sum; the Python projects\' closures '
+      'from their requirements.lock, installed into their venv; Maven and '
+      'Python projects that link nothing beyond their platform; every other '
+      'non-Dart manifest is red until its closure is checked',
   'conformance':
       'the client conformance suite (tom_secrets_clients/conformance): the '
       'reference table current, the coverage gate, every runner against every '
@@ -534,10 +536,21 @@ class SecretsCiStages {
         }
         for (final dir in workspace.pythonPackageDirs()) {
           final name = workspace.relative(dir);
-          // Byte-compiling every module is the syntax check; the package
-          // uses the standard library only, so there is nothing to install.
+          // Byte-compiling every module is the syntax check; a package of
+          // the standard library alone needs nothing installed, a locked
+          // one is compiled in its venv with its closure.
+          final locked = _isLockedPython(dir);
           await run.step(stage, name, 'analyze.${_pythonLogName(name)}.log', [
-            _python(['-m', 'compileall', '-q', 'src', 'tests'], dir),
+            if (locked) ..._pythonVenvInstall(dir),
+            locked
+                ? CiCommand(secretsPythonVenvPython(dir), const [
+                    '-m',
+                    'compileall',
+                    '-q',
+                    'src',
+                    'tests',
+                  ], workingDirectory: dir)
+                : _python(['-m', 'compileall', '-q', 'src', 'tests'], dir),
           ]);
         }
         if (Platform.isMacOS) {
@@ -676,12 +689,18 @@ class SecretsCiStages {
             run.skip(stage, name, '${_pythonLogName(name)}.log', 'no tests/');
             continue;
           }
+          final locked = _isLockedPython(dir);
+          const unittest = ['-m', 'unittest', 'discover', '-s', 'tests', '-v'];
           await run.step(stage, name, '${_pythonLogName(name)}.log', [
-            _python(
-              ['-m', 'unittest', 'discover', '-s', 'tests', '-v'],
-              dir,
-              environment: {'PYTHONPATH': 'src'},
-            ),
+            if (locked) ..._pythonVenvInstall(dir),
+            locked
+                ? CiCommand(
+                    secretsPythonVenvPython(dir),
+                    unittest,
+                    workingDirectory: dir,
+                    environment: const {'PYTHONPATH': 'src'},
+                  )
+                : _python(unittest, dir, environment: {'PYTHONPATH': 'src'}),
           ]);
         }
         if (Platform.isMacOS) {
@@ -739,9 +758,9 @@ class SecretsCiStages {
                 ? 'no go.sum beside it: the Go closure check needs the '
                       'module\'s checksums — run go mod tidy and commit it'
                 : p.basename(manifest) == 'pyproject.toml'
-                ? 'it declares requirements: only a Python project that '
-                      'requires nothing (the standard library its closure) '
-                      'is checked'
+                ? 'it declares requirements and has no requirements.lock: '
+                      'the Python closure check installs the lock and reads '
+                      'its distributions — pin the closure with hashes'
                 : 'no closure check reads '
                       '${secretsCiForeignManifests[p.basename(manifest)]} '
                       'manifests yet — add one to the licence-boundary check',
@@ -782,6 +801,18 @@ class SecretsCiStages {
             [
               _cargo(const ['fetch', '--locked'], dir),
             ],
+          );
+        }
+        for (final dir in workspace.pythonPackageDirs()) {
+          // The check reads the locked distributions' licence files as
+          // installed: the lock goes into the project's venv first.
+          if (!_isLockedPython(dir)) continue;
+          final name = workspace.relative(dir);
+          await run.step(
+            stage,
+            '$name pip install',
+            'licences.pip-install.${_pythonLogName(name)}.log',
+            _pythonVenvInstall(dir),
           );
         }
         for (final dir in workspace.lockedGoModuleDirs()) {
@@ -2222,6 +2253,28 @@ CiCommand _python(
   workingDirectory: dir,
   environment: environment,
 );
+
+/// Whether the Python project in [dir] has its lock (it is then checked
+/// and tested in its venv).
+bool _isLockedPython(String dir) =>
+    File(p.join(dir, secretsPythonLock)).existsSync();
+
+/// The commands that make the venv of the locked Python project in [dir]
+/// afresh and install its lock: wheels only, every hash checked.
+List<CiCommand> _pythonVenvInstall(String dir) => [
+  _python(['-m', 'venv', '--clear', secretsPythonVenv], dir),
+  CiCommand(secretsPythonVenvPython(dir), const [
+    '-m',
+    'pip',
+    'install',
+    '--quiet',
+    '--disable-pip-version-check',
+    '--require-hashes',
+    '--only-binary=:all:',
+    '-r',
+    secretsPythonLock,
+  ], workingDirectory: dir),
+];
 
 /// The class of a Java project's tests: `src/test/java/**/AllTests.java`
 /// as a class name (its tests are a plain main class), or null when it has

@@ -182,8 +182,10 @@ package: a `Cargo.toml` with its `Cargo.lock`; a Java project: a `pom.xml`
 whose dependencies are all test-scoped; a CMake project: a `CMakeLists.txt`
 declaring `project(` whose parent directory has none; a Go module:
 a `go.mod` that requires nothing, or one with its `go.sum`, whose linked
-modules' licence files `:licences` reads; a Python package: a `pyproject.toml` that
-requires nothing) up to four
+modules' licence files `:licences` reads; a Python package: a
+`pyproject.toml` that requires nothing, or one with its `requirements.lock`
+(the closure pinned with hashes), which the stages install into its `.venv`
+and whose distributions' licence files `:licences` reads) up to four
 levels below a repository root, leaving out `example/`, `test/`,
 build output, scratch, `node_modules/` and the Flutter platform folders. A
 repository that is not checked out is a red step of every stage. The build
