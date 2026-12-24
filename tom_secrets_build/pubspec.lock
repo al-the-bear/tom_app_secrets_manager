@@ -629,18 +629,18 @@ packages:
     dependency: "direct main"
     description:
       name: tom_build_base
-      sha256: "39e1e0fe95b0109caef3a40addfba73ebc5fc443b44073295fa13788843d9967"
+      sha256: "59dcd7a2c4462a516bc49e9ffad13da8045755f0426909b9b9d2d1be6203818b"
       url: "https://pub.dev"
     source: hosted
-    version: "2.76.0"
+    version: "2.77.0"
   tom_crypto:
     dependency: transitive
     description:
       name: tom_crypto
-      sha256: "42e19a75b4583e44ac055e37d5bc83280de6ce1f12d4e3d3e4d4f42f58e2303c"
+      sha256: beacae20f2d1e5b53ddd5b2b2ed9f3a949ab443fdb65ca06950217be2fafea4a
       url: "https://pub.dev"
     source: hosted
-    version: "1.14.1"
+    version: "1.15.0"
   tom_dcli:
     dependency: transitive
     description:
@@ -669,10 +669,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: "4e75e346985503e6c277a6d5faafe8faaa845fba9d2a63fc2cf303e572ad96fe"
+      sha256: fb63ae51dc98c043d83ba9c54b23d2ea49604949f2d9416d47ced6bcffedb8ad
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.7"
+    version: "0.3.8"
   tom_secrets_testkit:
     dependency: "direct dev"
     description:
