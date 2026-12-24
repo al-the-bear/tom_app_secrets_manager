@@ -89,7 +89,8 @@ const Map<String, String> secretsCiStageDescriptions = {
       'cargo clippy in every Cargo package; cmake configure and build '
       '(warnings as errors) in every CMake project; javac (lint, warnings '
       'fatal) in '
-      'every Maven project that links only the JDK; go vet in every Go '
+      'every Maven project that links only the JDK or has its '
+      'dependencies.lock (against the jars mvn fetches); go vet in every Go '
       'module that '
       'requires nothing or has its go.sum; compileall in every '
       'Python package (a locked one in its venv with its lock installed); '
@@ -123,7 +124,9 @@ const Map<String, String> secretsCiStageDescriptions = {
       'copyleft licence in any closure, KDBX only through tom_secrets_core; '
       'the npm and Cargo closures from their locks; the Go modules\' '
       'linked closures from their go.sum; the Python projects\' closures '
-      'from their requirements.lock, installed into their venv; Maven and '
+      'from their requirements.lock, installed into their venv; the Maven '
+      'projects\' jars against their dependencies.lock, fetched by mvn; '
+      'Maven and '
       'Python projects that link nothing beyond their platform; every other '
       'non-Dart manifest is red until its closure is checked',
   'conformance':
@@ -523,9 +526,17 @@ class SecretsCiStages {
         for (final dir in workspace.javaPackageDirs()) {
           final name = workspace.relative(dir);
           // javac with every lint, warnings fatal, at the release the pom
-          // names, is the analyzer.
+          // names, is the analyzer; a locked project against the jars Maven
+          // fetches for it.
+          final locked = _isLockedMaven(dir);
           await run.step(stage, name, 'analyze.${_javaLogName(name)}.log', [
-            secretsJavac(dir, const ['src/main/java'], 'classes'),
+            if (locked) _mavenFetch(dir),
+            secretsJavac(
+              dir,
+              const ['src/main/java'],
+              'classes',
+              classpath: locked ? _mavenClasspath : null,
+            ),
           ]);
         }
         for (final dir in workspace.goModuleDirs()) {
@@ -652,14 +663,21 @@ class SecretsCiStages {
             run.skip(stage, name, '${_javaLogName(name)}.log', 'no AllTests');
             continue;
           }
+          final locked = _isLockedMaven(dir);
           await run.step(stage, name, '${_javaLogName(name)}.log', [
-            secretsJavac(dir, const [
-              'src/main/java',
-              'src/test/java',
-            ], 'test-classes'),
+            if (locked) _mavenFetch(dir),
+            secretsJavac(
+              dir,
+              const ['src/main/java', 'src/test/java'],
+              'test-classes',
+              classpath: locked ? _mavenClasspath : null,
+            ),
             CiCommand('java', [
               '-cp',
-              p.join('build', 'ci', 'test-classes'),
+              [
+                p.join('build', 'ci', 'test-classes'),
+                if (locked) _mavenClasspath,
+              ].join(Platform.isWindows ? ';' : ':'),
               main,
             ], workingDirectory: dir),
           ]);
@@ -748,9 +766,9 @@ class SecretsCiStages {
                 ? 'no package-lock.json beside it: the npm closure check '
                       'reads the lock — run npm install and commit it'
                 : p.basename(manifest) == 'pom.xml'
-                ? 'it links dependencies: only a Maven project whose '
-                      'dependencies are all test-scoped (the JDK its closure) '
-                      'is checked'
+                ? 'it links dependencies and has no dependencies.lock: the '
+                      'Maven closure check reads the lock (each jar\'s '
+                      'version and SHA-256)'
                 : p.basename(manifest) == 'Cargo.toml'
                 ? 'no Cargo.lock beside it: the Cargo closure check reads '
                       'the lock — run cargo generate-lockfile and commit it'
@@ -801,6 +819,17 @@ class SecretsCiStages {
             [
               _cargo(const ['fetch', '--locked'], dir),
             ],
+          );
+        }
+        for (final dir in workspace.javaPackageDirs()) {
+          // The check reads the locked jars as Maven fetches them.
+          if (!_isLockedMaven(dir)) continue;
+          final name = workspace.relative(dir);
+          await run.step(
+            stage,
+            '$name mvn dependency:copy-dependencies',
+            'licences.mvn-fetch.${_javaLogName(name)}.log',
+            [_mavenFetch(dir)],
           );
         }
         for (final dir in workspace.pythonPackageDirs()) {
@@ -2309,7 +2338,12 @@ String secretsJavaRelease(String projectDir) {
 /// UTF-8, as the pom says (`project.build.sourceEncoding`): javac otherwise
 /// reads them in the platform's code page (Windows: cp1252), which breaks
 /// a non-ASCII character in them.
-CiCommand secretsJavac(String dir, List<String> sources, String out) {
+CiCommand secretsJavac(
+  String dir,
+  List<String> sources,
+  String out, {
+  String? classpath,
+}) {
   final files = <String>[
     for (final source in sources)
       if (Directory(p.join(dir, source)).existsSync())
@@ -2326,11 +2360,36 @@ CiCommand secretsJavac(String dir, List<String> sources, String out) {
     secretsJavaRelease(dir),
     '-Xlint:all',
     '-Werror',
+    if (classpath != null) ...['-cp', classpath],
     '-d',
     p.join('build', 'ci', out),
     ...files,
   ], workingDirectory: dir);
 }
+
+/// Whether the Maven project in [dir] has its lock (it is then compiled and
+/// tested against the jars Maven fetches for it).
+bool _isLockedMaven(String dir) =>
+    File(p.join(dir, secretsMavenLock)).existsSync();
+
+/// The classpath of a locked Maven project's jars (javac and java expand
+/// the `*` themselves).
+final String _mavenClasspath = p.join(
+  secretsMavenDepsDir.replaceAll('/', Platform.pathSeparator),
+  '*',
+);
+
+/// Maven fetches the jars a locked project links (runtime scope, checksums
+/// strict) into [secretsMavenDepsDir]; `:licences` checks them against the
+/// lock.
+CiCommand _mavenFetch(String dir) => CiCommand('mvn', const [
+  '-q',
+  '-B',
+  '-C',
+  'dependency:copy-dependencies',
+  '-DincludeScope=runtime',
+  '-DoutputDirectory=$secretsMavenDepsDir',
+], workingDirectory: dir);
 
 /// Where a CMake project is built by the stages, below the project.
 const String _cmakeBuildDir = 'build/ci';

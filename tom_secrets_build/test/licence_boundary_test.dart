@@ -73,9 +73,12 @@ void main() {
 
   // A Maven project whose dependencies are all test-scoped has the JDK as
   // its whole closure: its own licence is checked, and that it still links
-  // nothing.
+  // nothing. A locked one's jars are checked as Maven fetched them
+  // (`:licences` fetches them): the versions and hashes of its lock, a
+  // permissive licence file in each, nothing pulled in unpinned.
   for (final manifest in workspace.foreignManifests()) {
-    if (workspace.isJdkOnlyMavenProject(manifest)) {
+    if (workspace.isJdkOnlyMavenProject(manifest) ||
+        workspace.isLockedMavenProject(manifest)) {
       test(manifest, () {
         expect(
           secretsMavenProblems(workspace.repositoryDir(p.dirname(manifest))),

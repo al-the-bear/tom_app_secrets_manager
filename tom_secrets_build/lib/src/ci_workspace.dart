@@ -78,7 +78,8 @@ const Set<String> secretsCiSkippedDirectories = {
 /// `requirements.lock` ([secretsPythonLock]); a Maven project whose dependencies
 /// are all test-scoped ([secretsMavenRequirements]), whose closure is the
 /// JDK alone (GPL-2.0 with the Classpath Exception, which binds nothing
-/// linked to it), an npm package with its
+/// linked to it), or has its `dependencies.lock` ([secretsMavenLock]); an
+/// npm package with its
 /// `package-lock.json` ([secretsNpmProblems]) and a Cargo package with its
 /// `Cargo.lock` ([secretsCargoProblems]).
 const Map<String, String> secretsCiForeignManifests = {
@@ -226,6 +227,58 @@ List<String> secretsPythonRequirements(String pyproject) {
     for (final extra in (strings['project.optional-dependencies'] ?? {}).values)
       ...extra,
   ];
+}
+
+/// The lock of a Maven project that links dependencies: one line per jar,
+/// `groupId:artifactId:version sha256`, beside its `pom.xml`.
+const String secretsMavenLock = 'dependencies.lock';
+
+/// Where the stages put a locked Maven project's jars
+/// (`mvn dependency:copy-dependencies`), below the project.
+const String secretsMavenDepsDir = 'build/ci/deps';
+
+/// The jars a `dependencies.lock` pins: `groupId:artifactId` to its
+/// version and SHA-256 (lower-case hex).
+Map<String, ({String version, String sha256})> secretsMavenLockPins(
+  String lock,
+) => {
+  for (final m in RegExp(
+    r'^\s*([^\s#:]+):([^\s:]+):([^\s]+)\s+([0-9a-fA-F]{64})\s*$',
+    multiLine: true,
+  ).allMatches(lock))
+    '${m.group(1)}:${m.group(2)}': (
+      version: m.group(3)!,
+      sha256: m.group(4)!.toLowerCase(),
+    ),
+};
+
+/// The version a Maven `pom.xml` names for each dependency it links
+/// ([secretsMavenRequirements]), `groupId:artifactId` to the `<version>`
+/// as written (null when it names none).
+Map<String, String?> secretsMavenDependencyVersions(String pom) {
+  final linked = pom
+      .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '')
+      .replaceAll(
+        RegExp(
+          r'<dependencyManagement>.*?</dependencyManagement>',
+          dotAll: true,
+        ),
+        '',
+      )
+      .replaceAll(RegExp(r'<build>.*?</build>', dotAll: true), '');
+  String? element(String block, String name) => RegExp(
+    '<$name>\\s*(.*?)\\s*</$name>',
+    dotAll: true,
+  ).firstMatch(block)?.group(1);
+  return {
+    for (final m in RegExp(
+      r'<dependency>(.*?)</dependency>',
+      dotAll: true,
+    ).allMatches(linked))
+      if (element(m.group(1)!, 'scope') != 'test')
+        '${element(m.group(1)!, 'groupId')}:${element(m.group(1)!, 'artifactId')}':
+            element(m.group(1)!, 'version'),
+  };
 }
 
 /// The dependencies a Maven `pom.xml` links: every `<dependency>` outside
@@ -438,6 +491,7 @@ class SecretsCiWorkspace {
           !isStandardLibraryPythonProject(manifest) &&
           !isLockedPythonProject(manifest) &&
           !isJdkOnlyMavenProject(manifest) &&
+          !isLockedMavenProject(manifest) &&
           !isLockedNpmManifest(manifest) &&
           !isLockedCargoManifest(manifest))
         manifest,
@@ -491,7 +545,7 @@ class SecretsCiWorkspace {
   /// ([isJdkOnlyMavenProject]), sorted: the stages compile and test them.
   List<String> javaPackageDirs() => [
     for (final manifest in foreignManifests())
-      if (isJdkOnlyMavenProject(manifest))
+      if (isJdkOnlyMavenProject(manifest) || isLockedMavenProject(manifest))
         p.normalize(p.join(workspaceRoot, p.dirname(manifest))),
   ];
 
@@ -572,6 +626,19 @@ class SecretsCiWorkspace {
       secretsPythonRequirements(
         File(p.join(workspaceRoot, manifest)).readAsStringSync(),
       ).isEmpty;
+
+  /// Whether the workspace-relative [manifest] is a `pom.xml` that links
+  /// dependencies ([secretsMavenRequirements]) and has its
+  /// `dependencies.lock` beside it (each linked jar's version and SHA-256),
+  /// whose jars [secretsMavenProblems] checks as Maven fetched them.
+  bool isLockedMavenProject(String manifest) =>
+      p.basename(manifest) == 'pom.xml' &&
+      File(
+        p.join(workspaceRoot, p.dirname(manifest), secretsMavenLock),
+      ).existsSync() &&
+      secretsMavenRequirements(
+        File(p.join(workspaceRoot, manifest)).readAsStringSync(),
+      ).isNotEmpty;
 
   /// Whether the workspace-relative [manifest] is a `pyproject.toml` that
   /// declares requirements and has its `requirements.lock` beside it: the

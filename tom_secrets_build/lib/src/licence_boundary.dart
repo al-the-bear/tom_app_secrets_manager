@@ -23,8 +23,15 @@ import 'package:path/path.dart' as p;
 import 'package:tom_test_support/licence_audit.dart';
 import 'package:yaml/yaml.dart';
 
+import 'package:archive/archive.dart' show ZipDecoder;
+import 'package:crypto/crypto.dart' as crypto;
+
 import 'ci_workspace.dart'
     show
+        secretsMavenDependencyVersions,
+        secretsMavenDepsDir,
+        secretsMavenLock,
+        secretsMavenLockPins,
         secretsMavenRequirements,
         secretsPyprojectStrings,
         secretsPythonLock,
@@ -590,9 +597,11 @@ List<String> secretsGoProblemsOf(
 
 /// Every problem of the Maven project whose `pom.xml` is in [packageDir]:
 /// its one declared licence (`<licenses><license><name>`, BSD-3-Clause), its
-/// licence file, and any dependency it links ([secretsMavenRequirements]) —
-/// a project that links none has the JDK as its whole closure; no check
-/// reads a Maven closure yet. Empty when it passes.
+/// licence file. A project that links no dependency
+/// ([secretsMavenRequirements]) has the JDK as its whole closure; one that
+/// links some needs its `dependencies.lock`, and its jars are checked as
+/// Maven fetched them into [secretsMavenDepsDir]
+/// ([secretsMavenLockedProblemsOf]). Empty when it passes.
 List<String> secretsMavenProblems(String packageDir) {
   final pom = File(p.join(packageDir, 'pom.xml')).readAsStringSync();
   final name =
@@ -616,11 +625,126 @@ List<String> secretsMavenProblems(String packageDir) {
     problems.add('$name has no BSD-3 licence file.');
   }
   final requirements = secretsMavenRequirements(pom);
-  if (requirements.isNotEmpty) {
+  if (requirements.isEmpty) return problems;
+  final lock = File(p.join(packageDir, secretsMavenLock));
+  if (!lock.existsSync()) {
     problems.add(
-      '$name links ${requirements.join(', ')}: no check reads a Maven '
-      'closure yet.',
+      '$name links ${requirements.join(', ')} and has no $secretsMavenLock: '
+      'the Maven closure check reads the lock.',
     );
+    return problems;
+  }
+  final pins = secretsMavenLockPins(lock.readAsStringSync());
+  final deps = Directory(p.join(packageDir, secretsMavenDepsDir));
+  return [
+    ...problems,
+    ...secretsMavenLockedProblemsOf(
+      name,
+      secretsMavenDependencyVersions(pom),
+      pins,
+      {
+        for (final MapEntry(key: coordinate, value: pin) in pins.entries)
+          coordinate: _jarFacts(
+            File(
+              p.join(
+                deps.path,
+                '${coordinate.split(':').last}-${pin.version}.jar',
+              ),
+            ),
+          ),
+      },
+      fetched: deps.existsSync()
+          ? [
+              for (final f in deps.listSync())
+                if (f is File && f.path.endsWith('.jar')) p.basename(f.path),
+            ]
+          : const [],
+    ),
+  ];
+}
+
+/// A jar's SHA-256 and the texts of its licence files (`META-INF/LICENSE*`,
+/// `LICENSE*`, `COPYING*`), or null when it is not there.
+({String sha256, List<String> licences})? _jarFacts(File jar) {
+  if (!jar.existsSync()) return null;
+  final bytes = jar.readAsBytesSync();
+  final texts = <String>[];
+  for (final entry in ZipDecoder().decodeBytes(bytes)) {
+    if (!entry.isFile) continue;
+    final base = p.posix.basename(entry.name).toUpperCase();
+    final dir = p.posix.dirname(entry.name).toUpperCase();
+    if ((dir == 'META-INF' || dir == '.') &&
+        (base.startsWith('LICEN') || base.startsWith('COPYING'))) {
+      texts.add(utf8.decode(entry.content, allowMalformed: true));
+    }
+  }
+  return (sha256: crypto.sha256.convert(bytes).toString(), licences: texts);
+}
+
+/// Every problem of the locked Maven project [name]: each dependency its
+/// pom links ([versions], `groupId:artifactId` to the version written)
+/// pinned in its lock ([pins]) at that exact version, and each pinned jar
+/// fetched ([jars]: null when it is not in `build/ci/deps`) with the
+/// SHA-256 the lock names and a permissive licence file inside; a jar
+/// fetched that the lock does not pin ([fetched], the file names) is a
+/// dependency it pulled in unpinned. Empty when it passes.
+List<String> secretsMavenLockedProblemsOf(
+  String name,
+  Map<String, String?> versions,
+  Map<String, ({String version, String sha256})> pins,
+  Map<String, ({String sha256, List<String> licences})?> jars, {
+  List<String> fetched = const [],
+}) {
+  final problems = <String>[];
+  for (final MapEntry(key: coordinate, value: version) in versions.entries) {
+    final pin = pins[coordinate];
+    if (pin == null) {
+      problems.add(
+        '$name links $coordinate, which its $secretsMavenLock does not pin.',
+      );
+    } else if (version != pin.version) {
+      problems.add(
+        '$name links $coordinate ${version ?? '(no version)'}, but its '
+        '$secretsMavenLock pins ${pin.version}.',
+      );
+    }
+  }
+  final expected = <String>{};
+  for (final coordinate in pins.keys.toList()..sort()) {
+    final pin = pins[coordinate]!;
+    final jarName = '${coordinate.split(':').last}-${pin.version}.jar';
+    expected.add(jarName);
+    final jar = jars[coordinate];
+    if (jar == null) {
+      problems.add(
+        '$name pins $coordinate ${pin.version}, which is not fetched '
+        '($secretsMavenDepsDir; :licences fetches it first).',
+      );
+      continue;
+    }
+    if (jar.sha256 != pin.sha256) {
+      problems.add(
+        '$name fetched $jarName with SHA-256 ${jar.sha256}, not the '
+        '${pin.sha256} its $secretsMavenLock pins.',
+      );
+    }
+    final permissive = jar.licences.any((t) {
+      final family = tomClassifyLicence(t);
+      return family != null && secretsAdmittedLicences.contains(family);
+    });
+    if (!permissive) {
+      problems.add(
+        '$name links $coordinate ${pin.version}, which ships no permissive '
+        'licence file.',
+      );
+    }
+  }
+  for (final jar in fetched.toList()..sort()) {
+    if (!expected.contains(jar)) {
+      problems.add(
+        '$name pulls in $jar, which its $secretsMavenLock does not pin.',
+      );
+    }
   }
   return problems;
 }

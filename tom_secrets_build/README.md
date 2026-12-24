@@ -179,7 +179,10 @@ Log and step names are paths relative to the folder that holds all three.
 The packages are found, never listed: every directory with a `pubspec.yaml`
 (an npm package: a `package.json` with its `package-lock.json`; a Cargo
 package: a `Cargo.toml` with its `Cargo.lock`; a Java project: a `pom.xml`
-whose dependencies are all test-scoped; a CMake project: a `CMakeLists.txt`
+whose dependencies are all test-scoped, or one with its `dependencies.lock`
+(each jar's version and SHA-256), compiled and tested against the jars `mvn`
+fetches into `build/ci/deps`, which `:licences` checks against the lock; a
+CMake project: a `CMakeLists.txt`
 declaring `project(` whose parent directory has none; a Go module:
 a `go.mod` that requires nothing, or one with its `go.sum`, whose linked
 modules' licence files `:licences` reads; a Python package: a
