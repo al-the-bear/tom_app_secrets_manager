@@ -395,11 +395,13 @@ class SecretsCiWorkspace {
 
   /// The [foreignManifests] whose closure no check reads: all but the Go
   /// modules and Python projects that require nothing beyond the standard
-  /// library and the npm and Cargo packages with a lock
-  /// ([isLockedNpmManifest], [isLockedCargoManifest]).
+  /// library, the Go modules with their go.sum ([isLockedGoModule]) and the
+  /// npm and Cargo packages with a lock ([isLockedNpmManifest],
+  /// [isLockedCargoManifest]).
   List<String> uncheckedForeignManifests() => [
     for (final manifest in foreignManifests())
       if (!isStandardLibraryGoModule(manifest) &&
+          !isLockedGoModule(manifest) &&
           !isStandardLibraryPythonProject(manifest) &&
           !isJdkOnlyMavenProject(manifest) &&
           !isLockedNpmManifest(manifest) &&
@@ -435,10 +437,19 @@ class SecretsCiWorkspace {
   }
 
   /// The absolute directories of the Go modules that require nothing
-  /// ([isStandardLibraryGoModule]), sorted: the stages vet and test them.
+  /// ([isStandardLibraryGoModule]) or have their go.sum
+  /// ([isLockedGoModule]), sorted: the stages vet and test them.
   List<String> goModuleDirs() => [
     for (final manifest in foreignManifests())
-      if (isStandardLibraryGoModule(manifest))
+      if (isStandardLibraryGoModule(manifest) || isLockedGoModule(manifest))
+        p.normalize(p.join(workspaceRoot, p.dirname(manifest))),
+  ];
+
+  /// The absolute directories of the Go modules with their go.sum
+  /// ([isLockedGoModule]), sorted: the licence check reads their closure.
+  List<String> lockedGoModuleDirs() => [
+    for (final manifest in foreignManifests())
+      if (isLockedGoModule(manifest))
         p.normalize(p.join(workspaceRoot, p.dirname(manifest))),
   ];
 
@@ -499,6 +510,16 @@ class SecretsCiWorkspace {
       secretsGoModuleRequirements(
         File(p.join(workspaceRoot, manifest)).readAsStringSync(),
       ).isEmpty;
+
+  /// Whether the workspace-relative [manifest] is a `go.mod` that requires
+  /// modules and has its `go.sum` beside it, whose linked closure
+  /// [secretsGoProblems] reads.
+  bool isLockedGoModule(String manifest) =>
+      p.basename(manifest) == 'go.mod' &&
+      File(p.join(workspaceRoot, p.dirname(manifest), 'go.sum')).existsSync() &&
+      secretsGoModuleRequirements(
+        File(p.join(workspaceRoot, manifest)).readAsStringSync(),
+      ).isNotEmpty;
 
   /// Whether the workspace-relative [manifest] is a `pom.xml` whose
   /// dependencies are all test-scoped ([secretsMavenRequirements]).

@@ -416,6 +416,77 @@ List<String> secretsCargoProblemsOf(Map<Object?, Object?> metadata) {
   return problems;
 }
 
+/// Every problem of the Go module in [moduleDir] that requires other
+/// modules (its `go.sum` beside it): what [secretsGoProblemsOf] finds in the
+/// modules its packages link — `go list -deps` of its non-test packages, so
+/// a module only its tests use is not linked (`:licences` downloaded them
+/// with `go mod download`).
+List<String> secretsGoProblems(String moduleDir) {
+  final result = Process.runSync(
+    'go',
+    [
+      'list',
+      '-deps',
+      '-f',
+      '{{with .Module}}{{.Path}}\t{{.Version}}\t{{.Dir}}\t{{.Main}}{{end}}',
+      './...',
+    ],
+    workingDirectory: moduleDir,
+    environment: {'GOFLAGS': '-mod=readonly'},
+    runInShell: Platform.isWindows,
+  );
+  if (result.exitCode != 0) {
+    return ['$moduleDir: go list failed: ${result.stderr}'];
+  }
+  final modules = <String, ({String version, String dir, bool main})>{};
+  for (final line in (result.stdout as String).split('\n')) {
+    final parts = line.trim().split('\t');
+    if (parts.length != 4) continue;
+    modules[parts[0]] = (
+      version: parts[1],
+      dir: parts[2],
+      main: parts[3] == 'true',
+    );
+  }
+  return secretsGoProblemsOf(moduleDir, modules);
+}
+
+/// Every problem of a Go module at [moduleDir] linking [modules] (path →
+/// version, the directory its source is in, whether it is the main
+/// module): the main module ships a BSD-3 licence file, and every other
+/// module a permissive one (Go modules declare no licence: the file's terms
+/// decide). Empty when it passes.
+List<String> secretsGoProblemsOf(
+  String moduleDir,
+  Map<String, ({String version, String dir, bool main})> modules,
+) {
+  final problems = <String>[];
+  final own = secretsCargoLicenceFiles(Directory(moduleDir));
+  if (!own.any(
+    (f) => tomClassifyLicence(f.readAsStringSync()) == TomLicence.bsd3,
+  )) {
+    problems.add('$moduleDir has no BSD-3 licence file.');
+  }
+  for (final path in modules.keys.toList()..sort()) {
+    final module = modules[path]!;
+    if (module.main) continue;
+    final files = module.dir.isEmpty
+        ? const <File>[]
+        : secretsCargoLicenceFiles(Directory(module.dir));
+    final permissive = files.any((f) {
+      final family = tomClassifyLicence(f.readAsStringSync());
+      return family != null && secretsAdmittedLicences.contains(family);
+    });
+    if (!permissive) {
+      problems.add(
+        '$moduleDir links $path ${module.version}, which ships no permissive '
+        'licence file.',
+      );
+    }
+  }
+  return problems;
+}
+
 /// Every problem of the Maven project whose `pom.xml` is in [packageDir]:
 /// its one declared licence (`<licenses><license><name>`, BSD-3-Clause), its
 /// licence file, and any dependency it links ([secretsMavenRequirements]) —

@@ -173,13 +173,16 @@ Log and step names are paths relative to the folder that holds all three.
   below.
 - `:localstack`: not part of `:all`: `tsm sync` into AWS Secrets Manager and
   Parameter Store against LocalStack, in a container, below.
+- `:lambda`: not part of `:all`: the Lambda extension in the AWS Lambda
+  Runtime Interface Emulator, with its cold start measured, below.
 
 The packages are found, never listed: every directory with a `pubspec.yaml`
 (an npm package: a `package.json` with its `package-lock.json`; a Cargo
 package: a `Cargo.toml` with its `Cargo.lock`; a Java project: a `pom.xml`
 whose dependencies are all test-scoped; a CMake project: a `CMakeLists.txt`
 declaring `project(` whose parent directory has none; a Go module:
-a `go.mod` that requires nothing; a Python package: a `pyproject.toml` that
+a `go.mod` that requires nothing, or one with its `go.sum`, whose linked
+modules' licence files `:licences` reads; a Python package: a `pyproject.toml` that
 requires nothing) up to four
 levels below a repository root, leaving out `example/`, `test/`,
 build output, scratch, `node_modules/` and the Flutter platform folders. A
@@ -940,6 +943,21 @@ The emulator ignores a delete's generation condition and checks no token;
 container is removed at the end. Without the variable the GCS tests are
 skipped, so `:test` passes on a machine without Docker.
 
+## The Lambda emulator check
+
+`./ci.sh :lambda` runs `tsm-lambda-extension`
+(`tom_secrets_clients/clients/go/serverless`) in the AWS Lambda Runtime
+Interface Emulator, never in a real AWS account. A running Docker is needed.
+The test (`internal/extension/rie_test.go`, `TSM_LAMBDA_RIE=1`) builds the
+extension and a test function static for Linux, puts them into an image
+from `public.ecr.aws/lambda/provided:al2023` with a sealed bundle, and
+starts a fake gateway and a fake AWS KMS on this machine, which the
+container reaches as `host.docker.internal`. For each source, the gateway
+and the bundle, it starts fresh containers (`TSM_LAMBDA_RIE_RUNS` cold
+starts, default 3): the function reads a value through the extension, the
+logs never show it, and the test logs the median and range of the time from
+the extension's start until it holds the values. The images and containers
+are removed at the end.
 
 ## The LocalStack check
 

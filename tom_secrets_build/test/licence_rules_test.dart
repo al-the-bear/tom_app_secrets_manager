@@ -415,6 +415,61 @@ void main() {
     });
   });
 
+  group('secretsGoProblemsOf', () {
+    late Directory root;
+    setUp(() => root = secretsScratchDir('go'));
+    const mit =
+        'Permission is hereby granted, free of charge, to any person '
+        'obtaining a copy of this software.';
+
+    ({String version, String dir, bool main}) module(
+      String name, {
+      Map<String, String> files = const {},
+      bool main = false,
+    }) {
+      for (final MapEntry(key: file, value: text) in files.entries) {
+        secretsWriteFile(root, '$name/$file', text);
+      }
+      Directory(p.join(root.path, name)).createSync(recursive: true);
+      return (version: 'v1.0.0', dir: p.join(root.path, name), main: main);
+    }
+
+    test('a BSD-3 module linking permissive modules passes', () {
+      final own = module('serverless', files: {'LICENSE': _bsd3}, main: true);
+      expect(
+        secretsGoProblemsOf(own.dir, {
+          'example.org/serverless': own,
+          'github.com/cloudflare/circl': module(
+            'circl',
+            files: {'LICENSE': _bsd3},
+          ),
+          'golang.org/x/sys': module('sys', files: {'LICENSE.md': mit}),
+        }),
+        isEmpty,
+      );
+    });
+
+    test('its own licence not BSD-3, a linked module without a permissive '
+        'licence file: refused', () {
+      final own = module('serverless', files: {'LICENSE': mit}, main: true);
+      expect(
+        secretsGoProblemsOf(own.dir, {
+          'example.org/serverless': own,
+          'example.org/gpl': module(
+            'gpl',
+            files: {'COPYING': 'GNU GENERAL PUBLIC LICENSE\nVersion 3'},
+          ),
+          'example.org/bare': module('bare'),
+        }),
+        [
+          contains('no BSD-3 licence file'),
+          contains('links example.org/bare v1.0.0, which ships no permissive'),
+          contains('links example.org/gpl v1.0.0, which ships no permissive'),
+        ],
+      );
+    });
+  });
+
   group('secretsPythonRequirements', () {
     test('reads dependencies over lines and the optional ones; not the '
         'build system', () {

@@ -96,6 +96,20 @@ void main() {
     }
   }
 
+  // A Go module with its go.sum: its own licence and, for every module its
+  // packages link (not its tests'), a permissive licence file
+  // (`:licences` downloaded them).
+  for (final manifest in workspace.foreignManifests()) {
+    if (workspace.isLockedGoModule(manifest)) {
+      test(manifest, () {
+        expect(
+          secretsGoProblems(workspace.repositoryDir(p.dirname(manifest))),
+          isEmpty,
+        );
+      });
+    }
+  }
+
   // An npm package with its lock: its own licence and the licences of its
   // closure (the lock's packages but the dev ones), as installed by npm ci.
   for (final manifest in workspace.foreignManifests()) {

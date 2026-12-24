@@ -47,6 +47,7 @@ void main() {
       expect(resolve(['localstack']), [
         'localstack',
       ], reason: 'only when named');
+      expect(resolve(['lambda']), ['lambda'], reason: 'only when named');
       expect(resolve(['compose']), ['compose'], reason: 'only when named');
       expect(resolve(['helm']), ['helm'], reason: 'only when named');
       expect(resolve(['licences', 'analyze', 'licences']), [
