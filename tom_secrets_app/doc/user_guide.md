@@ -1438,7 +1438,11 @@ ID or another valid code signature, not one signed ad hoc; on Windows a
 valid Authenticode signature whose chain Windows trusts), the prompt
 also offers **"Any build signed by `<team>`"**: the grant then holds for
 every build that signer signs, the signature checked by the service at
-each request, and a build signed by anyone else asks again.
+each request, and a build signed by anyone else asks again. For a program
+in a Kubernetes pod whose image the node service found signed with
+Sigstore, it offers **"Any image signed by `<identity>`"**: the grant
+holds for every image that identity signs, and an image signed by anyone
+else, or by no one, is refused without asking.
 
 The flows document draws the
 [whole exchange](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/flows.md#a-clients-get).

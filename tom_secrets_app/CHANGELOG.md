@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.90
+
+- **[D]** A pod's approval prompt offers "Any image signed by …" where the
+  node service verified the image's Sigstore signature.
+
 ## 0.1.89
 
 - **[D]** Clients › Release keys (protocol.md 6.31): the release keys of
