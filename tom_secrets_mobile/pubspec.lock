@@ -193,6 +193,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.9"
+  cupertino_ui:
+    dependency: transitive
+    description:
+      name: cupertino_ui
+      sha256: "97e193a476a8aae209594f9378dfffe4912ab9a4fe9616a8caacdcb788a8133f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.1.8"
   dart_jsonwebtoken:
     dependency: transitive
     description:
@@ -492,6 +500,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.13.0"
+  material_ui:
+    dependency: "direct main"
+    description:
+      name: material_ui
+      sha256: "78e38fa3f51c5210da9f4880a5ced6104286d03bec9852bc36339f204e80c626"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.14.0"
   meta:
     dependency: transitive
     description:
@@ -861,10 +877,10 @@ packages:
     dependency: transitive
     description:
       name: tom_credentials_ui
-      sha256: "1fb4a50f31938a743bb3fa55df6460e28ff208c02ef8460e705f06dccae38d1a"
+      sha256: "44a6c8f6a4a3eccf3da6ce5b832e8995581a2058f9f36c395b2a7053da48c088"
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.0"
+    version: "0.2.0"
   tom_crypto:
     dependency: "direct main"
     description:
@@ -885,18 +901,18 @@ packages:
     dependency: "direct main"
     description:
       name: tom_flutter_ui
-      sha256: "677b119a4362e4cae9943227eb919907dbfbb175eeafe3503e8d9f78038e853f"
+      sha256: "64fec6631c74f75184fe357f81b2f6a8342786b49bfe049361c04c4b69bd874c"
       url: "https://pub.dev"
     source: hosted
-    version: "1.20.0"
+    version: "2.0.0"
   tom_flutter_ui_forms:
     dependency: transitive
     description:
       name: tom_flutter_ui_forms
-      sha256: "307661956de9491f339391e9f7e9eabf465db17ef2d8b717de7789012522221c"
+      sha256: "0d165cac023583105c10544a7438a402129bbca62df985ccae1630dc99fe6090"
       url: "https://pub.dev"
     source: hosted
-    version: "1.1.0"
+    version: "2.0.0"
   tom_git:
     dependency: transitive
     description:
@@ -917,10 +933,10 @@ packages:
     dependency: transitive
     description:
       name: tom_host_ui
-      sha256: d94dccedcb007b7d9684f0d3704ea9e383eabdc4a19a95fbdfc77b196fcc7d86
+      sha256: e5c8f783c878f61ad0f755f1bf6020d0b3357c49487948d26f12e32907de37be
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.1"
+    version: "0.1.2"
   tom_kdbx_store:
     dependency: "direct dev"
     description:
@@ -1020,18 +1036,18 @@ packages:
     dependency: transitive
     description:
       name: tom_sync_ui
-      sha256: "20b9a7f58c6f6691e07cafe90ef85306fcd958f2d8a998cae051e603c9bf8e46"
+      sha256: "126dd1978f0702f1f5e1168d783c318b3ec71d2de406fd2461fd78c7a5f1df37"
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.0"
+    version: "0.2.0"
   tom_ui_support:
     dependency: transitive
     description:
       name: tom_ui_support
-      sha256: dc16fbdca5582b7748ee6a529d30b5c4b6fe4bbb5830235eb1a7c174d47d09c2
+      sha256: "082493d9fc28f1b8a453947fa3953672ee5023c512504bacc2bc3f523860c4e1"
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.1"
+    version: "0.2.0"
   tom_undo:
     dependency: transitive
     description:
@@ -1153,5 +1169,5 @@ packages:
     source: hosted
     version: "0.2.4"
 sdks:
-  dart: ">=3.13.0 <4.0.0"
-  flutter: ">=3.47.0"
+  dart: ">=3.14.0 <4.0.0"
+  flutter: ">=3.50.0"
