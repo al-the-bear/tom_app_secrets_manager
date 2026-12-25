@@ -84,6 +84,13 @@ spec:
             - {name: TSM_CSI_API_CA, value: /var/run/secrets/tokens/ca.crt}
             {{- end }}
             {{- end }}
+            {{- if or $n.sigstore.trustRoot $n.sigstore.existingConfigMap }}
+            # Grants by image signature: the Sigstore trust root.
+            - {name: TSM_SIGSTORE_TRUST_ROOT, value: /etc/tsm/sigstore/trusted_root.json}
+            {{- end }}
+            {{- with $n.sigstore.insecureRegistries }}
+            - {name: TSM_SIGSTORE_INSECURE_REGISTRIES, value: {{ join "," . | quote }}}
+            {{- end }}
           securityContext:
             runAsUser: 0
             readOnlyRootFilesystem: true
@@ -121,6 +128,9 @@ spec:
             - {name: tokens, mountPath: /var/run/secrets/tokens, readOnly: true}
             {{- if $n.csi.enabled }}
             - {name: providers, mountPath: {{ $n.csi.providersDir | quote }}}
+            {{- end }}
+            {{- if or $n.sigstore.trustRoot $n.sigstore.existingConfigMap }}
+            - {name: sigstore, mountPath: /etc/tsm/sigstore, readOnly: true}
             {{- end }}
             {{- if $n.kubelet.caFile }}
             - {name: kubelet-ca, mountPath: {{ dir $n.kubelet.caFile | quote }}, readOnly: true}
@@ -168,6 +178,13 @@ spec:
         - name: providers
           hostPath: {path: {{ $n.csi.providersDir | quote }}, type: DirectoryOrCreate}
         {{- end }}
+        {{- if or $n.sigstore.trustRoot $n.sigstore.existingConfigMap }}
+        - name: sigstore
+          configMap:
+            name: {{ $n.sigstore.existingConfigMap | default (printf "%s-sigstore" (include "tsm.fullname" .)) | quote }}
+            items:
+              - {key: trusted_root.json, path: trusted_root.json}
+        {{- end }}
         {{- if $n.kubelet.caFile }}
         - name: kubelet-ca
           {{- toYaml $n.kubelet.caVolume | nindent 10 }}
@@ -183,4 +200,18 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+{{- if and $n.sigstore.trustRoot (not $n.sigstore.existingConfigMap) }}
+---
+# The Sigstore trust root the node service verifies image signatures
+# against (grants k8s ... signer <identity>|<issuer>).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tsm.fullname" . }}-sigstore
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: node-service
+data:
+  trusted_root.json: {{ $n.sigstore.trustRoot | quote }}
+{{- end }}
 {{- end }}

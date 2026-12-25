@@ -1065,9 +1065,21 @@ its pod's token, is admitted by the policy and becomes ready (its
 readiness probe `tsm status --json`); a pod of a granted service account
 reads the secret through `/run/tsm/client.sock` (`TSM_NODE_SERVICE=1`), a
 pod of another account is refused (`pod`), a grant pinned to the image's
-digest serves it and refuses the variant (`image`); the DaemonSet's pod
-deleted stops within the grace period, and its replacement serves again
-without enrolling again. `TSM_NODE_KIND_KEEP=1` keeps a red run's cluster.
+digest serves it and refuses the variant (`image`); images pulled from a
+registry beside the cluster (`registry:2` on kind's network, the image
+copied in under four tags by skopeo, `SKOPEO_IMAGE`, containerd told to
+pull from it over plain HTTP), signed by a test Sigstore whose trust root
+the chart's `nodeService.sigstore.trustRoot` carries: one grant by signer
+serves both images its identity signed and refuses another identity's and
+an unsigned one (`image`); the DaemonSet's pod deleted stops within the grace period, and its replacement serves again
+without enrolling again. Then, in a second cluster with three workers,
+`test/group_update_kind_test.dart`: the DaemonSet runs the previous node
+image (`TSM_NODE_KIND_PREVIOUS`, default the 0.96.0 image, skipped when it
+is not on this machine) on the three nodes, then the image being checked,
+one node at a time; each updated node service migrates its state forward
+and reports its versions, which the approver writes into the group key
+file, and every node serves before and after. `TSM_NODE_KIND_KEEP=1`
+keeps a red run's cluster.
 
 **Publishing** is a person's step: `tool/publish_node_image.sh` builds the
 same context for amd64 and arm64 with buildx, pushes `<version>` and

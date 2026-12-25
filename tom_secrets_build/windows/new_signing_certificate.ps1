@@ -43,8 +43,15 @@ $pfx = Join-Path $OutDir 'tsm-signing.pfx'
 $cer = Join-Path $OutDir 'tsm-signing.cer'
 Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $secure | Out-Null
 Export-Certificate -Cert $cert -FilePath $cer | Out-Null
-# The private key stays only in the .pfx.
-Remove-Item -Path "Cert:\CurrentUser\My\$($cert.Thumbprint)"
+# The private key stays only in the .pfx: the key itself is deleted first
+# (Windows PowerShell's provider keeps it when it removes a certificate),
+# then the certificate and the copy New-SelfSignedCertificate puts into the
+# intermediate store.
+$key = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
+if ($key -is [Security.Cryptography.RSACng]) { $key.Key.Delete() }
+foreach ($store in 'My', 'CA') {
+    Remove-Item -Path "Cert:\CurrentUser\$store\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+}
 
 $properties = Join-Path $OutDir 'signing.properties'
 @(
