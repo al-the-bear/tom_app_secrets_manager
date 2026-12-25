@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **[D]** The Helm chart 0.31.0: grants by image signature for the node
+  service: `nodeService.sigstore.trustRoot` (Sigstore's
+  `trusted_root.json` or `{fulcio, rekor}`, written into a ConfigMap,
+  mounted and named in `TSM_SIGSTORE_TRUST_ROOT`) or `.existingConfigMap`,
+  `.insecureRegistries` (`TSM_SIGSTORE_INSECURE_REGISTRIES`) and
+  `.registryPorts` (the NetworkPolicy's egress to the registries).
 - **[D]** The Helm chart 0.30.0 (protocol.md 6.31): the node service, the
   sidecar, the gateway and the sync controller name `TSM_STATE_DIR` (and
   still `TSM_DATA_DIR`, which images before 0.96.0 read alone); the

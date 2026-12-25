@@ -340,7 +340,10 @@ const Map<String, String> secretsCiStageDescriptions = {
       'approves the server group with a Kubernetes E4 policy of kind\'s '
       'issuer, the chart\'s DaemonSet enrolls and becomes ready, a granted '
       'pod reads a secret, another service account and another image are '
-      'refused; with the Secrets Store CSI driver installed from its chart, '
+      'refused; images pushed to a registry beside the cluster and signed '
+      'by a test Sigstore: one grant by image signature serves both images '
+      'its identity signed and refuses another identity\'s and an unsigned '
+      'one; with the Secrets Store CSI driver installed from its chart, '
       'a granted pod mounts its value as a file, another account\'s mount '
       'is refused and the driver\'s rotation brings a changed value into '
       'the mount (K-B); the pod stops on SIGTERM; then '
@@ -349,6 +352,10 @@ const Map<String, String> secretsCiStageDescriptions = {
       'member gone stale removed (K-C); then test/sync_kind_test.dart: the '
       'chart\'s sync controller writes labelled Secrets, a production secret '
       'only under the approvers\' exception, updated and removed (K-D); '
+      'then test/group_update_kind_test.dart in a second cluster of three '
+      'workers: the DaemonSet updated from the previous node image to this '
+      'one node by node, the state migrated, the members\' versions in the '
+      'group file, every node serving; '
       'needs a running Docker, kind, '
       'kubectl and the CSI driver\'s chart and images online',
   'all':

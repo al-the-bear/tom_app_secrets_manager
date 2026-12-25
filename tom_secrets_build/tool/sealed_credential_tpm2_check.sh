@@ -21,10 +21,11 @@
 # per check. Machine A is set up as the guide says and booted three
 # times: the first start, a reboot, and a power cycle (QEMU and the TPM
 # stopped and started again, the TPM's state kept). Machine B gets the
-# sealed file copied over and cannot open it. Between the reboot and the
-# power cycle PCR 7 is extended on A: the default seal binds it, so the
-# unit no longer starts until the next boot resets the PCRs, while a seal
-# with `--tpm2-pcrs=` (no PCR) still opens. Last, the demo user, the unit,
+# sealed file copied over and cannot open it. The guide seals to the TPM
+# alone (`--tpm2-pcrs=`), which tsm doctor reports; between the reboot and
+# the power cycle PCR 7 is extended on A: systemd's default seal, which
+# binds it (a tsm doctor finding), no longer opens, while the guide's seal
+# still opens and the unit starts. Last, the demo user, the unit,
 # the sealed file and the system install are removed and nothing of them
 # may be left. With TSM_TPM2_KEEP set, a failed run leaves the machines
 # running for a look (it prints how to reach them; stop QEMU and swtpm by
@@ -138,9 +139,12 @@ guest_seal_and_start() { # steps 2 to 4 as the guide shows them
   echo "== step 2: the master password sealed to the TPM"
   mkdir -p /etc/tsm && chmod 700 /etc/tsm
   printf '%s' "$password" | systemd-creds encrypt --name=tsm-master \
-    --with-key=tpm2 - /etc/tsm/tsm-master.cred \
-    || { fail_line "systemd-creds encrypt --with-key=tpm2"; return; }
+    --with-key=tpm2 --tpm2-pcrs= - /etc/tsm/tsm-master.cred \
+    || { fail_line "systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs="; return; }
   chmod 600 /etc/tsm/tsm-master.cred
+  # tsm doctor reads what the seal is bound to from its header.
+  expect "tsm doctor: the seal is bound to the TPM alone" \
+    sh -c "/build/bundle/bin/tsm doctor --update --credential /etc/tsm/tsm-master.cred | grep -q 'tsm-master.cred: bound to the TPM alone'"
   expect "the sealed file holds no plain password" sh -c "! grep -q '$password' /etc/tsm/tsm-master.cred"
   expect "root opens it on this machine" \
     sh -c "systemd-creds decrypt --name=tsm-master /etc/tsm/tsm-master.cred - | grep -qx '$password'"
@@ -193,29 +197,31 @@ guest_after_boot() { # <label>: the unit's start at this boot
   guest_started_checks "$label" "-b"
 }
 
-guest_pcr() { # which PCRs the default seal binds, and what a change does
-  echo "== the PCR binding of the default seal"
+guest_pcr() { # the guide's seal (the TPM alone) and the default (PCR 7)
+  echo "== systemd's default seal binds PCR 7; the guide's binds none"
   tpm2_pcrread sha256:7 2>&1 | tail -1
+  printf '%s' "$password" | systemd-creds encrypt --name=tsm-master \
+    --with-key=tpm2 - /root/pcr7.cred \
+    || { fail_line "systemd-creds encrypt --with-key=tpm2 (default PCRs)"; return; }
+  local doctor
+  doctor=$(/build/bundle/bin/tsm doctor --update --credential /root/pcr7.cred 2>&1)
+  echo "$doctor" | grep -q 'pcr7.cred: bound to the TPM and the values of PCR 7' \
+    && echo "$doctor" | grep -q '^seal_pcrs:' \
+    && pass_line "tsm doctor: the default seal is bound to PCR 7, a finding" \
+    || { echo "$doctor"; fail_line "tsm doctor: the default seal is bound to PCR 7, a finding"; }
   tpm2_pcrextend 7:sha256=0000000000000000000000000000000000000000000000000000000000000001 \
     || { fail_line "tpm2_pcrextend"; return; }
-  if systemd-creds decrypt --name=tsm-master /etc/tsm/tsm-master.cred - >/dev/null 2>&1; then
-    echo "INFO: PCR 7 changed, the credential still opens: the default seal binds no PCR"
+  if systemd-creds decrypt --name=tsm-master /root/pcr7.cred - >/dev/null 2>&1; then
+    fail_line "with PCR 7 changed the default seal no longer opens"
   else
-    echo "INFO: PCR 7 changed, the credential no longer opens: the default seal binds PCR 7"
-    systemctl stop $unit
-    if systemctl start $unit 2>/dev/null; then
-      fail_line "with PCR 7 changed the unit does not start"
-    else
-      pass_line "with PCR 7 changed the unit does not start"
-      journalctl -b -u $unit --no-pager -o cat | tail -3
-    fi
+    pass_line "with PCR 7 changed the default seal no longer opens"
   fi
-  echo "== sealed with --tpm2-pcrs= (no PCR): a PCR change does not matter"
-  printf '%s' "$password" | systemd-creds encrypt --name=tsm-master \
-    --with-key=tpm2 --tpm2-pcrs= - /root/nopcr.cred
-  expect "a seal without PCRs opens after the PCR change" \
-    sh -c "systemd-creds decrypt --name=tsm-master /root/nopcr.cred - | grep -qx '$password'"
-  rm -f /root/nopcr.cred
+  rm -f /root/pcr7.cred
+  expect "the guide's seal (no PCR) opens after the PCR change" \
+    sh -c "systemd-creds decrypt --name=tsm-master /etc/tsm/tsm-master.cred - | grep -qx '$password'"
+  systemctl stop $unit
+  expect "with PCR 7 changed the unit still starts" systemctl start $unit
+  guest_started_checks "after the PCR change" "-b"
 }
 
 guest_refuse() { # on machine B: the file copied from A

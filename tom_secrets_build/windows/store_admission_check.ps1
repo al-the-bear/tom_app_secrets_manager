@@ -313,7 +313,11 @@ try {
     # keeps the key when it removes a certificate).
     $key = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
     if ($key -is [Security.Cryptography.RSACng]) { $key.Key.Delete() }
-    Remove-Item -Force "Cert:\LocalMachine\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+    # New-SelfSignedCertificate also puts a copy of a self-signed
+    # certificate into the intermediate store.
+    foreach ($store in 'My', 'CA') {
+      Remove-Item -Force "Cert:\LocalMachine\$store\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+    }
   }
   # Credential Manager entries the check added (the scratch service's).
   $added = @(Get-Credentials | Where-Object { $credentialsBefore -notcontains $_ })
@@ -322,6 +326,7 @@ try {
     -not (Get-AppxPackage -Name $identityName) -and
     -not (Test-Path "Cert:\LocalMachine\TrustedPeople\$($trusted.Thumbprint)") -and
     -not (Test-Path "Cert:\LocalMachine\My\$($cert.Thumbprint)") -and
+    -not (Test-Path "Cert:\LocalMachine\CA\$($cert.Thumbprint)") -and
     @(Get-Credentials | Where-Object { $credentialsBefore -notcontains $_ }).Count -eq 0) "credentials added: $($added -join ', ')"
   Check 'start at login untouched' ((Get-RunValues) -eq $runBefore)
   for ($i = 0; $i -lt 20 -and (Test-Path $Work); $i++) {

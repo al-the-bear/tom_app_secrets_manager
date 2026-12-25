@@ -17,7 +17,8 @@ spec:
     - ports:
         - {port: 53, protocol: UDP}
         - {port: 53, protocol: TCP}
-    # GitHub, the group's tsm server, the relays, the cloud's APIs.
+    # GitHub, the group's tsm server, the relays, the cloud's APIs, the
+    # registries holding image signatures.
     - ports:
         - {port: 443, protocol: TCP}
     # The node's kubelet.
@@ -27,6 +28,11 @@ spec:
     # The API server's TokenReview (K-B).
     - ports:
         - {port: {{ .Values.nodeService.csi.apiServerPort }}, protocol: TCP}
+    {{- end }}
+    {{- range .Values.nodeService.sigstore.registryPorts }}
+    # A registry the image signatures are fetched from.
+    - ports:
+        - {port: {{ . }}, protocol: TCP}
     {{- end }}
     {{- with .Values.nodeService.extraEgress }}
     {{- toYaml . | nindent 4 }}
