@@ -1434,7 +1434,8 @@ file. A grant unused for a year ends, and a grant you revoked stays
 revoked on this machine whatever a vault file says. "Only while the
 program file is unchanged (pinned)" also ties the grant to the program
 file's content. For a program signed by a developer (on macOS a Developer
-ID or another valid code signature, not one signed ad hoc), the prompt
+ID or another valid code signature, not one signed ad hoc; on Windows a
+valid Authenticode signature whose chain Windows trusts), the prompt
 also offers **"Any build signed by `<team>`"**: the grant then holds for
 every build that signer signs, the signature checked by the service at
 each request, and a build signed by anyone else asks again.
