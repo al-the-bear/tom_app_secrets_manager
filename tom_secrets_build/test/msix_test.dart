@@ -234,7 +234,13 @@ void main() {
               r'-Force -AsPlainText; '
               r'Export-PfxCertificate -Cert $c -FilePath $env:TSM_DEMO_PFX '
               r'-Password $s | Out-Null; '
-              r'Remove-Item "Cert:\CurrentUser\My\$($c.Thumbprint)"; '
+              // Nothing left behind: the key (Remove-Item keeps it) and the
+              // copy Windows puts into the intermediate store (CA).
+              r'[System.Security.Cryptography.X509Certificates.'
+              r'RSACertificateExtensions]::GetRSAPrivateKey($c).Key.Delete(); '
+              r"foreach ($store in 'My', 'CA') { Remove-Item "
+              r'"Cert:\CurrentUser\$store\$($c.Thumbprint)" '
+              r'-ErrorAction SilentlyContinue }; '
               r'Write-Output $c.Thumbprint',
         ],
         environment: secretsWindowsPowerShellEnvironment({'TSM_DEMO_PFX': pfx}),
