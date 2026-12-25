@@ -327,8 +327,10 @@ const Map<String, String> secretsCiStageDescriptions = {
       'tool/node_image.sh): tom-secrets-node built from the checked-out '
       'tom_secrets_service, tom_secrets_core, tom_secrets_age and tsm for '
       'linux/amd64 and linux/arm64 (the other architecture under QEMU), '
-      'each checked (tsm and the service run, the entrypoint without a '
-      'bootstrap ends at once), then tsm doctor --image finds nothing '
+      'each checked (tsm and the service run, the entrypoint refuses a '
+      'state on the container\'s own layer, and on a volume or meant '
+      'ephemeral without a bootstrap ends at once), then tsm doctor --image '
+      'finds nothing '
       'baked in; needs a running Docker',
   'node-kind':
       'the node service end to end (not part of :all; '

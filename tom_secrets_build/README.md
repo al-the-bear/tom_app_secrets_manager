@@ -1046,8 +1046,10 @@ tracked files without tests and documents, beside `node/` (the
 `Dockerfile` and the entrypoint), then `tom-secrets-node:<version>-arm64`
 and `-amd64` built (the other architecture than the machine's under QEMU,
 which takes a while; the version is the service's), each checked: `tsm`
-and the service run, the entrypoint without a bootstrap or an enrollment
-ends at once saying so. The machine's architecture is tagged
+and the service run, the entrypoint refuses a state on the container's own
+layer (`tsm doctor --state`), and with `TSM_STATE_EPHEMERAL=1`, in tmpfs or
+on a volume, without a bootstrap or an enrollment, it ends at once saying
+so. The machine's architecture is tagged
 `ghcr.io/al-the-bear/tom-secrets-node:<version>`, and `tsm doctor --image`
 finds nothing baked into it.
 

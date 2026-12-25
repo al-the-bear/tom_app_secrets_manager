@@ -14,7 +14,8 @@
 #   3. builds tom-secrets-node:<version>-amd64 and -arm64 (the other
 #      architecture than the host's runs under QEMU, which takes a while)
 #      and tags the host's as ghcr.io/al-the-bear/tom-secrets-node:<version>;
-#   4. checks each: tsm and the service execute, and the entrypoint without
+#   4. checks each: tsm and the service execute, the entrypoint refuses a
+#      state on the container's layer, and the entrypoint without
 #      a bootstrap or an enrollment ends at once with what is missing.
 #
 # Arguments: the secrets manager repository's folder, the tsm package folder,
@@ -69,13 +70,29 @@ for arch in "$host" $([ "$host" = arm64 ] && echo amd64 || echo arm64); do
   run --entrypoint /app/bin/tom_secrets_service "$tag" </dev/null 2>&1 \
     | grep -q '"code":"handover"' \
     || { echo "FAIL: the service does not run in $tag"; exit 1; }
+  # The state on the container's own layer: refused before anything starts
+  # (protocol.md 6.31).
   out="$(run "$tag" 2>&1)"
   status=$?
-  if [ "$status" -eq 0 ] || ! printf '%s' "$out" | grep -q 'no bootstrap file'; then
+  if [ "$status" -eq 0 ] || ! printf '%s' "$out" | grep -q 'state_ephemeral'; then
     printf '%s\n' "$out"
-    echo "FAIL: the entrypoint without a bootstrap (exit $status)"
+    echo "FAIL: the entrypoint with its state on the container layer (exit $status)"
     exit 1
   fi
+  # Meant (cattle), or on a volume: on to the start, which has no bootstrap.
+  for how in "-e TSM_STATE_EPHEMERAL=1" "--tmpfs /var/lib/tsm -e TSM_STATE_EPHEMERAL=1" \
+    "-v tsm-node-check-$$:/var/lib/tsm"; do
+    # Word splitting of the options is meant here.
+    # shellcheck disable=SC2086
+    out="$(run $how "$tag" 2>&1)"
+    status=$?
+    if [ "$status" -eq 0 ] || ! printf '%s' "$out" | grep -q 'no bootstrap file'; then
+      printf '%s\n' "$out"
+      echo "FAIL: the entrypoint without a bootstrap ($how, exit $status)"
+      exit 1
+    fi
+  done
+  docker volume rm "tsm-node-check-$$" >/dev/null 2>&1
   echo "checked: $tag ($(docker image inspect -f '{{.Size}}' "$tag") bytes)"
 done
 docker tag "tom-secrets-node:$version-$host" "$repository:$version" || exit 1

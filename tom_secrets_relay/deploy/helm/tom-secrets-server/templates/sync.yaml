@@ -57,7 +57,12 @@ spec:
           env:
             - name: TSM_SYNC
               value: {{ printf "--to kubernetes --cluster %s --interval %v%s" $s.cluster $s.interval (include "tsm.sync.namespaceArgs" $s) | quote }}
+            - {name: TSM_STATE_DIR, value: /var/lib/tsm}
+            # Images before 0.96.0 read TSM_DATA_DIR alone.
             - {name: TSM_DATA_DIR, value: /var/lib/tsm}
+            # Its state in memory: members as cattle, enrolled again by
+            # the group's policy (protocol.md 6.31).
+            - {name: TSM_STATE_EPHEMERAL, value: "1"}
             - {name: TSM_RUNTIME_DIR, value: /run/tsm-service}
             - {name: TSM_ENROLL_PROOF, value: kubernetes}
             - {name: TSM_ENROLL_TOKEN_PATH, value: /var/run/secrets/tokens/tsm}
