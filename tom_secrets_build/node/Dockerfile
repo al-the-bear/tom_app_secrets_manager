@@ -16,7 +16,7 @@
 #
 # Nothing secret is in the image: the enrollment bundle and the token come
 # from the pod (TSM_ENROLL_BUNDLE_FILE, the projected token), the state
-# lives on the node (TSM_DATA_DIR).
+# lives on the node (TSM_STATE_DIR).
 
 FROM dart:3.13 AS build
 # tom_pqc's build hook compiles its vendored C code.
@@ -47,12 +47,12 @@ RUN chmod 0755 /app/entrypoint.sh
 FROM debian:bookworm-slim
 COPY --from=build /app /app
 RUN ln -s /app/bin/tsm /usr/local/bin/tsm
-# The read-only root file system: the state on the node's volume, the
-# runtime folder and HOME in memory; tsm's pins kept with the state, so a
-# restarted pod still knows its service's identity key.
+# The read-only root file system: all state below TSM_STATE_DIR (the data
+# directory, and tsm's pins in its config/, so a restarted pod still knows
+# its service's identity key) on the node's volume, the runtime folder and
+# HOME in memory (protocol.md 6.31).
 ENV TSM_SERVICE=/app/bin/tom_secrets_service \
-    TSM_DATA_DIR=/var/lib/tsm \
+    TSM_STATE_DIR=/var/lib/tsm \
     TSM_RUNTIME_DIR=/run/tsm-service \
-    TSM_CONFIG_DIR=/var/lib/tsm/config \
     HOME=/tmp
 ENTRYPOINT ["/app/entrypoint.sh"]

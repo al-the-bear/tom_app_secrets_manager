@@ -692,6 +692,18 @@ class _PairingState extends TomState<TomSecretsPairingView> {
                             )
                           : null,
                     ),
+                  // A group member replaced as cattle (protocol.md 6.28): no
+                  // gap, the member that took its place.
+                  if (_model.replacements[d.device] case final r?)
+                    Text(
+                      tomSecretsText(
+                        tomSecretsReplacementText(
+                          replacedBy: r.replacedBy,
+                          replaces: r.replaces,
+                        ),
+                      ),
+                      key: Key('tsm-paired-replaced-${d.device}'),
+                    ),
                   // What the server lacks (tsm_vuln28): warnings only.
                   if (_model.hardeningWarnings[d.device] case final warnings?)
                     Text(
@@ -1800,6 +1812,17 @@ TomSecretsTextRef tomSecretsHardeningWarningText(List<String> warnings) =>
       'pairing.devices.hardeningMessage',
       params: {'warnings': warnings},
     );
+
+/// **[D]** A server group member replaced as cattle (protocol.md 6.28) as
+/// the device list says it: the member that took its place, the member it
+/// replaced.
+TomSecretsTextRef tomSecretsReplacementText({
+  String? replacedBy,
+  String? replaces,
+}) => tomSecretsRef(
+  'pairing.devices.replacementMessage',
+  params: {'replacedBy': replacedBy, 'replaces': replaces},
+);
 
 /// How a device's platform (`macos`, `ios`, ...) is shown; another name
 /// is shown as it is.

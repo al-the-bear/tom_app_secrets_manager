@@ -23,11 +23,22 @@ import 'package:path/path.dart' as p;
 import 'package:tom_test_support/licence_audit.dart';
 import 'package:yaml/yaml.dart';
 
+import 'package:archive/archive.dart' show ZipDecoder;
+import 'package:crypto/crypto.dart' as crypto;
+
 import 'ci_workspace.dart'
     show
+        secretsMavenDependencyVersions,
+        secretsMavenDepsDir,
+        secretsMavenLock,
+        secretsMavenLockPins,
         secretsMavenRequirements,
         secretsPyprojectStrings,
-        secretsPythonRequirements;
+        secretsPythonLock,
+        secretsPythonLockPins,
+        secretsPythonRequirementName,
+        secretsPythonRequirements,
+        secretsPythonVenvPython;
 
 /// The one package that may depend on [secretsKdbxStore].
 const String secretsKdbxGateway = 'tom_secrets_core';
@@ -195,11 +206,12 @@ List<String> secretsBoundaryProblems(
 }
 
 /// Every problem of the Python project whose `pyproject.toml` is in
-/// [packageDir]: its declared licence (`license`, BSD-3-Clause), its licence
-/// file, and any requirement ([secretsPythonRequirements]) — a project that
-/// requires nothing has the Python standard library (PSF-2.0) as its whole
-/// closure; no check reads the closure of one that requires something.
-/// Empty when it passes.
+/// [packageDir]: its declared licence (`license`, BSD-3-Clause) and its
+/// licence file. A project that requires nothing has the Python standard
+/// library (PSF-2.0) as its whole closure; one that requires distributions
+/// ([secretsPythonRequirements]) needs its `requirements.lock`, and its
+/// closure is read from its venv as `:licences` installed it
+/// ([secretsPythonLockedProblemsOf]). Empty when it passes.
 List<String> secretsPythonProblems(String packageDir) {
   final manifest = File(p.join(packageDir, 'pyproject.toml'));
   final text = manifest.readAsStringSync();
@@ -220,11 +232,107 @@ List<String> secretsPythonProblems(String packageDir) {
     problems.add('$name has no BSD-3 licence file.');
   }
   final requirements = secretsPythonRequirements(text);
-  if (requirements.isNotEmpty) {
+  if (requirements.isEmpty) return problems;
+  final lock = File(p.join(packageDir, secretsPythonLock));
+  if (!lock.existsSync()) {
     problems.add(
-      '$name requires ${requirements.join(', ')}: no check reads a Python '
-      'closure yet.',
+      '$name requires ${requirements.join(', ')} and has no '
+      '$secretsPythonLock: the closure check reads the lock.',
     );
+    return problems;
+  }
+  final pins = secretsPythonLockPins(lock.readAsStringSync());
+  return [
+    ...problems,
+    ...secretsPythonLockedProblemsOf(
+      name,
+      requirements,
+      pins,
+      _installedLicenceTexts(packageDir, pins.keys.toList()),
+    ),
+  ];
+}
+
+/// The licence file texts of each distribution of [names] as installed in
+/// the venv of [packageDir] (null: not installed), read by its Python: the
+/// files of its `.dist-info/licenses/` and its `LICENSE*` / `COPYING*`.
+Map<String, List<String>?> _installedLicenceTexts(
+  String packageDir,
+  List<String> names,
+) {
+  final python = secretsPythonVenvPython(packageDir);
+  if (!File(python).existsSync()) {
+    return {for (final n in names) n: null};
+  }
+  const script = '''
+import importlib.metadata as m, json, sys
+out = {}
+for n in sys.argv[1:]:
+    try:
+        d = m.distribution(n)
+    except m.PackageNotFoundError:
+        out[n] = None
+        continue
+    out[n] = [str(d.locate_file(f)) for f in (d.files or [])
+              if "/licenses/" in str(f).replace("\\\\", "/")
+              or f.name.upper().startswith(("LICEN", "COPYING"))]
+print(json.dumps(out))
+''';
+  final result = Process.runSync(python, ['-c', script, ...names]);
+  if (result.exitCode != 0) return {for (final n in names) n: null};
+  final listed = (jsonDecode(result.stdout as String) as Map)
+      .cast<String, Object?>();
+  return {
+    for (final n in names)
+      n: switch (listed[n]) {
+        final List files => [
+          for (final f in files.cast<String>())
+            if (File(f).existsSync()) File(f).readAsStringSync(),
+        ],
+        _ => null,
+      },
+  };
+}
+
+/// Every problem of the locked Python project [name]: each of its
+/// [requirements] pinned in its lock ([pins], normalised names to
+/// versions), and each pinned distribution installed with a permissive
+/// licence file ([licences]: its licence file texts, null when it is not
+/// installed). Empty when it passes.
+List<String> secretsPythonLockedProblemsOf(
+  String name,
+  List<String> requirements,
+  Map<String, String> pins,
+  Map<String, List<String>?> licences,
+) {
+  final problems = <String>[];
+  for (final requirement in requirements) {
+    if (!pins.containsKey(secretsPythonRequirementName(requirement))) {
+      problems.add(
+        '$name requires $requirement, which its $secretsPythonLock does '
+        'not pin.',
+      );
+    }
+  }
+  for (final dist in pins.keys.toList()..sort()) {
+    final texts = licences[dist];
+    if (texts == null) {
+      problems.add(
+        '$name pins $dist ${pins[dist]}, which is not installed in its venv '
+        '(:licences installs the lock first).',
+      );
+      continue;
+    }
+    final permissive = texts.any((t) {
+      final family = tomClassifyLicence(t);
+      return family != null && secretsAdmittedLicences.contains(family);
+    });
+    if (!permissive) {
+      problems.add(
+        '$name links $dist ${pins[dist]}, which ships no permissive licence '
+        'file.',
+      );
+    }
   }
   return problems;
 }
@@ -416,11 +524,84 @@ List<String> secretsCargoProblemsOf(Map<Object?, Object?> metadata) {
   return problems;
 }
 
+/// Every problem of the Go module in [moduleDir] that requires other
+/// modules (its `go.sum` beside it): what [secretsGoProblemsOf] finds in the
+/// modules its packages link — `go list -deps` of its non-test packages, so
+/// a module only its tests use is not linked (`:licences` downloaded them
+/// with `go mod download`).
+List<String> secretsGoProblems(String moduleDir) {
+  final result = Process.runSync(
+    'go',
+    [
+      'list',
+      '-deps',
+      '-f',
+      '{{with .Module}}{{.Path}}\t{{.Version}}\t{{.Dir}}\t{{.Main}}{{end}}',
+      './...',
+    ],
+    workingDirectory: moduleDir,
+    environment: {'GOFLAGS': '-mod=readonly'},
+    runInShell: Platform.isWindows,
+  );
+  if (result.exitCode != 0) {
+    return ['$moduleDir: go list failed: ${result.stderr}'];
+  }
+  final modules = <String, ({String version, String dir, bool main})>{};
+  for (final line in (result.stdout as String).split('\n')) {
+    final parts = line.trim().split('\t');
+    if (parts.length != 4) continue;
+    modules[parts[0]] = (
+      version: parts[1],
+      dir: parts[2],
+      main: parts[3] == 'true',
+    );
+  }
+  return secretsGoProblemsOf(moduleDir, modules);
+}
+
+/// Every problem of a Go module at [moduleDir] linking [modules] (path →
+/// version, the directory its source is in, whether it is the main
+/// module): the main module ships a BSD-3 licence file, and every other
+/// module a permissive one (Go modules declare no licence: the file's terms
+/// decide). Empty when it passes.
+List<String> secretsGoProblemsOf(
+  String moduleDir,
+  Map<String, ({String version, String dir, bool main})> modules,
+) {
+  final problems = <String>[];
+  final own = secretsCargoLicenceFiles(Directory(moduleDir));
+  if (!own.any(
+    (f) => tomClassifyLicence(f.readAsStringSync()) == TomLicence.bsd3,
+  )) {
+    problems.add('$moduleDir has no BSD-3 licence file.');
+  }
+  for (final path in modules.keys.toList()..sort()) {
+    final module = modules[path]!;
+    if (module.main) continue;
+    final files = module.dir.isEmpty
+        ? const <File>[]
+        : secretsCargoLicenceFiles(Directory(module.dir));
+    final permissive = files.any((f) {
+      final family = tomClassifyLicence(f.readAsStringSync());
+      return family != null && secretsAdmittedLicences.contains(family);
+    });
+    if (!permissive) {
+      problems.add(
+        '$moduleDir links $path ${module.version}, which ships no permissive '
+        'licence file.',
+      );
+    }
+  }
+  return problems;
+}
+
 /// Every problem of the Maven project whose `pom.xml` is in [packageDir]:
 /// its one declared licence (`<licenses><license><name>`, BSD-3-Clause), its
-/// licence file, and any dependency it links ([secretsMavenRequirements]) —
-/// a project that links none has the JDK as its whole closure; no check
-/// reads a Maven closure yet. Empty when it passes.
+/// licence file. A project that links no dependency
+/// ([secretsMavenRequirements]) has the JDK as its whole closure; one that
+/// links some needs its `dependencies.lock`, and its jars are checked as
+/// Maven fetched them into [secretsMavenDepsDir]
+/// ([secretsMavenLockedProblemsOf]). Empty when it passes.
 List<String> secretsMavenProblems(String packageDir) {
   final pom = File(p.join(packageDir, 'pom.xml')).readAsStringSync();
   final name =
@@ -444,11 +625,126 @@ List<String> secretsMavenProblems(String packageDir) {
     problems.add('$name has no BSD-3 licence file.');
   }
   final requirements = secretsMavenRequirements(pom);
-  if (requirements.isNotEmpty) {
+  if (requirements.isEmpty) return problems;
+  final lock = File(p.join(packageDir, secretsMavenLock));
+  if (!lock.existsSync()) {
     problems.add(
-      '$name links ${requirements.join(', ')}: no check reads a Maven '
-      'closure yet.',
+      '$name links ${requirements.join(', ')} and has no $secretsMavenLock: '
+      'the Maven closure check reads the lock.',
     );
+    return problems;
+  }
+  final pins = secretsMavenLockPins(lock.readAsStringSync());
+  final deps = Directory(p.join(packageDir, secretsMavenDepsDir));
+  return [
+    ...problems,
+    ...secretsMavenLockedProblemsOf(
+      name,
+      secretsMavenDependencyVersions(pom),
+      pins,
+      {
+        for (final MapEntry(key: coordinate, value: pin) in pins.entries)
+          coordinate: _jarFacts(
+            File(
+              p.join(
+                deps.path,
+                '${coordinate.split(':').last}-${pin.version}.jar',
+              ),
+            ),
+          ),
+      },
+      fetched: deps.existsSync()
+          ? [
+              for (final f in deps.listSync())
+                if (f is File && f.path.endsWith('.jar')) p.basename(f.path),
+            ]
+          : const [],
+    ),
+  ];
+}
+
+/// A jar's SHA-256 and the texts of its licence files (`META-INF/LICENSE*`,
+/// `LICENSE*`, `COPYING*`), or null when it is not there.
+({String sha256, List<String> licences})? _jarFacts(File jar) {
+  if (!jar.existsSync()) return null;
+  final bytes = jar.readAsBytesSync();
+  final texts = <String>[];
+  for (final entry in ZipDecoder().decodeBytes(bytes)) {
+    if (!entry.isFile) continue;
+    final base = p.posix.basename(entry.name).toUpperCase();
+    final dir = p.posix.dirname(entry.name).toUpperCase();
+    if ((dir == 'META-INF' || dir == '.') &&
+        (base.startsWith('LICEN') || base.startsWith('COPYING'))) {
+      texts.add(utf8.decode(entry.content, allowMalformed: true));
+    }
+  }
+  return (sha256: crypto.sha256.convert(bytes).toString(), licences: texts);
+}
+
+/// Every problem of the locked Maven project [name]: each dependency its
+/// pom links ([versions], `groupId:artifactId` to the version written)
+/// pinned in its lock ([pins]) at that exact version, and each pinned jar
+/// fetched ([jars]: null when it is not in `build/ci/deps`) with the
+/// SHA-256 the lock names and a permissive licence file inside; a jar
+/// fetched that the lock does not pin ([fetched], the file names) is a
+/// dependency it pulled in unpinned. Empty when it passes.
+List<String> secretsMavenLockedProblemsOf(
+  String name,
+  Map<String, String?> versions,
+  Map<String, ({String version, String sha256})> pins,
+  Map<String, ({String sha256, List<String> licences})?> jars, {
+  List<String> fetched = const [],
+}) {
+  final problems = <String>[];
+  for (final MapEntry(key: coordinate, value: version) in versions.entries) {
+    final pin = pins[coordinate];
+    if (pin == null) {
+      problems.add(
+        '$name links $coordinate, which its $secretsMavenLock does not pin.',
+      );
+    } else if (version != pin.version) {
+      problems.add(
+        '$name links $coordinate ${version ?? '(no version)'}, but its '
+        '$secretsMavenLock pins ${pin.version}.',
+      );
+    }
+  }
+  final expected = <String>{};
+  for (final coordinate in pins.keys.toList()..sort()) {
+    final pin = pins[coordinate]!;
+    final jarName = '${coordinate.split(':').last}-${pin.version}.jar';
+    expected.add(jarName);
+    final jar = jars[coordinate];
+    if (jar == null) {
+      problems.add(
+        '$name pins $coordinate ${pin.version}, which is not fetched '
+        '($secretsMavenDepsDir; :licences fetches it first).',
+      );
+      continue;
+    }
+    if (jar.sha256 != pin.sha256) {
+      problems.add(
+        '$name fetched $jarName with SHA-256 ${jar.sha256}, not the '
+        '${pin.sha256} its $secretsMavenLock pins.',
+      );
+    }
+    final permissive = jar.licences.any((t) {
+      final family = tomClassifyLicence(t);
+      return family != null && secretsAdmittedLicences.contains(family);
+    });
+    if (!permissive) {
+      problems.add(
+        '$name links $coordinate ${pin.version}, which ships no permissive '
+        'licence file.',
+      );
+    }
+  }
+  for (final jar in fetched.toList()..sort()) {
+    if (!expected.contains(jar)) {
+      problems.add(
+        '$name pulls in $jar, which its $secretsMavenLock does not pin.',
+      );
+    }
   }
   return problems;
 }

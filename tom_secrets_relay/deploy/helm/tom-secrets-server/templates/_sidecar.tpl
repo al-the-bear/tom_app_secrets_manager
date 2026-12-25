@@ -36,7 +36,12 @@ folder and socket of root's, root answering).
     - name: TSM_POD_SERVICE_ACCOUNT
       valueFrom: {fieldRef: {fieldPath: spec.serviceAccountName}}
     - {name: TSM_NODE_SOCKET, value: {{ printf "%s/client.sock" .socketDir | quote }}}
+    - {name: TSM_STATE_DIR, value: /var/lib/tsm}
+    # Images before 0.96.0 read TSM_DATA_DIR alone.
     - {name: TSM_DATA_DIR, value: /var/lib/tsm}
+    # Its state lives as long as the pod: a member as cattle, enrolled
+    # again by the group's policy (protocol.md 6.31).
+    - {name: TSM_STATE_EPHEMERAL, value: "1"}
     - {name: TSM_RUNTIME_DIR, value: /run/tsm-service}
     - {name: TSM_ENROLL_PROOF, value: kubernetes}
     - {name: TSM_ENROLL_TOKEN_PATH, value: /var/run/secrets/tokens/tsm}

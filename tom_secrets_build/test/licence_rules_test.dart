@@ -282,8 +282,69 @@ void main() {
       expect(secretsMavenProblems(p.join(root.path, 'java')), [
         contains('declares licence MIT'),
         contains('no BSD-3 licence file'),
-        contains('links a:b'),
+        contains('links a:b and has no dependencies.lock'),
       ]);
+    });
+
+    test('a locked project: the pom\'s versions pinned, each jar fetched '
+        'with its hash and a permissive licence file, nothing unpinned', () {
+      const mit =
+          'Permission is hereby granted, free of charge, to any person '
+          'obtaining a copy of this software.';
+      final a = 'a' * 64;
+      final b = 'b' * 64;
+      final pins = secretsMavenLockPins(
+        '# a comment\n'
+        'org.bouncycastle:bcprov-jdk18on:1.87 ${a.toUpperCase()}\n'
+        'g:other:2.0 $b\n',
+      );
+      expect(pins['org.bouncycastle:bcprov-jdk18on']?.version, '1.87');
+      expect(pins['org.bouncycastle:bcprov-jdk18on']?.sha256, a);
+      expect(
+        secretsMavenDependencyVersions(
+          '<project><dependencies><dependency><groupId>org.bouncycastle'
+          '</groupId><artifactId>bcprov-jdk18on</artifactId><version>1.87'
+          '</version></dependency><dependency><groupId>t</groupId>'
+          '<artifactId>u</artifactId><scope>test</scope></dependency>'
+          '</dependencies></project>',
+        ),
+        {'org.bouncycastle:bcprov-jdk18on': '1.87'},
+      );
+      expect(
+        secretsMavenLockedProblemsOf(
+          'x',
+          {'org.bouncycastle:bcprov-jdk18on': '1.87', 'g:other': '2.0'},
+          pins,
+          {
+            'org.bouncycastle:bcprov-jdk18on': (sha256: a, licences: [mit]),
+            'g:other': (sha256: b, licences: [_bsd3]),
+          },
+          fetched: ['bcprov-jdk18on-1.87.jar', 'other-2.0.jar'],
+        ),
+        isEmpty,
+      );
+      expect(
+        secretsMavenLockedProblemsOf(
+          'x',
+          {'org.bouncycastle:bcprov-jdk18on': '1.88', 'h:new': '1.0'},
+          pins,
+          {
+            'org.bouncycastle:bcprov-jdk18on': (sha256: b, licences: [mit]),
+            'g:other': null,
+          },
+          fetched: ['bcprov-jdk18on-1.87.jar', 'sneaky-1.0.jar'],
+        ),
+        [
+          contains(
+            'links org.bouncycastle:bcprov-jdk18on 1.88, but its '
+            'dependencies.lock pins 1.87',
+          ),
+          contains('links h:new, which its dependencies.lock does not pin'),
+          contains('pins g:other 2.0, which is not fetched'),
+          contains('fetched bcprov-jdk18on-1.87.jar with SHA-256 $b'),
+          contains('pulls in sneaky-1.0.jar'),
+        ],
+      );
     });
   });
 
@@ -415,6 +476,61 @@ void main() {
     });
   });
 
+  group('secretsGoProblemsOf', () {
+    late Directory root;
+    setUp(() => root = secretsScratchDir('go'));
+    const mit =
+        'Permission is hereby granted, free of charge, to any person '
+        'obtaining a copy of this software.';
+
+    ({String version, String dir, bool main}) module(
+      String name, {
+      Map<String, String> files = const {},
+      bool main = false,
+    }) {
+      for (final MapEntry(key: file, value: text) in files.entries) {
+        secretsWriteFile(root, '$name/$file', text);
+      }
+      Directory(p.join(root.path, name)).createSync(recursive: true);
+      return (version: 'v1.0.0', dir: p.join(root.path, name), main: main);
+    }
+
+    test('a BSD-3 module linking permissive modules passes', () {
+      final own = module('serverless', files: {'LICENSE': _bsd3}, main: true);
+      expect(
+        secretsGoProblemsOf(own.dir, {
+          'example.org/serverless': own,
+          'github.com/cloudflare/circl': module(
+            'circl',
+            files: {'LICENSE': _bsd3},
+          ),
+          'golang.org/x/sys': module('sys', files: {'LICENSE.md': mit}),
+        }),
+        isEmpty,
+      );
+    });
+
+    test('its own licence not BSD-3, a linked module without a permissive '
+        'licence file: refused', () {
+      final own = module('serverless', files: {'LICENSE': mit}, main: true);
+      expect(
+        secretsGoProblemsOf(own.dir, {
+          'example.org/serverless': own,
+          'example.org/gpl': module(
+            'gpl',
+            files: {'COPYING': 'GNU GENERAL PUBLIC LICENSE\nVersion 3'},
+          ),
+          'example.org/bare': module('bare'),
+        }),
+        [
+          contains('no BSD-3 licence file'),
+          contains('links example.org/bare v1.0.0, which ships no permissive'),
+          contains('links example.org/gpl v1.0.0, which ships no permissive'),
+        ],
+      );
+    });
+  });
+
   group('secretsPythonRequirements', () {
     test('reads dependencies over lines and the optional ones; not the '
         'build system', () {
@@ -482,8 +598,56 @@ fast = ["ujson"]
       expect(secretsPythonProblems(dir), [
         contains('declares licence MIT'),
         contains('no BSD-3 licence file'),
-        contains('requires requests'),
+        contains('requires requests and has no requirements.lock'),
       ]);
+    });
+
+    test('a locked project: every requirement pinned, every pinned '
+        'distribution installed with a permissive licence file', () {
+      const mit =
+          'Permission is hereby granted, free of charge, to any person '
+          'obtaining a copy of this software.';
+      final pins = secretsPythonLockPins(
+        '# a comment\n'
+        'cffi==2.1.1 \\\n    --hash=sha256:00\n'
+        'Cryptography==51.0.1 \\\n    --hash=sha256:11\n'
+        'py_cparser==3.12\n',
+      );
+      expect(pins, {
+        'cffi': '2.1.1',
+        'cryptography': '51.0.1',
+        'py-cparser': '3.12',
+      });
+      expect(
+        secretsPythonLockedProblemsOf(
+          'x',
+          ['cryptography>=48.0', 'CFFI; python_version >= "3.11"'],
+          pins,
+          {
+            'cffi': [mit],
+            'cryptography': ['dual licensed', _bsd3],
+            'py-cparser': [_bsd3],
+          },
+        ),
+        isEmpty,
+      );
+      expect(
+        secretsPythonLockedProblemsOf(
+          'x',
+          ['cryptography>=48.0', 'requests'],
+          pins,
+          {
+            'cffi': ['GNU GENERAL PUBLIC LICENSE Version 3'],
+            'cryptography': [_bsd3],
+            'py-cparser': null,
+          },
+        ),
+        [
+          contains('requires requests, which its requirements.lock does not'),
+          contains('links cffi 2.1.1, which ships no permissive licence'),
+          contains('pins py-cparser 3.12, which is not installed'),
+        ],
+      );
     });
   });
 

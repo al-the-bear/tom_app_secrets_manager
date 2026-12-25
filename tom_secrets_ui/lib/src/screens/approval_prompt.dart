@@ -88,6 +88,7 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
   bool _unit = true;
   bool _podImage = true;
   bool _podProgram = false;
+  bool _podSigner = false;
   String? _picked;
   // The vault a new passkey goes into, when no vault holds its site.
   String? _vault;
@@ -148,6 +149,7 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
         unit: lasting && _unit && _decision != 'never' && prompt?.unit != null,
         podImage: _podImage,
         podProgram: _podProgram,
+        podSigner: _podSigner && (prompt?.podSigner != null),
         store: (prompt?.passkeyNeedsVault ?? false) && _decision == 'once'
             ? _vault
             : null,
@@ -1055,6 +1057,19 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                       ),
                     if (prompt.pod case final pod?
                         when _decision != 'never') ...[
+                      // [D] The image is signed (protocol.md 6.31): any image
+                      // that signer signs, not this digest.
+                      if (prompt.podSigner case final signer?)
+                        TomCheckboxListTile(
+                          tomId: 'approval.decision.podSignerCheckbox',
+                          params: {'signer': signer.split('|').first},
+                          key: const Key('tsm-approval-pod-signer'),
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          value: _podSigner,
+                          onChanged: (v) =>
+                              setState(() => _podSigner = v == true),
+                        ),
                       if (pod['imageDigest'] case final String digest)
                         TomCheckboxListTile(
                           tomId: 'approval.decision.podImageCheckbox',
@@ -1086,6 +1101,20 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                         value: _pin == 'hash',
                         onChanged: (v) =>
                             setState(() => _pin = v == true ? 'hash' : 'off'),
+                      ),
+                    // [D] A signed program (protocol.md 7.3): any build its
+                    // signer signs, in place of this file's hash.
+                    if (prompt.pod == null && prompt.signer != null)
+                      TomCheckboxListTile(
+                        tomId: 'approval.decision.signerCheckbox',
+                        key: const Key('tsm-approval-signer'),
+                        params: {'signer': prompt.signer!['label']},
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: _pin == 'signer',
+                        onChanged: (v) => setState(
+                          () => _pin = v == true ? 'signer' : 'hash',
+                        ),
                       ),
                     if (prompt.wantClientToken && _decision == 'always')
                       TomText(

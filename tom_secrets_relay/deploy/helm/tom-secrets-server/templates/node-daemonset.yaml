@@ -66,6 +66,8 @@ spec:
             - {name: TSM_KUBELET_INSECURE_TLS, value: "true"}
             {{- end }}
             - {name: TSM_NODE_SOCKET, value: {{ printf "%s/client.sock" $n.socketDir | quote }}}
+            - {name: TSM_STATE_DIR, value: /var/lib/tsm}
+            # Images before 0.96.0 read TSM_DATA_DIR alone.
             - {name: TSM_DATA_DIR, value: /var/lib/tsm}
             - {name: TSM_RUNTIME_DIR, value: /run/tsm-service}
             - {name: TSM_ENROLL_PROOF, value: kubernetes}
