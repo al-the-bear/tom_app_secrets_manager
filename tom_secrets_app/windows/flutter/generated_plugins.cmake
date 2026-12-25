@@ -9,10 +9,10 @@ list(APPEND FLUTTER_PLUGIN_LIST
   printing
   screen_retriever_windows
   tom_biometric_storage
-  tom_secrets_desktop
   tray_manager
   url_launcher_windows
   window_manager
+  tom_secrets_desktop
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST

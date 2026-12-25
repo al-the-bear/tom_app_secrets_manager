@@ -12,10 +12,10 @@ import flutter_secure_storage_darwin
 import printing
 import screen_retriever_macos
 import tom_biometric_storage
-import tom_secrets_desktop
 import tray_manager
 import url_launcher_macos
 import window_manager
+import tom_secrets_desktop
 
 func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
   SwiftBonsoirPlugin.register(with: registry.registrar(forPlugin: "SwiftBonsoirPlugin"))
@@ -25,8 +25,8 @@ func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
   PrintingPlugin.register(with: registry.registrar(forPlugin: "PrintingPlugin"))
   ScreenRetrieverMacosPlugin.register(with: registry.registrar(forPlugin: "ScreenRetrieverMacosPlugin"))
   BiometricStoragePlugin.register(with: registry.registrar(forPlugin: "BiometricStoragePlugin"))
-  TomSecretsDesktopPlugin.register(with: registry.registrar(forPlugin: "TomSecretsDesktopPlugin"))
   TrayManagerPlugin.register(with: registry.registrar(forPlugin: "TrayManagerPlugin"))
   UrlLauncherPlugin.register(with: registry.registrar(forPlugin: "UrlLauncherPlugin"))
   WindowManagerPlugin.register(with: registry.registrar(forPlugin: "WindowManagerPlugin"))
+  TomSecretsDesktopPlugin.register(with: registry.registrar(forPlugin: "TomSecretsDesktopPlugin"))
 }
