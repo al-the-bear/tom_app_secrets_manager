@@ -127,9 +127,12 @@ Log and step names are paths relative to the folder that holds all three.
   `Cargo.lock` (the Cargo closure check below).
 - `:conformance`: the client conformance suite of `tom_secrets_clients`
   (`conformance/tool/conformance.py all`): the reference table current, the
-  coverage gate, every runner against every case table; a runner without its
-  toolchain is red here (Python 3 with `jsonschema` needed, and each
-  runner's toolchain: Dart, Node.js, Python, Go, Rust, Java, CMake). The
+  coverage gate, every runner against every case table of the service it
+  speaks: the client libraries against the fake secrets service, the
+  function libraries (Dart, Go, Node.js, Python, Java) against the fake
+  gateway and KMS. A runner without its toolchain is red here (Python 3 with
+  `jsonschema` needed, and each runner's toolchain: Dart, Node.js, Python
+  3.11 with `venv`, Go, Rust, Java with Maven, CMake). The
   driver and the Python runner speak UTF-8 whatever the console's code
   page, so the stage runs on Windows as elsewhere.
 - `:standalone`: the standalone check (`test/standalone_test.dart`), below.
@@ -882,10 +885,11 @@ after a failure).
 `tom_secrets_clients` as root in a throwaway container, never on this
 machine. A running Docker is needed. `tool/conformance_root_check.sh` runs
 in `dart:stable` with that repository mounted read-only: it installs every
-runner's toolchain (Python with `jsonschema`, Node.js with `ss`, Go, Rust,
-a JDK, CMake), copies the working tree and runs every runner over every
-table. As root the driver has a second user (nobody), so the cases that
-need one run too: a runtime directory or `client.sock` of another user, and
+runner's toolchain (Python with `jsonschema` and `venv`, Node.js with `ss`,
+Go, Rust, a JDK with Maven, CMake, clang for `tom_pqc`'s native code),
+copies the working tree and runs every runner over every table, the
+function libraries' gateway table included. As root the driver has a
+second user (nobody), so the cases that need one run too: a runtime directory or `client.sock` of another user, and
 a fake service answering as another user, each refused as
 `service_untrusted` (protocol.md 3.3). `RUNNERS` narrows the runners when
 the script is started by hand.

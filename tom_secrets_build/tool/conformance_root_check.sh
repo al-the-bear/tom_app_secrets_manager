@@ -5,7 +5,8 @@
 # The conformance suite as root in a throwaway Linux container (ci.sh
 # :conformance-root starts it): every runner over every table, the cases
 # that need a second user included (protocol.md 3.3: a runtime directory or
-# client.sock of another user, a service answering as another user). Only
+# client.sock of another user, a service answering as another user), and the
+# function libraries' gateway table (protocol.md 6.30). Only
 # root has a second user to hand them: the driver runs the fake service as
 # nobody where a case asks for it. Demo data only; nothing leaves the
 # container.
@@ -18,8 +19,8 @@ set -u
 echo "== tools"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq >/dev/null && apt-get install -y -qq \
-  python3 python3-jsonschema nodejs npm default-jdk-headless cmake gcc \
-  g++ make curl ca-certificates iproute2 >/dev/null \
+  python3 python3-jsonschema python3-venv nodejs npm default-jdk-headless \
+  maven cmake gcc g++ clang make curl ca-certificates iproute2 >/dev/null \
   || { echo "FAIL: apt-get"; exit 1; }
 arch="$(dpkg --print-architecture)"
 go_version="$(curl -fsSL 'https://go.dev/VERSION?m=text' | head -1)"

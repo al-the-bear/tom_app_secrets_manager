@@ -132,7 +132,9 @@ const Map<String, String> secretsCiStageDescriptions = {
   'conformance':
       'the client conformance suite (tom_secrets_clients/conformance): the '
       'reference table current, the coverage gate, every runner against every '
-      'case table, a runner without its toolchain red',
+      'case table of the service it speaks (the client libraries against the '
+      'fake secrets service, the function libraries against the fake gateway '
+      'and KMS), a runner without its toolchain red',
   'standalone':
       'the standalone check over the three repositories\' tracked files: no '
       'path dependency into another repository, no pubspec_overrides.yaml, no '
