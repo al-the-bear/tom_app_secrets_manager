@@ -16,7 +16,12 @@
 # example enrolls per pod and serves its application, its start timed, a
 # member gone stale removed (K-C); then test/sync_kind_test.dart: the
 # chart's sync controller writes labelled Secrets, a production secret only
-# under the approvers' exception (K-D). The cluster and the folder
+# under the approvers' exception (K-D); then, in a second cluster with
+# three workers, test/group_update_kind_test.dart: the DaemonSet updated
+# from the previous node image (TSM_NODE_KIND_PREVIOUS, default 0.96.0;
+# skipped when it is not on this machine) to IMAGE one node at a time, the
+# state migrated, the members' versions in the group file. The clusters
+# and the folder
 # are deleted at the end, red or green. Helm runs from its image
 # (HELM_IMAGE), skopeo and socat from theirs (SKOPEO_IMAGE, SOCAT_IMAGE);
 # kind and kubectl from the PATH. Demo data only.
@@ -35,6 +40,10 @@ cluster="tsm-node-$$"
 work="$(cd "$service" && pwd -P)/.dart_tool/node-kind-$$"
 other="${image%:*}:other-$$"
 registry="tsm-registry-$$"
+# The rolling update (protocol.md 6.31): a second cluster with three
+# workers, the DaemonSet updated from the previous node image to IMAGE.
+previous="${TSM_NODE_KIND_PREVIOUS:-ghcr.io/al-the-bear/tom-secrets-node:0.96.0}"
+ucluster="tsm-update-$$"
 
 cleanup() {
   # TSM_NODE_KIND_KEEP=1 keeps a red run's cluster for a look (deleted by
@@ -44,6 +53,8 @@ cleanup() {
     return
   fi
   kind delete cluster --name "$cluster" --kubeconfig "$work/kubeconfig" \
+    >/dev/null 2>&1
+  kind delete cluster --name "$ucluster" --kubeconfig "$work/kubeconfig-update" \
     >/dev/null 2>&1
   docker rm -f "$registry" "$registry-fwd" >/dev/null 2>&1
   docker network rm "$registry" >/dev/null 2>&1
@@ -142,6 +153,48 @@ TSM_NODE_KIND_IMAGE="$image" TSM_NODE_KIND_OTHER_IMAGE="$other" \
   test/sync_kind_test.dart -j 1 \
   --reporter expanded
 status=$?
+
+if [ "$status" -eq 0 ]; then
+  echo "== the rolling update: three workers, $previous to $image"
+  if docker image inspect "$previous" >/dev/null 2>&1; then
+    mkdir -p "$work/ushare" || exit 1
+    ushare="$(cd "$work/ushare" && pwd -P)"
+    cat > "$work/kind-update.yaml" <<KIND
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+  - role: worker
+    extraMounts: [{hostPath: $ushare, containerPath: $ushare}]
+  - role: worker
+    extraMounts: [{hostPath: $ushare, containerPath: $ushare}]
+  - role: worker
+    extraMounts: [{hostPath: $ushare, containerPath: $ushare}]
+KIND
+    kind create cluster --name "$ucluster" --config "$work/kind-update.yaml" \
+      --kubeconfig "$work/kubeconfig-update" --wait 240s >/dev/null \
+      || { echo "FAIL: kind create cluster (update)"; exit 1; }
+    for i in "$image" "$previous"; do
+      kind load docker-image "$i" --name "$ucluster" >/dev/null \
+        || { echo "FAIL: kind load docker-image $i (update)"; exit 1; }
+    done
+    KUBECONFIG="$work/kubeconfig-update" \
+      TSM_NODE_UPDATE_KIND_PREVIOUS="$previous" \
+      TSM_NODE_UPDATE_KIND_IMAGE="$image" TSM_NODE_KIND_SHARE="$ushare" \
+      TSM_NODE_KIND_CHART="$chart" HELM_IMAGE="$helm_image" \
+      dart test test/group_update_kind_test.dart --reporter expanded
+    status=$?
+    if [ "$status" -ne 0 ]; then
+      KUBECONFIG="$work/kubeconfig-update" kubectl -n tsm logs \
+        -l app.kubernetes.io/component=node-service --tail=60 --prefix
+      echo "FAIL: the rolling update in kind"
+      exit "$status"
+    fi
+  else
+    echo "SKIP: the rolling update: no previous node image $previous" \
+      "(TSM_NODE_KIND_PREVIOUS names one)"
+  fi
+fi
 if [ "$status" -ne 0 ]; then
   kubectl -n tsm describe pod -l app.kubernetes.io/component=node-service \
     | tail -40
@@ -157,4 +210,4 @@ if [ "$status" -ne 0 ]; then
   echo "FAIL: the node service, the sidecar and the sync in kind"
   exit "$status"
 fi
-echo "PASS: the node service, the sidecar and the sync in kind"
+echo "PASS: the node service, the sidecar, the sync and the rolling update in kind"

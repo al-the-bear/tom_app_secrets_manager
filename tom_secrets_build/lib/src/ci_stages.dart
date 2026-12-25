@@ -352,6 +352,10 @@ const Map<String, String> secretsCiStageDescriptions = {
       'member gone stale removed (K-C); then test/sync_kind_test.dart: the '
       'chart\'s sync controller writes labelled Secrets, a production secret '
       'only under the approvers\' exception, updated and removed (K-D); '
+      'then test/group_update_kind_test.dart in a second cluster of three '
+      'workers: the DaemonSet updated from the previous node image to this '
+      'one node by node, the state migrated, the members\' versions in the '
+      'group file, every node serving; '
       'needs a running Docker, kind, '
       'kubectl and the CSI driver\'s chart and images online',
   'all':
