@@ -176,6 +176,23 @@ nodeService:
     # The API server's port as the pods reach it (the NetworkPolicy's
     # egress; kind and kubeadm serve 6443 behind the kubernetes Service).
     apiServerPort: 6443
+  # Grants by image signature (k8s ... signer <identity>|<issuer>): the
+  # node service fetches a pod image's cosign signature from its registry
+  # and verifies it offline against this trust root. Empty: no trust root,
+  # and no signer grant holds.
+  sigstore:
+    # Sigstore's trusted_root.json as text (for the public-good instance:
+    # the file a TUF client verified, e.g. cosign initialize's; refreshed
+    # by hand, doc/security.md), or {"fulcio": [PEM], "rekor": [PEM]} of
+    # a private Sigstore. Written into a ConfigMap of the chart.
+    trustRoot: ""
+    # Or a ConfigMap of your own holding it under the key trusted_root.json.
+    existingConfigMap: ""
+    # Registries reached over plain HTTP (host:port; a cluster's own
+    # registry), TSM_SIGSTORE_INSECURE_REGISTRIES.
+    insecureRegistries: []
+    # TCP ports of registries besides 443 (the NetworkPolicy's egress).
+    registryPorts: []
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 512Mi}

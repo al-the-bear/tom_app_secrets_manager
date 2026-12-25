@@ -9,14 +9,17 @@
 # control location and the vaults), then tom_secrets_service's
 # test/node_kind_test.dart: this machine's service approves the group with
 # a Kubernetes E4 policy of kind's issuer, the chart's DaemonSet enrolls
-# and becomes ready, pods read and are refused (K-A), mount through the CSI
-# driver (K-B); then test/sidecar_kind_test.dart: the chart's sidecar
+# and becomes ready, pods read and are refused (K-A), images pulled from a
+# registry beside the cluster (registry:2 on kind's network, IMAGE pushed
+# under four tags) are served or refused by a grant by image signature,
+# mount through the CSI driver (K-B); then test/sidecar_kind_test.dart: the chart's sidecar
 # example enrolls per pod and serves its application, its start timed, a
 # member gone stale removed (K-C); then test/sync_kind_test.dart: the
 # chart's sync controller writes labelled Secrets, a production secret only
 # under the approvers' exception (K-D). The cluster and the folder
 # are deleted at the end, red or green. Helm runs from its image
-# (HELM_IMAGE); kind and kubectl from the PATH. Demo data only.
+# (HELM_IMAGE), skopeo and socat from theirs (SKOPEO_IMAGE, SOCAT_IMAGE);
+# kind and kubectl from the PATH. Demo data only.
 #
 # Arguments: the tom_secrets_service package folder, the chart folder
 # (tom_secrets_relay/deploy/helm/tom-secrets-server) and the image.
@@ -26,9 +29,12 @@ service="${1:?the tom_secrets_service folder}"
 chart="${2:?the chart folder}"
 image="${3:?the image}"
 helm_image="${HELM_IMAGE:-alpine/helm:3.16.4}"
+skopeo_image="${SKOPEO_IMAGE:-quay.io/skopeo/stable:v1.25.1}"
+socat_image="${SOCAT_IMAGE:-alpine/socat:1.8.0.3}"
 cluster="tsm-node-$$"
 work="$(cd "$service" && pwd -P)/.dart_tool/node-kind-$$"
 other="${image%:*}:other-$$"
+registry="tsm-registry-$$"
 
 cleanup() {
   # TSM_NODE_KIND_KEEP=1 keeps a red run's cluster for a look (deleted by
@@ -39,7 +45,12 @@ cleanup() {
   fi
   kind delete cluster --name "$cluster" --kubeconfig "$work/kubeconfig" \
     >/dev/null 2>&1
+  docker rm -f "$registry" "$registry-fwd" >/dev/null 2>&1
+  docker network rm "$registry" >/dev/null 2>&1
   docker rmi "$other" >/dev/null 2>&1
+  for t in a b c d; do
+    docker rmi "tsm-node-kind-$$:$t" >/dev/null 2>&1
+  done
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -56,12 +67,36 @@ printf 'FROM %s\nLABEL org.tom.variant=other\n' "$image" \
   | docker build -q -t "$other" - >/dev/null \
   || { echo "FAIL: the variant image"; exit 1; }
 
+echo "== a registry beside the cluster"
+# registry:2 without authentication on a network of the run; the cluster
+# reaches it as $registry:5000 on kind's network, this machine (the test's
+# reads and pushes of signatures) through a forwarder on this machine's
+# loopback: a container on kind's network (dual-stack) loses its published
+# ports on Docker Desktop, so the registry publishes none.
+docker network create "$registry" >/dev/null \
+  && docker run -d --name "$registry" --network "$registry" registry:2 \
+    >/dev/null \
+  && docker run -d --name "$registry-fwd" --network "$registry" \
+    -p 127.0.0.1::5000 "$socat_image" \
+    tcp-listen:5000,fork,reuseaddr "tcp:$registry:5000" >/dev/null \
+  || { echo "FAIL: the registry"; exit 1; }
+port="$(docker port "$registry-fwd" 5000/tcp | head -n 1 | sed 's/.*://')"
+for t in a b c d; do
+  printf 'FROM %s\nLABEL org.tom.variant=%s\n' "$image" "$t" \
+    | docker build -q -t "tsm-node-kind-$$:$t" - >/dev/null \
+    || { echo "FAIL: the variant $t"; exit 1; }
+done
+
 echo "== kind cluster $cluster"
 # The run's own kubeconfig: the user's current context stays as it is.
 export KUBECONFIG="$work/kubeconfig"
 cat > "$work/kind.yaml" <<KIND
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.grpc.v1.cri".registry]
+      config_path = "/etc/containerd/certs.d"
 nodes:
   - role: control-plane
     extraMounts:
@@ -75,11 +110,33 @@ for i in "$image" "$other"; do
   kind load docker-image "$i" --name "$cluster" >/dev/null \
     || { echo "FAIL: kind load docker-image $i"; exit 1; }
 done
+# The registry on kind's network, pulled from over plain HTTP.
+docker network connect kind "$registry" \
+  || { echo "FAIL: the registry on kind's network"; exit 1; }
+for node in $(kind get nodes --name "$cluster"); do
+  docker exec "$node" sh -c "mkdir -p '/etc/containerd/certs.d/$registry:5000' \
+    && printf '[host.\"http://$registry:5000\"]\n' \
+      > '/etc/containerd/certs.d/$registry:5000/hosts.toml'" \
+    || { echo "FAIL: containerd's registry host on $node"; exit 1; }
+done
+# The image under four tags, copied in by skopeo on kind's network (Docker
+# Desktop's daemon runs in a VM and cannot push to this machine's
+# loopback).
+for t in a b c d; do
+  docker save "tsm-node-kind-$$:$t" -o "$work/push-$t.tar" \
+    && docker run --rm --network kind -v "$work":/w:ro "$skopeo_image" \
+      copy -q --dest-tls-verify=false "docker-archive:/w/push-$t.tar" \
+      "docker://$registry:5000/tsm-node:$t" \
+    && rm -f "$work/push-$t.tar" \
+    || { echo "FAIL: pushing tsm-node:$t"; exit 1; }
+done
 
 echo "== the end-to-end test"
 cd "$service" || exit 1
 TSM_NODE_KIND_IMAGE="$image" TSM_NODE_KIND_OTHER_IMAGE="$other" \
   TSM_NODE_KIND_SHARE="$share" TSM_NODE_KIND_CHART="$chart" \
+  TSM_NODE_KIND_REGISTRY="127.0.0.1:$port" \
+  TSM_NODE_KIND_CLUSTER_REGISTRY="$registry:5000" \
   HELM_IMAGE="$helm_image" \
   dart test test/node_kind_test.dart test/sidecar_kind_test.dart \
   test/sync_kind_test.dart -j 1 \
