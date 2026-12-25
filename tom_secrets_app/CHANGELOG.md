@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.89
+
+- **[D]** Clients › Release keys (protocol.md 6.31): the release keys of
+  groups and hosts, added from the pipeline's public half, removed; the
+  statements published and taken. Grants: "Approve the next version…".
+  The approval prompt offers "Any build signed by …" for a signed program.
+
 ## 0.1.88
 
 - **[D]** Pairing: a server group member replaced as cattle says "Replaced

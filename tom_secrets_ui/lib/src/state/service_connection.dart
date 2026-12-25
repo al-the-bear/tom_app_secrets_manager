@@ -1043,6 +1043,7 @@ final class TomSecretsApprovalPrompt {
     required this.passkeyCreate,
     this.development = const {},
     this.profile = 'production',
+    this.signer,
   });
 
   /// The prompt of [event], or null when it names no approval.
@@ -1100,6 +1101,14 @@ final class TomSecretsApprovalPrompt {
           if (id is String) ?TomSecretsDevelopmentRelaxation.of(id),
       },
       profile: event['profile'] as String? ?? 'production',
+      signer: switch (event['signer']) {
+        final Map s
+            when s['kind'] is String &&
+                s['value'] is String &&
+                s['label'] is String =>
+          s.cast<String, Object?>(),
+        _ => null,
+      },
     );
   }
 
@@ -1231,6 +1240,11 @@ final class TomSecretsApprovalPrompt {
   /// The systemd system unit it runs in (Linux, protocol.md 7.1), or null;
   /// a lasting answer may hold only inside it (`unit`, protocol.md 7.3).
   String? get unit => identity['unit'] as String?;
+
+  /// **[D]** The program's signer, when it is validly signed (protocol.md
+  /// 7.3): `{kind, value, label}`; a lasting answer with `pin` `signer`
+  /// holds for any build it signs.
+  final Map<String, Object?>? signer;
 
   /// **[D]** The pod it runs in, as a node service's kubelet names it
   /// (`{cluster, namespace, serviceAccount, pod, container, image,

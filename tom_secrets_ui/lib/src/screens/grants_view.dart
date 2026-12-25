@@ -574,6 +574,35 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
         );
       });
 
+  /// **[D]** "Approve the next version" of the one pinned grant picked
+  /// (protocol.md 7.3, `grants.prepare`): its next pinned state (or a pod's
+  /// next image digest) typed, served at its first request.
+  Future<void> _prepareNext() async {
+    final picked = _picked;
+    if (picked.length != 1) return;
+    final grant = picked.single;
+    final hash = await TomDialogs.showDialog<String>(
+      context: context,
+      builder: (_) => TomSecretsNextVersionDialog(),
+    );
+    if (hash == null) return;
+    await _run(() async {
+      final prepared = await _api.prepareGrant(grant, hash);
+      return tomSecretsRef(
+        'grants.next.preparedMessage',
+        params: {'count': prepared.length},
+      );
+    });
+  }
+
+  /// Whether [g] is pinned so that a next version can be approved ahead:
+  /// by hash, or a pod's grant by its image digest.
+  static bool _preparable(TomSecretsGrant g) =>
+      g.wire['pin'] == 'hash' || _podImagePin.hasMatch(g.subject);
+
+  /// A pod's grant pinned to an image digest (`k8s ... image sha256:...`).
+  static final _podImagePin = RegExp(r'^k8s \S+ image sha256:[0-9a-f]{64}');
+
   /// Runs [action]; its answer (what was done) and a failure are notices.
   Future<void> _run(Future<TomSecretsTextRef> Function() action) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -808,6 +837,17 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
                           ),
                         ),
                 ),
+                if (picked == 1 && _preparable(_picked.single))
+                  TomOutlinedButton(
+                    tomId: 'grants.selection.nextButton',
+                    key: const Key('tsm-grants-next'),
+                    onPressed: _busy
+                        ? null
+                        : _actions.trigger(
+                            'grants.selection.nextButton',
+                            _prepareNext,
+                          ),
+                  ),
                 TomTextButton(
                   tomId: 'grants.selection.exportButton',
                   key: const Key('tsm-grants-export'),
@@ -1102,6 +1142,72 @@ class _AskTextDialogState extends TomState<_AskTextDialog> {
           ),
         ),
         TomFilledButton(tomId: widget.goId, key: widget.goKey, onPressed: go),
+      ],
+    );
+  }
+}
+
+/// **[D]** The next version's pinned state (`<sha256>[ folder:<sha256>]`,
+/// as `tsm release sign` or `sha256sum` gives it) or a pod's next image
+/// digest (`sha256:<hex>`), approved ahead (protocol.md 7.3).
+class TomSecretsNextVersionDialog extends TomStatefulWidget {
+  /// The dialog.
+  TomSecretsNextVersionDialog({super.key});
+
+  @override
+  State<TomSecretsNextVersionDialog> createState() => _NextVersionState();
+}
+
+class _NextVersionState extends TomState<TomSecretsNextVersionDialog> {
+  final _hash = TextEditingController();
+
+  static final _state = RegExp(r'^[0-9a-f]{64}( folder:[0-9a-f]{64})?$');
+  static final _digest = RegExp(r'^sha256:[0-9a-f]{64}$');
+
+  @override
+  void dispose() {
+    _hash.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget buildContent(BuildContext context) {
+    final hash = _hash.text.trim().toLowerCase();
+    final valid = _state.hasMatch(hash) || _digest.hasMatch(hash);
+    return TomAlertDialog(
+      tomId: 'grants.next.nextDialog',
+      content: SizedBox(
+        width: 480,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TomText(tomId: 'grants.next.introText'),
+            TomTextField(
+              tomId: 'grants.next.hashField',
+              key: const Key('tsm-grants-next-hash'),
+              controller: _hash,
+              autocorrect: false,
+              onChanged: (_) => setState(() {}),
+            ),
+            if (hash.isNotEmpty && !valid)
+              TomText(
+                tomId: 'grants.next.hashText',
+                key: const Key('tsm-grants-next-invalid'),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TomTextButton(
+          tomId: 'common.cancelButton',
+          onPressed: () => Navigator.pop(context),
+        ),
+        TomFilledButton(
+          tomId: 'grants.next.approveButton',
+          key: const Key('tsm-grants-next-confirm'),
+          onPressed: valid ? () => Navigator.pop(context, hash) : null,
+        ),
       ],
     );
   }

@@ -1087,6 +1087,20 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                         onChanged: (v) =>
                             setState(() => _pin = v == true ? 'hash' : 'off'),
                       ),
+                    // [D] A signed program (protocol.md 7.3): any build its
+                    // signer signs, in place of this file's hash.
+                    if (prompt.pod == null && prompt.signer != null)
+                      TomCheckboxListTile(
+                        tomId: 'approval.decision.signerCheckbox',
+                        key: const Key('tsm-approval-signer'),
+                        params: {'signer': prompt.signer!['label']},
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: _pin == 'signer',
+                        onChanged: (v) => setState(
+                          () => _pin = v == true ? 'signer' : 'hash',
+                        ),
+                      ),
                     if (prompt.wantClientToken && _decision == 'always')
                       TomText(
                         tomId: 'approval.notes.clientTokenText',

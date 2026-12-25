@@ -862,6 +862,168 @@ void main() {
     });
   });
 
+  group('[D] updates without a prompt (protocol.md 6.31, 7.3)', () {
+    Future<void> openTab(WidgetTester tester, String tab) async {
+      await tester.tap(find.text('Clients'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(tab));
+      await tester.pumpAndSettle();
+      await wait(tester);
+    }
+
+    testWidgets('a signed program\'s prompt offers "Any build signed by …", '
+        'answered with pin signer', (tester) async {
+      await unlocked(tester);
+      service.ask({
+        ..._prompt('a-9'),
+        'signer': {
+          'kind': 'macos-dr',
+          'value':
+              'anchor apple generic and certificate leaf[subject.OU] = '
+              '"76GL2352WM"',
+          'label': '76GL2352WM',
+        },
+      });
+      await wait(tester);
+      await tester.tap(find.byKey(const Key('tsm-approval-decision-always')));
+      await tester.pump();
+      expect(find.text('Any build signed by 76GL2352WM'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('tsm-approval-signer')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-approval-answer')));
+      await wait(tester);
+      expect(service.approvals.single['pin'], 'signer');
+      // An unsigned program offers no signer.
+      service.ask(_prompt('a-10'));
+      await wait(tester);
+      await tester.tap(find.byKey(const Key('tsm-approval-decision-always')));
+      await tester.pump();
+      expect(find.byKey(const Key('tsm-approval-signer')), findsNothing);
+    });
+
+    testWidgets('a pinned grant\'s next version approved ahead', (
+      tester,
+    ) async {
+      service.grants.first['pin'] = 'hash';
+      await unlocked(tester);
+      await openTab(tester, 'Grants');
+      expect(find.byKey(const Key('tsm-grants-next')), findsNothing);
+      await tester.tap(find.byKey(const Key('tsm-grant-pick-g-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-grants-next')));
+      await tester.pumpAndSettle();
+      final confirm = find.byKey(const Key('tsm-grants-next-confirm'));
+      await tester.enterText(
+        find.byKey(const Key('tsm-grants-next-hash')),
+        'not-a-hash',
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('tsm-grants-next-invalid')), findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(inner<FilledButton>(confirm)).onPressed,
+        isNull,
+      );
+      await tester.enterText(
+        find.byKey(const Key('tsm-grants-next-hash')),
+        'ab' * 32,
+      );
+      await tester.pump();
+      await tester.tap(confirm);
+      await wait(tester);
+      expect(service.prepared.single, {
+        'host': 'demo-host',
+        'grantId': 'g-1',
+        'hash': 'ab' * 32,
+      });
+      expect(
+        find.text('The next version is approved for 1 grant(s).'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Clients › Release keys: the keys, added from a pasted '
+        'public half, removed; the statements published and taken', (
+      tester,
+    ) async {
+      service.releaseKeys.add({
+        'group': 'web-api',
+        'keyId': 'a1' * 16,
+        'programs': ['/opt/web-api/**'],
+        'addedBy': 'mbp',
+      });
+      service.releasesPublished.add({
+        'host': 'demo-host',
+        'time': '2026-12-20T10:00:00Z',
+        'release': '2.0.0',
+        'version': '2.0.0',
+        'group': 'web-api',
+      });
+      service.releasesTaken.add({
+        'host': 'web-api-a',
+        'time': '2026-12-20T10:05:00Z',
+        'release': '2.0.0',
+      });
+      await unlocked(tester);
+      await openTab(tester, 'Release keys');
+      expect(find.text('${'a1' * 6} · group:web-api'), findsOneWidget);
+      expect(
+        find.byKey(const Key('tsm-release-published-2.0.0')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('tsm-release-taken-web-api-a-2.0.0')),
+        findsOneWidget,
+      );
+      // Added for a host from the pipeline's public half.
+      await tester.tap(find.byKey(const Key('tsm-release-keys-add')));
+      await tester.pumpAndSettle();
+      final add = find.byKey(const Key('tsm-release-add-confirm'));
+      await tester.enterText(
+        find.byKey(const Key('tsm-release-add-target')),
+        'bigbeast',
+      );
+      await tester.enterText(
+        find.byKey(const Key('tsm-release-add-public')),
+        '{"keyId": "nope"}',
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const Key('tsm-release-add-public-invalid')),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<FilledButton>(inner<FilledButton>(add)).onPressed,
+        isNull,
+      );
+      await tester.enterText(
+        find.byKey(const Key('tsm-release-add-public')),
+        jsonEncode({
+          'keyId': 'b2' * 16,
+          'key': {'ed25519': 'AAAA', 'mlDsa65': 'BBBB'},
+        }),
+      );
+      await tester.enterText(
+        find.byKey(const Key('tsm-release-add-programs')),
+        '/opt/app/**, registry.example/app',
+      );
+      await tester.pump();
+      await tester.tap(add);
+      await wait(tester);
+      final added = service.releaseKeys.last;
+      expect(added['host'], 'bigbeast');
+      expect(added['programs'], ['/opt/app/**', 'registry.example/app']);
+      expect(added['expires'], isNotNull, reason: '365 days by default');
+      expect(find.text('${'b2' * 6} · bigbeast'), findsOneWidget);
+      // Removed.
+      await tester.tap(
+        find.byKey(Key('tsm-release-key-remove-${'a1' * 16}-group:web-api')),
+      );
+      await wait(tester);
+      expect(service.releaseKeys.map((k) => k['keyId']), ['b2' * 16]);
+      expect(find.byKey(const Key('tsm-release-keys-notice')), findsOneWidget);
+    });
+  });
+
   group('the Settings screen', () {
     /// A device change written: past the coalescing pause, then the write.
     Future<void> applied(WidgetTester tester) async {

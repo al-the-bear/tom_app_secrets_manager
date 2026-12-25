@@ -272,6 +272,16 @@ final class FakeService implements TomSecretsAdminChannel {
   /// sends it once the answer ended the request.
   bool closeOnApprove = false;
 
+  /// **[D]** `grants.prepare` requests as sent.
+  final List<Map<String, Object?>> prepared = [];
+
+  /// **[D]** The release keys `releaseKeys.list` answers.
+  final List<Map<String, Object?>> releaseKeys = [];
+
+  /// **[D]** The statements published and taken `releaseKeys.list` answers.
+  final List<Map<String, Object?>> releasesPublished = [];
+  final List<Map<String, Object?>> releasesTaken = [];
+
   /// The allow list, every host.
   final List<Map<String, Object?>> grants = [
     {
@@ -919,6 +929,44 @@ final class FakeService implements TomSecretsAdminChannel {
             for (final i in ids) {...i, 'delivered': i['host'] == 'demo-host'},
           ],
         };
+      // [D] The next version approved ahead (protocol.md 7.3).
+      case 'grants.prepare':
+        _unlocked();
+        prepared.add(Map.of(args));
+        return {
+          'op': 'ok',
+          'grants': [
+            for (final g in grants)
+              if (g['id'] == args['grantId'] && g['host'] == args['host'])
+                g['id'],
+          ],
+        };
+      // [D] Release keys (protocol.md 6.31).
+      case 'releaseKeys.list':
+        _unlocked();
+        return {
+          'op': 'releaseKeys',
+          'keys': releaseKeys,
+          'published': releasesPublished,
+          'taken': releasesTaken,
+        };
+      case 'group.releaseKey.set' || 'host.releaseKey.set':
+        _unlocked();
+        final target = args['group'] ?? args['host'];
+        final field = args['group'] != null ? 'group' : 'host';
+        releaseKeys.removeWhere(
+          (k) => k[field] == target && k['keyId'] == args['keyId'],
+        );
+        if (args['remove'] != true) {
+          releaseKeys.add({
+            field: target,
+            'keyId': args['keyId'],
+            'programs': (args['scope'] as Map?)?['programs'] ?? const [],
+            'expires': ?(args['scope'] as Map?)?['expires'],
+            'addedBy': 'demo-host',
+          });
+        }
+        return {'op': 'ok', 'where': field == 'host' ? 'primary' : null};
       case 'grants.update':
         _unlocked();
         final updated = <Map<String, Object?>>[];

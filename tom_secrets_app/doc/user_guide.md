@@ -1433,7 +1433,11 @@ in the primary vault, so a grant cannot be added by editing the vault
 file. A grant unused for a year ends, and a grant you revoked stays
 revoked on this machine whatever a vault file says. "Only while the
 program file is unchanged (pinned)" also ties the grant to the program
-file's content.
+file's content. For a program signed by a developer (on macOS a Developer
+ID or another valid code signature, not one signed ad hoc), the prompt
+also offers **"Any build signed by `<team>`"**: the grant then holds for
+every build that signer signs, the signature checked by the service at
+each request, and a build signed by anyone else asks again.
 
 The flows document draws the
 [whole exchange](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/flows.md#a-clients-get).
@@ -1639,6 +1643,13 @@ ends. Over time many accumulate; this is where you find and take them back.
     over its approval link, else at its next refresh;
   - **"Confirm each use"** keeps the program but asks you at every use;
   - **"Renew for a year"** and **"End in 30 days"** move when they end;
+  - **"Approve the next version…"** (one pinned grant picked): type the
+    next build's pinned state, as `tsm release sign` or `sha256sum`
+    gives it, or a pod's next image digest. The first request of that
+    version is served without asking you, and it becomes the grant's
+    pin. A grant of this machine is kept here, a server's or a server
+    group's in its key file; another machine keeps its own pins, so do it
+    there;
   - **"Export JSON"** saves them as a file.
 
   A grant is changed (not revoked) only on this machine and the hosts this
@@ -1656,6 +1667,31 @@ selected by the filter, **"Not now"** hides it until the app starts again.
 The same list for one machine is that machine's **"Grants"** on the
 [Pairing](#pairing-another-device) screen. On the command line, `tsm
 grants` takes the same filters.
+
+### Release keys
+
+**"Release keys"** (under Clients) lets a program's new builds keep their
+grants without asking you. The program's pipeline keeps a release key and
+signs a statement for each build (`tsm release keygen`, `tsm release
+sign`). You register the key here, and the hosts carry a pinned grant to
+the build a statement names. An image release does the same for a pod's
+grant pinned to an image digest.
+
+- **"Add a release key…"**: the group (`group:web-api`) or the host
+  (`bigbeast`) it counts for, the pipeline's public half (paste it, or
+  **"Read it from a file…"**), the programs it may speak for (path
+  patterns, or image repositories) and how many days it counts. A
+  server's key goes into its key file, any other host's into the
+  primary vault.
+- **Remove** a key: its statements stop counting at the hosts' next
+  refresh.
+- Below: the statements published from this device and those the hosts
+  took, from their audit, for the last 90 days. Publish a statement with
+  `tsm release publish`.
+
+A new build carried this way is a first use: Clients › Alerts names the
+release that carried it. The records (`release`, `next_version`) are in
+the audit log too.
 
 ### Approval codes
 
