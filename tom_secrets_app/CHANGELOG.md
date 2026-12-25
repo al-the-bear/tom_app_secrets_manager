@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.88
+
+- **[D]** Pairing: a server group member replaced as cattle says "Replaced
+  by …" (and the new one "Replaces …") instead of an audit lag alert
+  (protocol.md 6.28).
+
 ## 0.1.87
 
 - **[D]** Servers › Tenant keys (protocol.md 6.33): the clients on tsm

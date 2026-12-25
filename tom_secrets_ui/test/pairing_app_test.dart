@@ -1478,6 +1478,46 @@ void main() {
     expect(find.byKey(const Key('tsm-paired-audit-ok1')), findsOneWidget);
   });
 
+  testWidgets('a server group member replaced as cattle says by whom, '
+      'without a red line; the new member whom it replaced (protocol.md '
+      '6.28)', (tester) async {
+    service.pairedDevices.addAll([
+      TomSecretsDeviceRecord(
+        device: 'web-api-a',
+        paired: DateTime.utc(2026, 12),
+      ),
+      TomSecretsDeviceRecord(
+        device: 'web-api-b',
+        paired: DateTime.utc(2026, 12, 2),
+      ),
+    ]);
+    service.auditHosts['web-api-a'] = {
+      'host': 'web-api-a',
+      'since': '2026-12-01T00:00:00Z',
+      'seq': 10,
+      'hash': '0' * 64,
+      'signedSeq': 10,
+      'replacedBy': 'web-api-b',
+    };
+    service.auditHosts['web-api-b'] = {
+      'host': 'web-api-b',
+      'since': '2026-12-02T00:00:00Z',
+      'seq': 2,
+      'hash': '0' * 64,
+      'signedSeq': 2,
+      'replaces': 'web-api-a',
+    };
+    await pairingScreen(tester);
+    String line(String device) => tester
+        .widget<Text>(
+          inner<Text>(find.byKey(Key('tsm-paired-replaced-$device'))),
+        )
+        .data!;
+    expect(line('web-api-a'), startsWith('Replaced by web-api-b'));
+    expect(line('web-api-b'), startsWith('Replaces web-api-a'));
+    expect(find.byKey(const Key('tsm-paired-audit-web-api-a')), findsNothing);
+  });
+
   testWidgets('a device\'s security profile: a development profile with the '
       'master password, its badge; production without one', (tester) async {
     service.pairedDevices.add(
