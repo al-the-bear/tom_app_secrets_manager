@@ -1,0 +1,186 @@
+{{- if .Values.gateway.enabled }}
+{{- $g := .Values.gateway -}}
+{{- if not $g.bundle.existingSecret -}}
+{{- fail "gateway.bundle.existingSecret: the server group's enrollment bundle (tsm groups bundle), key bundle.json" -}}
+{{- end -}}
+{{- if not $g.trust.rules -}}
+{{- fail "gateway.trust.rules: the platform identities the gateway takes (the enrollment rules' form)" -}}
+{{- end -}}
+{{- if and (gt (int $g.replicas) 1) (not $g.tls.existingSecret) -}}
+{{- fail "gateway.tls.existingSecret: more than one replica serve one certificate (a function takes only the one its session signed)" -}}
+{{- end -}}
+# L-B, the network gateway (protocol.md 6.30): members of a server group
+# that serve functions over HTTPS, each session opened with the function's
+# platform identity and served as its grants (gateway <subject>) allow.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $g.serviceAccountName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tsm.fullname" . }}-gateway
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+data:
+  trust.json: {{ $g.trust | toJson | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tsm.fullname" . }}-gateway
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  replicas: {{ $g.replicas }}
+  selector:
+    matchLabels:
+      {{- include "tsm.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: gateway
+  template:
+    metadata:
+      labels:
+        {{- include "tsm.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: gateway
+      annotations:
+        checksum/trust: {{ $g.trust | toJson | sha256sum }}
+    spec:
+      serviceAccountName: {{ $g.serviceAccountName }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: gateway
+          image: {{ if $g.image.digest }}{{ $g.image.repository }}@{{ $g.image.digest }}{{ else }}{{ $g.image.repository }}:{{ required "gateway.image.tag (the node image's version) or .digest" $g.image.tag }}{{ end }}
+          imagePullPolicy: {{ $g.image.pullPolicy }}
+          ports:
+            - {name: https, containerPort: {{ $g.port }}, protocol: TCP}
+          env:
+            - {name: TSM_GATEWAY_LISTEN, value: {{ printf "0.0.0.0:%v" $g.port | quote }}}
+            - {name: TSM_GATEWAY_TRUST, value: /gateway/trust.json}
+            {{- if $g.tls.existingSecret }}
+            - {name: TSM_GATEWAY_CERT, value: /gateway-tls/tls.crt}
+            - {name: TSM_GATEWAY_KEY, value: /gateway-tls/tls.key}
+            {{- end }}
+            - {name: TSM_STATE_DIR, value: /var/lib/tsm}
+            # Images before 0.96.0 read TSM_DATA_DIR alone.
+            - {name: TSM_DATA_DIR, value: /var/lib/tsm}
+            # Its state in memory: members as cattle, enrolled again by
+            # the group's policy (protocol.md 6.31).
+            - {name: TSM_STATE_EPHEMERAL, value: "1"}
+            - {name: TSM_RUNTIME_DIR, value: /run/tsm-service}
+            - {name: TSM_ENROLL_PROOF, value: kubernetes}
+            - {name: TSM_ENROLL_TOKEN_PATH, value: /var/run/secrets/tokens/tsm}
+            - {name: TSM_ENROLL_BUNDLE_FILE, value: /bundle/bundle.json}
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            exec:
+              command: [tsm, status, --ready]
+            periodSeconds: 10
+          resources:
+            {{- toYaml $g.resources | nindent 12 }}
+          volumeMounts:
+            - {name: state, mountPath: /var/lib/tsm}
+            - {name: run, mountPath: /run/tsm-service}
+            - {name: tmp, mountPath: /tmp}
+            - {name: trust, mountPath: /gateway, readOnly: true}
+            {{- if $g.tls.existingSecret }}
+            - {name: tls, mountPath: /gateway-tls, readOnly: true}
+            {{- end }}
+            - {name: bundle, mountPath: /bundle, readOnly: true}
+            - {name: tokens, mountPath: /var/run/secrets/tokens, readOnly: true}
+      volumes:
+        - name: state
+          emptyDir: {medium: Memory}
+        - name: run
+          emptyDir: {medium: Memory}
+        - name: tmp
+          emptyDir: {medium: Memory}
+        - name: trust
+          configMap: {name: {{ include "tsm.fullname" . }}-gateway}
+        {{- if $g.tls.existingSecret }}
+        - name: tls
+          secret: {secretName: {{ $g.tls.existingSecret | quote }}}
+        {{- end }}
+        - name: bundle
+          secret: {secretName: {{ $g.bundle.existingSecret | quote }}}
+        - name: tokens
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: tsm
+                  audience: {{ $g.enrollAudience | quote }}
+                  expirationSeconds: 600
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "tsm.fullname" . }}-gateway
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+  {{- with $g.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ $g.service.type }}
+  {{- if eq $g.service.type "LoadBalancer" }}
+  # TLS passes through to the member: the function checks the certificate
+  # its session signed.
+  {{- end }}
+  selector:
+    {{- include "tsm.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+  ports:
+    - {name: https, port: {{ $g.service.port }}, targetPort: https, protocol: TCP}
+{{- if .Values.networkPolicy.enabled }}
+---
+# Functions reach its HTTPS port; it reaches DNS, the identity providers,
+# GitHub and the group's servers (443).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tsm.fullname" . }}-gateway
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tsm.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "tsm.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: gateway
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - {port: {{ $g.port }}, protocol: TCP}
+      {{- with $g.allowFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  egress:
+    - ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - ports:
+        - {port: 443, protocol: TCP}
+{{- end }}
+{{- end }}

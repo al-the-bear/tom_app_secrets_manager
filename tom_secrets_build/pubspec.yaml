@@ -32,6 +32,9 @@ dependencies:
   # The golden baseline's comparison (tool/compare_baseline.dart): PNG
   # decoding and the diff images. MIT.
   image: ^4.9.2
+  # The licence files inside a Maven dependency's jar (the licence-boundary
+  # check of a locked Maven project). MIT.
+  archive: ^4.0.0
 
 dev_dependencies:
   lints: ^6.0.0

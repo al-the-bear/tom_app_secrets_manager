@@ -302,6 +302,7 @@ class TomSecretsServiceConnection extends ChangeNotifier {
     String? store,
     bool podImage = true,
     bool podProgram = false,
+    bool podSigner = false,
   }) async {
     final waiting = _approvals[approvalId];
     final token = decision == 'always' && (waiting?.wantClientToken ?? false)
@@ -323,6 +324,8 @@ class TomSecretsServiceConnection extends ChangeNotifier {
       // when asked (protocol.md 7.3).
       if (!podImage) 'image': false,
       if (podProgram) 'program': true,
+      // [D] Any image the pod image's signer signs (protocol.md 6.31).
+      if (podSigner) 'imageSigner': true,
     });
     _approvals.remove(approvalId);
     notifyListeners();
@@ -1043,6 +1046,8 @@ final class TomSecretsApprovalPrompt {
     required this.passkeyCreate,
     this.development = const {},
     this.profile = 'production',
+    this.signer,
+    this.podSigner,
   });
 
   /// The prompt of [event], or null when it names no approval.
@@ -1100,6 +1105,15 @@ final class TomSecretsApprovalPrompt {
           if (id is String) ?TomSecretsDevelopmentRelaxation.of(id),
       },
       profile: event['profile'] as String? ?? 'production',
+      podSigner: event['podSigner'] as String?,
+      signer: switch (event['signer']) {
+        final Map s
+            when s['kind'] is String &&
+                s['value'] is String &&
+                s['label'] is String =>
+          s.cast<String, Object?>(),
+        _ => null,
+      },
     );
   }
 
@@ -1231,6 +1245,15 @@ final class TomSecretsApprovalPrompt {
   /// The systemd system unit it runs in (Linux, protocol.md 7.1), or null;
   /// a lasting answer may hold only inside it (`unit`, protocol.md 7.3).
   String? get unit => identity['unit'] as String?;
+
+  /// **[D]** The program's signer, when it is validly signed (protocol.md
+  /// 7.3): `{kind, value, label}`; a lasting answer with `pin` `signer`
+  /// holds for any build it signs.
+  final Map<String, Object?>? signer;
+
+  /// **[D]** For a client in a pod: the verified Sigstore signer of its image
+  /// (`<identity>|<issuer>`), or null.
+  final String? podSigner;
 
   /// **[D]** The pod it runs in, as a node service's kubelet names it
   /// (`{cluster, namespace, serviceAccount, pod, container, image,

@@ -44,6 +44,8 @@ const List<String> secretsCiStages = [
   'conformance-root',
   'object',
   'gcs',
+  'localstack',
+  'lambda',
   'compose',
   'helm',
   'node-image',
@@ -67,6 +69,8 @@ const Set<String> secretsCiStagesNotInAll = {
   'conformance-root',
   'object',
   'gcs',
+  'localstack',
+  'lambda',
   'compose',
   'helm',
   'node-image',
@@ -85,10 +89,12 @@ const Map<String, String> secretsCiStageDescriptions = {
       'cargo clippy in every Cargo package; cmake configure and build '
       '(warnings as errors) in every CMake project; javac (lint, warnings '
       'fatal) in '
-      'every Maven project that links only the JDK; go vet in every Go '
+      'every Maven project that links only the JDK or has its '
+      'dependencies.lock (against the jars mvn fetches); go vet in every Go '
       'module that '
-      'requires nothing; compileall in every '
-      'Python package; on macOS '
+      'requires nothing or has its go.sum; compileall in every '
+      'Python package (a locked one in its venv with its lock installed); '
+      'on macOS '
       'the AutoFill provider\'s extension target compiled (unsigned)',
   'test':
       'every package suite, strictly serial, one full log per package '
@@ -116,13 +122,19 @@ const Map<String, String> secretsCiStageDescriptions = {
   'licences':
       'pub get in every package, then the licence-boundary check: no '
       'copyleft licence in any closure, KDBX only through tom_secrets_core; '
-      'the npm and Cargo closures from their locks; Maven and Python '
-      'projects that link nothing beyond their platform; every other non-Dart manifest is '
-      'red until its closure is checked',
+      'the npm and Cargo closures from their locks; the Go modules\' '
+      'linked closures from their go.sum; the Python projects\' closures '
+      'from their requirements.lock, installed into their venv; the Maven '
+      'projects\' jars against their dependencies.lock, fetched by mvn; '
+      'Maven and '
+      'Python projects that link nothing beyond their platform; every other '
+      'non-Dart manifest is red until its closure is checked',
   'conformance':
       'the client conformance suite (tom_secrets_clients/conformance): the '
       'reference table current, the coverage gate, every runner against every '
-      'case table, a runner without its toolchain red',
+      'case table of the service it speaks (the client libraries against the '
+      'fake secrets service, the function libraries against the fake gateway '
+      'and KMS), a runner without its toolchain red',
   'standalone':
       'the standalone check over the three repositories\' tracked files: no '
       'path dependency into another repository, no pubspec_overrides.yaml, no '
@@ -269,6 +281,23 @@ const Map<String, String> secretsCiStageDescriptions = {
       'credentials refused at the start, the versioning warning, two '
       'clients apart by prefix, two server instances as processes of their '
       'own on one database and one bucket); needs a running Docker',
+  'localstack':
+      'tsm sync into AWS Secrets Manager and Parameter Store (L-D) against '
+      'LocalStack in a throwaway container (not part of :all; '
+      'tool/localstack_sync_check.sh): tsm\'s '
+      'test/cloud_sync_localstack_test.dart, the service in the test\'s '
+      'process planning, a production secret refused until the cloud-sync '
+      'exception, then written tagged, updated and deleted; needs a running '
+      'Docker',
+  'lambda':
+      'the Lambda extension in the AWS Lambda Runtime Interface Emulator '
+      '(public.ecr.aws/lambda/provided:al2023; not part of :all): '
+      'tsm-lambda-extension and a test function built static for Linux, a '
+      'fake gateway and a fake AWS KMS on this machine; the function reads '
+      'a value through the extension from the gateway and from a bundle, '
+      'and each source\'s cold start is measured '
+      '(clients/go/serverless/internal/extension/rie_test.go, '
+      'TSM_LAMBDA_RIE_RUNS cold starts, default 3); needs a running Docker',
   'gcs':
       'the tsm server\'s object storage with credentials: gcp against a GCS '
       'emulator (fake-gcs-server) in a throwaway container (not part of '
@@ -298,8 +327,10 @@ const Map<String, String> secretsCiStageDescriptions = {
       'tool/node_image.sh): tom-secrets-node built from the checked-out '
       'tom_secrets_service, tom_secrets_core, tom_secrets_age and tsm for '
       'linux/amd64 and linux/arm64 (the other architecture under QEMU), '
-      'each checked (tsm and the service run, the entrypoint without a '
-      'bootstrap ends at once), then tsm doctor --image finds nothing '
+      'each checked (tsm and the service run, the entrypoint refuses a '
+      'state on the container\'s own layer, and on a volume or meant '
+      'ephemeral without a bootstrap ends at once), then tsm doctor --image '
+      'finds nothing '
       'baked in; needs a running Docker',
   'node-kind':
       'the node service end to end (not part of :all; '
@@ -324,7 +355,8 @@ const Map<String, String> secretsCiStageDescriptions = {
       'every stage above but :release, :macos-dist, :store, :deb, :mobile, '
       ':ios-store, '
       ':relay, :system, :credential, :conformance-root, :object, :gcs, '
-      ':compose, :helm, :node-image and :node-kind, in '
+      ':localstack, :lambda, :compose, :helm, :node-image and :node-kind, '
+      'in '
       'that '
       'order, '
       'continuing past a red',
@@ -498,9 +530,17 @@ class SecretsCiStages {
         for (final dir in workspace.javaPackageDirs()) {
           final name = workspace.relative(dir);
           // javac with every lint, warnings fatal, at the release the pom
-          // names, is the analyzer.
+          // names, is the analyzer; a locked project against the jars Maven
+          // fetches for it.
+          final locked = _isLockedMaven(dir);
           await run.step(stage, name, 'analyze.${_javaLogName(name)}.log', [
-            secretsJavac(dir, const ['src/main/java'], 'classes'),
+            if (locked) _mavenFetch(dir),
+            secretsJavac(
+              dir,
+              const ['src/main/java'],
+              'classes',
+              classpath: locked ? _mavenClasspath : null,
+            ),
           ]);
         }
         for (final dir in workspace.goModuleDirs()) {
@@ -511,10 +551,21 @@ class SecretsCiStages {
         }
         for (final dir in workspace.pythonPackageDirs()) {
           final name = workspace.relative(dir);
-          // Byte-compiling every module is the syntax check; the package
-          // uses the standard library only, so there is nothing to install.
+          // Byte-compiling every module is the syntax check; a package of
+          // the standard library alone needs nothing installed, a locked
+          // one is compiled in its venv with its closure.
+          final locked = _isLockedPython(dir);
           await run.step(stage, name, 'analyze.${_pythonLogName(name)}.log', [
-            _python(['-m', 'compileall', '-q', 'src', 'tests'], dir),
+            if (locked) ..._pythonVenvInstall(dir),
+            locked
+                ? CiCommand(secretsPythonVenvPython(dir), const [
+                    '-m',
+                    'compileall',
+                    '-q',
+                    'src',
+                    'tests',
+                  ], workingDirectory: dir)
+                : _python(['-m', 'compileall', '-q', 'src', 'tests'], dir),
           ]);
         }
         if (Platform.isMacOS) {
@@ -616,14 +667,21 @@ class SecretsCiStages {
             run.skip(stage, name, '${_javaLogName(name)}.log', 'no AllTests');
             continue;
           }
+          final locked = _isLockedMaven(dir);
           await run.step(stage, name, '${_javaLogName(name)}.log', [
-            secretsJavac(dir, const [
-              'src/main/java',
-              'src/test/java',
-            ], 'test-classes'),
+            if (locked) _mavenFetch(dir),
+            secretsJavac(
+              dir,
+              const ['src/main/java', 'src/test/java'],
+              'test-classes',
+              classpath: locked ? _mavenClasspath : null,
+            ),
             CiCommand('java', [
               '-cp',
-              p.join('build', 'ci', 'test-classes'),
+              [
+                p.join('build', 'ci', 'test-classes'),
+                if (locked) _mavenClasspath,
+              ].join(Platform.isWindows ? ';' : ':'),
               main,
             ], workingDirectory: dir),
           ]);
@@ -653,12 +711,18 @@ class SecretsCiStages {
             run.skip(stage, name, '${_pythonLogName(name)}.log', 'no tests/');
             continue;
           }
+          final locked = _isLockedPython(dir);
+          const unittest = ['-m', 'unittest', 'discover', '-s', 'tests', '-v'];
           await run.step(stage, name, '${_pythonLogName(name)}.log', [
-            _python(
-              ['-m', 'unittest', 'discover', '-s', 'tests', '-v'],
-              dir,
-              environment: {'PYTHONPATH': 'src'},
-            ),
+            if (locked) ..._pythonVenvInstall(dir),
+            locked
+                ? CiCommand(
+                    secretsPythonVenvPython(dir),
+                    unittest,
+                    workingDirectory: dir,
+                    environment: const {'PYTHONPATH': 'src'},
+                  )
+                : _python(unittest, dir, environment: {'PYTHONPATH': 'src'}),
           ]);
         }
         if (Platform.isMacOS) {
@@ -706,16 +770,19 @@ class SecretsCiStages {
                 ? 'no package-lock.json beside it: the npm closure check '
                       'reads the lock — run npm install and commit it'
                 : p.basename(manifest) == 'pom.xml'
-                ? 'it links dependencies: only a Maven project whose '
-                      'dependencies are all test-scoped (the JDK its closure) '
-                      'is checked'
+                ? 'it links dependencies and has no dependencies.lock: the '
+                      'Maven closure check reads the lock (each jar\'s '
+                      'version and SHA-256)'
                 : p.basename(manifest) == 'Cargo.toml'
                 ? 'no Cargo.lock beside it: the Cargo closure check reads '
                       'the lock — run cargo generate-lockfile and commit it'
+                : p.basename(manifest) == 'go.mod'
+                ? 'no go.sum beside it: the Go closure check needs the '
+                      'module\'s checksums — run go mod tidy and commit it'
                 : p.basename(manifest) == 'pyproject.toml'
-                ? 'it declares requirements: only a Python project that '
-                      'requires nothing (the standard library its closure) '
-                      'is checked'
+                ? 'it declares requirements and has no requirements.lock: '
+                      'the Python closure check installs the lock and reads '
+                      'its distributions — pin the closure with hashes'
                 : 'no closure check reads '
                       '${secretsCiForeignManifests[p.basename(manifest)]} '
                       'manifests yet — add one to the licence-boundary check',
@@ -755,6 +822,42 @@ class SecretsCiStages {
             'licences.cargo-fetch.${_cargoLogName(name)}.log',
             [
               _cargo(const ['fetch', '--locked'], dir),
+            ],
+          );
+        }
+        for (final dir in workspace.javaPackageDirs()) {
+          // The check reads the locked jars as Maven fetches them.
+          if (!_isLockedMaven(dir)) continue;
+          final name = workspace.relative(dir);
+          await run.step(
+            stage,
+            '$name mvn dependency:copy-dependencies',
+            'licences.mvn-fetch.${_javaLogName(name)}.log',
+            [_mavenFetch(dir)],
+          );
+        }
+        for (final dir in workspace.pythonPackageDirs()) {
+          // The check reads the locked distributions' licence files as
+          // installed: the lock goes into the project's venv first.
+          if (!_isLockedPython(dir)) continue;
+          final name = workspace.relative(dir);
+          await run.step(
+            stage,
+            '$name pip install',
+            'licences.pip-install.${_pythonLogName(name)}.log',
+            _pythonVenvInstall(dir),
+          );
+        }
+        for (final dir in workspace.lockedGoModuleDirs()) {
+          // The check reads every linked module's licence files: downloaded
+          // by their checksums first.
+          final name = workspace.relative(dir);
+          await run.step(
+            stage,
+            '$name go mod download',
+            'licences.go-download.${_goLogName(name)}.log',
+            [
+              CiCommand('go', const ['mod', 'download'], workingDirectory: dir),
             ],
           );
         }
@@ -861,6 +964,10 @@ class SecretsCiStages {
         await _objectStorage(run);
       case 'gcs':
         await _gcsStorage(run);
+      case 'localstack':
+        await _localstackSync(run);
+      case 'lambda':
+        await _lambdaEmulator(run);
       case 'compose':
         await _composeKit(run);
       case 'helm':
@@ -1088,6 +1195,44 @@ extension on SecretsCiStages {
         p.join(workspace.buildPackageDir, 'tool', 'gcs_storage_check.sh'),
         p.join(workspace.repoRoot, 'tom_secrets_relay'),
       ], workingDirectory: workspace.buildPackageDir),
+    ]);
+  }
+
+  /// `tsm sync` into AWS Secrets Manager and Parameter Store against
+  /// LocalStack in a throwaway container (never a real AWS account).
+  Future<void> _localstackSync(CiRun run) async {
+    const stage = 'localstack';
+    await run.step(stage, 'sync', 'localstack.sync.log', [
+      CiCommand('bash', [
+        p.join(workspace.buildPackageDir, 'tool', 'localstack_sync_check.sh'),
+        p.join(workspace.clientsRoot, 'clients', 'dart', 'tsm'),
+      ], workingDirectory: workspace.buildPackageDir),
+    ]);
+  }
+
+  /// The Lambda extension in the AWS Lambda Runtime Interface Emulator,
+  /// against a fake gateway and a fake AWS KMS (never a real account).
+  Future<void> _lambdaEmulator(CiRun run) async {
+    const stage = 'lambda';
+    await run.step(stage, 'emulator', 'lambda.emulator.log', [
+      CiCommand(
+        'go',
+        const [
+          'test',
+          '-count=1',
+          '-v',
+          '-run',
+          'TestLambdaEmulator',
+          './internal/extension/',
+        ],
+        workingDirectory: p.join(
+          workspace.clientsRoot,
+          'clients',
+          'go',
+          'serverless',
+        ),
+        environment: const {'TSM_LAMBDA_RIE': '1'},
+      ),
     ]);
   }
 
@@ -2142,6 +2287,28 @@ CiCommand _python(
   environment: environment,
 );
 
+/// Whether the Python project in [dir] has its lock (it is then checked
+/// and tested in its venv).
+bool _isLockedPython(String dir) =>
+    File(p.join(dir, secretsPythonLock)).existsSync();
+
+/// The commands that make the venv of the locked Python project in [dir]
+/// afresh and install its lock: wheels only, every hash checked.
+List<CiCommand> _pythonVenvInstall(String dir) => [
+  _python(['-m', 'venv', '--clear', secretsPythonVenv], dir),
+  CiCommand(secretsPythonVenvPython(dir), const [
+    '-m',
+    'pip',
+    'install',
+    '--quiet',
+    '--disable-pip-version-check',
+    '--require-hashes',
+    '--only-binary=:all:',
+    '-r',
+    secretsPythonLock,
+  ], workingDirectory: dir),
+];
+
 /// The class of a Java project's tests: `src/test/java/**/AllTests.java`
 /// as a class name (its tests are a plain main class), or null when it has
 /// none.
@@ -2175,7 +2342,12 @@ String secretsJavaRelease(String projectDir) {
 /// UTF-8, as the pom says (`project.build.sourceEncoding`): javac otherwise
 /// reads them in the platform's code page (Windows: cp1252), which breaks
 /// a non-ASCII character in them.
-CiCommand secretsJavac(String dir, List<String> sources, String out) {
+CiCommand secretsJavac(
+  String dir,
+  List<String> sources,
+  String out, {
+  String? classpath,
+}) {
   final files = <String>[
     for (final source in sources)
       if (Directory(p.join(dir, source)).existsSync())
@@ -2192,11 +2364,36 @@ CiCommand secretsJavac(String dir, List<String> sources, String out) {
     secretsJavaRelease(dir),
     '-Xlint:all',
     '-Werror',
+    if (classpath != null) ...['-cp', classpath],
     '-d',
     p.join('build', 'ci', out),
     ...files,
   ], workingDirectory: dir);
 }
+
+/// Whether the Maven project in [dir] has its lock (it is then compiled and
+/// tested against the jars Maven fetches for it).
+bool _isLockedMaven(String dir) =>
+    File(p.join(dir, secretsMavenLock)).existsSync();
+
+/// The classpath of a locked Maven project's jars (javac and java expand
+/// the `*` themselves).
+final String _mavenClasspath = p.join(
+  secretsMavenDepsDir.replaceAll('/', Platform.pathSeparator),
+  '*',
+);
+
+/// Maven fetches the jars a locked project links (runtime scope, checksums
+/// strict) into [secretsMavenDepsDir]; `:licences` checks them against the
+/// lock.
+CiCommand _mavenFetch(String dir) => CiCommand('mvn', const [
+  '-q',
+  '-B',
+  '-C',
+  'dependency:copy-dependencies',
+  '-DincludeScope=runtime',
+  '-DoutputDirectory=$secretsMavenDepsDir',
+], workingDirectory: dir);
 
 /// Where a CMake project is built by the stages, below the project.
 const String _cmakeBuildDir = 'build/ci';

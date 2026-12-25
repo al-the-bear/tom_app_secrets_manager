@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **[D]** The Helm chart 0.30.0 (protocol.md 6.31): the node service, the
+  sidecar, the gateway and the sync controller name `TSM_STATE_DIR` (and
+  still `TSM_DATA_DIR`, which images before 0.96.0 read alone); the
+  sidecar, gateway and sync controller, whose state lives in memory
+  (members as cattle), say `TSM_STATE_EPHEMERAL=1` for the node image's
+  `tsm doctor --state`.
+
 ## 0.25.1
 
 - **[D]** The tenant key service's AWS identity (protocol.md 6.33):

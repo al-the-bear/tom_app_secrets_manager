@@ -123,6 +123,16 @@ class TomSecretsPairingModel extends ChangeNotifier {
           if (h['alert'] case final Map<dynamic, dynamic> alert)
             '${h['host']}': '${alert['message']}',
       };
+      // A member of a server group replaced as cattle (protocol.md 6.28):
+      // which member took its place, and which one a new member replaced.
+      _replacement = {
+        for (final h in hosts)
+          if (h['replacedBy'] != null || h['replaces'] != null)
+            '${h['host']}': (
+              replacedBy: h['replacedBy'] as String?,
+              replaces: h['replaces'] as String?,
+            ),
+      };
       _hardening = {
         for (final h in hosts)
           if (h['hardening'] case final List<dynamic> warnings
@@ -441,6 +451,15 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// 7.7), by device: "the audit of `<host>` is … behind", "… was changed
   /// or cut".
   Map<String, String> get auditAlerts => _auditAlerts;
+
+  Map<String, ({String? replacedBy, String? replaces})> _replacement = const {};
+
+  /// **[D]** The server group members replaced as cattle (protocol.md
+  /// 6.28), by device: the member that took a gone member's place
+  /// (`replacedBy`, in place of an audit lag alert), and the member a new
+  /// one replaced (`replaces`).
+  Map<String, ({String? replacedBy, String? replaces})> get replacements =>
+      _replacement;
 
   Map<String, List<String>> _hardening = const {};
 

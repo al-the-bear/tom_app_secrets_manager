@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.90
+
+- **[D]** A pod's approval prompt offers "Any image signed by …" where the
+  node service verified the image's Sigstore signature.
+
+## 0.1.89
+
+- **[D]** Clients › Release keys (protocol.md 6.31): the release keys of
+  groups and hosts, added from the pipeline's public half, removed; the
+  statements published and taken. Grants: "Approve the next version…".
+  The approval prompt offers "Any build signed by …" for a signed program.
+
+## 0.1.88
+
+- **[D]** Pairing: a server group member replaced as cattle says "Replaced
+  by …" (and the new one "Replaces …") instead of an audit lag alert
+  (protocol.md 6.28).
+
 ## 0.1.87
 
 - **[D]** Servers › Tenant keys (protocol.md 6.33): the clients on tsm

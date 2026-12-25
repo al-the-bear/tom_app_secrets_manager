@@ -44,3 +44,12 @@ A production secret needs the approvers' exception: tsm allow group:{{ .Values.s
 WARNING: a synced value is protected by etcd, its backups and the namespace's
 get secrets RBAC from then on; tsm's audit ends at the write.
 {{- end }}
+{{- if .Values.gateway.enabled }}
+
+The network gateway {{ include "tsm.fullname" . }}-gateway serves functions over HTTPS on
+port {{ .Values.gateway.service.port }}, each session opened with the function's platform identity.
+Grant each function's subject: tsm allow group:{{ .Values.gateway.group }}
+"gateway aws:<account>:<role>" <ref> (or gcp:, azure:, k8s: subjects).
+Functions set TSM_GATEWAY, TSM_GATEWAY_GROUP={{ .Values.gateway.group }} and
+TSM_GROUP_APPROVERS (the approvers of tsm groups bundle {{ .Values.gateway.group }}).
+{{- end }}

@@ -39,6 +39,7 @@ import '../widgets/style.dart';
 import 'approval_prompt.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'grants_view.dart';
+import 'release_keys_view.dart';
 import 'vault_browser.dart' show tomSecretsAge;
 import '../widgets/selectable.dart';
 
@@ -67,7 +68,7 @@ class _ClientsViewState extends TomState<TomSecretsClientsView> {
     // tab's element).
     String tabText(String? path) => TomCtr.text(path, 'text');
     return DefaultTabController(
-      length: grantsTab + 4,
+      length: grantsTab + 5,
       child: Builder(
         builder: scope.wrap1(
           (context) => Column(
@@ -155,6 +156,10 @@ class _ClientsViewState extends TomState<TomSecretsClientsView> {
                     TomTab(tomId: 'clients.tabs.preApproveTab'),
                     TomTab(tomId: 'clients.tabs.codeTab'),
                     TomTab(tomId: 'clients.tabs.auditTab'),
+                    TomTab(
+                      tomId: 'clients.tabs.releaseKeysTab',
+                      key: const Key('tsm-release-keys-tab'),
+                    ),
                   ],
                 ),
               ),
@@ -171,6 +176,7 @@ class _ClientsViewState extends TomState<TomSecretsClientsView> {
                     _PreApproveTab(),
                     _ApprovalCodeTab(),
                     _AuditTab(),
+                    TomSecretsReleaseKeysView(),
                   ],
                 ),
               ),

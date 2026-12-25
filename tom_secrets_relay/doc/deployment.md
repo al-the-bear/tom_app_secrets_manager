@@ -201,6 +201,16 @@ rest), etcd's backups and every account that may `get secrets` or create a
 pod in the namespace; tsm's audit ends at the write. Its values, a pod's spec and its limits are the
 secrets manager's Kubernetes guide
 (<https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/kubernetes.md>).
+With `gateway.enabled` it runs the network gateway (L-B): members of a
+server group enrolled by their pods' tokens, serving serverless functions
+over HTTPS on `gateway.port`, each session opened with the function's
+platform identity (`gateway.trust`: the identities taken) and served as its
+grants (`gateway <subject>`) allow; a Service (an internal NLB with TCP
+passthrough on AWS: `deploy/cloud/aws/values-gateway-eks.yaml`), a
+NetworkPolicy, and `gateway.tls.existingSecret` for more than one replica.
+The serverless guide
+(<https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/serverless.md>)
+covers the functions' side.
 
 **One instance** (the default): a StatefulSet with a volume for `/data`
 (the keys, the SQLite database, `local` realms) and one for `/backups`.

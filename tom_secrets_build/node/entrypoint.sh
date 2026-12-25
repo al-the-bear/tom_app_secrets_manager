@@ -2,7 +2,8 @@
 # Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# The node service's PID 1 (K-A, protocol.md 6.29): `tsm start --unlock`
+# The node service's PID 1 (K-A, protocol.md 6.29): `tsm doctor --state`
+# (protocol.md 6.31), then `tsm start --unlock`
 # (on the first start it enrolls the node into its server group with
 # TSM_ENROLL_PROOF and TSM_ENROLL_BUNDLE_FILE, then starts the service in
 # server mode and unlocks it), then waits while the service runs. SIGTERM
@@ -23,12 +24,38 @@ stop_service() {
   tsm stop || kill "${pid:-0}" 2>/dev/null
 }
 
-mkdir -p "$TSM_DATA_DIR" "$TSM_RUNTIME_DIR" "$TSM_CONFIG_DIR"
-chmod 0700 "$TSM_DATA_DIR" "$TSM_RUNTIME_DIR" "$TSM_CONFIG_DIR"
+state="${TSM_STATE_DIR:-${TSM_DATA_DIR:-/var/lib/tsm}}"
+data="${TSM_DATA_DIR:-$state}"
+config="${TSM_CONFIG_DIR:-$state/config}"
+mkdir -p "$data" "$TSM_RUNTIME_DIR" "$config"
+chmod 0700 "$data" "$TSM_RUNTIME_DIR" "$config"
 
+# The state must outlive the container (protocol.md 6.31): a volume, or
+# TSM_STATE_EPHEMERAL=1 where members are cattle (they enroll again by
+# their group's policy) or restore sealed state (TSM_STATE_FROM).
+if [ "${TSM_STATE_EPHEMERAL:-}" = 1 ] || [ -n "${TSM_STATE_FROM:-}" ]; then
+  tsm doctor --state --ephemeral || exit 1
+elif ! tsm doctor --state; then
+  echo "tom-secrets-node: the state at $data is lost with the container" >&2
+  exit 1
+fi
+
+# With TSM_STATE_FROM and an empty state, tsm start restores the sealed
+# state of the instance this one replaces first.
 if ! tsm start --unlock; then
   echo "tom-secrets-node: tsm start --unlock failed" >&2
   exit 1
+fi
+
+# Sealed state: sealed now and again after each change, into
+# TSM_STATE_STORE under TSM_STATE_SEAL_TO, where the group allows it. A
+# restored state keeps sealing by itself.
+if [ -n "${TSM_STATE_SEAL_TO:-}" ] && [ -n "${TSM_STATE_STORE:-}" ] &&
+  [ ! -f "$data/sealed-state.json" ]; then
+  if ! tsm state seal --to "$TSM_STATE_SEAL_TO" --store "$TSM_STATE_STORE"; then
+    echo "tom-secrets-node: the state is not sealed (does the group allow" \
+      "it? tsm groups policy <group> --sealed-state)" >&2
+  fi
 fi
 pid="$(sed -n 's/^{"pid":\([0-9]*\).*/\1/p' "$TSM_RUNTIME_DIR/service.json")"
 if [ -z "$pid" ]; then

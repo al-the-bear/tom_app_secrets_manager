@@ -127,9 +127,12 @@ Log and step names are paths relative to the folder that holds all three.
   `Cargo.lock` (the Cargo closure check below).
 - `:conformance`: the client conformance suite of `tom_secrets_clients`
   (`conformance/tool/conformance.py all`): the reference table current, the
-  coverage gate, every runner against every case table; a runner without its
-  toolchain is red here (Python 3 with `jsonschema` needed, and each
-  runner's toolchain: Dart, Node.js, Python, Go, Rust, Java, CMake). The
+  coverage gate, every runner against every case table of the service it
+  speaks: the client libraries against the fake secrets service, the
+  function libraries (Dart, Go, Node.js, Python, Java) against the fake
+  gateway and KMS. A runner without its toolchain is red here (Python 3 with
+  `jsonschema` needed, and each runner's toolchain: Dart, Node.js, Python
+  3.11 with `venv`, Go, Rust, Java with Maven, CMake). The
   driver and the Python runner speak UTF-8 whatever the console's code
   page, so the stage runs on Windows as elsewhere.
 - `:standalone`: the standalone check (`test/standalone_test.dart`), below.
@@ -171,14 +174,24 @@ Log and step names are paths relative to the folder that holds all three.
 - `:gcs`: not part of `:all`: the tsm server's object storage with its
   Google Cloud workload identity against a GCS emulator, in a container,
   below.
+- `:localstack`: not part of `:all`: `tsm sync` into AWS Secrets Manager and
+  Parameter Store against LocalStack, in a container, below.
+- `:lambda`: not part of `:all`: the Lambda extension in the AWS Lambda
+  Runtime Interface Emulator, with its cold start measured, below.
 
 The packages are found, never listed: every directory with a `pubspec.yaml`
 (an npm package: a `package.json` with its `package-lock.json`; a Cargo
 package: a `Cargo.toml` with its `Cargo.lock`; a Java project: a `pom.xml`
-whose dependencies are all test-scoped; a CMake project: a `CMakeLists.txt`
+whose dependencies are all test-scoped, or one with its `dependencies.lock`
+(each jar's version and SHA-256), compiled and tested against the jars `mvn`
+fetches into `build/ci/deps`, which `:licences` checks against the lock; a
+CMake project: a `CMakeLists.txt`
 declaring `project(` whose parent directory has none; a Go module:
-a `go.mod` that requires nothing; a Python package: a `pyproject.toml` that
-requires nothing) up to four
+a `go.mod` that requires nothing, or one with its `go.sum`, whose linked
+modules' licence files `:licences` reads; a Python package: a
+`pyproject.toml` that requires nothing, or one with its `requirements.lock`
+(the closure pinned with hashes), which the stages install into its `.venv`
+and whose distributions' licence files `:licences` reads) up to four
 levels below a repository root, leaving out `example/`, `test/`,
 build output, scratch, `node_modules/` and the Flutter platform folders. A
 repository that is not checked out is a red step of every stage. The build
@@ -872,10 +885,11 @@ after a failure).
 `tom_secrets_clients` as root in a throwaway container, never on this
 machine. A running Docker is needed. `tool/conformance_root_check.sh` runs
 in `dart:stable` with that repository mounted read-only: it installs every
-runner's toolchain (Python with `jsonschema`, Node.js with `ss`, Go, Rust,
-a JDK, CMake), copies the working tree and runs every runner over every
-table. As root the driver has a second user (nobody), so the cases that
-need one run too: a runtime directory or `client.sock` of another user, and
+runner's toolchain (Python with `jsonschema` and `venv`, Node.js with `ss`,
+Go, Rust, a JDK with Maven, CMake, clang for `tom_pqc`'s native code),
+copies the working tree and runs every runner over every table, the
+function libraries' gateway table included. As root the driver has a
+second user (nobody), so the cases that need one run too: a runtime directory or `client.sock` of another user, and
 a fake service answering as another user, each refused as
 `service_untrusted` (protocol.md 3.3). `RUNNERS` narrows the runners when
 the script is started by hand.
@@ -938,6 +952,43 @@ The emulator ignores a delete's generation condition and checks no token;
 container is removed at the end. Without the variable the GCS tests are
 skipped, so `:test` passes on a machine without Docker.
 
+## The Lambda emulator check
+
+`./ci.sh :lambda` runs `tsm-lambda-extension`
+(`tom_secrets_clients/clients/go/serverless`) in the AWS Lambda Runtime
+Interface Emulator, never in a real AWS account. A running Docker is needed.
+The test (`internal/extension/rie_test.go`, `TSM_LAMBDA_RIE=1`) builds the
+extension and a test function static for Linux, puts them into an image
+from `public.ecr.aws/lambda/provided:al2023` with a sealed bundle, and
+starts a fake gateway and a fake AWS KMS on this machine, which the
+container reaches as `host.docker.internal`. For each source, the gateway
+and the bundle, it starts fresh containers (`TSM_LAMBDA_RIE_RUNS` cold
+starts, default 3): the function reads a value through the extension, the
+logs never show it, and the test logs the median and range of the time from
+the extension's start until it holds the values. The images and containers
+are removed at the end.
+
+## The LocalStack check
+
+`./ci.sh :localstack` checks `tsm sync --to aws-secrets-manager` and `--to
+aws-ssm` (L-D) against LocalStack, never against a real AWS account. A
+running Docker is needed. `tool/localstack_sync_check.sh` starts a throwaway
+LocalStack container (`localstack/localstack:3.8`; `LOCALSTACK_IMAGE` names
+another) with Secrets Manager and Systems Manager on a loopback port and runs
+tsm's `test/cloud_sync_localstack_test.dart` with `TSM_LOCALSTACK_ENDPOINT`:
+the service in the test's process plans, tsm writes through tom_core's AWS
+providers with LocalStack's keys:
+
+- a production secret is refused until the approvers' `cloud-sync`
+  exception;
+- then written tagged `tom-writer: tom-secrets-manager` with its version and
+  reference, updated when the value changes, deleted when the entry stops
+  asking.
+
+The container is removed at the end. A skipped test fails the step; without
+the variable the tests are skipped, so `:test` passes on a machine without
+Docker.
+
 ## The relay image
 
 `./ci.sh :relay` builds the tsm server's container image with Docker
@@ -995,8 +1046,10 @@ tracked files without tests and documents, beside `node/` (the
 `Dockerfile` and the entrypoint), then `tom-secrets-node:<version>-arm64`
 and `-amd64` built (the other architecture than the machine's under QEMU,
 which takes a while; the version is the service's), each checked: `tsm`
-and the service run, the entrypoint without a bootstrap or an enrollment
-ends at once saying so. The machine's architecture is tagged
+and the service run, the entrypoint refuses a state on the container's own
+layer (`tsm doctor --state`), and with `TSM_STATE_EPHEMERAL=1`, in tmpfs or
+on a volume, without a bootstrap or an enrollment, it ends at once saying
+so. The machine's architecture is tagged
 `ghcr.io/al-the-bear/tom-secrets-node:<version>`, and `tsm doctor --image`
 finds nothing baked into it.
 

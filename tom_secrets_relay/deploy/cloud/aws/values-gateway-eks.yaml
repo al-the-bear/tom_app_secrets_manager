@@ -1,0 +1,47 @@
+# The network gateway (L-B, protocol.md 6.30) on EKS, reached by Lambda
+# functions in the same VPC through an internal Network Load Balancer with
+# TCP passthrough (the function checks the certificate its session signed,
+# so TLS ends at the member, not at the balancer).
+#
+#   helm install tsm-gateway ./deploy/helm/tom-secrets-server \
+#     -n tsm-gateway -f deploy/cloud/aws/values-gateway-eks.yaml
+#
+# Before: the group's enrollment bundle as a Secret (tsm groups bundle
+# serverless > bundle.json; kubectl -n tsm-gateway create secret generic
+# tsm-gateway-bundle --from-file=bundle.json), an E4 policy of the group
+# taking this cluster's tokens for the gateway's service account, a TLS
+# Secret for the replicas (kubectl -n tsm-gateway create secret tls
+# tsm-gateway-tls --cert=gateway.crt --key=gateway.key), and grants for
+# each function's role: tsm allow group:serverless
+# "gateway aws:111122223333:web-api" team/Api/Token.
+server:
+  enabled: false
+gateway:
+  enabled: true
+  replicas: 2
+  group: serverless
+  bundle:
+    existingSecret: tsm-gateway-bundle
+  tls:
+    existingSecret: tsm-gateway-tls
+  trust:
+    # The functions' roles of this account (the role is matched on its ARN).
+    rules:
+      - platform: aws
+        match:
+          account: "111122223333"
+          role: arn:aws:iam::111122223333:role/web-api
+        proofs: [aws-sts]
+        regions: [eu-central-1]
+  service:
+    type: LoadBalancer
+    port: 8443
+    annotations:
+      service.beta.kubernetes.io/aws-load-balancer-type: external
+      service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+      service.beta.kubernetes.io/aws-load-balancer-scheme: internal
+  # The Lambda functions' subnets (their ENIs reach the pods' IPs).
+  allowFrom:
+    - ipBlock: {cidr: 10.0.32.0/20}
+networkPolicy:
+  enabled: true

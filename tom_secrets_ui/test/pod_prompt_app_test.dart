@@ -144,4 +144,35 @@ void main() {
     expect(service.approvals.single, containsPair('image', false));
     expect(service.approvals.single, containsPair('program', true));
   });
+
+  testWidgets('[D] a signed image: "Any image signed by …" sends imageSigner; '
+      'an unsigned one offers nothing', (tester) async {
+    await unlocked(tester);
+    service.ask({
+      ..._prompt('p-3'),
+      'podSigner':
+          'https://github.com/acme/web-api/.github/workflows/release.yml'
+          '@refs/heads/main|https://token.actions.githubusercontent.com',
+    });
+    await wait(tester);
+    await tester.tap(find.byKey(const Key('tsm-approval-decision-always')));
+    await tester.pump();
+    expect(
+      find.text(
+        'Any image signed by https://github.com/acme/web-api/.github/'
+        'workflows/release.yml@refs/heads/main',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tsm-approval-pod-signer')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-approval-answer')));
+    await wait(tester);
+    expect(service.approvals.single, containsPair('imageSigner', true));
+    service.ask(_prompt('p-4'));
+    await wait(tester);
+    await tester.tap(find.byKey(const Key('tsm-approval-decision-always')));
+    await tester.pump();
+    expect(find.byKey(const Key('tsm-approval-pod-signer')), findsNothing);
+  });
 }

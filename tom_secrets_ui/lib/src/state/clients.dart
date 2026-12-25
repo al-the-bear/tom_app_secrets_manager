@@ -638,6 +638,53 @@ final class TomSecretsClientsApi {
     );
   }
 
+  /// **[D]** Approves the next version of [grant] ahead of the deploy
+  /// (`grants.prepare`, protocol.md 7.3): [hash] its pinned state, or an
+  /// image digest for a pod's grant. Answers the grants prepared.
+  Future<List<String>> prepareGrant(TomSecretsGrant grant, String hash) async {
+    final answer = await connection.request('grants.prepare', {
+      'host': grant.host,
+      'grantId': grant.id,
+      'hash': hash,
+    });
+    return [for (final g in answer['grants'] as List? ?? const []) '$g'];
+  }
+
+  /// **[D]** The release keys this approver can read and the statements
+  /// published and taken (`releaseKeys.list`, protocol.md 6.31).
+  Future<TomSecretsReleaseKeyList> releaseKeys() async =>
+      TomSecretsReleaseKeyList.fromWire(
+        await connection.request('releaseKeys.list'),
+      );
+
+  /// **[D]** Registers the release key [keyId] ([key], the pipeline's
+  /// public half) for [target] with the program patterns [programs] until
+  /// [expires] (`group.releaseKey.set` or `host.releaseKey.set`).
+  Future<void> addReleaseKey(
+    TomSecretsReleaseTarget target, {
+    required String keyId,
+    required Map<String, Object?> key,
+    required List<String> programs,
+    DateTime? expires,
+  }) => connection.request('${target.prefix}releaseKey.set', {
+    ...target.field,
+    'keyId': keyId,
+    'key': key,
+    'scope': {
+      'programs': programs,
+      'expires': ?expires?.toUtc().toIso8601String(),
+    },
+  });
+
+  /// **[D]** Removes the release key [keyId] of [target]: its statements
+  /// stop counting at the next refresh.
+  Future<void> removeReleaseKey(TomSecretsReleaseTarget target, String keyId) =>
+      connection.request('${target.prefix}releaseKey.set', {
+        ...target.field,
+        'keyId': keyId,
+        'remove': true,
+      });
+
   /// Gives the paired [device] the [labels] (`device.label`).
   Future<void> setDeviceLabels(String device, List<String> labels) =>
       connection.request('device.label', {'device': device, 'labels': labels});
@@ -914,4 +961,129 @@ TomSecretsTextRef tomSecretsSettingName(String key) {
       null => tomSecretsRef('settingNames.otherMessage', params: none),
     },
   };
+}
+
+/// **[D]** Where a release key counts (protocol.md 6.31): a server group,
+/// or a host outside a group.
+@immutable
+final class TomSecretsReleaseTarget {
+  /// The group [group].
+  const TomSecretsReleaseTarget.group(String group)
+    : name = group,
+      isGroup = true;
+
+  /// The host [host].
+  const TomSecretsReleaseTarget.host(String host)
+    : name = host,
+      isGroup = false;
+
+  /// The target as typed: `group:<group>`, else a host's name; null for
+  /// an empty text.
+  static TomSecretsReleaseTarget? parse(String text) {
+    final t = text.trim();
+    if (t.isEmpty) return null;
+    if (t.startsWith('group:')) {
+      final g = t.substring(6);
+      return g.isEmpty ? null : TomSecretsReleaseTarget.group(g);
+    }
+    return TomSecretsReleaseTarget.host(t);
+  }
+
+  /// The group's or the host's name.
+  final String name;
+
+  /// Whether it is a group.
+  final bool isGroup;
+
+  /// The admin requests' prefix.
+  String get prefix => isGroup ? 'group.' : 'host.';
+
+  /// The requests' field naming it.
+  Map<String, Object?> get field => {isGroup ? 'group' : 'host': name};
+
+  @override
+  String toString() => isGroup ? 'group:$name' : name;
+}
+
+/// **[D]** A release key as `releaseKeys.list` names it.
+@immutable
+final class TomSecretsReleaseKeyRow {
+  const TomSecretsReleaseKeyRow._(this.wire);
+
+  /// The item as the service sent it.
+  final Map<String, Object?> wire;
+
+  /// Its id.
+  String get keyId => wire['keyId'] as String? ?? '';
+
+  /// Where it counts.
+  TomSecretsReleaseTarget get target => wire['group'] is String
+      ? TomSecretsReleaseTarget.group(wire['group']! as String)
+      : TomSecretsReleaseTarget.host(wire['host'] as String? ?? '');
+
+  /// The program patterns it may speak for.
+  List<String> get programs => [
+    for (final p in wire['programs'] as List? ?? const []) '$p',
+  ];
+
+  /// When it stops counting, or null.
+  DateTime? get expires => DateTime.tryParse(wire['expires'] as String? ?? '');
+
+  /// The approver that registered it, or null.
+  String? get addedBy => wire['addedBy'] as String?;
+}
+
+/// **[D]** A statement published or taken, as `releaseKeys.list` names it.
+@immutable
+final class TomSecretsReleaseRow {
+  const TomSecretsReleaseRow._(this.wire);
+
+  /// The item as the service sent it.
+  final Map<String, Object?> wire;
+
+  /// The device whose audit names it.
+  String get host => wire['host'] as String? ?? '';
+
+  /// When.
+  DateTime? get time => DateTime.tryParse(wire['time'] as String? ?? '');
+
+  /// Its id.
+  String? get release => wire['release'] as String?;
+
+  /// Its version.
+  String? get version => wire['version'] as String?;
+
+  /// The program or image.
+  String? get program => wire['program'] as String?;
+
+  /// The group or host it was published for.
+  String? get target => wire['group'] as String? ?? wire['target'] as String?;
+}
+
+/// **[D]** The answer of `releaseKeys.list`.
+@immutable
+final class TomSecretsReleaseKeyList {
+  const TomSecretsReleaseKeyList._(this.keys, this.published, this.taken);
+
+  /// From the answer [wire].
+  factory TomSecretsReleaseKeyList.fromWire(Map<String, Object?> wire) {
+    List<Map<String, Object?>> rows(String name) => [
+      for (final r in wire[name] as List? ?? const [])
+        (r as Map).cast<String, Object?>(),
+    ];
+    return TomSecretsReleaseKeyList._(
+      [for (final r in rows('keys')) TomSecretsReleaseKeyRow._(r)],
+      [for (final r in rows('published')) TomSecretsReleaseRow._(r)],
+      [for (final r in rows('taken')) TomSecretsReleaseRow._(r)],
+    );
+  }
+
+  /// The release keys.
+  final List<TomSecretsReleaseKeyRow> keys;
+
+  /// The statements published from this device.
+  final List<TomSecretsReleaseRow> published;
+
+  /// The statements the hosts took.
+  final List<TomSecretsReleaseRow> taken;
 }
