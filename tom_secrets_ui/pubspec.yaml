@@ -8,10 +8,12 @@ publish_to: none
 version: 0.1.0
 
 environment:
-  sdk: ^3.11.0
-  flutter: ">=3.38.0"
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
 
 dependencies:
+  material_ui: ^1.14.0
+  cupertino_ui: ^1.1.8
   flutter:
     sdk: flutter
   # Material's and Cupertino's own texts in the app's languages (tsm_i18n12).
@@ -19,7 +21,7 @@ dependencies:
     sdk: flutter
   # Tom Core's text resources, scopes and UI authorization (i18n.md,
   # ui_authorization.md): the widgets read their texts and grades by id.
-  tom_flutter_ui: ^1.20.0
+  tom_flutter_ui: ^2.0.0
   tom_core_kernel: ^1.15.2
   # The controllers handed down the widget tree (part-app, State).
   provider: ^6.1.5
@@ -29,10 +31,10 @@ dependencies:
   # The admin errors and the reference grammar ("How clients name it").
   tom_secrets_client: ^0.3.2
   # The key fields, notices, sync indicator and the masked editing surface.
-  tom_ui_support: ^0.1.0
-  tom_host_ui: ^0.1.1
-  tom_credentials_ui: ^0.1.0
-  tom_sync_ui: ^0.1.0
+  tom_ui_support: ^0.2.0
+  tom_host_ui: ^0.1.2
+  tom_credentials_ui: ^0.2.0
+  tom_sync_ui: ^0.2.0
   # The protected clipboard (cleared after a timeout).
   tom_basics: ">=3.3.0"
   # The token prompt's types (the First run wizard's GitHub token).

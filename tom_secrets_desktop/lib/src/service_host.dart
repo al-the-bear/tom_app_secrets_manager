@@ -74,23 +74,21 @@ final class TomSecretsDesktopServiceHost
   /// A host for this user's service: [environment] (default the process's;
   /// `TSM_RUNTIME_DIR`, `TSM_DATA_DIR`, `TSM_SERVICE`), the service
   /// executable beside [executableDirectory] (default the app's), the
-  /// keychain [keychain] (default the OS keychain, when it answers). Its
+  /// keychain [_keychain] (default the OS keychain, when it answers). Its
   /// texts, and those of the app's own service and the installer on it, are
   /// read under the scope current now (the app constructs it in
   /// `tomSecretsDesktopScope`), or by [texts].
   TomSecretsDesktopServiceHost({
     Map<String, String>? environment,
     String? executableDirectory,
-    TomSecretStore? keychain,
+    this._keychain,
     this.endpointInspector = const TomSecretsSystemEndpointInspector(),
-    TomSecretsServicePins? pins,
+    this._pins,
     TomTexts? texts,
-  }) : _pins = pins,
-       texts = texts ?? TomTexts(),
+  }) : texts = texts ?? TomTexts(),
        environment = environment ?? Platform.environment,
        executableDirectory =
-           executableDirectory ?? File(Platform.resolvedExecutable).parent.path,
-       _keychain = keychain;
+           executableDirectory ?? File(Platform.resolvedExecutable).parent.path;
 
   /// The environment the service is found and started with.
   final Map<String, String> environment;
@@ -717,15 +715,14 @@ Future<ProcessResult> _runProgram(
 final class TomSecretsDesktopServiceInstaller
     implements TomSecretsServiceInstaller {
   /// The installer of [host]'s service; [appExecutable] (default the app's)
-  /// is recorded as an admin, [run] runs `tsm` (tests hand in their own).
+  /// is recorded as an admin, [_run] runs `tsm` (tests hand in their own).
   TomSecretsDesktopServiceInstaller(
     this.host, {
     String? appExecutable,
     String? operatingSystem,
-    TomSecretsProgramRunner run = _runProgram,
+    this._run = _runProgram,
   }) : appExecutable = appExecutable ?? Platform.resolvedExecutable,
-       operatingSystem = operatingSystem ?? Platform.operatingSystem,
-       _run = run;
+       operatingSystem = operatingSystem ?? Platform.operatingSystem;
 
   /// The host whose service and environment are installed.
   final TomSecretsDesktopServiceHost host;

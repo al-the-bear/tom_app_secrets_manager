@@ -13,10 +13,11 @@ library;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
+
 import 'support/scope.dart';
 
 void main() {
@@ -224,7 +225,7 @@ void main() {
         final text = f.readAsStringSync();
         final n = 'obscureText:'.allMatches(text).length;
         if (n == 0) continue;
-        final rel = f.path.replaceFirst('$root/', '');
+        final rel = f.path.replaceAll(r'\', '/').replaceFirst('$root/', '');
         if (root == '.' && own.contains(rel)) continue;
         if (root == '.' && cells.contains(rel)) {
           // Each obscured cell is inside the mask guard, with its menu.

@@ -24,14 +24,14 @@ final class TomSecretsSettingEntry {
     this.keywords = const [],
   ]) : _sectionTitle = null;
 
-  /// An entry of [section] whose shown name is [sectionTitle].
+  /// An entry of [section] whose shown name is [_sectionTitle].
   const TomSecretsSettingEntry.titled(
     this.id,
     this.title,
     this.section, {
-    required String sectionTitle,
+    required String this._sectionTitle,
     this.keywords = const [],
-  }) : _sectionTitle = sectionTitle;
+  });
 
   /// The anchor's id, unique in its index.
   final String id;

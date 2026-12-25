@@ -18,7 +18,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_core_sync/tom_core_sync.dart' show TomMergeRefusedException;

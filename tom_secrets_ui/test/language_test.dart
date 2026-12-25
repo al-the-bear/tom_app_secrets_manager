@@ -8,7 +8,7 @@
 /// (the coverage test checks the same, i18n.md § 9 point 6).
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_core_kernel/tom_core_kernel.dart'
     show TomTextResourceProvider;

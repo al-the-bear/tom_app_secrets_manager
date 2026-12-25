@@ -203,8 +203,7 @@ final class RelayProcess implements RelayEndpoint {
 
   @override
   Future<void> stop({bool keepStorage = false}) async {
-    _process.kill();
-    await _process.exitCode;
+    await _killTree(_process);
     if (!keepStorage && storage.existsSync()) {
       await storage.delete(recursive: true);
     }
@@ -245,3 +244,15 @@ void trustTestServices() =>
       crypto: const TomSecretsPqcIdentityCrypto(),
       pinOnFirstUse: true,
     );
+
+/// Stops [process] and every process it started: on Windows `dart run`
+/// runs the program in a child of its own, which a kill of the launcher
+/// leaves running (with its port and its files).
+Future<void> _killTree(Process process) async {
+  if (Platform.isWindows) {
+    await Process.run('taskkill', ['/PID', '${process.pid}', '/T', '/F']);
+  } else {
+    process.kill();
+  }
+  await process.exitCode;
+}

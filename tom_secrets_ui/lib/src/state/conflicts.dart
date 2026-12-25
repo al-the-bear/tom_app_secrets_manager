@@ -77,8 +77,8 @@ final class TomSecretsConflictRow extends TomMergeRow {
     required this.kept,
     required this.replaced,
     required this.replacedAbsent,
-    TomTexts? texts,
-  }) : _texts = texts;
+    this._texts,
+  });
 
   /// The row with its texts (headline, the sides' labels, why a side is
   /// absent) read under the scope of [texts]: the merge view, a widget of

@@ -30,9 +30,8 @@ TomSecretsAutofillPort? tomSecretsDesktopAutofill({String? operatingSystem}) =>
 
 /// [TomSecretsAutofillPort] over [channel].
 final class TomSecretsMacAutofill implements TomSecretsAutofillPort {
-  /// The port; [channel] for a test.
-  TomSecretsMacAutofill({MethodChannel channel = tomSecretsAutofillChannel})
-    : _channel = channel;
+  /// The port; [_channel] for a test.
+  TomSecretsMacAutofill({this._channel = tomSecretsAutofillChannel});
 
   final MethodChannel _channel;
 

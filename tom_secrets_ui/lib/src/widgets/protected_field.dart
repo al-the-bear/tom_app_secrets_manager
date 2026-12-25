@@ -12,7 +12,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:tom_basics/utilities.dart' show TomProtectedClipboard;
 import 'package:tom_core_kernel/tom_core_kernel.dart' show ScopeCapture;

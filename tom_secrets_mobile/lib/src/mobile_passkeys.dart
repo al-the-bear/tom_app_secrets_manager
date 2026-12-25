@@ -504,10 +504,10 @@ abstract interface class TomSecretsPasskeyUnlockPlatform {
 final class TomSecretsChannelPasskeyUnlock
     implements TomSecretsPasskeyUnlockPlatform {
   const TomSecretsChannelPasskeyUnlock({
-    MethodChannel channel = const MethodChannel(
+    this._channel = const MethodChannel(
       tomSecretsPasskeyUnlockChannelName,
     ),
-  }) : _channel = channel;
+  });
 
   final MethodChannel _channel;
 

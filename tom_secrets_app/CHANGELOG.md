@@ -2,6 +2,15 @@
 
 ## 0.1.90
 
+- Flutter 3.50 and Dart 3.14: the apps and `tom_secrets_ui`,
+  `tom_secrets_desktop` and `tom_secrets_mobile` are built on
+  `package:material_ui` (floors `sdk: ^3.14.0`, `flutter: ">=3.50.0"`),
+  over the Tom UI modules on it (`tom_ui_support` 0.2, `tom_credentials_ui`
+  0.2, `tom_sync_ui` 0.2, `tom_host_ui` 0.1.2, `tom_flutter_ui` 2). The key
+  fields and the merge view are constructed in their module's scope and
+  read the module's words, which the apps mount under `tom_credentials_ui`
+  and `tom_sync_ui` (English; the other languages filled from it).
+
 - **[D]** A pod's approval prompt offers "Any image signed by …" where the
   node service verified the image's Sigstore signature.
 

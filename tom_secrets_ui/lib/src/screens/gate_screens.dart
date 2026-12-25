@@ -7,10 +7,11 @@
 library;
 
 import '../widgets/password_input.dart';
+
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_core_kernel/tom_core_kernel.dart'
     show ScopeCapture, TomTexts;
@@ -32,6 +33,7 @@ import '../widgets/service_back.dart';
 import '../widgets/set_up_again.dart';
 import '../widgets/style.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
+import '../package_scope.dart';
 
 /// A centred card with a title, text and actions.
 class TomSecretsGateCard extends TomStatelessWidget {
@@ -360,14 +362,17 @@ class _ClaimScreenState extends TomState<TomSecretsClaimScreen> {
         key: const Key('tsm-claim-warning'),
       ),
       SizedBox(height: TomSecretsSpacing.l),
-      TomKeyFields(
-        controller: _key,
-        keyPrefix: 'tsm-claim',
-        keyFiles: widget.keyFiles,
-        pickerContext: context,
-        offersRemember: false,
-        autofocus: true,
-        onSubmitted: _actions.trigger('gate.claim.claimButton', _claim),
+      tomSecretsInPackageScope(
+        'tom_credentials_ui',
+        () => TomKeyFields(
+          controller: _key,
+          keyPrefix: 'tsm-claim',
+          keyFiles: widget.keyFiles,
+          pickerContext: context,
+          offersRemember: false,
+          autofocus: true,
+          onSubmitted: _actions.trigger('gate.claim.claimButton', _claim),
+        ),
       ),
       if (_error case final error?) ...[
         SizedBox(height: TomSecretsSpacing.s),
@@ -713,14 +718,17 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
               textAlign: TextAlign.center,
             ),
           ),
-        TomKeyFields(
-          controller: _key,
-          keyPrefix: 'tsm-unlock',
-          keyFiles: widget.keyFiles,
-          pickerContext: context,
-          offersRemember: false,
-          autofocus: !kept,
-          onSubmitted: _actions.trigger('gate.unlock.unlockButton', _unlock),
+        tomSecretsInPackageScope(
+          'tom_credentials_ui',
+          () => TomKeyFields(
+            controller: _key,
+            keyPrefix: 'tsm-unlock',
+            keyFiles: widget.keyFiles,
+            pickerContext: context,
+            offersRemember: false,
+            autofocus: !kept,
+            onSubmitted: _actions.trigger('gate.unlock.unlockButton', _unlock),
+          ),
         ),
         if (!quick.pinOn)
           TomCheckboxListTile(
@@ -1028,14 +1036,17 @@ class _UnlockStoreDialogState extends TomState<_UnlockStoreDialog> {
             params: {'store': widget.store},
           ),
           SizedBox(height: TomSecretsSpacing.m),
-          TomKeyFields(
-            controller: _key,
-            keyPrefix: 'tsm-store',
-            keyFiles: widget.keyFiles,
-            pickerContext: widget.pickerContext,
-            offersRemember: false,
-            autofocus: true,
-            onSubmitted: _actions.trigger('gate.openStore.openButton', _open),
+          tomSecretsInPackageScope(
+            'tom_credentials_ui',
+            () => TomKeyFields(
+              controller: _key,
+              keyPrefix: 'tsm-store',
+              keyFiles: widget.keyFiles,
+              pickerContext: widget.pickerContext,
+              offersRemember: false,
+              autofocus: true,
+              onSubmitted: _actions.trigger('gate.openStore.openButton', _open),
+            ),
           ),
           if (_error case final error?)
             TomSecretsErrorText(

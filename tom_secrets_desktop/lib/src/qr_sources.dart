@@ -29,22 +29,20 @@ const MethodChannel tomSecretsQrChannel = MethodChannel(
 
 /// [TomSecretsQrSources] of this desktop.
 final class TomSecretsDesktopQrSources implements TomSecretsQrSources {
-  /// The sources of this platform; [channel], [run] and [portal] for tests.
+  /// The sources of this platform; [_channel], [run] and [_portal] for tests.
   /// Their refusals are read under the scope current now (the app
   /// constructs them in `tomSecretsDesktopScope`), or by [texts].
   TomSecretsDesktopQrSources({
-    MethodChannel channel = tomSecretsQrChannel,
+    this._channel = tomSecretsQrChannel,
     String? platform,
     String? osVersion,
     Future<ProcessResult> Function(String executable, List<String> args)? run,
-    Future<Uint8List?> Function()? portal,
+    this._portal,
     TomTexts? texts,
-  }) : _channel = channel,
-       _platform = platform ?? Platform.operatingSystem,
+  }) : _platform = platform ?? Platform.operatingSystem,
        _osVersion = osVersion ?? Platform.operatingSystemVersion,
        _run = run ?? _runBytes,
-       _texts = texts ?? TomTexts(),
-       _portal = portal;
+       _texts = texts ?? TomTexts();
 
   final TomTexts _texts;
   final MethodChannel _channel;

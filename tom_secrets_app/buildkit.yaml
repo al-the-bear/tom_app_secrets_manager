@@ -16,3 +16,9 @@ tom-resources:
       package: tom_secrets_ui
     - scope: desktop
       package: tom_secrets_desktop
+    # The Tom UI modules whose components tom_secrets_ui constructs in
+    # their own scope (English only; the other languages filled from it).
+    - scope: tom_credentials_ui
+      package: tom_credentials_ui
+    - scope: tom_sync_ui
+      package: tom_sync_ui

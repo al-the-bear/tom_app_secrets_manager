@@ -103,6 +103,8 @@ void main() {
         tomSecretsGitHubTokenCheck(
           baseUrl: 'https://github.test',
           httpClient: github(status, seen ?? []),
+          // One attempt: a step's answer decides, not the retries' waits.
+          retryPolicy: const GitHubRetryPolicy(maxAttempts: 1),
         )('demo-token', 'acme-demo/vaults');
 
     test('each step GitHub answers decides as before', () async {

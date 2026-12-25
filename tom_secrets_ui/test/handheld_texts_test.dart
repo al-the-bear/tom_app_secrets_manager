@@ -6,7 +6,7 @@
 /// place the user already is.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;

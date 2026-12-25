@@ -74,9 +74,8 @@ class TomSecretsFirstRunModel extends ChangeNotifier implements TomTokenKeeper {
     TomSecretsRelay Function(TomSecretsRelayId id, String? token, String host)?
     relayFor,
     Future<String> Function()? demoToken,
-    Future<String> Function(String token, String device)? createDemo,
-  }) : _createDemo = createDemo,
-       _ownAddresses = ownAddresses ?? tomSecretsPairingAddresses,
+    this._createDemo,
+  }) : _ownAddresses = ownAddresses ?? tomSecretsPairingAddresses,
        _demoToken = demoToken ?? tomSecretsDemoVaultToken,
        _relayFor =
            relayFor ??

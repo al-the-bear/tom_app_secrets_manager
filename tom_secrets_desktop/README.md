@@ -37,7 +37,7 @@ dependencies:
     path: ../tom_secrets_desktop
 ```
 
-It needs Flutter 3.38 or later. The platform build requirements (Visual
+It needs Flutter 3.50 or later (Dart 3.14). The platform build requirements (Visual
 Studio components on Windows, the tray and keychain libraries on Linux) are
 the app's, listed in [`tom_secrets_app`](../tom_secrets_app/README.md).
 

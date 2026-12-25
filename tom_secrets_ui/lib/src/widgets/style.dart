@@ -14,7 +14,7 @@ library;
 
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart'
     show TomThemeResources, TomTheme;

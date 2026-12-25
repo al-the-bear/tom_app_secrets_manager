@@ -50,19 +50,18 @@ typedef TomSecretsRun =
 final class TomSecretsOtherLoginItems implements TomSecretsStaleLoginItems {
   /// The other builds' login items of the app named [appName] whose own
   /// executable is [ownPath] (default this one); [run], [operatingSystem],
-  /// [environment] and [uid] for tests.
+  /// [environment] and [_uid] for tests.
   TomSecretsOtherLoginItems({
     required this.appName,
     String? ownPath,
     String? operatingSystem,
     Map<String, String>? environment,
     TomSecretsRun? run,
-    int? uid,
+    this._uid,
   }) : _os = operatingSystem ?? Platform.operatingSystem,
        _own = ownPath ?? Platform.resolvedExecutable,
        _environment = environment ?? Platform.environment,
-       _run = run ?? Process.run,
-       _uid = uid;
+       _run = run ?? Process.run;
 
   /// The app's name: the Run value's, the autostart entry's.
   final String appName;

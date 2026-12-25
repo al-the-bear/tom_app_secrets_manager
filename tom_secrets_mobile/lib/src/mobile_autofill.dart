@@ -365,10 +365,10 @@ abstract interface class TomSecretsAutofillPlatform {
 
 /// [TomSecretsAutofillPlatform] over [tomSecretsAutofillChannelName].
 final class TomSecretsChannelAutofill implements TomSecretsAutofillPlatform {
-  /// The platform side over [channel].
+  /// The platform side over [_channel].
   const TomSecretsChannelAutofill({
-    MethodChannel channel = const MethodChannel(tomSecretsAutofillChannelName),
-  }) : _channel = channel;
+    this._channel = const MethodChannel(tomSecretsAutofillChannelName),
+  });
 
   final MethodChannel _channel;
 
@@ -433,12 +433,12 @@ abstract interface class TomSecretsAutofillUnlockPlatform {
 /// [tomSecretsAutofillUnlockChannelName].
 final class TomSecretsChannelAutofillUnlock
     implements TomSecretsAutofillUnlockPlatform {
-  /// The platform side over [channel].
+  /// The platform side over [_channel].
   const TomSecretsChannelAutofillUnlock({
-    MethodChannel channel = const MethodChannel(
+    this._channel = const MethodChannel(
       tomSecretsAutofillUnlockChannelName,
     ),
-  }) : _channel = channel;
+  });
 
   final MethodChannel _channel;
 

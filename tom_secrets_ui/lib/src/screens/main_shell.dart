@@ -10,7 +10,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
@@ -59,6 +59,7 @@ import 'settings_view.dart';
 import 'sharing_view.dart';
 import 'status_view.dart';
 import 'vault_browser.dart';
+import '../package_scope.dart';
 
 /// The rail's destinations.
 enum TomSecretsDestination {
@@ -767,11 +768,14 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                               padding: EdgeInsets.only(
                                 right: TomSecretsSpacing.s,
                               ),
-                              child: TomSyncIndicator(
-                                key: Key('tsm-sync-${s.name}'),
-                                iconOnly: true,
-                                presentation: TomSyncPresentation.of(
-                                  tomSecretsSyncSummary(s, texts),
+                              child: tomSecretsInPackageScope(
+                                'tom_sync_ui',
+                                () => TomSyncIndicator(
+                                  key: Key('tsm-sync-${s.name}'),
+                                  iconOnly: true,
+                                  presentation: TomSyncPresentation.of(
+                                    tomSecretsSyncSummary(s, texts),
+                                  ),
                                 ),
                               ),
                             ),

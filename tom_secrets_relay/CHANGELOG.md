@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `tomSecretsGitHubTokenCheck` takes a `retryPolicy` (default
+  tom_github_api's, which retries server errors and rate limits).
+
 - **[D]** The Helm chart 0.31.0: grants by image signature for the node
   service: `nodeService.sigstore.trustRoot` (Sigstore's
   `trusted_root.json` or `{fulcio, rekor}`, written into a ConfigMap,

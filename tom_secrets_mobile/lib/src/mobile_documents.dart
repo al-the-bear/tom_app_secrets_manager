@@ -89,10 +89,9 @@ final class TomSecretsNoDocuments implements TomSecretsDocuments {
 /// A document that cannot be read or written.
 final class TomSecretsDocumentException implements Exception {
   /// The failure described by [message] (English, the developer message),
-  /// told the user as [text] (default: [message] as a literal, a runtime
+  /// told the user as [_text] (default: [message] as a literal, a runtime
   /// text such as the platform's).
-  const TomSecretsDocumentException(this.message, {TomSecretsTextRef? text})
-    : _text = text;
+  const TomSecretsDocumentException(this.message, {this._text});
 
   /// What failed.
   final String message;

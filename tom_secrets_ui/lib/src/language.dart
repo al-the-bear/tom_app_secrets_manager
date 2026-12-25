@@ -13,7 +13,11 @@
 library;
 
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show GlobalCupertinoLocalizations;
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalWidgetsLocalizations;
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 
 import 'app_resources.dart' show tomSecretsInstallAppResources;
 import 'ports/desktop_ports.dart' show TomSecretsPreferences;
@@ -75,12 +79,11 @@ final class TomSecretsLanguage extends ChangeNotifier {
     required this.preferences,
     required this.preferenceKey,
     Future<void> Function(String app, String language)? install,
-    List<Locale>? systemLocales,
+    this._systemLocales,
   }) : _install =
            install ??
            ((app, language) =>
-               tomSecretsInstallAppResources(app, language: language)),
-       _systemLocales = systemLocales;
+               tomSecretsInstallAppResources(app, language: language));
 
   /// The language installed now, read by the First run and Settings; null
   /// before an app made one (a test of a screen alone).

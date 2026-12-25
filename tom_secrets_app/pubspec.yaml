@@ -8,10 +8,14 @@ publish_to: none
 version: 0.1.90
 
 environment:
-  sdk: ^3.10.8
-  flutter: ">=3.38.0"
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
 
 dependencies:
+  material_ui: ^1.14.0
+  # Mounted by the app's resources (buildkit.yaml).
+  tom_credentials_ui: ^0.2.0
+  tom_sync_ui: ^0.2.0
   flutter:
     sdk: flutter
   tom_secrets_ui:

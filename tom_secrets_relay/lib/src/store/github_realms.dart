@@ -38,10 +38,12 @@ const String tomSecretsGitHubTokenCheckBranchPrefix = 'tsm-token-check-';
 /// read otherwise), `token_read_only` (no branch could be made with it), or
 /// null — also when only the branch's deletion failed: the token could
 /// write, which is what was asked. A failure to reach GitHub is thrown as
-/// it was raised.
+/// it was raised. [retryPolicy] retries what GitHub answers as passing (a
+/// server error, a rate limit); default tom_github_api's.
 TomSecretsGitHubTokenCheck tomSecretsGitHubTokenCheck({
   String baseUrl = 'https://api.github.com',
   http.Client? httpClient,
+  GitHubRetryPolicy retryPolicy = const GitHubRetryPolicy(),
 }) => (token, repository) async {
   final parts = repository.split('/');
   final transport = httpClient ?? http.Client();
@@ -51,6 +53,7 @@ TomSecretsGitHubTokenCheck tomSecretsGitHubTokenCheck({
     baseUrl: baseUrl,
     branchPrefix: tomSecretsGitHubTokenCheckBranchPrefix,
     httpClient: recorder,
+    retryPolicy: retryPolicy,
   );
   try {
     await check.requireWrite(parts[0], parts[1]);

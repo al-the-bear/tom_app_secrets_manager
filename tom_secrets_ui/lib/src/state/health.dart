@@ -91,15 +91,14 @@ final class TomSecretsBreachRun {
 
 /// The health report and the breach check over a [TomSecretsSession].
 class TomSecretsHealth extends ChangeNotifier {
-  /// Over [session], keeping its settings in [preferences]; [check] asks the
+  /// Over [session], keeping its settings in [preferences]; [_check] asks the
   /// range API (its owner closes it), [clock] tells the time.
   TomSecretsHealth({
     required this.session,
     required this.preferences,
-    required TomSecretsBreachCheck check,
+    required this._check,
     DateTime Function()? clock,
-  }) : _check = check,
-       _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? DateTime.now;
 
   /// How often the full run comes round.
   static const fullRunEvery = Duration(days: 7);

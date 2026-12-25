@@ -4,7 +4,7 @@
 // The progress of a large save as the Import screen and the entry editor
 // show it: a bar with the megabytes sent, then "writing" once all is sent.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 import 'support/scope.dart';

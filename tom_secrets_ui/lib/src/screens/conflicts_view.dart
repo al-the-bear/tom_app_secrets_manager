@@ -8,7 +8,7 @@
 /// off the record (the last one clears it) and saves.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_core_kernel/tom_core_kernel.dart'
     show ScopeCapture, TomTexts;
@@ -30,6 +30,7 @@ import '../widgets/protected_field.dart'
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import '../widgets/selectable.dart' show TomSecretsNoSelect;
+import '../package_scope.dart';
 
 /// The Conflicts screen: one line per conflicted entry, and the merge view.
 class TomSecretsConflictsView extends TomStatelessWidget {
@@ -191,36 +192,42 @@ Future<void> tomSecretsShowConflicts(
                   .where((r) => entry == null || r.ref == entry)
                   .map((r) => r.shownWith(texts))
                   .toList();
-              return TomMergeView(
-                title: TomCtr.text(
-                  TomCtr.resolvePath(
-                    'conflicts.resolve.mergeView',
-                    TomScope.current,
-                  ),
-                  'title',
+              // The title in this package's words; the view itself in
+              // tom_sync_ui's scope, where its own words are read.
+              final title = TomCtr.text(
+                TomCtr.resolvePath(
+                  'conflicts.resolve.mergeView',
+                  TomScope.current,
                 ),
-                rows: rows,
-                renderers: renderers,
-                onConfirm: (row, resolution) async {
-                  final messenger = ScaffoldMessenger.maybeOf(context);
-                  try {
-                    await session.settleConflict(
-                      row as TomSecretsConflictRow,
-                      resolution.value as TomSecretsConflictValue?,
-                    );
-                  } on TomSecretsAdminException catch (e) {
-                    messenger?.showSnackBar(
-                      TomSnackBar(
-                        content: Text(
-                          tomSecretsText(
-                            tomSecretsDescribeAdminError(e),
-                            texts,
+                'title',
+              );
+              return tomSecretsInPackageScope(
+                'tom_sync_ui',
+                () => TomMergeView(
+                  title: title,
+                  rows: rows,
+                  renderers: renderers,
+                  onConfirm: (row, resolution) async {
+                    final messenger = ScaffoldMessenger.maybeOf(context);
+                    try {
+                      await session.settleConflict(
+                        row as TomSecretsConflictRow,
+                        resolution.value as TomSecretsConflictValue?,
+                      );
+                    } on TomSecretsAdminException catch (e) {
+                      messenger?.showSnackBar(
+                        TomSnackBar(
+                          content: Text(
+                            tomSecretsText(
+                              tomSecretsDescribeAdminError(e),
+                              texts,
+                            ),
                           ),
                         ),
-                      ),
-                    );
-                  }
-                },
+                      );
+                    }
+                  },
+                ),
               );
             }),
           ),

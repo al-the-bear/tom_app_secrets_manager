@@ -34,10 +34,9 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
     this.window,
     TomSecretsAlertState? state,
     this.interval = const Duration(seconds: 30),
-    DateTime Function()? now,
+    this._now,
     TomTexts? texts,
   }) : _state = state ?? TomSecretsAlertState.forUser(),
-       _now = now,
        texts = texts ?? TomTexts();
 
   /// The connection to this device's service.

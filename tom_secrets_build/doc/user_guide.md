@@ -143,7 +143,8 @@ the UI authorization (the workspace guidelines `i18n.md` and
   theme in `tom_secrets_ui/lib/resources/theme/tom_secrets_ui_theme.json`.
 - **What an app ships:** `buildkit :tom-resources` assembles each app's
   `assets/resources/<app>_en.json` and `<app>_auth.json` from the packages
-  it mounts (`ui`, `desktop` or `mobile`) and its `auth_policy.yaml`, which
+  it mounts (`ui`, `desktop` or `mobile`, `tom_credentials_ui`,
+  `tom_sync_ui`) and its `auth_policy.yaml`, which
   grants every element `full`. The assembled files are committed;
   `:resources` checks they are current.
 - **What holds them together:** each package's coverage tests

@@ -7,7 +7,7 @@
 /// device key…"). Shown on the desktop's Status and the phone's Settings.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;

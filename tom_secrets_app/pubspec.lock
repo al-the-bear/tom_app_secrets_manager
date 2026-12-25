@@ -1019,7 +1019,7 @@ packages:
     source: hosted
     version: "0.1.0"
   tom_credentials_ui:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: tom_credentials_ui
       sha256: "44a6c8f6a4a3eccf3da6ce5b832e8995581a2058f9f36c395b2a7053da48c088"
@@ -1169,7 +1169,7 @@ packages:
     source: hosted
     version: "0.2.1"
   tom_sync_ui:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: tom_sync_ui
       sha256: "126dd1978f0702f1f5e1168d783c318b3ec71d2de406fd2461fd78c7a5f1df37"

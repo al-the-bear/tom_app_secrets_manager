@@ -44,7 +44,8 @@ dependencies:
     path: ../tom_secrets_ui
 ```
 
-It needs Flutter 3.38 or later (Dart 3.10). Its own dependencies come from
+It needs Flutter 3.50 or later (Dart 3.14) and is built on
+`package:material_ui`. Its own dependencies come from
 pub.dev (see [Dependencies](#dependencies)).
 
 ## Quick start
@@ -53,7 +54,7 @@ A host builds a `TomSecretsHost` and runs the app. The smallest host has the
 service only (the shape tests use):
 
 ```dart
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:tom_secrets_desktop/tom_secrets_desktop.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
@@ -625,7 +626,11 @@ and `ui_authorization.md`). The API is summarised in
   component replaces (a text field without a label) is graded with
   `tomSecretsGraded('<id>', context, ...)`.
 - **The apps** mount the package under the scope `ui`
-  (`tomSecretsUiScope`). Each app assembles its own files from the packages
+  (`tomSecretsUiScope`), and the Tom UI modules whose components it
+  constructs in their own scope (`tomSecretsInPackageScope`: the key fields,
+  the merge view, the sync indicator) under their package names,
+  `tom_credentials_ui` and `tom_sync_ui`; the modules ship English, which
+  fills the other languages. Each app assembles its own files from the packages
   it mounts (`buildkit :tom-resources`, its `buildkit.yaml`) and installs
   them at start (`tomSecretsInstallAppResources`,
   `TomSecretsAppResourcesRoot`). Its `auth_policy.yaml` grants every

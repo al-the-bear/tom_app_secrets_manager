@@ -9,11 +9,12 @@ library;
 import '../language.dart';
 import '../widgets/language_picker.dart';
 import '../widgets/password_input.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_credentials_ui/tom_credentials_ui.dart';
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
@@ -27,6 +28,7 @@ import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import '../widgets/emergency_sheet_offer.dart';
 import '../widgets/style.dart';
+import '../package_scope.dart';
 
 /// The wizard.
 class TomSecretsFirstRunWizard extends TomStatefulWidget {
@@ -706,11 +708,14 @@ class _WizardState extends TomState<TomSecretsFirstRunWizard> {
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ] else
-          TomKeyFields(
-            controller: _openKey,
-            keyPrefix: 'tsm-fr-key',
-            keyFiles: _host0.keyFiles,
-            offersRemember: false,
+          tomSecretsInPackageScope(
+            'tom_credentials_ui',
+            () => TomKeyFields(
+              controller: _openKey,
+              keyPrefix: 'tsm-fr-key',
+              keyFiles: _host0.keyFiles,
+              offersRemember: false,
+            ),
           ),
       ],
     );

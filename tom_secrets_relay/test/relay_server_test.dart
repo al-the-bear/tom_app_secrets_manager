@@ -15,7 +15,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:tom_core_relay/tom_core_relay.dart' show TomRelayClose, tomRelayTicketLetters;
+import 'package:tom_core_relay/tom_core_relay.dart'
+    show TomRelayClose, tomRelayTicketLetters;
 import 'package:tom_core_server/tom_core_server.dart';
 import 'package:tom_secrets_age/tom_secrets_age.dart';
 import 'package:tom_secrets_relay/tom_secrets_relay.dart';
@@ -773,8 +774,9 @@ void main() {
     });
 
     test('blocks escalate and survive a restart', () async {
+      // The group's tearDown stops the relay and deletes it, in that order
+      // (Windows deletes no file the relay still holds open).
       final storage = await Directory.systemTemp.createTemp('relay_blocks');
-      addTearDown(() => storage.delete(recursive: true));
       await start(const TomSecretsRelayConfig(), storage);
       while (await answered('198.51.100.40')) {}
       expect(
@@ -798,8 +800,9 @@ void main() {
     });
 
     test('the operator lists and lifts a block on the host', () async {
+      // The group's tearDown stops the relay and deletes it, in that order
+      // (Windows deletes no file the relay still holds open).
       final storage = await Directory.systemTemp.createTemp('relay_lift');
-      addTearDown(() => storage.delete(recursive: true));
       await start(const TomSecretsRelayConfig(), storage);
       while (await answered('198.51.100.41')) {}
       final configuration = TomSecretsRelayServerConfiguration(['port=0'])

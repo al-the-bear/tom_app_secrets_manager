@@ -10,15 +10,15 @@ publish_to: none
 version: 0.1.0
 
 environment:
-  sdk: ^3.11.0
-  flutter: ">=3.38.0"
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
 
 dependencies:
   flutter:
     sdk: flutter
   # Tom Core's text resources, scopes and UI authorization (i18n.md,
   # ui_authorization.md): the widgets read their texts and grades by id.
-  tom_flutter_ui: ^1.20.0
+  tom_flutter_ui: ^2.0.0
   tom_core_kernel: ^1.15.2
   # The ports this package implements.
   tom_secrets_ui:
@@ -40,8 +40,8 @@ dependencies:
   # ad-hoc signed build), Windows Hello; the fork of biometric_storage.
   tom_biometric_storage: ^6.0.0-dev.10+tom.1
   # The key-file picker port and the desktop clipboard port.
-  tom_credentials_ui: ^0.1.0
-  tom_host_ui: ^0.1.1
+  tom_credentials_ui: ^0.2.0
+  tom_host_ui: ^0.1.2
   tom_basics: ">=3.3.0"
   # DP-32: the desktop plugins, each behind a port. tray_manager and
   # window_manager at their 0.5 lines (the next ones need Flutter 3.50 and

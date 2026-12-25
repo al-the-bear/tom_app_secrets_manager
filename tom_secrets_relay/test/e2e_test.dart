@@ -35,6 +35,11 @@ final class _StandIn {
     final standIn = _StandIn._(server);
     server.listen((outside) async {
       final inside = await Socket.connect(InternetAddress.loopbackIPv4, port);
+      // Why: a side that closed while bytes were on their way reports the
+      // write as failed (Windows: a reset, 10054); a stand-in passes that
+      // on as the end of the stream, never as the test's error.
+      outside.done.ignore();
+      inside.done.ignore();
       outside.listen(
         (b) {
           standIn._seen.add(b);

@@ -91,9 +91,8 @@ final class TomSecretsPlatformCaptureGuard implements TomSecretsCaptureGuard {
   /// The guard; [operatingSystem] defaults to this platform's.
   TomSecretsPlatformCaptureGuard({
     String? operatingSystem,
-    MethodChannel channel = tomSecretsCaptureChannel,
-  }) : _os = operatingSystem ?? Platform.operatingSystem,
-       _channel = channel;
+    this._channel = tomSecretsCaptureChannel,
+  }) : _os = operatingSystem ?? Platform.operatingSystem;
 
   final String _os;
   final MethodChannel _channel;
@@ -140,11 +139,10 @@ final class TomSecretsDesktopLoginItem implements TomSecretsLoginItem {
     String? appPath,
     String? operatingSystem,
     Map<String, String>? environment,
-    MethodChannel channel = tomSecretsLoginChannel,
+    this._channel = tomSecretsLoginChannel,
   }) : _os = operatingSystem ?? Platform.operatingSystem,
        _path = appPath ?? Platform.resolvedExecutable,
-       _environment = environment ?? Platform.environment,
-       _channel = channel;
+       _environment = environment ?? Platform.environment;
 
   /// The app's name: the Run value's, the autostart entry's.
   final String appName;

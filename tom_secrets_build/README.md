@@ -20,7 +20,7 @@ switched off for the product's repositories).
 ## Getting it
 
 The package is not published (`publish_to: none`): it runs from a clone of
-this repository. It needs the Flutter SDK (3.38 or later, for the apps and
+this repository. It needs the Flutter SDK (3.50 or later, for the apps and
 the Dart it carries); `:conformance` needs Python 3 with `jsonschema`, and
 the npm packages Node.js with npm, the Python packages Python 3.9 or later
 (`python3`; on Windows the `py` launcher), the Go modules and the Go
@@ -266,7 +266,9 @@ Both apps take their texts and their UI authorization from Tom Core's text
 resources (the workspace guidelines `i18n.md` and `ui_authorization.md`).
 Each app's `buildkit.yaml` has a `tom-resources:` entry that mounts the
 packages it uses, each under a scope (`ui` for `tom_secrets_ui`, `desktop`
-or `mobile` for the app's own package), and `buildkit :tom-resources`
+or `mobile` for the app's own package, and the Tom UI modules whose
+components `tom_secrets_ui` builds in their own scope under their package
+names, `tom_credentials_ui` and `tom_sync_ui`), and `buildkit :tom-resources`
 assembles from them, into the app's `assets/resources/`:
 
 - the texts, one file per language (`<app>_en.json`), from each package's
