@@ -2,6 +2,17 @@
 
 ## 0.1.0
 
+- **[D]** Realms (protocol.md 6.15): `TomSecretsServiceConnection` works in
+  a realm (`realms`, `selectRealm`, `realm` named on every request and
+  sealed request, `allRealms`, lock state per realm from the events,
+  `realms_changed`; approvals and device changes answered in the realm that
+  asked); `TomSecretsSession.pinnedRealm` and its vaults reopened when the
+  realm changes; the OS unlock's items per realm; `realms_view.dart` (the
+  switcher, the Unlock screen's realm strip, Add a realm, the realm's menu,
+  the All realms view, "Also in your other realms"); the realm in the
+  approval and device-change prompts, the notifications and the Clients,
+  Settings and Pairing screens.
+
 - **[D]** The Pairing model gives from one realm (`TomSecretsPairingModel.realm`,
   protocol.md 6.15, 9.8): every request of the pairing names it, so the
   bundle carries that realm's vaults and keys only; a device paired into a

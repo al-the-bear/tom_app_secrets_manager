@@ -197,8 +197,9 @@ final class FakeService implements TomSecretsAdminChannel {
   @override
   Future<void> unlockWithBundle(
     String vault,
-    TomSecretsUnlockBundle bundle,
-  ) async {
+    TomSecretsUnlockBundle bundle, {
+    String? realm,
+  }) async {
     if (sealedUnsupported) {
       throw TomSecretsAdminException(
         'unsupported',
@@ -557,6 +558,88 @@ final class FakeService implements TomSecretsAdminChannel {
 
   void emit(Map<String, Object?> event) => _events.add(event);
 
+  /// **[D]** The device's further realms (protocol.md 6.15), each answered
+  /// by a service of its own; its events reach this one's subscribers
+  /// naming the realm.
+  final Map<String, FakeService> realms = {};
+
+  /// **[D]** Whether this fake answers for a further realm's engine.
+  bool isRealmEngine = false;
+
+  /// **[D]** Each further realm's kind (`file`, `github`, `tsm`).
+  final Map<String, String> realmKinds = {};
+
+  /// **[D]** The device's own requests, answered here whatever realm they
+  /// name.
+  static const Set<String> _deviceOps = {
+    'subscribe',
+    'lock',
+    'stop',
+    'realm.list',
+    'realm.add',
+    'realm.create',
+    'realm.remove',
+    'realm.rename',
+    'realm.default',
+    'realm.pair',
+    'realm.leave',
+    'invite.redeem',
+    'invite.admission',
+    'invite.import',
+  };
+
+  /// **[D]** Adds the further realm [name] answered by [service].
+  void addRealm(String name, FakeService service, {String kind = 'file'}) {
+    realms[name] = service..isRealmEngine = true;
+    realmKinds[name] = kind;
+    service.events.listen((e) => emit({...e, 'realm': name}));
+  }
+
+  /// **[D]** The realm name the giver of a `realm.pair` names, and its
+  /// server realm (`{address, client, realm}`), or null.
+  String pairGiverRealm = 'work';
+  Map<String, Object?>? pairServerRealm;
+
+  /// **[D]** The realm list (`realm.list`, `realms_changed`).
+  List<Map<String, Object?>> realmList() => [
+    {
+      'name': 'default',
+      'kind': 'file',
+      'locator': stores.first.location,
+      'default': true,
+      'locked': locked,
+    },
+    for (final MapEntry(key: name, value: r) in realms.entries)
+      {
+        'name': name,
+        'kind': realmKinds[name] ?? 'file',
+        'locator': r.stores.first.location,
+        'default': false,
+        'locked': r.locked,
+      },
+  ];
+
+  void _realmsChanged() =>
+      emit({'op': 'realms_changed', 'realms': realmList()});
+
+  /// **[D]** The further realm a request names, or null: this one answers.
+  FakeService? _realmOf(String op, Map<String, Object?> args) {
+    final realm = args['realm'];
+    // A fake without further realms answers whatever realm a request names.
+    if (realms.isEmpty ||
+        realm is! String ||
+        realm == 'default' ||
+        _deviceOps.contains(op)) {
+      return null;
+    }
+    return realms[realm] ??
+        (throw TomSecretsAdminException(
+          'not_found',
+          'no realm $realm',
+          details: {'reason': 'realm'},
+        ));
+  }
+
   /// GitHub answers again: store [name]'s save kept in memory is written,
   /// as the service's next refresh does (`store_state` without it, then
   /// `store_changed`).
@@ -618,9 +701,25 @@ final class FakeService implements TomSecretsAdminChannel {
       onProgress?.call(sent, total);
       await Future<void>.delayed(Duration.zero);
     }
+    // [D] A further realm's request goes to its service (protocol.md 6.15).
+    if (_realmOf(op, args) case final realm?) {
+      return realm.request(op, {...args}..remove('realm'));
+    }
     switch (op) {
       case 'subscribe':
         return {'op': 'ok'};
+      case 'realm.list':
+        return {'op': 'realms', 'realms': realmList()};
+      case 'realm.rename':
+        final from = args['realm']! as String;
+        final to = args['to']! as String;
+        final r = realms.remove(from)!;
+        realms[to] = r..locked = true;
+        realmKinds[to] = realmKinds.remove(from) ?? 'file';
+        _realmsChanged();
+        return {'op': 'ok'};
+      case 'realm.default':
+        return {'op': 'ok', 'restart': true};
       case 'status':
         return {
           'op': 'statusReport',
@@ -636,6 +735,10 @@ final class FakeService implements TomSecretsAdminChannel {
             'attemptsLeft': quickAttempts,
           },
           'identity': {'words': identityWords, 'fingerprint': '5c1e' * 16},
+          'realm': 'default',
+          // The default realm's status lists every realm; a further
+          // realm's engine lists none.
+          if (!isRealmEngine) 'realms': realmList(),
           'slotKey': ?slotKey,
           'slotKeyId': ?slotKeyId,
           'stores': [
@@ -723,6 +826,13 @@ final class FakeService implements TomSecretsAdminChannel {
         return {'op': 'ok'};
       case 'lock':
         locked = true;
+        // [D] A lock locks every realm (protocol.md 6.15).
+        for (final r in realms.values) {
+          if (!r.locked) {
+            r.locked = true;
+            r.emit({'op': 'locked'});
+          }
+        }
         if (args['completely'] == true) restartQuick();
         emit({'op': 'locked'});
         return {'op': 'ok'};
@@ -1893,9 +2003,8 @@ final class FakeService implements TomSecretsAdminChannel {
           for (final d in (g['members']! as Map<String, String>).keys)
             if (memberTokens.containsKey(d)) d,
         ];
-        final repository = RegExp(
-          r'^github:([^/]+/[^/]+)',
-        ).firstMatch('${args['control']}')?[1];
+        final repository = RegExp(r'^github:([^/]+/[^/]+)')
+            .firstMatch('${args['control']}')?[1];
         if (repository != null &&
             repository != 'demo/vaults' &&
             tokened.isNotEmpty) {
@@ -2160,9 +2269,8 @@ final class FakeService implements TomSecretsAdminChannel {
                   : tomSecretsBlobId(
                       Uint8List.fromList(
                         utf8.encode(
-                          [
-                            for (final k in keys) '$k ${files[k]!.length}',
-                          ].join(';'),
+                          [for (final k in keys) '$k ${files[k]!.length}']
+                              .join(';'),
                         ),
                       ),
                     ),
@@ -2676,6 +2784,73 @@ final class FakeService implements TomSecretsAdminChannel {
       ...fields,
       for (final k in sealed.keys) k: '(sealed)',
     });
+    // [D] A further realm's request goes to its service (protocol.md 6.15).
+    if (_realmOf(op, fields) case final realm?) {
+      return realm.requestSealed(
+        op,
+        fields: {...fields}..remove('realm'),
+        sealed: sealed,
+        open: open,
+      );
+    }
+    // [D] The device's realm requests (protocol.md 6.15).
+    switch (op) {
+      case 'realm.create' || 'realm.add':
+        final name = fields['name']! as String;
+        addRealm(
+          name,
+          FakeService(
+            await demoStores(),
+            locked: false,
+            masterPassword: utf8.decode(sealed['password']!),
+          ),
+        );
+        _realmsChanged();
+        return {'op': 'ok', 'uid': 'r' * 26};
+      case 'realm.pair':
+        final name = fields['name'] as String? ?? pairGiverRealm;
+        addRealm(
+          name,
+          FakeService(await demoStores(), locked: false),
+          kind: pairServerRealm == null ? 'file' : 'tsm',
+        );
+        _realmsChanged();
+        return {
+          'op': 'ok',
+          'realm': name,
+          'giver': 'mbp',
+          'vaults': ['primary'],
+          'serverRealm': ?pairServerRealm,
+        };
+      case 'realm.remove' || 'realm.leave':
+        final name = fields['realm']! as String;
+        if (realms[name]?.masterPassword != utf8.decode(sealed['password']!)) {
+          throw TomSecretsAdminException(
+            'denied',
+            'wrong password',
+            details: {'reason': 'bad_password'},
+          );
+        }
+        realms.remove(name);
+        realmKinds.remove(name);
+        _realmsChanged();
+        return {'op': 'ok'};
+      case 'invite.redeem':
+        final name = fields['name']! as String;
+        addRealm(
+          name,
+          FakeService(await demoStores(), locked: false),
+          kind: 'tsm',
+        );
+        _realmsChanged();
+        return {
+          'op': 'ok',
+          'realm': name,
+          'client': 'acme',
+          'server': 'https://tsm.example.org',
+          'words': 'demo words of the server',
+        };
+    }
     TomSecretsAdminException denied(String reason, [int? left]) =>
         TomSecretsAdminException(
           'denied',
@@ -2840,9 +3015,8 @@ final class FakeService implements TomSecretsAdminChannel {
         if (token == null) throw denied('no_quick_unlock');
         final given = sealed['quick']!;
         if (given.length != token.length ||
-            [
-              for (var i = 0; i < token.length; i++) token[i] == given[i],
-            ].contains(false)) {
+            [for (var i = 0; i < token.length; i++) token[i] == given[i]]
+                .contains(false)) {
           throw denied('bad_token');
         }
         locked = false;

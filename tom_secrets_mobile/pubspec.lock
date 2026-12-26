@@ -5,10 +5,10 @@ packages:
     dependency: transitive
     description:
       name: archive
-      sha256: "57670d6054bd89d25a1ad52c56ffb8e126e2bef28302e0d36c9a1368a7e74cce"
+      sha256: "391f231752160a87b9952569cbc03a4001a7bd8782fa9429ea6c4bde077af9b9"
       url: "https://pub.dev"
     source: hosted
-    version: "4.8.0"
+    version: "4.8.3"
   args:
     dependency: transitive
     description:
@@ -395,10 +395,10 @@ packages:
     dependency: transitive
     description:
       name: image
-      sha256: c67d4eaad33702d3f0a9fb4becd90bc770ef2b9ffd10410a73335d8ce00b0b05
+      sha256: c2ea4b4c72d9d54359278cc843848c9b622fb82d0e596043b7ab6018490d56e5
       url: "https://pub.dev"
     source: hosted
-    version: "4.14.0"
+    version: "4.15.1"
   integration_test:
     dependency: "direct dev"
     description: flutter
@@ -1029,10 +1029,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: "83293cc5c77f7d276787a23af06ae26690a41b9149a6d719d00f14670d06cdf6"
+      sha256: ad3e65316b30fb9da6812a833f253ca712ce0b1120414de0360dffd9d0e6027a
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.2"
+    version: "0.4.3"
   tom_secrets_core:
     dependency: "direct main"
     description:

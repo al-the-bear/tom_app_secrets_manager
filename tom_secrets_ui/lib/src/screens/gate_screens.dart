@@ -29,6 +29,7 @@ import '../state/service_connection.dart';
 import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import 'pin_fields.dart' show tomSecretsPinMinLength;
+import 'realms_view.dart' show TomSecretsRealmStrip;
 import '../widgets/service_back.dart';
 import '../widgets/set_up_again.dart';
 import '../widgets/style.dart';
@@ -673,6 +674,8 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
     return TomSecretsGateCard(
       titleId: tomSecretsId('gate.unlock.titleText'),
       children: [
+        // [D] The realm unlocked, another chosen (protocol.md 6.15).
+        TomSecretsRealmStrip(),
         if (kept) ...[
           TomFilledButton(
             tomId: 'gate.unlock.osUnlockButton',
@@ -854,6 +857,8 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
     return TomSecretsGateCard(
       titleId: tomSecretsId('gate.unlock.titleText'),
       children: [
+        // [D] The realm unlocked, another chosen (protocol.md 6.15).
+        TomSecretsRealmStrip(),
         if (kept) ...[
           TomFilledButton(
             tomId: 'gate.unlock.osUnlockButton',

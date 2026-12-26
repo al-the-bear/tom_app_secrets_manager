@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.93
+
+- **[D]** Realms in the app (protocol.md 6.15): the realm switcher in the
+  rail (each realm's colour and lock state), the All realms view (every
+  unlocked realm's entries and health findings, the realm on every row),
+  "Add a realm" (a new or an existing primary, a pairing into one, an
+  invitation of a tsm server, online or by files), a realm's menu (rename,
+  make the default, remove, leave), unlock per realm, the realm in every
+  prompt, notification and the Clients, Settings and Pairing screens; the
+  Pairing screen's "Also a client admin", "Join another realm", "Leave this
+  realm", a device that left with "Revoke", and "Also in your other realms".
+  On `tom_secrets_client` 0.4.3.
+
 ## 0.1.92
 
 - **[D]** On `tom_secrets_service` 0.106.0, `tom_secrets_core` 0.6.16 and

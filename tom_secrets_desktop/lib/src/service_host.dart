@@ -53,8 +53,11 @@ final class TomSecretsAdminClientChannel implements TomSecretsAdminChannel {
   Stream<Map<String, Object?>> get events => client.events;
 
   @override
-  Future<void> unlockWithBundle(String vault, TomSecretsUnlockBundle bundle) =>
-      client.unlockWithBundle(vault, bundle);
+  Future<void> unlockWithBundle(
+    String vault,
+    TomSecretsUnlockBundle bundle, {
+    String? realm,
+  }) => client.unlockWithBundle(vault, bundle, realm: realm);
 
   @override
   Future<Map<String, Object?>> requestSealed(

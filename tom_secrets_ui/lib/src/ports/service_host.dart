@@ -35,8 +35,13 @@ abstract interface class TomSecretsAdminChannel {
 
   /// Unlocks [vault] with the OS unlock's key [bundle] (`unlock {vault,
   /// bundle}`, protocol.md 6.4), sealed under this connection's bundle key;
-  /// throws the admin library's `TomSecretsAdminException`.
-  Future<void> unlockWithBundle(String vault, TomSecretsUnlockBundle bundle);
+  /// throws the admin library's `TomSecretsAdminException`. [realm]: a
+  /// further realm's vault (protocol.md 6.15).
+  Future<void> unlockWithBundle(
+    String vault,
+    TomSecretsUnlockBundle bundle, {
+    String? realm,
+  });
 
   /// Sends [op] with [fields] and the secrets [sealed] (the quick unlock's
   /// PIN and token, protocol.md 6.4), sealed under this connection's bundle

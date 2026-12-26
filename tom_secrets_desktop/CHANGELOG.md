@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- `unlockWithBundle` passes the realm (protocol.md 6.15).
+
 - The hotkeys (X11, macOS, Windows) and the AutoFill pending file refuse
   with `TomSecretsPortRefused`, so the app shows their text without "Bad
   state: " (tsm_i18n14).

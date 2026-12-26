@@ -42,6 +42,7 @@ import 'grants_view.dart';
 import 'host_settings_dialog.dart';
 import 'main_shell.dart' show tomSecretsClockTime;
 import 'rotate_dialog.dart' show tomSecretsShowRotateDialog;
+import 'realms_view.dart';
 import 'vault_browser.dart' show tomSecretsAge;
 
 /// Opens the Pairing screen on its own page: the First run wizard's offer
@@ -85,12 +86,18 @@ class _PairingState extends TomState<TomSecretsPairingView> {
   void initState() {
     super.initState();
     final host = context.read<TomSecretsHost>();
-    _model = TomSecretsPairingModel(
-      context.read<TomSecretsServiceConnection>(),
-      addresses: host.pairingAddresses,
-      allowLoopback: host.pairingAllowsLoopback,
-      discovery: host.pairingDiscovery,
-    )..addListener(_changed);
+    final connection = context.read<TomSecretsServiceConnection>();
+    _model =
+        TomSecretsPairingModel(
+            connection,
+            addresses: host.pairingAddresses,
+            allowLoopback: host.pairingAllowsLoopback,
+            discovery: host.pairingDiscovery,
+          )
+          // [D] The window gives from the realm worked in, and its devices
+          // are that realm's (protocol.md 6.15, 9.8).
+          ..realm = connection.realm
+          ..addListener(_changed);
     _relays = TomSecretsRelaySettings(host.preferences);
     _connection = context.read<TomSecretsServiceConnection>()
       ..addListener(_outcomes)
@@ -246,6 +253,7 @@ class _PairingState extends TomState<TomSecretsPairingView> {
           style: theme.textTheme.bodySmall,
         ),
         SizedBox(height: TomSecretsSpacing.s),
+        ..._realmRow(context),
         if (m.stage == TomSecretsPairingStage.idle ||
             m.stage == TomSecretsPairingStage.paired ||
             m.stage == TomSecretsPairingStage.failed)
@@ -289,6 +297,82 @@ class _PairingState extends TomState<TomSecretsPairingView> {
           ),
       ],
     );
+  }
+
+  /// **[D]** The realm the window gives from (protocol.md 6.15, 9.8), the
+  /// client-admin choice of a realm on a tsm server, "Join another realm"
+  /// and, in a further realm, "Leave this realm".
+  List<Widget> _realmRow(BuildContext context) {
+    final c = context.watch<TomSecretsServiceConnection>();
+    final m = _model;
+    final realm = c.realmNamed(c.realmName);
+    final idle =
+        m.stage == TomSecretsPairingStage.idle ||
+        m.stage == TomSecretsPairingStage.paired ||
+        m.stage == TomSecretsPairingStage.failed;
+    return [
+      if (c.hasRealms)
+        Padding(
+          padding: EdgeInsets.only(bottom: TomSecretsSpacing.s),
+          child: Row(
+            children: [
+              TomSecretsRealmLabel(c.realmName),
+              SizedBox(width: TomSecretsSpacing.s),
+              Expanded(
+                child: TomText(
+                  tomId: 'realms.pairing.realmText',
+                  key: const Key('tsm-pair-realm'),
+                  params: {'realm': c.realmName},
+                ),
+              ),
+            ],
+          ),
+        ),
+      if (realm?.kind == 'tsm' && idle)
+        TomCheckboxListTile(
+          tomId: 'realms.pairing.adminCheckbox',
+          key: const Key('tsm-pair-store-admin'),
+          contentPadding: EdgeInsets.zero,
+          value: m.storeAdmin,
+          onChanged: (v) => setState(() => m.storeAdmin = v ?? false),
+        ),
+      if (idle)
+        Padding(
+          padding: EdgeInsets.only(bottom: TomSecretsSpacing.s),
+          child: Wrap(
+            spacing: TomSecretsSpacing.s,
+            children: [
+              TomOutlinedButton(
+                tomId: 'realms.pairing.joinButton',
+                key: const Key('tsm-pair-join-realm'),
+                icon: const Icon(Icons.person_add_alt_1_outlined),
+                onPressed: _actions.trigger(
+                  'realms.pairing.joinButton',
+                  () => tomSecretsAddRealmDialog(
+                    context,
+                    way: TomSecretsAddRealmWay.pair,
+                  ),
+                ),
+              ),
+              if (realm != null && !realm.isDefault)
+                TomOutlinedButton(
+                  tomId: 'realms.pairing.leaveButton',
+                  key: const Key('tsm-pair-leave-realm'),
+                  params: {'realm': realm.name},
+                  icon: const Icon(Icons.logout_rounded),
+                  onPressed: _actions.trigger(
+                    'realms.pairing.leaveButton',
+                    () => tomSecretsRemoveRealmDialog(
+                      context,
+                      realm.name,
+                      leave: true,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+    ];
   }
 
   Widget _relayChooser(BuildContext context) {
@@ -799,6 +883,18 @@ class _PairingState extends TomState<TomSecretsPairingView> {
                           ),
                         ),
                       ),
+                      // [D] A device that left the realm: its own revocation
+                      // waits for an approver's (protocol.md 6.15).
+                      if (tomSecretsLeftRealm(d))
+                        TomFilledButton(
+                          tomId: 'realms.pairing.confirmLeftButton',
+                          key: Key('tsm-paired-confirm-left-${d.device}'),
+                          params: {'device': d.device},
+                          onPressed: _actions.trigger(
+                            'realms.pairing.confirmLeftButton',
+                            () => _change(d, 'revoke'),
+                          ),
+                        ),
                       if (d.isRevoked)
                         TomTextButton(
                           tomId: 'pairing.devices.forgetButton',
@@ -1551,6 +1647,43 @@ class _PairingState extends TomState<TomSecretsPairingView> {
     );
     if (go != true) return;
     await _change(d, 'revoke');
+    if (mounted) await _alsoInOtherRealms(d.device, compromised: false);
+  }
+
+  /// **[D]** "Also in my other realms" (protocol.md 6.15): the realms this
+  /// device is unlocked in (so an approver there) where [device] is paired
+  /// and not revoked, offered to revoke it there too ([compromised]: to
+  /// declare it compromised there, with each realm's master password).
+  Future<void> _alsoInOtherRealms(
+    String device, {
+    required bool compromised,
+  }) async {
+    final c = _connection;
+    final others = <String>[];
+    for (final r in c.realms) {
+      if (r.name == c.realmName || r.locked || r.serverMode) continue;
+      try {
+        final listed = await c.request('pair.list', {'realm': r.name});
+        final devices = (listed['devices'] as List? ?? const []).cast<Map>();
+        if (devices.any((m) => m['device'] == device && m['revoked'] == null)) {
+          others.add(r.name);
+        }
+      } on TomSecretsAdminException {
+        // Not readable now: not offered.
+      }
+    }
+    if (others.isEmpty || !mounted) return;
+    await TomDialogs.showDialog<void>(
+      context: context,
+      builder: (_) => ChangeNotifierProvider.value(
+        value: c,
+        child: TomSecretsAlsoInRealmsDialog(
+          device: device,
+          realms: others,
+          compromised: compromised,
+        ),
+      ),
+    );
   }
 
   /// **[C]** "This device was compromised…" (protocol.md 6.13): what it
@@ -1564,6 +1697,9 @@ class _PairingState extends TomState<TomSecretsPairingView> {
         d.device,
       );
       if (outcome != null) _say(notice: outcome.pending);
+      if (outcome != null && mounted) {
+        await _alsoInOtherRealms(d.device, compromised: true);
+      }
     } on TomSecretsAdminException catch (e) {
       _say(error: tomSecretsDescribeAdminError(e));
     }

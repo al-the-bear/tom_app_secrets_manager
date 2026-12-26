@@ -13,6 +13,7 @@ It goes task by task; the labels in quotes are the ones the app shows.
 - [The First run wizard](#the-first-run-wizard)
 - [Unlocking and locking](#unlocking-and-locking)
 - [The main window](#the-main-window)
+- [Realms](#realms)
 - [The vault browser](#the-vault-browser)
 - [System secrets](#system-secrets)
 - [Approvals](#approvals)
@@ -692,7 +693,8 @@ The app follows the system's light or dark appearance:
 
 ![The main window in the dark theme](images/vaults-unlocked-dark.png)
 
-The rail on the left holds the screens: **Vaults**, **Environments**,
+The rail on the left holds the [realms](#realms) at the top, then the
+screens: **Vaults**, **Environments**,
 **Conflicts** (with the number of conflicted entries), **Clients** (with the
 number of approvals waiting), **Proposals** (with the number of logins
 proposed), **Health**, **Keys** (with the number of keys due),
@@ -729,6 +731,78 @@ block, a section of Keys or Clients, an alert, and the audit records shown.
 
 While a key is due, a banner names it: "Snooze" hides it until the next
 reminder step, "Open Keys" goes to the [Keys](#keys) screen.
+
+## Realms
+
+A realm is a primary vault with its own vaults, devices, grants and master
+password. A device may hold several, side by side, as several accounts in
+one password manager: your own, your team's, a client's on a tsm server.
+Nothing of one realm reaches another; the realm of this machine's own
+primary is the default realm.
+
+**The switcher.** Under the shield at the top of the rail, each realm has
+an avatar in its colour with its first letter, a lock while it is locked;
+its tooltip names it. Clicking it works in that realm: the vault browser,
+search, Health, Keys, Clients, Pairing and Settings are that realm's, and
+the top bar names it. A locked realm opens its Unlock screen, which names
+the realm and lists the others to choose instead; each realm is unlocked
+with its own master password, PIN, Touch ID or Windows Hello. "Lock" locks
+every realm.
+
+![The All realms view: every unlocked realm's entries, the realm on every row](images/vaults-allrealms-light.png)
+
+**All realms.** With more than one realm, the avatar with the loop shows
+every unlocked realm at once: their entries, searched together, and their
+health findings, each row with its realm's chip. Clicking a row works in
+its realm and shows the entry. The locked realms are named above the list.
+
+**Add a realm** (the person button under the realms):
+
+- **A new primary**: its name on this device, where it is kept
+  (`github:owner/repository/primary.kdbx` with the repository's token, or
+  `file:` and a path), and its master password typed twice;
+- **An existing primary**: the same, with its master password and, where
+  this device holds none, its key file;
+- **Pair with another device**: on the other device, open Pairing in the
+  realm to give; type the link of its QR code (or its code and address)
+  here. The other device's name for the realm is proposed. A realm on a tsm
+  server names its server and client;
+- **An invitation of a tsm server**: the link and the code the server's
+  owner sent (or, without a connection, the invitation file: the request
+  file is written for the owner, and its answer file imported later). Compare
+  the server's words shown afterwards with the owner's.
+
+**A realm's menu** (hold or right-click its avatar): **Rename…** (it is
+locked afterwards), **Make it the default realm…** (every realm is locked,
+their states move with a backup and the service starts again),
+**Remove from this device…** (its keys, data and cache deleted after its
+master password; its primary stays) and **Leave this realm…** (below).
+
+Every approval prompt, device change and notification of a further realm
+names it; Clients shows the waiting prompts of every realm, each with its
+realm, and the grants, audit and alerts of the realm worked in.
+
+### Pairing into a realm and leaving one
+
+The Pairing screen gives from the realm worked in: the other device gets
+that realm's vaults and keys only and is listed among its devices. For a
+realm on a tsm server, **"Also a client admin"** (off by default) lets the
+new device create realms on the server within the client's policy; either
+way this device lists the new device's own keys in the realm on the server,
+so the server knows it as the same client. A device in realms of two
+clients is two unrelated keys to the server.
+
+**"Join another realm…"** pairs this device into another device's realm, as
+"Pair with another device" above. **"Leave this realm…"** (a further
+realm) writes this device's revocation into the realm for its approvers,
+takes it off the realm's device lists on a tsm server and removes the realm
+here. A device that left shows on the approvers' Pairing screen with
+**"It left: revoke …"**, which confirms the revocation.
+
+Revoking a device, or declaring it compromised, acts in the realm worked in.
+Where the device is paired in your other unlocked realms too, the app
+offers **"Also in your other realms"**: each realm's change is its own,
+approved there (or with that realm's master password).
 
 ## The vault browser
 

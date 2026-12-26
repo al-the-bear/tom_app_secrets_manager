@@ -678,6 +678,27 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
                     style: theme.textTheme.bodySmall,
                   ),
                 ),
+                // [D] The device settings are the realm worked in's
+                // (protocol.md 6.15); the app's own hold for every realm.
+                if (context.watch<TomSecretsServiceConnection>().hasRealms)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      TomSecretsSpacing.xs,
+                      0,
+                      TomSecretsSpacing.xs,
+                      TomSecretsSpacing.s,
+                    ),
+                    child: TomText(
+                      tomId: 'realms.settings.realmText',
+                      key: const Key('tsm-settings-realm'),
+                      params: {
+                        'realm': context
+                            .read<TomSecretsServiceConnection>()
+                            .realmName,
+                      },
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
                 if (widget.search != null)
                   TomSecretsSettingsSearchHeader(
                     guide: tomSecretsDesktopUserGuide,

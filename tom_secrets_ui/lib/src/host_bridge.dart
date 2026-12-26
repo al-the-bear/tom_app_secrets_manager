@@ -490,7 +490,11 @@ final class TomSecretsHostBridge {
       final prompt = TomSecretsApprovalPrompt.fromEvent(event);
       if (prompt == null) return;
       await notifier.notify(
-        title: texts.text('notifications.approvalTitleMessage.text'),
+        // [D] The realm that asks (protocol.md 6.15).
+        title: texts.text(
+          'notifications.approvalTitleMessage.text',
+          params: {'realm': event['realm']},
+        ),
         body: prompt.browser
             ? texts.text(
                 'notifications.approvalBrowserMessage.text',
@@ -514,7 +518,10 @@ final class TomSecretsHostBridge {
       final prompt = TomSecretsDeviceChangePrompt.fromEvent(event);
       if (prompt == null) return;
       await notifier.notify(
-        title: texts.text('notifications.deviceChangeTitleMessage.text'),
+        title: texts.text(
+          'notifications.deviceChangeTitleMessage.text',
+          params: {'realm': event['realm']},
+        ),
         body: texts.text(
           'notifications.deviceChangeMessage.text',
           params: {
@@ -544,7 +551,10 @@ final class TomSecretsHostBridge {
     final identity = (event['identity'] as Map?)?.cast<String, Object?>();
     final who = identity?['exe'] ?? identity?['script'];
     await notifier.notify(
-      title: texts.text('notifications.unlockTitleMessage.text'),
+      title: texts.text(
+        'notifications.unlockTitleMessage.text',
+        params: {'realm': event['realm']},
+      ),
       body: texts.text(
         'notifications.unlockMessage.text',
         params: {'who': who},

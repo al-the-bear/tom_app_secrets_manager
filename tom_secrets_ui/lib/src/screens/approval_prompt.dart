@@ -44,6 +44,7 @@ import '../widgets/actions.dart';
 import '../widgets/development_checks.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import 'realms_view.dart' show TomSecretsRealmLabel;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
 
 /// Shows the prompt [approvalId] as a dialog on top; it closes itself when
@@ -318,6 +319,15 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
           Icon(Icons.how_to_reg_rounded, color: theme.colorScheme.primary),
           SizedBox(width: TomSecretsSpacing.s),
           Expanded(child: _title(prompt, theme.textTheme.titleMedium)),
+          // [D] The realm that asks, on a device with several (protocol.md
+          // 6.15).
+          if (context.read<TomSecretsServiceConnection>().hasRealms) ...[
+            TomSecretsRealmLabel(
+              prompt.realm ??
+                  context.read<TomSecretsServiceConnection>().defaultRealmName,
+            ),
+            SizedBox(width: TomSecretsSpacing.xs),
+          ],
           TomSecretsChip(
             prompt.host,
             colour: tomSecretsVaultColour(prompt.host),

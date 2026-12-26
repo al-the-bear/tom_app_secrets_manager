@@ -331,6 +331,7 @@ class TomSecretsSession extends ChangeNotifier {
     this.systemVaultsReadOnly = false,
     TomSecretsRelay Function(TomSecretsRelayId id)? mailboxRelayFor,
     DateTime Function()? clock,
+    this.pinnedRealm,
   }) : _buildMailboxRelay = mailboxRelayFor ?? TomSecretsServerRelay.new,
        _clock = clock ?? DateTime.now {
     _listView = preferences.read(TomSecretsPreferenceKeys.view) == 'list';
@@ -342,6 +343,29 @@ class TomSecretsSession extends ChangeNotifier {
 
   /// The admin connection.
   final TomSecretsServiceConnection connection;
+
+  /// **[D]** The realm this session reads, whatever realm the app works in
+  /// (the All realms view, protocol.md 6.15); null: the realm worked in.
+  final String? pinnedRealm;
+
+  /// **[D]** The realm this session's vaults are of.
+  String get realm => pinnedRealm ?? connection.realmName;
+
+  /// The realm the vaults were opened in ([load]).
+  String? _loadedRealm;
+
+  /// Sends [op] in this session's realm.
+  Future<Map<String, Object?>> _request(
+    String op, [
+    Map<String, Object?> args = const {},
+    void Function(int sent, int total)? onProgress,
+  ]) => connection.request(
+    op,
+    pinnedRealm == null || args.containsKey('realm')
+        ? args
+        : {...args, 'realm': pinnedRealm},
+    onProgress,
+  );
 
   /// The time ([waitingSince], [written]); a test's clock in tests.
   final DateTime Function() _clock;
@@ -943,7 +967,7 @@ class TomSecretsSession extends ChangeNotifier {
     };
     for (final slug in repositories) {
       try {
-        await connection.request('compact', {
+        await _request('compact', {
           'repository': slug,
           'retentionDays': 0,
         });
@@ -1045,7 +1069,7 @@ class TomSecretsSession extends ChangeNotifier {
     }, format1: true);
     final slug = tomSecretsGitHubRepositoryOf(shared);
     if (slug == null) return const [];
-    await connection.request('compact', {
+    await _request('compact', {
       'repository': slug,
       'retentionDays': 0,
     });
@@ -1189,7 +1213,7 @@ class TomSecretsSession extends ChangeNotifier {
     );
     _ownSaves.add(store);
     try {
-      await connection.request('vault.move', {
+      await _request('vault.move', {
         'store': store,
         'location': to,
         'bytes': base64.encode(bytes),
@@ -1206,7 +1230,7 @@ class TomSecretsSession extends ChangeNotifier {
     final slug = tomSecretsGitHubRepositoryOf(to);
     if (slug != null) {
       try {
-        await connection.request('compact', {
+        await _request('compact', {
           'repository': slug,
           'retentionDays': 0,
         });
@@ -1324,7 +1348,7 @@ class TomSecretsSession extends ChangeNotifier {
     final at = (now ?? DateTime.now()).toUtc();
     final token = spec.githubToken?.trim();
     try {
-      await connection.request('vault.create', {
+      await _request('vault.create', {
         'store': name,
         'location': location,
         'bytes': base64.encode(bytes),
@@ -1393,7 +1417,7 @@ class TomSecretsSession extends ChangeNotifier {
         next.dispose();
       }
     }
-    final answer = await connection.request('vault.relocate', {
+    final answer = await _request('vault.relocate', {
       'store': store,
       'location': location,
       'keepSource': true,
@@ -1417,7 +1441,7 @@ class TomSecretsSession extends ChangeNotifier {
   /// or removes it (null) (`vault.mirror`); answers the mirror's state after
   /// its first push (`current`, `pending`, ...), null when removed.
   Future<String?> setMirror(String store, String? mirror) async {
-    final answer = await connection.request('vault.mirror', {
+    final answer = await _request('vault.mirror', {
       'store': store,
       'mirror': mirror,
     });
@@ -1435,7 +1459,7 @@ class TomSecretsSession extends ChangeNotifier {
     String? location,
     String? serverIdentity,
   }) async {
-    final answer = await connection.request('vault.restoreFromMirror', {
+    final answer = await _request('vault.restoreFromMirror', {
       'store': store,
       'location': ?location,
       'serverIdentity': ?serverIdentity,
@@ -1450,7 +1474,7 @@ class TomSecretsSession extends ChangeNotifier {
   /// **[D]** Removes the copy a [relocateVault] left at [location]
   /// (`vault.dropCopy`), once the user confirmed.
   Future<void> dropVaultCopy(String location) =>
-      connection.request('vault.dropCopy', {'location': location});
+      _request('vault.dropCopy', {'location': location});
 
   /// **[D]** The backend of [store] (`file`, `github`, `tsm`): from where
   /// the open vault lives, else from the location the primary lists for
@@ -1563,7 +1587,7 @@ class TomSecretsSession extends ChangeNotifier {
   Future<Map<String, Object?>> _vaultKeys([
     Map<String, Object?> args = const {},
   ]) async {
-    final set = await connection.request('vaultKeys', args);
+    final set = await _request('vaultKeys', args);
     final slots = (set['slots'] as Map?)?.cast<String, Object?>();
     if (slots != null) {
       final self = slots['self'];
@@ -1598,7 +1622,7 @@ class TomSecretsSession extends ChangeNotifier {
   }
 
   Future<TomSecretsDeviceSettings> _deviceSettings() async {
-    final answer = await connection.request('settings.get');
+    final answer = await _request('settings.get');
     return TomSecretsDeviceSettings.fromJson(
       (answer['device'] as Map? ?? const {}).cast<String, Object?>(),
     );
@@ -1947,6 +1971,7 @@ class TomSecretsSession extends ChangeNotifier {
   /// per store, each opened with its keys in the app's memory.
   Future<void> load() async {
     _loading = true;
+    _loadedRealm = realm;
     notifyListeners();
     try {
       final set = await _vaultKeys();
@@ -1974,6 +1999,9 @@ class TomSecretsSession extends ChangeNotifier {
       _loading = false;
       notifyListeners();
     }
+    // [D] The realm changed while the vaults were read: those of the realm
+    // worked in now are opened.
+    if (_loadedRealm != realm) return _onConnection();
     await refreshAgeSettings();
     await _migrateSshKeys();
     if (!_refreshingSharedKeys) {
@@ -2343,7 +2371,7 @@ class TomSecretsSession extends ChangeNotifier {
   Future<({String kind, DateTime expires})> testDerivation(
     TomSecretsEntryRef ref,
   ) async {
-    final answer = await connection.request('derive.test', {
+    final answer = await _request('derive.test', {
       'store': ref.store,
       'uuid': tomSecretsUuidHex(ref.uuid),
     });
@@ -2357,7 +2385,7 @@ class TomSecretsSession extends ChangeNotifier {
     String store,
     Map<String, Object?> keys,
   ) async {
-    final answer = await connection.request('vaultFile', {'store': store});
+    final answer = await _request('vaultFile', {'store': store});
     final location = answer['location'] as String;
     final stored = base64.decode(answer['bytes'] as String);
     final outerKey = keys['outerKey'] as String?;
@@ -2451,7 +2479,7 @@ class TomSecretsSession extends ChangeNotifier {
         cipher: vault.cipher ?? TomSecretsOuterCipher.xchacha20Poly1305,
         slots: _slots,
       );
-      final answer = await connection.request(
+      final answer = await _request(
         'save',
         {
           'store': store,
@@ -2843,7 +2871,7 @@ class TomSecretsSession extends ChangeNotifier {
     required bool deleteFile,
     required bool cutHistory,
   }) async {
-    final answer = await connection.request('vault.remove', {
+    final answer = await _request('vault.remove', {
       'store': store,
       'keepKeys': keepKeys,
       'deleteFile': deleteFile,
@@ -2866,7 +2894,7 @@ class TomSecretsSession extends ChangeNotifier {
   /// listed vaults.
   Future<({List<TomSecretsVaultCandidate> vaults, List<String> unreachable})>
   vaultCandidates() async {
-    final answer = await connection.request('vault.candidates');
+    final answer = await _request('vault.candidates');
     return (
       vaults: [
         for (final v in (answer['vaults'] as List? ?? const []).cast<Map>())
@@ -2902,7 +2930,7 @@ class TomSecretsSession extends ChangeNotifier {
             'outerKey': ?outerKey,
           };
     final token = githubToken?.trim();
-    await connection.request('vault.add', {
+    await _request('vault.add', {
       'store': store,
       'location': location,
       'keys': ?keys,
@@ -3201,7 +3229,7 @@ class TomSecretsSession extends ChangeNotifier {
     String? githubToken,
     String? serverIdentity,
   }) async {
-    final answer = await connection.request('vault.recipients', {
+    final answer = await _request('vault.recipients', {
       'store': ?store,
       'location': ?location,
       'githubToken': ?githubToken,
@@ -3300,7 +3328,7 @@ class TomSecretsSession extends ChangeNotifier {
     final at = (now ?? DateTime.now()).toUtc();
     final token = spec.githubToken?.trim();
     try {
-      await connection.request('vault.create', {
+      await _request('vault.create', {
         'store': name,
         'location': location,
         'bytes': base64.encode(bytes),
@@ -3341,7 +3369,7 @@ class TomSecretsSession extends ChangeNotifier {
       recipient: member.recipient,
     ));
     try {
-      await connection.request('vault.recipients.set', {
+      await _request('vault.recipients.set', {
         'store': store,
         'bytes': base64.encode(await tomSecretsWriteRecipientsFile(next)),
         'baseRevision': read.revision,
@@ -3471,7 +3499,7 @@ class TomSecretsSession extends ChangeNotifier {
       final next = change(read.keys);
       if (next == null) return;
       try {
-        await connection.request('vault.recipients.set', {
+        await _request('vault.recipients.set', {
           'store': store,
           'bytes': base64.encode(await tomSecretsWriteRecipientsFile(next)),
           'baseRevision': read.revision,
@@ -3728,7 +3756,7 @@ class TomSecretsSession extends ChangeNotifier {
         : tomSecretsGitHubRepositoryOf(listed.locator);
     if (slug == null) return null;
     try {
-      await connection.request('compact', {
+      await _request('compact', {
         'repository': slug,
         'retentionDays': 0,
       });
@@ -3792,7 +3820,7 @@ class TomSecretsSession extends ChangeNotifier {
         ),
       );
       await save(primary.store);
-      await connection.reload();
+      await _request('reload');
       await load();
       return store;
     } finally {
@@ -3851,7 +3879,7 @@ class TomSecretsSession extends ChangeNotifier {
     }
     if (updated.isEmpty) return updated;
     await save(primary.store);
-    await connection.reload();
+    await _request('reload');
     await load();
     return updated;
   }
@@ -4039,14 +4067,14 @@ class TomSecretsSession extends ChangeNotifier {
   ) async {
     final relay = mailboxRelayOf(store);
     if (relay != null && relay.kind == TomSecretsRelayKind.server) {
-      final answer = await connection.request('relay.put', {
+      final answer = await _request('relay.put', {
         'relay': relay.text,
         'members': [for (final r in recipients) r.fingerprint],
         'bytes': base64.encode(bytes),
       });
       return answer['name']! as String;
     }
-    final answer = await connection.request('inbox.put', {
+    final answer = await _request('inbox.put', {
       'store': store,
       'members': [for (final r in recipients) r.fingerprint],
       'bytes': base64.encode(bytes),
@@ -4099,7 +4127,7 @@ class TomSecretsSession extends ChangeNotifier {
         }
         final List<Map<Object?, Object?>> files;
         try {
-          final answer = await connection.request('inbox.list', {
+          final answer = await _request('inbox.list', {
             'store': store,
           });
           files = (answer['files'] as List? ?? const []).cast();
@@ -4113,7 +4141,7 @@ class TomSecretsSession extends ChangeNotifier {
         ];
         if (expired.isNotEmpty && readOnlyReason(store) == null) {
           try {
-            await connection.request('inbox.delete', {
+            await _request('inbox.delete', {
               'store': store,
               'files': expired,
             });
@@ -4232,7 +4260,7 @@ class TomSecretsSession extends ChangeNotifier {
       if (read != null) {
         bytes = await read();
       } else {
-        final answer = await connection.request('inbox.read', {
+        final answer = await _request('inbox.read', {
           'store': store,
           'member': member,
           'name': name,
@@ -4327,7 +4355,7 @@ class TomSecretsSession extends ChangeNotifier {
         }
       });
     } else {
-      await connection.request('inbox.delete', {
+      await _request('inbox.delete', {
         'store': package.store,
         'files': [
           {'member': package.member, 'name': package.name},
@@ -4385,7 +4413,7 @@ class TomSecretsSession extends ChangeNotifier {
   /// by.
   Future<String> _deviceName() async {
     try {
-      final answer = await connection.request('pair.identity');
+      final answer = await _request('pair.identity');
       final device = answer['device'];
       if (device is String && device.isNotEmpty) return device;
     } on Object {
@@ -4482,7 +4510,7 @@ class TomSecretsSession extends ChangeNotifier {
   /// one. The record names the switch. Works on the primary as it is now
   /// (it is read again first: other devices wrote their device records).
   Future<void> switchGuidedRotation(String store, {DateTime? now}) async {
-    await connection.reload();
+    await _request('reload');
     await load();
     final primary = _vaults.values.first;
     final record = guidedRotationOf(store);
@@ -4601,7 +4629,7 @@ class TomSecretsSession extends ChangeNotifier {
     bool early = false,
     DateTime? now,
   }) async {
-    await connection.reload();
+    await _request('reload');
     await load();
     final primary = _vaults.values.first;
     final record = guidedRotationOf(store);
@@ -4671,7 +4699,7 @@ class TomSecretsSession extends ChangeNotifier {
     final notCompacted = <String, String>{};
     for (final slug in repositories) {
       try {
-        await connection.request('compact', {
+        await _request('compact', {
           'repository': slug,
           'retentionDays': 0,
         });
@@ -4796,7 +4824,17 @@ class TomSecretsSession extends ChangeNotifier {
 
   void _onConnection() {
     final c = connection;
-    if (c.locked || c.phase != TomSecretsConnectionPhase.attached) {
+    // [D] Another realm worked in: its vaults are opened in place of these.
+    if (_loadedRealm != null && _loadedRealm != realm) {
+      _waiting.clear();
+      _loadedRealm = null;
+      _selectedStore = null;
+      clear();
+    }
+    final locked = pinnedRealm == null
+        ? c.locked
+        : c.realmLocked(pinnedRealm!);
+    if (locked || c.phase != TomSecretsConnectionPhase.attached) {
       // A lock or a stop of the service loses a change not written.
       _waiting.clear();
       if (_vaults.isNotEmpty || _index.isNotEmpty) clear();
@@ -4810,6 +4848,10 @@ class TomSecretsSession extends ChangeNotifier {
 
   void _onEvent(Map<String, Object?> event) {
     if (event['op'] != 'store_changed') return;
+    // [D] Only this session's realm's stores.
+    if ((event['realm'] as String? ?? connection.defaultRealmName) != realm) {
+      return;
+    }
     final store = event['store'];
     if (store is! String || _ownSaves.contains(store)) return;
     final vault = _vaultOf(store);

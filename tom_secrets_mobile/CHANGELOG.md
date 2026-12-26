@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- `unlockWithBundle` takes the realm of the port (the phone's engine holds
+  one realm).
+
 - On `tom_secrets_service` 0.106.0, `tom_secrets_core` 0.6.16 and
   `tom_secrets_client` 0.4.2.
 - **[D]** On `tom_secrets_service` 0.105.0, `tom_secrets_core` 0.6.14 and

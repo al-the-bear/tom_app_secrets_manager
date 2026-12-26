@@ -1344,6 +1344,45 @@ void main() {
       await snap(tester, 'vaults', 'owngroups');
     });
 
+    // [D] Several realms (protocol.md 6.15): the switcher in the rail and
+    // the All realms view, the realm on every row.
+    _shot('the All realms view', (tester) async {
+      final service = FakeService(await tester.runAsync(_browserStores) ?? []);
+      final stored = await tester.runAsync(
+        () => demoVault('primary', 'work-demo-pw', (f) {
+          addEntry(
+            f,
+            'Tickets',
+            password: 'demo-tickets-pw',
+            fields: {'UserName': 'demo', 'URL': 'https://tickets.example'},
+          );
+          addEntry(
+            f,
+            'Source code',
+            password: 'demo-code-pw',
+            fields: {'UserName': 'demo', 'URL': 'https://code.example'},
+          );
+          addEntry(
+            f,
+            'Mail',
+            password: 'demo-work-mail-pw',
+            fields: {'UserName': 'demo@work.example'},
+          );
+        }),
+      );
+      final work = FakeService(
+        [FakeStore('primary', 'work-demo-pw', stored!)],
+        locked: false,
+        masterPassword: 'work-demo-pw',
+      );
+      service.addRealm('work', work);
+      await unlocked(tester, service: service);
+      await tester.tap(find.byKey(const Key('tsm-realm-all')));
+      await wait(tester, 10);
+      await tester.pumpAndSettle();
+      await snap(tester, 'vaults', 'allrealms');
+    });
+
     _shot('the list with a login', (tester) async {
       await browser(tester);
       await list(tester);

@@ -511,7 +511,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
     } else {
       await connection.requestSealed(
         'device.profile',
-        fields: fields,
+        fields: {...fields, 'realm': ?realm},
         sealed: {'password': utf8.encode(password)},
       );
     }
@@ -591,10 +591,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// with a retention of 0), so the files a moved server left there are no
   /// longer in it (protocol.md 6.14).
   Future<void> compactPrimary(String repository) async {
-    await _request('compact', {
-      'repository': repository,
-      'retentionDays': 0,
-    });
+    await _request('compact', {'repository': repository, 'retentionDays': 0});
   }
 
   /// The device record of [host], or null.
@@ -649,7 +646,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
         ? await _request('device.change', fields)
         : await connection.requestSealed(
             'device.change',
-            fields: fields,
+            fields: {...fields, 'realm': ?realm},
             sealed: {'password': utf8.encode(password)},
           );
     final state = answer['state'] as String? ?? 'pending';
@@ -680,7 +677,12 @@ class TomSecretsPairingModel extends ChangeNotifier {
   }) async {
     final answer = await connection.requestSealed(
       'device.compromised',
-      fields: {'device': device, 'rotate': rotate, 'mark': mark},
+      fields: {
+        'device': device,
+        'rotate': rotate,
+        'mark': mark,
+        'realm': ?realm,
+      },
       sealed: {'password': utf8.encode(password)},
     );
     await loadDevices();
@@ -706,13 +708,10 @@ class TomSecretsPairingModel extends ChangeNotifier {
     final linkRelay = pairingRelay?.kind == TomSecretsRelayKind.server
         ? pairingRelay!.text
         : null;
-    final identity = await _request('pair.identity', {
-      'relay': ?linkRelay,
-    });
+    final identity = await _request('pair.identity', {'relay': ?linkRelay});
     _identity = TomSecretsPairingPeerKeys.fromJson(identity);
-    _vaultVersions = TomSecretsKnownVersions.fromJson(
-      identity['vaultVersions'],
-    ).all;
+    _vaultVersions = TomSecretsKnownVersions.fromJson(identity['vaultVersions'])
+        .all;
     final device = identity['device']! as String;
     await _readChoices();
     final addresses = await _addresses();

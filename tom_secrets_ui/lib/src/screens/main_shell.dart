@@ -57,6 +57,7 @@ import 'environments_view.dart';
 import 'settings_index.dart';
 import 'settings_view.dart';
 import 'sharing_view.dart';
+import 'realms_view.dart';
 import 'status_view.dart';
 import 'vault_browser.dart';
 import '../package_scope.dart';
@@ -132,6 +133,12 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
   TomSecretsDestination _destination = TomSecretsDestination.vaults;
 
   bool get _onSettings => _destination == TomSecretsDestination.settings;
+
+  /// **[D]** Whether the destination has an All realms view: the vaults
+  /// and Health show every unlocked realm at once.
+  bool get _allRealmsDestination =>
+      _destination == TomSecretsDestination.vaults ||
+      _destination == TomSecretsDestination.health;
 
   /// Clears the settings search (Esc, or leaving Settings).
   void _clearSettingsSearch() {
@@ -481,19 +488,41 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                               top: TomSecretsSpacing.s,
                               bottom: TomSecretsSpacing.m,
                             ),
-                            child: TomTooltip(
-                              tomId: 'shell.rail.appTooltip',
-                              child: TomSecretsAvatar(
-                                icon: Icons.shield_rounded,
-                                colour: tomSecretsSeed,
-                                size: 38,
-                              ),
+                            child: Column(
+                              children: [
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    TomTooltip(
+                                      tomId: 'shell.rail.appTooltip',
+                                      child: TomSecretsAvatar(
+                                        icon: Icons.shield_rounded,
+                                        colour: tomSecretsSeed,
+                                        size: 38,
+                                      ),
+                                    ),
+                                    // [D] Add a realm (protocol.md 6.15).
+                                    TomSecretsAddRealmButton(),
+                                  ],
+                                ),
+                                // [D] The device's realms, with more than one.
+                                TomSecretsRealmSwitcher(
+                                  onAllRealms: () => setState(() {
+                                    if (!_allRealmsDestination) {
+                                      _destination =
+                                          TomSecretsDestination.vaults;
+                                    }
+                                  }),
+                                ),
+                              ],
                             ),
                           ),
-                          onDestinationSelected: (i) => setState(
-                            () =>
-                                _destination = TomSecretsDestination.values[i],
-                          ),
+                          onDestinationSelected: (i) => setState(() {
+                            _destination = TomSecretsDestination.values[i];
+                            // [D] A screen of one realm leaves the All
+                            // realms view for the realm worked in.
+                            if (!_allRealmsDestination) c.allRealms = false;
+                          }),
                           destinations: [
                             NavigationRailDestination(
                               icon: const Icon(Icons.inventory_2_outlined),
@@ -633,6 +662,16 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                       ),
                       child: Row(
                         children: [
+                          // [D] The realm worked in, or every realm.
+                          if (c.hasRealms) ...[
+                            c.allRealms
+                                ? TomText(
+                                    tomId: 'realms.all.titleText',
+                                    key: const Key('tsm-top-all-realms'),
+                                  )
+                                : TomSecretsRealmLabel(c.realmName),
+                            SizedBox(width: TomSecretsSpacing.s),
+                          ],
                           Expanded(
                             child: CallbackShortcuts(
                               bindings: {
@@ -850,48 +889,79 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                       ),
                     TomSecretsStaleLoginItemsBanner(),
                     Expanded(
-                      child: switch (_destination) {
-                        TomSecretsDestination.vaults => TomSecretsVaultBrowser(
-                          clipboard: widget.clipboard,
-                        ),
-                        TomSecretsDestination.environments =>
-                          TomSecretsEnvironmentsView(
-                            clipboard: widget.clipboard,
-                          ),
-                        TomSecretsDestination.conflicts =>
-                          TomSecretsConflictsView(),
-                        TomSecretsDestination.clients =>
-                          TomSecretsClientsView(),
-                        TomSecretsDestination.proposals =>
-                          TomSecretsProposalsView(),
-                        TomSecretsDestination.health => TomSecretsHealthView(
-                          onOpen: (ref) {
-                            setState(
-                              () => _destination = TomSecretsDestination.vaults,
-                            );
-                            context.read<TomSecretsSession>().selectedEntry =
-                                ref;
-                          },
-                        ),
-                        TomSecretsDestination.keys => TomSecretsKeysView(
-                          onOpen: (ref) {
-                            setState(
-                              () => _destination = TomSecretsDestination.vaults,
-                            );
-                            context.read<TomSecretsSession>().selectedEntry =
-                                ref;
-                          },
-                        ),
-                        TomSecretsDestination.pairing =>
-                          TomSecretsPairingView(),
-                        TomSecretsDestination.servers => TomSecretsOwnerView(),
-                        TomSecretsDestination.sharing =>
-                          TomSecretsSharingView(),
-                        TomSecretsDestination.import => TomSecretsImportView(),
-                        TomSecretsDestination.settings =>
-                          TomSecretsSettingsView(search: _settingsSearch),
-                        TomSecretsDestination.status => TomSecretsStatusView(),
-                      },
+                      child: c.allRealms && _allRealmsDestination
+                          ? TomSecretsAllRealmsView(
+                              key: ValueKey(
+                                'tsm-all-realms-${_destination.name}',
+                              ),
+                              health:
+                                  _destination == TomSecretsDestination.health,
+                              onOpen: () => setState(
+                                () =>
+                                    _destination = TomSecretsDestination.vaults,
+                              ),
+                            )
+                          // [D] Each realm's screens are its own: a realm
+                          // worked in anew builds them afresh.
+                          : KeyedSubtree(
+                              key: ValueKey('tsm-realm-screens-${c.realmName}'),
+                              child: switch (_destination) {
+                                TomSecretsDestination.vaults =>
+                                  TomSecretsVaultBrowser(
+                                    clipboard: widget.clipboard,
+                                  ),
+                                TomSecretsDestination.environments =>
+                                  TomSecretsEnvironmentsView(
+                                    clipboard: widget.clipboard,
+                                  ),
+                                TomSecretsDestination.conflicts =>
+                                  TomSecretsConflictsView(),
+                                TomSecretsDestination.clients =>
+                                  TomSecretsClientsView(),
+                                TomSecretsDestination.proposals =>
+                                  TomSecretsProposalsView(),
+                                TomSecretsDestination.health =>
+                                  TomSecretsHealthView(
+                                    onOpen: (ref) {
+                                      setState(
+                                        () => _destination =
+                                            TomSecretsDestination.vaults,
+                                      );
+                                      context
+                                              .read<TomSecretsSession>()
+                                              .selectedEntry =
+                                          ref;
+                                    },
+                                  ),
+                                TomSecretsDestination.keys =>
+                                  TomSecretsKeysView(
+                                    onOpen: (ref) {
+                                      setState(
+                                        () => _destination =
+                                            TomSecretsDestination.vaults,
+                                      );
+                                      context
+                                              .read<TomSecretsSession>()
+                                              .selectedEntry =
+                                          ref;
+                                    },
+                                  ),
+                                TomSecretsDestination.pairing =>
+                                  TomSecretsPairingView(),
+                                TomSecretsDestination.servers =>
+                                  TomSecretsOwnerView(),
+                                TomSecretsDestination.sharing =>
+                                  TomSecretsSharingView(),
+                                TomSecretsDestination.import =>
+                                  TomSecretsImportView(),
+                                TomSecretsDestination.settings =>
+                                  TomSecretsSettingsView(
+                                    search: _settingsSearch,
+                                  ),
+                                TomSecretsDestination.status =>
+                                  TomSecretsStatusView(),
+                              },
+                            ),
                     ),
                   ],
                 ),

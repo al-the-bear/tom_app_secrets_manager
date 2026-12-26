@@ -30,9 +30,11 @@ import 'package:tom_core_storage/tom_core_storage.dart'
 import 'package:tom_crypto/protected_value.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_service/tom_secrets_service.dart';
+
 import 'mobile_documents.dart';
 import 'mobile_kdf_guard.dart';
 import 'mobile_scope.dart';
+
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
         TomSecretsAdminChannel,
@@ -658,15 +660,19 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
   }
 
   @override
-  Future<void> unlockWithBundle(String vault, TomSecretsUnlockBundle bundle) =>
-      _serial(() async {
-        if (!isLocked) return;
-        await _unlockOrRetry(
-          () => TomSecretsHeldKeys.ofBundle(bundle),
-          bundle: true,
-        );
-        _notePasswordUnlock();
-      });
+  Future<void> unlockWithBundle(
+    String vault,
+    TomSecretsUnlockBundle bundle, {
+    // The phone's engine holds one realm (protocol.md 6.15).
+    String? realm,
+  }) => _serial(() async {
+    if (!isLocked) return;
+    await _unlockOrRetry(
+      () => TomSecretsHeldKeys.ofBundle(bundle),
+      bundle: true,
+    );
+    _notePasswordUnlock();
+  });
 
   /// Unlocks with [keys]; refused for no network, tries again by itself
   /// every [unlockRetryEvery] for [unlockRetryFor] (part-mobile, Edge cases:
@@ -744,9 +750,8 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
     await _loadServerRealms();
     _slots.selfSecret = await _keychainSlotSecret();
     if (_slots.selfSecret case final secret?) {
-      _slotPublicKey = (await TomSecretsSlotKeyPair.fromSecret(
-        secret,
-      )).publicKey;
+      _slotPublicKey = (await TomSecretsSlotKeyPair.fromSecret(secret))
+          .publicKey;
     }
     try {
       await _openPrimary(keys);

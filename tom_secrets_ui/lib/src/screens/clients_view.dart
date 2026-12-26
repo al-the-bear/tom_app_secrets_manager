@@ -39,6 +39,7 @@ import '../widgets/style.dart';
 import 'approval_prompt.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'grants_view.dart';
+import 'realms_view.dart' show TomSecretsRealmLabel;
 import 'release_keys_view.dart';
 import 'vault_browser.dart' show tomSecretsAge;
 import '../widgets/selectable.dart';
@@ -74,6 +75,30 @@ class _ClientsViewState extends TomState<TomSecretsClientsView> {
           (context) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // [D] The grants, audit and alerts shown are the realm
+              // worked in's (protocol.md 6.15).
+              if (c.hasRealms)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    TomSecretsSpacing.m,
+                    TomSecretsSpacing.s,
+                    TomSecretsSpacing.m,
+                    0,
+                  ),
+                  child: Row(
+                    children: [
+                      TomSecretsRealmLabel(c.realmName),
+                      SizedBox(width: TomSecretsSpacing.s),
+                      Expanded(
+                        child: TomText(
+                          tomId: 'realms.clients.realmText',
+                          key: const Key('tsm-clients-realm'),
+                          params: {'realm': c.realmName},
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               TomSecretsStaleGrantsReminder(
                 onReview: (filter) {
                   setState(() {
@@ -208,10 +233,19 @@ class _ApprovalsTab extends TomStatelessWidget {
             child: ListTile(
               key: Key('tsm-approval-${p.approvalId}'),
               dense: true,
-              leading: TomSecretsChip(
-                p.host,
-                colour: tomSecretsVaultColour(p.host),
-                icon: Icons.computer_rounded,
+              // [D] The realm that asks (protocol.md 6.15): every realm's
+              // waiting prompts are listed here.
+              leading: Wrap(
+                spacing: TomSecretsSpacing.xs,
+                children: [
+                  if (c.hasRealms)
+                    TomSecretsRealmLabel(p.realm ?? c.defaultRealmName),
+                  TomSecretsChip(
+                    p.host,
+                    colour: tomSecretsVaultColour(p.host),
+                    icon: Icons.computer_rounded,
+                  ),
+                ],
               ),
               title: Text(
                 tomSecretsText(p.who),

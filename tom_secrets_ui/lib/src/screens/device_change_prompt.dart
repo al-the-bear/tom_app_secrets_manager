@@ -103,6 +103,22 @@ class _DeviceChangePromptState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // [D] The realm the change is of (protocol.md 6.15).
+            if (context.read<TomSecretsServiceConnection>().hasRealms)
+              Padding(
+                padding: EdgeInsets.only(bottom: TomSecretsSpacing.s),
+                child: TomText(
+                  tomId: 'realms.prompt.realmText',
+                  key: const Key('tsm-devicechange-realm'),
+                  params: {
+                    'realm':
+                        prompt.realm ??
+                        context
+                            .read<TomSecretsServiceConnection>()
+                            .defaultRealmName,
+                  },
+                ),
+              ),
             switch (prompt.action) {
               'revoke' => TomText(
                 tomId: 'deviceChange.revokeText',

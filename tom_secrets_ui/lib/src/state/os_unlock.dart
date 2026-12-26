@@ -172,8 +172,18 @@ class TomSecretsOsUnlock extends ChangeNotifier {
     }
   }
 
-  /// The items kept, by store.
-  Map<String, TomSecretsOsUnlockItem> get items {
+  /// **[D]** The prefix of the realm worked in on the items' keys
+  /// (protocol.md 6.15): each realm's primary has an item of its own;
+  /// none for the default realm.
+  String get _prefix =>
+      connection.realm == null ? '' : '${connection.realm}/';
+
+  /// The handle of [store]'s item of the realm worked in.
+  String _handle(String store) => handleOf('$_prefix$store');
+
+  /// Every item kept, of every realm, by its key (`<realm>/<store>`, the
+  /// default realm's by its store alone).
+  Map<String, TomSecretsOsUnlockItem> get _allItems {
     final text = preferences.read(TomSecretsOsUnlockKeys.items);
     if (text == null) return const {};
     try {
@@ -194,14 +204,40 @@ class TomSecretsOsUnlock extends ChangeNotifier {
     }
   }
 
+  /// Whether the key [key] of [_allItems] is the realm worked in's.
+  bool _ofThisRealm(String key) => _prefix.isEmpty
+      ? !key.contains('/')
+      : key.startsWith(_prefix);
+
+  /// The items kept for the realm worked in, by store.
+  Map<String, TomSecretsOsUnlockItem> get items => {
+    for (final MapEntry(:key, :value) in _allItems.entries)
+      if (_ofThisRealm(key))
+        key.substring(_prefix.length): TomSecretsOsUnlockItem(
+          store: key.substring(_prefix.length),
+          lifetime: value.lifetime,
+          start: value.start,
+        ),
+  };
+
+  /// Records [items] as the realm worked in's, the other realms' kept.
   Future<void> _record(Map<String, TomSecretsOsUnlockItem> items) async {
+    final all = {
+      for (final MapEntry(:key, :value) in _allItems.entries)
+        if (!_ofThisRealm(key)) key: value,
+      for (final i in items.values) '$_prefix${i.store}': i,
+    };
+    await _recordAll(all);
+  }
+
+  Future<void> _recordAll(Map<String, TomSecretsOsUnlockItem> all) async {
     await preferences.write(
       TomSecretsOsUnlockKeys.items,
-      items.isEmpty
+      all.isEmpty
           ? null
           : jsonEncode({
-              for (final i in items.values)
-                i.store: {'lifetime': i.lifetime.name, 'start': ?i.start},
+              for (final MapEntry(:key, value: i) in all.entries)
+                key: {'lifetime': i.lifetime.name, 'start': ?i.start},
             }),
     );
     notifyListeners();
@@ -312,7 +348,7 @@ class TomSecretsOsUnlock extends ChangeNotifier {
         plain = await connection.newQuickToken();
         final start = connection.serviceStart;
         await gated.write(
-          handleOf(store),
+          _handle(store),
           jsonEncode({
             'v': 2,
             'store': store,
@@ -356,7 +392,7 @@ class TomSecretsOsUnlock extends ChangeNotifier {
       plain = bundle.encode();
       final start = connection.serviceStart;
       await gated.write(
-        handleOf(store),
+        _handle(store),
         jsonEncode({
           'v': 1,
           'store': store,
@@ -416,7 +452,7 @@ class TomSecretsOsUnlock extends ChangeNotifier {
       final String? text;
       try {
         text = await host!.store.read(
-          handleOf(item.store),
+          _handle(item.store),
           reason: tomSecretsText(unlockReason, _texts),
         );
       } on TomGatedSecretStoreException catch (e) {
@@ -534,7 +570,7 @@ class TomSecretsOsUnlock extends ChangeNotifier {
   /// Forgets [store]'s item.
   Future<void> forget(String store) async {
     try {
-      await host?.store.delete(handleOf(store));
+      await host?.store.delete(_handle(store));
     } on Object {
       // Gone already, or the store refuses: the record goes anyway.
     }
@@ -543,9 +579,27 @@ class TomSecretsOsUnlock extends ChangeNotifier {
 
   /// Forgets every session item: the service stopped, or "Lock completely".
   Future<void> forgetSession() async {
-    for (final i in items.values.toList()) {
-      if (i.lifetime == TomGatedLifetime.session) await forget(i.store);
+    // Every realm's: the service stopped, or every realm locked completely.
+    await _forgetAll((i) => i.lifetime == TomGatedLifetime.session);
+  }
+
+  /// Forgets the items of every realm that [drop] picks; answers whether
+  /// one was.
+  Future<bool> _forgetAll(bool Function(TomSecretsOsUnlockItem) drop) async {
+    final all = {..._allItems};
+    var dropped = false;
+    for (final MapEntry(:key, :value) in all.entries.toList()) {
+      if (!drop(value)) continue;
+      try {
+        await host?.store.delete(handleOf(key));
+      } on Object {
+        // Gone already, or the store refuses: the record goes anyway.
+      }
+      all.remove(key);
+      dropped = true;
     }
+    if (dropped) await _recordAll(all);
+    return dropped;
   }
 
   /// Forgets the session items of an older service start (a crash, a
@@ -553,13 +607,10 @@ class TomSecretsOsUnlock extends ChangeNotifier {
   Future<void> dropStale() async {
     final start = connection.serviceStart;
     if (start == null) return;
-    var dropped = false;
-    for (final i in items.values.toList()) {
-      if (i.lifetime == TomGatedLifetime.session && i.start != start) {
-        await forget(i.store);
-        dropped = true;
-      }
-    }
+    // Every realm's: one service start for all of them.
+    final dropped = await _forgetAll(
+      (i) => i.lifetime == TomGatedLifetime.session && i.start != start,
+    );
     // Another service, or this one started anew: said on the Unlock screen
     // while the service is locked (tsm_bug2).
     if (dropped && connection.locked) {

@@ -211,6 +211,90 @@ class TomSecretsServiceConnection extends ChangeNotifier {
   Map<String, Object?> _report = const {};
   bool _unlockNeeded = false;
   bool _disposed = false;
+  List<TomSecretsRealm> _realms = const [];
+  String? _realm;
+  bool _allRealms = false;
+
+  /// **[D]** The device's realms (protocol.md 6.15, `realm.list` and the
+  /// event `realms_changed`), the default realm first; empty before the
+  /// first status, or from a service without realms.
+  List<TomSecretsRealm> get realms => _realms;
+
+  /// **[D]** Whether the device holds more than one realm: the realm is then
+  /// named on every row, prompt and notice.
+  bool get hasRealms => _realms.length > 1;
+
+  /// **[D]** The realm the app works in: every request names it unless it
+  /// names its own; null for the default realm.
+  String? get realm => _realm;
+
+  /// **[D]** The name of the realm the app works in (the default realm's
+  /// own name when [realm] is null).
+  String get realmName => _realm ?? defaultRealmName;
+
+  /// **[D]** The default realm's name (`default` until the first status).
+  String get defaultRealmName =>
+      _realms.where((r) => r.isDefault).firstOrNull?.name ?? 'default';
+
+  /// **[D]** The realm [name], or null.
+  TomSecretsRealm? realmNamed(String name) =>
+      _realms.where((r) => r.name == name).firstOrNull;
+
+  /// **[D]** Whether the realm [name] is locked (true for an unknown one).
+  bool realmLocked(String name) => realmNamed(name)?.locked ?? true;
+
+  /// **[D]** Whether the app shows every realm at once (the All realms
+  /// view): its lists name the realm on every row.
+  bool get allRealms => _allRealms;
+
+  set allRealms(bool value) {
+    if (value == _allRealms) return;
+    _allRealms = value;
+    notifyListeners();
+  }
+
+  /// **[D]** Works in the realm [name] from now on (null or the default
+  /// realm's name: the default realm); its status is read again, and the
+  /// views follow.
+  Future<void> selectRealm(String? name) async {
+    final next = name == null || name == defaultRealmName ? null : name;
+    _allRealms = false;
+    if (next == _realm) {
+      notifyListeners();
+      return;
+    }
+    _realm = next;
+    _stores.clear();
+    notifyListeners();
+    await refreshStatus();
+  }
+
+  /// The realm an event is of: an engine's names it, the default realm's
+  /// names none.
+  String _realmOfEvent(Map<String, Object?> event) =>
+      event['realm'] as String? ?? defaultRealmName;
+
+  /// Takes the realms of a `realm.list` answer or a `realms_changed` event;
+  /// a realm worked in that is gone leaves the app in the default realm.
+  void _takeRealms(Object? wire) {
+    _realms = [
+      for (final r in (wire as List? ?? const []))
+        if (r is Map) TomSecretsRealm.fromWire(r.cast<String, Object?>()),
+    ];
+    if (_realm != null && realmNamed(_realm!) == null) {
+      _realm = null;
+      _stores.clear();
+      unawaited(refreshStatus().catchError((Object _) {}));
+    }
+    if (_realms.length < 2) _allRealms = false;
+  }
+
+  /// Sets the lock state of the realm [name] as an event told it.
+  void _realmLockedAs(String name, bool locked) {
+    _realms = [
+      for (final r in _realms) r.name == name ? r.withLocked(locked) : r,
+    ];
+  }
 
   /// Where the connection stands.
   TomSecretsConnectionPhase get phase => _phase;
@@ -256,9 +340,13 @@ class TomSecretsServiceConnection extends ChangeNotifier {
     String approvalId, {
     required bool approve,
   }) async {
+    final realm = _deviceChanges[approvalId]?.realm;
     await request('devicechange.approve', {
       'approvalId': approvalId,
       'decision': approve ? 'approve' : 'never',
+      // [D] Answered in the realm that asked (protocol.md 6.15).
+      if ((realm ?? defaultRealmName) != realmName)
+        'realm': realm ?? defaultRealmName,
     });
     _deviceChanges.remove(approvalId);
     notifyListeners();
@@ -309,6 +397,9 @@ class TomSecretsServiceConnection extends ChangeNotifier {
         ? base64Of(tomSecretsRandomBytes(32))
         : null;
     await request('approve', {
+      // [D] Answered in the realm that asked (protocol.md 6.15).
+      if ((waiting?.realm ?? defaultRealmName) != realmName)
+        'realm': waiting?.realm ?? defaultRealmName,
       'approvalId': approvalId,
       'decision': decision,
       'secret': secret,
@@ -559,7 +650,7 @@ class TomSecretsServiceConnection extends ChangeNotifier {
         'not attached to the service',
       );
     }
-    await channel.unlockWithBundle(vault, bundle);
+    await channel.unlockWithBundle(vault, bundle, realm: _realm);
     _locked = false;
     _unlockNeeded = false;
     notifyListeners();
@@ -627,9 +718,13 @@ class TomSecretsServiceConnection extends ChangeNotifier {
         TomSecretsAdminException('not_running', 'not attached to the service'),
       );
     }
+    final inRealm = _realm;
     return channel.requestSealed(
       op,
-      fields: fields,
+      // [D] In the realm worked in, as [request].
+      fields: inRealm == null || fields.containsKey('realm')
+          ? fields
+          : {...fields, 'realm': inRealm},
       sealed: sealed,
       open: open,
     );
@@ -722,6 +817,17 @@ class TomSecretsServiceConnection extends ChangeNotifier {
   Future<void> refreshStatus() async {
     final report = await request('status');
     _report = report;
+    // [D] The device's realms (protocol.md 6.15): the default realm's
+    // status lists them; a further realm's does not, so they are asked.
+    if (report['realms'] case final List realms) {
+      _takeRealms(realms);
+    } else {
+      try {
+        _takeRealms((await request('realm.list'))['realms']);
+      } on TomSecretsAdminException {
+        // A service without realms: the app works in its one realm.
+      }
+    }
     _locked = report['locked'] == true;
     _lockMode = report['lockMode'] as String?;
     _stores
@@ -783,7 +889,17 @@ class TomSecretsServiceConnection extends ChangeNotifier {
         TomSecretsAdminException('not_running', 'not attached to the service'),
       );
     }
-    return channel.request(op, args, onProgress);
+    // [D] The realm worked in, unless the request names its own (protocol.md
+    // 6.15); the device-wide requests are answered by the default realm's
+    // service whatever realm they name.
+    final inRealm = _realm;
+    return channel.request(
+      op,
+      inRealm == null || args.containsKey('realm')
+          ? args
+          : {...args, 'realm': inRealm},
+      onProgress,
+    );
   }
 
   Future<TomSecretsAttach> _guard(Future<TomSecretsAttach> Function() f) async {
@@ -857,12 +973,31 @@ class TomSecretsServiceConnection extends ChangeNotifier {
   }
 
   void _onEvent(Map<String, Object?> event) {
+    final ofRealm = _realmOfEvent(event);
+    final here = ofRealm == realmName;
     switch (event['op']) {
       case 'locked':
-        _setLocked(true);
+        _realmLockedAs(ofRealm, true);
+        // [D] A lock locks every realm: the default realm's tells it.
+        if (ofRealm == defaultRealmName) {
+          _realms = [for (final r in _realms) r.withLocked(true)];
+        }
+        if (here || ofRealm == defaultRealmName) {
+          _setLocked(true);
+        } else {
+          notifyListeners();
+        }
       case 'unlocked':
-        _setLocked(false);
-        unawaited(refreshStatus().catchError((Object _) {}));
+        _realmLockedAs(ofRealm, false);
+        if (here) {
+          _setLocked(false);
+          unawaited(refreshStatus().catchError((Object _) {}));
+        } else {
+          notifyListeners();
+        }
+      case 'realms_changed':
+        _takeRealms(event['realms']);
+        notifyListeners();
       case 'unlock_needed':
         _unlockNeeded = true;
         notifyListeners();
@@ -889,6 +1024,8 @@ class TomSecretsServiceConnection extends ChangeNotifier {
         if (device is String) _compromised[device] = event;
         notifyListeners();
       case 'store_state':
+        // [D] The stores shown are the realm's worked in.
+        if (!here) break;
         final state = TomSecretsStoreState.fromWire(event);
         _stores[state.name] = state;
         notifyListeners();
@@ -1028,6 +1165,7 @@ final class TomSecretsSshPromptInfo {
 @immutable
 final class TomSecretsApprovalPrompt {
   const TomSecretsApprovalPrompt._({
+    this.realm,
     required this.approvalId,
     required this.host,
     required this.identity,
@@ -1055,6 +1193,7 @@ final class TomSecretsApprovalPrompt {
     final id = event['approvalId'];
     if (id is! String) return null;
     return TomSecretsApprovalPrompt._(
+      realm: event['realm'] as String?,
       approvalId: id,
       host: event['host'] as String? ?? '',
       identity: (event['identity'] as Map? ?? const {}).cast<String, Object?>(),
@@ -1120,6 +1259,10 @@ final class TomSecretsApprovalPrompt {
   /// The security profile of the device that asks (protocol.md 6.12):
   /// `production`, `dev-server` or `dev-workstation`.
   final String profile;
+
+  /// **[D]** The further realm the prompt is of (protocol.md 6.15), or null
+  /// for the default realm's: answered in it.
+  final String? realm;
 
   /// The approval's id.
   final String approvalId;
@@ -1371,6 +1514,7 @@ final class TomSecretsDeviceChangePrompt {
     required this.device,
     required this.preparedBy,
     this.outerKey,
+    this.realm,
   });
 
   /// The prompt of [event], or null when it cannot be read.
@@ -1389,6 +1533,7 @@ final class TomSecretsDeviceChangePrompt {
       device: device,
       preparedBy: change['preparedBy'] as String? ?? host,
       outerKey: change['outerKey'] as String?,
+      realm: event['realm'] as String?,
     );
   }
 
@@ -1406,6 +1551,10 @@ final class TomSecretsDeviceChangePrompt {
 
   /// The device it was prepared on.
   final String preparedBy;
+
+  /// **[D]** The further realm the change is of (protocol.md 6.15), or null
+  /// for the default realm's: answered in it.
+  final String? realm;
 
   /// The device key a `slot` change sets (its slot public key, base64), or
   /// null.
@@ -1426,5 +1575,74 @@ String? tomSecretsDeviceKeyIdOf(String? base64) {
     return TomSecretsSlotPublicKey.fromBase64(base64).keyIdHex;
   } on Object {
     return null;
+  }
+}
+
+/// **[D]** One realm of the device (protocol.md 6.15, `realm.list`): a
+/// primary with its local name.
+@immutable
+final class TomSecretsRealm {
+  /// A realm.
+  const TomSecretsRealm({
+    required this.name,
+    required this.kind,
+    required this.locator,
+    required this.isDefault,
+    required this.locked,
+    this.uid,
+    this.serverMode = false,
+  });
+
+  /// The realm of a `realm.list` entry.
+  factory TomSecretsRealm.fromWire(Map<String, Object?> m) => TomSecretsRealm(
+    name: m['name'] as String? ?? '',
+    kind: m['kind'] as String? ?? 'file',
+    locator: m['locator'] as String? ?? '',
+    isDefault: m['default'] == true,
+    locked: m['locked'] != false,
+    uid: m['uid'] as String?,
+    serverMode: m['serverMode'] == true,
+  );
+
+  /// Its local name.
+  final String name;
+
+  /// Its uid, or null for a legacy realm.
+  final String? uid;
+
+  /// Where its primary lives: `file`, `github` or `tsm`.
+  final String kind;
+
+  /// Its primary's locator (a server's key file in server mode).
+  final String locator;
+
+  /// Whether it is the device's default realm.
+  final bool isDefault;
+
+  /// Whether it is locked.
+  final bool locked;
+
+  /// Whether it is in server mode (a key file, no primary).
+  final bool serverMode;
+
+  /// The same realm, [locked] as given.
+  TomSecretsRealm withLocked(bool locked) => TomSecretsRealm(
+    name: name,
+    kind: kind,
+    locator: locator,
+    isDefault: isDefault,
+    locked: locked,
+    uid: uid,
+    serverMode: serverMode,
+  );
+
+  /// The realm's colour index (0..7), the same for its name on every
+  /// device: its avatar in the switcher, its chip on every row.
+  int get colourIndex {
+    var h = 0;
+    for (final c in name.codeUnits) {
+      h = (h * 31 + c) & 0x7fffffff;
+    }
+    return h % 8;
   }
 }
