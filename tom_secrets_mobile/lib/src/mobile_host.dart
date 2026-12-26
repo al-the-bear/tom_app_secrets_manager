@@ -14,14 +14,19 @@ import 'mobile_engine.dart';
 
 /// [TomSecretsServiceHost] over [engine].
 final class TomSecretsMobileServiceHost implements TomSecretsServiceHost {
-  /// The host of [engine].
-  TomSecretsMobileServiceHost(this.engine);
+  /// The host of [engine]; [channel] answers the app (default the engine;
+  /// the realms' router with further realms, protocol.md 6.15).
+  TomSecretsMobileServiceHost(this.engine, {TomSecretsAdminChannel? channel})
+    : channel = channel ?? engine;
 
-  /// The engine.
+  /// The engine of the default realm.
   final TomSecretsMobileEngine engine;
 
+  /// What the app's screens talk to.
+  final TomSecretsAdminChannel channel;
+
   @override
-  Future<TomSecretsAttach> attach() async => TomSecretsAttached(engine);
+  Future<TomSecretsAttach> attach() async => TomSecretsAttached(channel);
 
   @override
   Future<TomSecretsAttach> start() => attach();

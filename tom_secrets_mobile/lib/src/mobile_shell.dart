@@ -181,7 +181,16 @@ class _ShellState extends TomState<TomSecretsMobileShell> {
     builder: ScopeCapture().wrap2((BuildContext context, BoxConstraints box) {
       final width = box.maxWidth;
       final texts = TomTexts();
+      final connection = context.watch<TomSecretsServiceConnection>();
       final body = switch (_tab) {
+        // [D] Every unlocked realm at once (protocol.md 6.15), in each
+        // layout.
+        _Tab.vaults || _Tab.search when connection.allRealms =>
+          tomSecretsUiScope.runInScope(
+            () => TomSecretsAllRealmsView(
+              onOpen: () => setState(() => _tab = _Tab.vaults),
+            ),
+          ),
         _Tab.vaults || _Tab.search =>
           width > tomSecretsWideWidth
               ? tomSecretsUiScope.runInScope(
@@ -328,6 +337,14 @@ class _ShellState extends TomState<TomSecretsMobileShell> {
         appBar: AppBar(
           title: TomText(tomId: 'shell.top.titleText'),
           actions: [
+            // [D] The realm worked in, the realms in a sheet.
+            tomSecretsUiScope.runInScope(
+              () => TomSecretsRealmButton(
+                onAllRealms: () => setState(() {
+                  if (_tab != _Tab.search) _tab = _Tab.vaults;
+                }),
+              ),
+            ),
             if (context.watch<TomSecretsSession>().saving.isNotEmpty)
               Padding(
                 padding: EdgeInsets.only(right: TomSecretsSpacing.xs),
@@ -379,6 +396,14 @@ class _ShellState extends TomState<TomSecretsMobileShell> {
                   NavigationRail(
                     selectedIndex: _tab.index,
                     labelType: NavigationRailLabelType.all,
+                    // [D] The realms, as on the desktop's rail.
+                    leading: tomSecretsUiScope.runInScope(
+                      () => TomSecretsRealmSwitcher(
+                        onAllRealms: () => setState(() {
+                          if (_tab != _Tab.search) _tab = _Tab.vaults;
+                        }),
+                      ),
+                    ),
                     onDestinationSelected: (i) =>
                         setState(() => _tab = _Tab.values[i]),
                     destinations: [

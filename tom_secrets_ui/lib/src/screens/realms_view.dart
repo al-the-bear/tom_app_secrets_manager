@@ -316,26 +316,30 @@ Future<void> tomSecretsRealmMenu(
     ),
     Offset.zero & overlay.size,
   );
+  // A phone keeps its realms' names and its default (protocol.md 6.15).
+  final handheld = context.read<TomSecretsHost>().handheld;
   final scope = ScopeCapture();
   final chosen = await showMenu<String>(
     context: context,
     position: at,
     items: scope.wrap0(
       () => <PopupMenuEntry<String>>[
-        TomPopupMenuItem(
-          tomId: 'realms.menu.renameMenuItem',
-          key: const Key('tsm-realm-menu-rename'),
-          value: 'rename',
-          enabled: !realm.isDefault,
-          child: TomText(tomId: 'realms.menu.renameMenuItem'),
-        ),
-        TomPopupMenuItem(
-          tomId: 'realms.menu.defaultMenuItem',
-          key: const Key('tsm-realm-menu-default'),
-          value: 'default',
-          enabled: !realm.isDefault,
-          child: TomText(tomId: 'realms.menu.defaultMenuItem'),
-        ),
+        if (!handheld)
+          TomPopupMenuItem(
+            tomId: 'realms.menu.renameMenuItem',
+            key: const Key('tsm-realm-menu-rename'),
+            value: 'rename',
+            enabled: !realm.isDefault,
+            child: TomText(tomId: 'realms.menu.renameMenuItem'),
+          ),
+        if (!handheld)
+          TomPopupMenuItem(
+            tomId: 'realms.menu.defaultMenuItem',
+            key: const Key('tsm-realm-menu-default'),
+            value: 'default',
+            enabled: !realm.isDefault,
+            child: TomText(tomId: 'realms.menu.defaultMenuItem'),
+          ),
         TomPopupMenuItem(
           tomId: 'realms.menu.removeMenuItem',
           key: const Key('tsm-realm-menu-remove'),
@@ -433,6 +437,8 @@ Future<void> tomSecretsRemoveRealmDialog(
   required bool leave,
 }) async {
   final c = context.read<TomSecretsServiceConnection>();
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final texts = tomSecretsInScopeOf(context, TomTexts.new);
   await TomDialogs.showDialog<void>(
     context: context,
     builder: (_) => _RealmFormDialog(
@@ -448,13 +454,28 @@ Future<void> tomSecretsRemoveRealmDialog(
           : tomSecretsId('realms.remove.explanationText'),
       passwordField: true,
       run: (form) async {
-        await c.requestSealed(
+        final answer = await c.requestSealed(
           leave ? 'realm.leave' : 'realm.remove',
           fields: {'realm': name},
           sealed: {'password': utf8.encode(form.password)},
         );
         if (c.realm == name) await c.selectRealm(null);
         await c.refreshStatus();
+        // A phone keeps no approver key: an approver of the realm revokes
+        // it there.
+        if (answer['approverRevokes'] == true) {
+          tomShowNotice(
+            messenger,
+            kind: 'realm-left',
+            message: tomSecretsText(
+              tomSecretsRef(
+                'realms.leave.approverRevokesMessage',
+                params: {'name': name},
+              ),
+              texts,
+            ),
+          );
+        }
         return null;
       },
     ),
@@ -651,7 +672,11 @@ class TomSecretsAddRealmDialog extends TomStatefulWidget {
 class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
   late final _actions = TomSecretsActions(widget.constructionScope);
   late final _texts = widget.constructionScope.runInScope(TomTexts.new);
-  late TomSecretsAddRealmWay _way = widget.way;
+  // A phone adds a realm by pairing only (protocol.md 6.15).
+  late final bool _handheld = context.read<TomSecretsHost>().handheld;
+  late TomSecretsAddRealmWay _way = _handheld
+      ? TomSecretsAddRealmWay.pair
+      : widget.way;
   final TextEditingController _name = TextEditingController();
   final TextEditingController _location = TextEditingController();
   final TextEditingController _password = TextEditingController();
@@ -1171,28 +1196,29 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
             children: [
               TomText(tomId: 'realms.add.explanationText'),
               SizedBox(height: TomSecretsSpacing.s),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  _wayChip(
-                    TomSecretsAddRealmWay.create,
-                    tomSecretsId('realms.add.createChip'),
-                  ),
-                  _wayChip(
-                    TomSecretsAddRealmWay.existing,
-                    tomSecretsId('realms.add.existingChip'),
-                  ),
-                  _wayChip(
-                    TomSecretsAddRealmWay.pair,
-                    tomSecretsId('realms.add.pairChip'),
-                  ),
-                  _wayChip(
-                    TomSecretsAddRealmWay.invitation,
-                    tomSecretsId('realms.add.invitationChip'),
-                  ),
-                ],
-              ),
+              if (!_handheld)
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    _wayChip(
+                      TomSecretsAddRealmWay.create,
+                      tomSecretsId('realms.add.createChip'),
+                    ),
+                    _wayChip(
+                      TomSecretsAddRealmWay.existing,
+                      tomSecretsId('realms.add.existingChip'),
+                    ),
+                    _wayChip(
+                      TomSecretsAddRealmWay.pair,
+                      tomSecretsId('realms.add.pairChip'),
+                    ),
+                    _wayChip(
+                      TomSecretsAddRealmWay.invitation,
+                      tomSecretsId('realms.add.invitationChip'),
+                    ),
+                  ],
+                ),
               if (done == null) ..._wayFields(),
               if (done != null) ...[
                 SizedBox(height: TomSecretsSpacing.m),
@@ -1428,41 +1454,73 @@ class _AllRealmsState extends TomState<TomSecretsAllRealmsView> {
             TomSecretsSpacing.l,
             TomSecretsSpacing.s,
           ),
-          child: Row(
-            children: [
-              Icon(
-                Icons.all_inclusive_rounded,
-                color: theme.colorScheme.primary,
-              ),
-              SizedBox(width: TomSecretsSpacing.s),
-              TomText(
-                tomId: 'realms.all.titleText',
-                style: theme.textTheme.titleMedium,
-              ),
-              SizedBox(width: TomSecretsSpacing.m),
-              Expanded(
-                child: TomTextField(
-                  tomId: 'realms.all.searchField',
-                  key: const Key('tsm-all-realms-search'),
-                  controller: _query,
-                  onChanged: (_) => setState(() {}),
+          // A handheld's width puts the search under the title (tsm_next11c).
+          child: LayoutBuilder(
+            // Built at layout, outside this view's scope: re-entered.
+            builder: ScopeCapture().wrap2((
+              BuildContext context,
+              BoxConstraints box,
+            ) {
+              final search = TomTextField(
+                tomId: 'realms.all.searchField',
+                key: const Key('tsm-all-realms-search'),
+                controller: _query,
+                onChanged: (_) => setState(() {}),
+              );
+              final title = [
+                Icon(
+                  Icons.all_inclusive_rounded,
+                  color: theme.colorScheme.primary,
                 ),
-              ),
-              SizedBox(width: TomSecretsSpacing.s),
-              TomChoiceChip(
-                tomId: 'realms.all.entriesChip',
-                key: const Key('tsm-all-realms-entries'),
-                selected: !_health,
-                onSelected: (_) => setState(() => _health = false),
-              ),
-              SizedBox(width: TomSecretsSpacing.xs),
-              TomChoiceChip(
-                tomId: 'realms.all.healthChip',
-                key: const Key('tsm-all-realms-health'),
-                selected: _health,
-                onSelected: (_) => setState(() => _health = true),
-              ),
-            ],
+                SizedBox(width: TomSecretsSpacing.s),
+                TomText(
+                  tomId: 'realms.all.titleText',
+                  style: theme.textTheme.titleMedium,
+                ),
+              ];
+              final chips = [
+                TomChoiceChip(
+                  tomId: 'realms.all.entriesChip',
+                  key: const Key('tsm-all-realms-entries'),
+                  selected: !_health,
+                  onSelected: (_) => setState(() => _health = false),
+                ),
+                SizedBox(width: TomSecretsSpacing.xs),
+                TomChoiceChip(
+                  tomId: 'realms.all.healthChip',
+                  key: const Key('tsm-all-realms-health'),
+                  selected: _health,
+                  onSelected: (_) => setState(() => _health = true),
+                ),
+              ];
+              if (box.maxWidth < 640) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      runSpacing: TomSecretsSpacing.xs,
+                      children: [
+                        ...title,
+                        SizedBox(width: TomSecretsSpacing.m),
+                        ...chips,
+                      ],
+                    ),
+                    SizedBox(height: TomSecretsSpacing.s),
+                    search,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  ...title,
+                  SizedBox(width: TomSecretsSpacing.m),
+                  Expanded(child: search),
+                  SizedBox(width: TomSecretsSpacing.s),
+                  ...chips,
+                ],
+              );
+            }),
           ),
         ),
         if (locked.isNotEmpty)
@@ -1739,6 +1797,166 @@ class _AlsoInRealmsState extends TomState<TomSecretsAlsoInRealmsDialog> {
                 : _actions.trigger(tomSecretsId('realms.also.goButton'), _go),
           ),
       ],
+    );
+  }
+}
+
+/// **[D]** The realm button of a handheld's top bar (protocol.md 6.15): the
+/// realm worked in (its colour and first letter; the loop in the All
+/// realms view), or "Add a realm" while the device has one; a tap opens
+/// [tomSecretsShowRealmSheet].
+class TomSecretsRealmButton extends TomStatelessWidget {
+  /// The button; [onAllRealms] shows the All realms view.
+  TomSecretsRealmButton({super.key, this.onAllRealms});
+
+  /// Called when "All realms" is chosen.
+  final VoidCallback? onAllRealms;
+
+  @override
+  Widget buildContent(BuildContext context) {
+    final c = context.watch<TomSecretsServiceConnection>();
+    final actions = TomSecretsActions();
+    final realm = c.realmNamed(c.realmName);
+    return TomIconButton(
+      tomId: 'realms.sheet.realmIconButton',
+      params: {'realm': c.allRealms ? null : c.realmName, 'some': c.hasRealms},
+      key: const Key('tsm-realm-button'),
+      icon: !c.hasRealms
+          ? const Icon(Icons.person_add_alt_1_outlined)
+          : c.allRealms
+          ? const Icon(Icons.all_inclusive_rounded)
+          : CircleAvatar(
+              radius: 12,
+              backgroundColor: tomSecretsRealmColour(c.realmName),
+              child: Text(
+                c.realmName.substring(0, 1).toUpperCase(),
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+              ),
+            ),
+      onPressed: actions.trigger(
+        tomSecretsId('realms.sheet.realmIconButton'),
+        () => realm == null || !c.hasRealms
+            ? tomSecretsAddRealmDialog(context)
+            : tomSecretsShowRealmSheet(context, onAllRealms: onAllRealms),
+      ),
+    );
+  }
+}
+
+/// **[D]** The realms in a sheet (a handheld): each realm with its lock
+/// state (a tap works in it, its menu removes or leaves it), "All realms"
+/// and "Add a realm".
+Future<void> tomSecretsShowRealmSheet(
+  BuildContext context, {
+  VoidCallback? onAllRealms,
+}) {
+  final c = context.read<TomSecretsServiceConnection>();
+  final host = context.read<TomSecretsHost>();
+  // The sheet is built later, outside the caller's scope: re-entered.
+  final scope = ScopeCapture();
+  return showModalBottomSheet<void>(
+    context: context,
+    builder: scope.wrap1(
+      (BuildContext _) => MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: c),
+          Provider.value(value: host),
+        ],
+        child: _RealmSheet(outer: context, onAllRealms: onAllRealms),
+      ),
+    ),
+  );
+}
+
+class _RealmSheet extends TomStatelessWidget {
+  _RealmSheet({required this.outer, this.onAllRealms});
+
+  /// The context the sheet was opened from: what follows a choice is
+  /// shown there, the sheet being closed.
+  final BuildContext outer;
+
+  final VoidCallback? onAllRealms;
+
+  @override
+  Widget buildContent(BuildContext context) {
+    final c = context.watch<TomSecretsServiceConnection>();
+    final actions = TomSecretsActions();
+    void close() => Navigator.of(context).pop();
+    return SafeArea(
+      child: ListView(
+        key: const Key('tsm-realm-sheet'),
+        shrinkWrap: true,
+        children: [
+          Padding(
+            padding: EdgeInsets.all(TomSecretsSpacing.m),
+            child: TomText(
+              tomId: 'realms.sheet.titleText',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          for (final r in c.realms)
+            ListTile(
+              key: Key('tsm-realm-sheet-${r.name}'),
+              leading: CircleAvatar(
+                backgroundColor: tomSecretsRealmColour(r.name),
+                child: Text(
+                  r.name.substring(0, 1).toUpperCase(),
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+              title: Text(r.name),
+              subtitle: TomText(
+                tomId: 'realms.sheet.stateText',
+                params: {'locked': r.locked, 'isDefault': r.isDefault},
+              ),
+              selected: !c.allRealms && r.name == c.realmName,
+              trailing: r.isDefault
+                  ? null
+                  : Builder(
+                      builder: (tile) => TomIconButton(
+                        tomId: 'realms.sheet.menuIconButton',
+                        key: Key('tsm-realm-sheet-menu-${r.name}'),
+                        icon: const Icon(Icons.more_vert_rounded),
+                        onPressed: actions.trigger(
+                          tomSecretsId('realms.sheet.menuIconButton'),
+                          () => tomSecretsRealmMenu(tile, r),
+                        ),
+                      ),
+                    ),
+              onTap: actions.trigger(
+                tomSecretsId('realms.sheet.switchTooltip'),
+                () {
+                  close();
+                  return tomSecretsGuarded2(outer, () => c.selectRealm(r.name));
+                },
+              ),
+            ),
+          if (c.hasRealms)
+            ListTile(
+              key: const Key('tsm-realm-sheet-all'),
+              leading: const Icon(Icons.all_inclusive_rounded),
+              title: TomText(tomId: 'realms.all.titleText'),
+              selected: c.allRealms,
+              onTap: actions.trigger(
+                tomSecretsId('realms.sheet.allTooltip'),
+                () {
+                  close();
+                  c.allRealms = true;
+                  onAllRealms?.call();
+                },
+              ),
+            ),
+          ListTile(
+            key: const Key('tsm-realm-sheet-add'),
+            leading: const Icon(Icons.person_add_alt_1_outlined),
+            title: TomText(tomId: 'realms.sheet.addText'),
+            onTap: actions.trigger(tomSecretsId('realms.sheet.addTooltip'), () {
+              close();
+              return tomSecretsAddRealmDialog(outer);
+            }),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -29,12 +29,17 @@ class TomSecretsMobileLifecycle extends StatefulWidget {
     super.key,
     required this.engine,
     required this.child,
+    this.furtherRealms,
     this.tick = const Duration(minutes: 1),
     this.clock = DateTime.now,
   });
 
   /// The engine.
   final TomSecretsMobileEngine engine;
+
+  /// **[D]** The further realms' engines (protocol.md 6.15): refreshed and
+  /// locked with [engine].
+  final List<TomSecretsMobileEngine> Function()? furtherRealms;
 
   /// The app.
   final Widget child;
@@ -57,6 +62,18 @@ class _LifecycleState extends State<TomSecretsMobileLifecycle> {
 
   TomSecretsMobileEngine get _engine => widget.engine;
 
+  /// Every realm's engine, the default realm's first.
+  List<TomSecretsMobileEngine> get _engines => [
+    widget.engine,
+    ...?widget.furtherRealms?.call(),
+  ];
+
+  void _lockAll() {
+    for (final e in _engines) {
+      e.lock();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -67,8 +84,10 @@ class _LifecycleState extends State<TomSecretsMobileLifecycle> {
   void _startTicker({bool background = false}) {
     _ticker?.cancel();
     _ticker = Timer.periodic(widget.tick, (_) {
-      if (!_engine.isLocked) {
-        unawaited(_quiet(_engine.refresh(background: background)));
+      for (final e in _engines) {
+        if (!e.isLocked) {
+          unawaited(_quiet(e.refresh(background: background)));
+        }
       }
     });
   }
@@ -86,13 +105,13 @@ class _LifecycleState extends State<TomSecretsMobileLifecycle> {
     _hiddenAt = widget.clock();
     final seconds = _engine.settings.lockSeconds;
     if (seconds <= 0) {
-      _engine.lock();
+      _lockAll();
       return;
     }
     // Until the lock: the read-only refresh of the copies in memory.
     _startTicker(background: true);
     _lockTimer?.cancel();
-    _lockTimer = Timer(Duration(seconds: seconds), _engine.lock);
+    _lockTimer = Timer(Duration(seconds: seconds), _lockAll);
   }
 
   void _shown() {
@@ -103,9 +122,11 @@ class _LifecycleState extends State<TomSecretsMobileLifecycle> {
     if (at != null &&
         widget.clock().difference(at).inSeconds >=
             _engine.settings.lockSeconds) {
-      _engine.lock();
+      _lockAll();
     }
-    if (!_engine.isLocked) unawaited(_quiet(_engine.refresh(force: true)));
+    for (final e in _engines) {
+      if (!e.isLocked) unawaited(_quiet(e.refresh(force: true)));
+    }
     _startTicker();
   }
 

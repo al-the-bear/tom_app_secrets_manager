@@ -2,6 +2,13 @@
 
 ## 0.1.0
 
+- **[D]** Realms on a handheld: `TomSecretsRealmButton` and
+  `tomSecretsShowRealmSheet` (the realms with their lock state, All realms,
+  Add a realm), Add a realm by pairing only and a realm's menu without
+  rename and default on a handheld, the notice that an approver revokes a
+  phone that left; the All realms view's header fits a phone's width and is
+  read under its package's scope.
+
 - **[D]** Realms (protocol.md 6.15): `TomSecretsServiceConnection` works in
   a realm (`realms`, `selectRealm`, `realm` named on every request and
   sealed request, `allRealms`, lock state per realm from the events,

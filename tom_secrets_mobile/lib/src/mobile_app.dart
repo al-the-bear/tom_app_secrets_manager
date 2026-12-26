@@ -27,6 +27,7 @@ import 'mobile_autofill.dart';
 import 'mobile_autofill_view.dart';
 import 'mobile_documents.dart';
 import 'mobile_engine.dart';
+import 'mobile_realms.dart';
 import 'mobile_host.dart';
 import 'mobile_lifecycle.dart';
 import 'mobile_passkeys.dart';
@@ -157,6 +158,9 @@ class _MobileAppState extends TomState<TomSecretsMobileApp> {
     githubBaseUrl: widget.githubBaseUrl ?? 'https://api.github.com',
   );
   TomSecretsMobileEngine? _engine;
+
+  /// **[D]** The phone's realms over [_engine] (protocol.md 6.15).
+  TomSecretsMobileRealms? _realms;
   DateTime? _expiry;
   // The health report's breach check: the given one, else the range API
   // over the app's HTTP client (closed with the app when it made its own).
@@ -177,17 +181,39 @@ class _MobileAppState extends TomState<TomSecretsMobileApp> {
     );
   }
 
+  /// An engine of the primary at [primaryLocator] over [preferences] and
+  /// [keychain]: the phone's own, or a further realm's.
+  TomSecretsMobileEngine _engineOf({
+    required String primaryLocator,
+    required String device,
+    required TomSecretsPreferences preferences,
+    required TomSecretStore keychain,
+  }) => TomSecretsMobileEngine(
+    primaryLocator: primaryLocator,
+    device: device,
+    platform: widget.platform,
+    keychain: keychain,
+    preferences: preferences,
+    httpClient: widget.httpClient,
+    githubBaseUrl: widget.githubBaseUrl ?? 'https://api.github.com',
+    documents: widget.documents,
+    kdfMemoryLimit: widget.kdfMemoryLimit,
+  );
+
   void _open() {
-    _engine = TomSecretsMobileEngine(
+    _engine = _engineOf(
       primaryLocator: _setup.primaryLocator!,
       device: _setup.device!,
-      platform: widget.platform,
-      keychain: widget.keychain,
       preferences: widget.preferences,
-      httpClient: widget.httpClient,
-      githubBaseUrl: widget.githubBaseUrl ?? 'https://api.github.com',
-      documents: widget.documents,
-      kdfMemoryLimit: widget.kdfMemoryLimit,
+      keychain: widget.keychain,
+    );
+    _realms = TomSecretsMobileRealms(
+      primary: _engine!,
+      preferences: widget.preferences,
+      keychain: widget.keychain,
+      platform: widget.platform,
+      build: _engineOf,
+      receive: widget.receive ?? tomSecretsMobileReceive,
     );
     if (widget.autofillUnlock == null && widget.passkeyUnlock == null) {
       _attachAutofill(_engine!);
@@ -296,8 +322,12 @@ class _MobileAppState extends TomState<TomSecretsMobileApp> {
     unawaited(_identities?.cancel());
     _identities = null;
     unawaited(widget.autofill?.setPasskeyIdentities(const []));
-    setState(() => _engine = null);
-    await engine?.close();
+    final realms = _realms;
+    setState(() {
+      _engine = null;
+      _realms = null;
+    });
+    await (realms?.close() ?? engine?.close());
     await _setup.reset();
   }
 
@@ -339,7 +369,7 @@ class _MobileAppState extends TomState<TomSecretsMobileApp> {
   void dispose() {
     widget.autofill?.setHandler(null);
     unawaited(_identities?.cancel());
-    unawaited(_engine?.close());
+    unawaited(_realms?.close() ?? _engine?.close());
     if (widget.breachCheck == null) _breachCheck.close();
     super.dispose();
   }
@@ -407,11 +437,12 @@ class _MobileAppState extends TomState<TomSecretsMobileApp> {
     return TomSecretsMobileLifecycle(
       key: ObjectKey(engine),
       engine: engine,
+      furtherRealms: () => [...?_realms?.realms.values],
       // tom_secrets_ui's screens are constructed in its mount (`ui`).
       child: tomSecretsUiScope.runInScope(
         () => TomSecretsApp(
           host: TomSecretsHost(
-            service: TomSecretsMobileServiceHost(engine),
+            service: TomSecretsMobileServiceHost(engine, channel: _realms),
             preferences: widget.preferences,
             clipboard:
                 widget.clipboard ??

@@ -1026,6 +1026,42 @@ void main() {
       await snap(tester, 'entry', 'attachments');
     });
 
+    // [D] Realms (protocol.md 6.15): a second realm paired in, the realms'
+    // sheet and the All realms view.
+    _shot('the realms: the sheet and the All realms view', (tester) async {
+      size(tester, TomSecretsScreenshotSizes.phone);
+      await app(tester);
+      await unlock(tester);
+      await tester.tap(find.byKey(const Key('tsm-realm-button')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('tsm-realm-add-pairing')),
+        TomSecretsPairingInvitation(
+          addresses: const ['10.8.0.2'],
+          port: 47900,
+          code: TomSecretsPairingCode.generate(),
+          realm: 'work',
+        ).text,
+      );
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const Key('tsm-realm-add-password')),
+        demoPassword,
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-realm-add-go')));
+      await wait(tester, 20);
+      await tester.tap(find.byKey(const Key('tsm-realm-add-close')));
+      await wait(tester, 10);
+      await tester.tap(find.byKey(const Key('tsm-realm-button')));
+      await tester.pumpAndSettle();
+      await snap(tester, 'realms', 'sheet');
+      await tester.tap(find.byKey(const Key('tsm-realm-sheet-all')));
+      await wait(tester, 14);
+      await tester.pumpAndSettle();
+      await snap(tester, 'realms', 'all');
+    });
+
     _shot('search', (tester) async {
       size(tester, TomSecretsScreenshotSizes.phone);
       await app(tester);

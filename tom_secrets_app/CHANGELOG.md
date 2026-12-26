@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.94
+
+- **[D]** The All realms view's header is read in its own words again (its
+  search field and chips) and fits a narrow window.
+
 ## 0.1.93
 
 - **[D]** Realms in the app (protocol.md 6.15): the realm switcher in the

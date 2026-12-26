@@ -2,8 +2,15 @@
 
 ## 0.1.0
 
-- `unlockWithBundle` takes the realm of the port (the phone's engine holds
-  one realm).
+- **[D]** Realms on the phone (protocol.md 6.15): `TomSecretsMobileRealms`
+  routes the app's requests to an engine per realm (the default realm the
+  phone's own; further realms added by pairing, `realm.pair`, under their
+  own preferences and keychain names; `realm.list`, `realm.remove`,
+  `realm.leave`; a lock locks every realm; events name their realm); the
+  shell's realm button and sheet, the rail's switcher on a tablet, the All
+  realms view in every layout; the background lock and refresh cover every
+  realm.
+- `unlockWithBundle` takes the realm of the port.
 
 - On `tom_secrets_service` 0.106.0, `tom_secrets_core` 0.6.16 and
   `tom_secrets_client` 0.4.2.

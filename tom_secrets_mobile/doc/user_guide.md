@@ -14,6 +14,7 @@ reinstall pictures show an iPhone, the tablet pictures a tablet.
 - [Installing](#installing)
 - [Setting the phone up](#setting-the-phone-up)
 - [Unlocking and locking](#unlocking-and-locking)
+- [Realms](#realms)
 - [Finding and copying a login](#finding-and-copying-a-login)
 - [Editing](#editing)
 - [Vaults in Files](#vaults-in-files)
@@ -270,6 +271,42 @@ its key derivation memory.
 
 If GitHub refused this phone's token (it expired, or you revoked it), see
 [setting up again](#the-token-reminder-and-setting-up-again).
+
+## Realms
+
+A realm is a primary vault with its own vaults, devices and master
+password, beside the one the phone was set up with (the default realm):
+your own, your team's, a client's on a tsm server. Nothing of one realm
+reaches another.
+
+**Adding a realm.** The button left of the sync button in the top bar
+(a person with a plus while the phone has one realm) opens "Add a realm":
+on the desktop, open Pairing in the realm to give and paste the link of its
+QR code here (or its code and address). The desktop's name for the realm is
+proposed; type the realm's master password and choose "Pair". The phone
+gets that realm's vaults and keys only, and works in it afterwards.
+
+**Switching.** With more than one realm, the same button shows the realm
+the phone works in (its colour and first letter). It opens the realms:
+each with its lock state; tap one to work in it. On a tablet the realms
+also stand at the top of the rail. **"All realms"** shows every unlocked
+realm's entries at once, searched together, and their health findings,
+each row with its realm; tap a row to open it in its realm.
+
+![The realms' list](images/realms-sheet-light.png)
+
+![All realms: every unlocked realm's entries, the realm on every row](images/realms-all-light.png)
+
+**Unlocking.** Each realm unlocks with its own master password, PIN, Face
+ID, Touch ID or fingerprint. The unlock screen names the realm and lists the
+others to choose instead. "Lock" locks every realm.
+
+**Removing or leaving.** A realm's menu (the three dots in the realms list)
+offers **"Remove from this device…"** and **"Leave this realm…"**, each
+after the realm's master password: its keys and settings on the phone are
+deleted, its vaults stay where they are. A phone holds no approver key, so
+after leaving, revoke the phone on a desktop of that realm (Pairing,
+Revoke).
 
 ## Finding and copying a login
 

@@ -147,6 +147,8 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-realm-all')));
     await wait(tester, 10);
     expect(find.byKey(const Key('tsm-all-realms')), findsOneWidget);
+    // Its header is read under the package's scope (a LayoutBuilder).
+    expect(find.text('Search every unlocked realm'), findsOneWidget);
     await until(tester, find.text('Key'));
     expect(find.text('Main'), findsOneWidget);
     expect(find.byKey(const Key('tsm-realm-label-work')), findsWidgets);

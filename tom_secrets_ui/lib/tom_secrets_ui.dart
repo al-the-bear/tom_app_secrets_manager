@@ -32,6 +32,7 @@ export 'src/screens/environments_view.dart';
 export 'src/screens/export_dialog.dart';
 export 'src/screens/first_run_wizard.dart';
 export 'src/screens/pairing_view.dart';
+export 'src/screens/realms_view.dart';
 export 'src/screens/proposals_view.dart';
 export 'src/screens/quick_access.dart';
 export 'src/screens/renew_token_dialog.dart';
