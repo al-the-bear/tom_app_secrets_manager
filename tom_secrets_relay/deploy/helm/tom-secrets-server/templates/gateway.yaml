@@ -42,6 +42,14 @@ metadata:
     app.kubernetes.io/component: gateway
 spec:
   replicas: {{ $g.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # One member at a time (protocol.md 6.31): the new one ready before
+      # the old one drains; a function's client retries a refused
+      # connection within its retry window meanwhile.
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       {{- include "tsm.selectorLabels" . | nindent 6 }}
@@ -56,6 +64,8 @@ spec:
     spec:
       serviceAccountName: {{ $g.serviceAccountName }}
       automountServiceAccountToken: false
+      # The preStop wait and the service's drain (10 s) fit in it.
+      terminationGracePeriodSeconds: 30
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -94,6 +104,13 @@ spec:
             exec:
               command: [tsm, status, --ready]
             periodSeconds: 10
+          lifecycle:
+            preStop:
+              # The member leaves the Service's endpoints first; then the
+              # container's SIGTERM drains it (no new connection, open
+              # requests finish for up to 10 s).
+              exec:
+                command: [/bin/sh, -c, "sleep 5"]
           resources:
             {{- toYaml $g.resources | nindent 12 }}
           volumeMounts:

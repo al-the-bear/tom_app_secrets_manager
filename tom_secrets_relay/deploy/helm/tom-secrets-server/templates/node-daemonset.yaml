@@ -43,6 +43,8 @@ spec:
       automountServiceAccountToken: false
       # The callers' processes are measured by their host PIDs.
       hostPID: true
+      # The preStop wait and the service's drain (10 s) fit in it.
+      terminationGracePeriodSeconds: 30
       {{- with $n.priorityClassName }}
       priorityClassName: {{ . | quote }}
       {{- end }}
@@ -113,8 +115,11 @@ spec:
             failureThreshold: 3
           lifecycle:
             preStop:
-              # The pods' socket goes first; the service then stops on
-              # the container's SIGTERM.
+              # The drain (protocol.md 6.31): the pods' socket goes first,
+              # so no new connection reaches this service (the pods'
+              # clients retry it within their retry window until the new
+              # one listens); the container's SIGTERM then lets open
+              # requests finish for up to 10 s.
               exec:
                 command: [/bin/sh, -c, "rm -f {{ $n.socketDir }}/client.sock{{ if $n.csi.enabled }} {{ $n.csi.providersDir }}/tsm.sock{{ end }}; sleep 2"]
           resources:

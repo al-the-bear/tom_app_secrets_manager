@@ -18,7 +18,7 @@
 # from the pod (TSM_ENROLL_BUNDLE_FILE, the projected token), the state
 # lives on the node (TSM_STATE_DIR).
 
-FROM dart:3.13 AS build
+FROM dart:3.14 AS build
 # tom_pqc's build hook compiles its vendored C code.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends clang \

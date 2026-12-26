@@ -71,6 +71,26 @@ for values in "$relay"/deploy/cloud/*/values-*.yaml; do
   echo "renders: ${values#"$relay"/}"
 done
 
+echo "== the update path renders (protocol.md 6.31)"
+# The node service and the gateway enabled: the DaemonSet one node at a
+# time, the gateway one member at a time, each draining in its preStop and
+# the grace period holding the preStop and the service's 10 s drain.
+update="$(helm template tsm /chart --namespace tsm \
+  --set nodeService.enabled=true --set nodeService.cluster=demo \
+  --set nodeService.bundle.existingSecret=bundle \
+  --set gateway.enabled=true --set gateway.bundle.existingSecret=bundle \
+  --set 'gateway.trust.rules[0].platform=kubernetes')" \
+  || { echo "FAIL: helm template with the node service and the gateway"; exit 1; }
+for expected in 'kind: DaemonSet' 'maxUnavailable: 1' 'maxSurge: 1' \
+  'maxUnavailable: 0' 'rm -f /run/tsm/client.sock; sleep 2' 'sleep 5' \
+  'command: [tsm, status, --ready]'; do
+  printf '%s\n' "$update" | grep -qF -- "$expected" \
+    || { echo "FAIL: the update path lacks: $expected"; exit 1; }
+done
+[ "$(printf '%s\n' "$update" | grep -c 'terminationGracePeriodSeconds: 30')" \
+  -eq 2 ] || { echo "FAIL: a grace period of 30 s on both"; exit 1; }
+echo "renders: the DaemonSet's and the gateway's update path"
+
 echo "== the owner key of this run"
 mkdir -p "$work/keys" || exit 1
 public="$(cd "$relay" && dart run bin/tom_secrets_relay.dart owner keygen \

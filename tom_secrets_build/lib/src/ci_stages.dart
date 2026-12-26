@@ -318,7 +318,9 @@ const Map<String, String> secretsCiStageDescriptions = {
   'helm':
       'the tsm server\'s Helm chart (not part of :all; '
       'tool/helm_kind_check.sh): helm lint --strict, the plain manifests '
-      'equal to the chart\'s rendering, the image built as :relay builds it '
+      'equal to the chart\'s rendering, the update path rendered (the '
+      'DaemonSet and the gateway one at a time, preStop, grace period), '
+      'the image built as :relay builds it '
       'and the chart installed into a throwaway kind cluster, then '
       'test/deploy_smoke_test.dart through a port-forward; needs a running '
       'Docker, kind and kubectl',

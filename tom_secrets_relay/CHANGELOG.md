@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **[D]** The Helm chart 0.32.0: the gateway's Deployment updates one member
+  at a time (`maxSurge: 1`, `maxUnavailable: 0`) and its `preStop` waits 5
+  seconds until the member left the Service's endpoints before its SIGTERM
+  drains it (protocol.md 6.31); the node service's and the gateway's pods
+  have 30 seconds to end (`terminationGracePeriodSeconds`).
 - `tomSecretsGitHubTokenCheck` takes a `retryPolicy` (default
   tom_github_api's, which retries server errors and rate limits).
 

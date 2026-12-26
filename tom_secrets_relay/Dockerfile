@@ -13,7 +13,7 @@
 # /backups; both belong to uid 65532. Plain HTTP: a reverse proxy terminates TLS. The health
 # check is the executable's own `health` mode (no curl on scratch).
 
-FROM dart:3.13 AS build
+FROM dart:3.14 AS build
 # tom_pqc's build hook compiles its vendored C code.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends clang \

@@ -1033,7 +1033,11 @@ in a burst. The project and its volumes are removed at the end.
 manifests (`deploy/kubernetes/tom-secrets-server.yaml`) compared with the
 chart rendered with its defaults (`--write` writes them after a change of
 the chart), the cloud examples (`deploy/cloud/*/values-*.yaml`) rendered,
-then a throwaway kind cluster (its kubeconfig the run's own, so the
+the update path rendered with the node service and the gateway enabled
+(the DaemonSet one node at a time, the gateway's Deployment one member at
+a time, each with its `preStop` and a 30-second grace period, the readiness
+probes on `tsm status --ready`; protocol.md 6.31), then a throwaway kind
+cluster (its kubeconfig the run's own, so the
 user's current context stays), the image loaded, the chart installed with
 an owner key made for the run (`owner.publicKey`), and the smoke test
 through a port-forward. kind and kubectl come from the PATH. The cluster

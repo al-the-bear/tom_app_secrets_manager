@@ -7,8 +7,10 @@
 # (on the first start it enrolls the node into its server group with
 # TSM_ENROLL_PROOF and TSM_ENROLL_BUNDLE_FILE, then starts the service in
 # server mode and unlocks it), then waits while the service runs. SIGTERM
-# (the pod stopping) locks and stops the service and ends with it; the
-# service ending by itself ends the container, so the kubelet restarts it.
+# (the pod stopping) is passed to the service, which drains (protocol.md
+# 6.31: no new connection, open requests finish for up to 10 seconds) and
+# stops; the container ends with it. The service ending by itself ends the
+# container, so the kubelet restarts it.
 #
 # With TSM_SYNC set (K-D, the sync controller), `tsm sync $TSM_SYNC` runs
 # beside the service (e.g. "--to kubernetes --namespace apps"); its ending
@@ -20,8 +22,12 @@ sync_pid=""
 stop_service() {
   terminated=1
   if [ -n "$sync_pid" ]; then kill "$sync_pid" 2>/dev/null; fi
-  echo "tom-secrets-node: stopping the service"
-  tsm stop || kill "${pid:-0}" 2>/dev/null
+  echo "tom-secrets-node: the service drains and stops"
+  if [ -n "${pid:-}" ]; then
+    kill -TERM "$pid" 2>/dev/null || tsm stop
+  else
+    tsm stop
+  fi
 }
 
 state="${TSM_STATE_DIR:-${TSM_DATA_DIR:-/var/lib/tsm}}"
