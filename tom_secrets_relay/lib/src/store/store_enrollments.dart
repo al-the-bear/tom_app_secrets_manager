@@ -34,8 +34,8 @@ final class TomSecretsStoreEnrollments {
   TomSecretsStoreEnrollments({
     required this.secrets,
     required this.tenancy,
-    required DateTime Function() clock,
-  }) : _clock = clock;
+    required this._clock,
+  });
 
   /// Where the requests are kept.
   final TomSecretsServerSecretStore secrets;

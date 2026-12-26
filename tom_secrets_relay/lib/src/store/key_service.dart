@@ -219,14 +219,13 @@ final class TomSecretsKeyService {
     required this.tenancy,
     required this.record,
     required this.serverId,
-    required DateTime Function() clock,
+    required this._clock,
     http.Client? httpClient,
     this.awsRegions = const {'us-east-1'},
     this.awsEndpoints,
     this.rsaBits = 3072,
     this.pendingLifetime = const Duration(hours: 1),
-  }) : _clock = clock,
-       _http = httpClient ?? http.Client();
+  }) : _http = httpClient ?? http.Client();
 
   /// Where the records are kept.
   final TomSecretsServerSecretStore secrets;

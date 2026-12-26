@@ -9,7 +9,7 @@ version: 0.1.0
 repository: https://github.com/al-the-bear/tom_app_secrets_manager
 
 environment:
-  sdk: ^3.10.8
+  sdk: ^3.13.0
 
 executables:
   tsm-browser-host: tsm_browser_host
