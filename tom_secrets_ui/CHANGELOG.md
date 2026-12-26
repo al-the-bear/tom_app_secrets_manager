@@ -2,6 +2,17 @@
 
 ## 0.1.0
 
+- **[D]** The All realms view of Keys, Clients and Pairing:
+  `TomSecretsAllRealmsTab`, the view's `tab`, `onTab` and `onShowKeys`
+  (`all_realms_tabs.dart`: `TomSecretsAllRealmsKeys`,
+  `TomSecretsAllRealmsClients`, `TomSecretsAllRealmsPairing`), each action
+  in its row's realm; `TomSecretsClientsApi(realm:)`,
+  `tomSecretsRenewToken(realm:)` and the renewal dialog's `realm`,
+  `TomSecretsAlsoInRealmsDialog(also: false)` (one realm's revocation);
+  `TomSecretsUsageAlerts` watches every unlocked realm (`realmOf`, a further
+  realm's state `alerts.<realm>.json`), Clients › Alerts names the realm;
+  the rail's Keys, Clients and Pairing keep the All realms view.
+
 - **[D]** Fills across realms (protocol.md 6.15): `TomSecretsAllRealms`
   moved into the state (`skip` leaves the realm worked in out);
   `TomSecretsAutofill` and `TomSecretsWindowsPasskeys` take `otherRealms`;

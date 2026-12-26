@@ -8,9 +8,15 @@
 /// answers "Revoke this grant", "This device was compromised…" and
 /// "Expected". `tsm alerts --watch` computes the same alerts with the same
 /// state file (`tom_secrets_client`'s `TomSecretsUsageWatch`).
+///
+/// **[D] Every unlocked realm** (protocol.md 6.15): one watch per unlocked
+/// realm, its requests naming the realm; the default realm keeps the state
+/// file `tsm` shares, a further realm `alerts.<realm>.json` beside it.
+/// Every alert names its realm ([realmOf]); its answers go to that realm.
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:tom_core_kernel/tom_core_kernel.dart' show TomTexts;
@@ -56,7 +62,9 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
 
   final TomSecretsAlertState _state;
   final DateTime Function()? _now;
-  TomSecretsUsageWatch? _watch;
+
+  /// **[D]** The watch of each unlocked realm, by realm.
+  final Map<String, TomSecretsUsageWatch> _watches = {};
   Timer? _timer;
   bool _started = false;
   bool _polling = false;
@@ -74,31 +82,82 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
     _follow();
   }
 
-  bool get _active =>
-      connection.phase == TomSecretsConnectionPhase.attached &&
-      !connection.locked;
+  /// **[D]** The unlocked realms (the default realm alone on a service
+  /// without realms).
+  List<String> get _unlocked {
+    if (connection.phase != TomSecretsConnectionPhase.attached) return const [];
+    if (connection.realms.isEmpty) {
+      return connection.locked ? const [] : [connection.defaultRealmName];
+    }
+    return [
+      for (final r in connection.realms)
+        if (!r.locked) r.name,
+    ];
+  }
+
+  bool get _active => _unlocked.isNotEmpty;
 
   void _follow() {
     if (_disposed || !_started) return;
+    // A realm locked: its alerts go, read again at its next unlock (they
+    // are the service's, held under its keys).
+    final unlocked = _unlocked.toSet();
+    final gone = [
+      for (final r in _watches.keys)
+        if (!unlocked.contains(r)) r,
+    ];
+    if (gone.isNotEmpty) {
+      for (final r in gone) {
+        final watch = _watches.remove(r)!;
+        _unseen.removeAll([for (final a in watch.alerts) a.id]);
+      }
+      notifyListeners();
+    }
     if (_active && _timer == null) {
       _timer = Timer.periodic(interval, (_) => unawaited(poll()));
+      unawaited(poll());
+    } else if (_active && unlocked.any((r) => !_watches.containsKey(r))) {
+      // Another realm unlocked: watched at once.
       unawaited(poll());
     } else if (!_active && _timer != null) {
       _timer?.cancel();
       _timer = null;
-      // Read again from the records at the next unlock (they are the
-      // service's, held under its keys).
-      _watch = null;
+      _watches.clear();
       _unseen.clear();
       notifyListeners();
     }
   }
 
-  /// Every alert since watching began, newest first.
-  List<TomSecretsUsageAlert> get alerts => _watch?.alerts ?? const [];
+  /// The watch [alert] is of, or null.
+  TomSecretsUsageWatch? _watchOf(TomSecretsUsageAlert alert) {
+    for (final w in _watches.values) {
+      if (w.alerts.any((a) => identical(a, alert) || a.id == alert.id)) {
+        return w;
+      }
+    }
+    return null;
+  }
+
+  /// **[D]** The realm [alert] is of, or null.
+  String? realmOf(TomSecretsUsageAlert alert) {
+    for (final MapEntry(key: realm, value: w) in _watches.entries) {
+      if (w.alerts.any((a) => identical(a, alert) || a.id == alert.id)) {
+        return realm;
+      }
+    }
+    return null;
+  }
+
+  /// Every alert of every unlocked realm since watching began, newest
+  /// first.
+  List<TomSecretsUsageAlert> get alerts =>
+      [for (final w in _watches.values) ...w.alerts]
+        ..sort((a, b) => b.time.compareTo(a.time));
 
   /// The alerts no answer was given to, newest first.
-  List<TomSecretsUsageAlert> get open => _watch?.open ?? const [];
+  List<TomSecretsUsageAlert> get open =>
+      [for (final w in _watches.values) ...w.open]
+        ..sort((a, b) => b.time.compareTo(a.time));
 
   /// How many alerts came since the list was last looked at.
   int get unseen => _unseen.length;
@@ -109,7 +168,7 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
 
   /// The answer given to [alert], or null.
   TomSecretsAlertDecision? decisionOf(TomSecretsUsageAlert alert) =>
-      _watch?.decisionOf(alert);
+      _watchOf(alert)?.decisionOf(alert);
 
   /// What a grant is (`alerts.grant.<kind>Message`: `store grant`, ...),
   /// when this device reads it.
@@ -203,18 +262,23 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
     if (_polling || !_active) return;
     _polling = true;
     try {
-      final watch = _watch ??= TomSecretsUsageWatch(
-        (op, [args = const {}]) => connection.request(op, args),
-        state: _state,
-        now: _now,
-      );
-      final told = await watch.poll();
-      if (_disposed) return;
-      await _readGrantLabels(watch.alerts);
+      final told = <TomSecretsUsageAlert>[];
+      for (final realm in _unlocked) {
+        final watch = _watches[realm] ??= TomSecretsUsageWatch(
+          (op, [args = const {}]) =>
+              connection.request(op, {...args, 'realm': realm}),
+          state: _stateOf(realm),
+          now: _now,
+        );
+        told.addAll(await watch.poll());
+        if (_disposed) return;
+        await _readGrantLabels(realm, watch.alerts);
+      }
       _error = null;
       _unseen.addAll([for (final a in told) a.id]);
       notifyListeners();
       // Oldest first, as they came.
+      told.sort((a, b) => a.time.compareTo(b.time));
       for (final a in told) {
         await _notify(a);
       }
@@ -231,11 +295,26 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
     }
   }
 
-  Future<void> _readGrantLabels(List<TomSecretsUsageAlert> alerts) async {
+  /// **[D]** The state of [realm]'s watch: the shared file for the default
+  /// realm, `alerts.<realm>.json` beside it for a further realm.
+  TomSecretsAlertState _stateOf(String realm) =>
+      realm == connection.defaultRealmName
+      ? _state
+      : TomSecretsAlertState(
+          File('${_state.file.parent.path}/alerts.$realm.json'),
+        );
+
+  Future<void> _readGrantLabels(
+    String realm,
+    List<TomSecretsUsageAlert> alerts,
+  ) async {
     final kinds = Map.of(_grantKinds);
     for (final host in {for (final a in alerts) a.host}) {
       try {
-        final answer = await connection.request('grants.list', {'host': host});
+        final answer = await connection.request('grants.list', {
+          'host': host,
+          'realm': realm,
+        });
         for (final g in (answer['grants'] as List? ?? const []).cast<Map>()) {
           final id = g['id'];
           if (id is! String) continue;
@@ -292,27 +371,29 @@ final class TomSecretsUsageAlerts extends ChangeNotifier {
   /// "Expected": [alert]'s first use is not alerted again, and its
   /// program's volume or refusal limits rise to what it did for 7 days.
   void expected(TomSecretsUsageAlert alert) {
-    _watch?.decide(alert, TomSecretsAlertDecision.expected);
+    _watchOf(alert)?.decide(alert, TomSecretsAlertDecision.expected);
     _unseen.remove(alert.id);
     notifyListeners();
   }
 
   /// "Revoke this grant": the grants behind [alert] revoked on its host
-  /// (`grants.revokeMany`). Throws `TomSecretsAdminException`.
+  /// (`grants.revokeMany`), in its realm. Throws
+  /// `TomSecretsAdminException`.
   Future<void> revoke(TomSecretsUsageAlert alert) async {
     await connection.request('grants.revokeMany', {
       'grants': [
         for (final id in alert.grantIds) {'host': alert.host, 'grantId': id},
       ],
+      'realm': ?realmOf(alert),
     });
-    _watch?.decide(alert, TomSecretsAlertDecision.revoked);
+    _watchOf(alert)?.decide(alert, TomSecretsAlertDecision.revoked);
     _unseen.remove(alert.id);
     notifyListeners();
   }
 
   /// "This device was compromised…" was carried out for [alert]'s host.
   void compromised(TomSecretsUsageAlert alert) {
-    _watch?.decide(alert, TomSecretsAlertDecision.compromised);
+    _watchOf(alert)?.decide(alert, TomSecretsAlertDecision.compromised);
     _unseen.remove(alert.id);
     notifyListeners();
   }

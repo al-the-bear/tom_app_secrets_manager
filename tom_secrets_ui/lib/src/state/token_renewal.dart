@@ -142,16 +142,19 @@ final class TomSecretsTokenRenewed {
   );
 }
 
-/// Hands [token] for [repository] to the service (`token.set`). Throws
-/// `TomSecretsAdminException` when the service refuses it.
+/// Hands [token] for [repository] to the service (`token.set`), **[D]** in
+/// [realm] (null: the realm worked in). Throws `TomSecretsAdminException`
+/// when the service refuses it.
 Future<TomSecretsTokenRenewed> tomSecretsRenewToken(
   TomSecretsServiceConnection connection, {
   required String repository,
   required String token,
+  String? realm,
 }) async {
   final answer = await connection.request('token.set', {
     'repository': repository,
     'token': token,
+    'realm': ?realm,
   });
   final at = answer['expiresAt'];
   return TomSecretsTokenRenewed(

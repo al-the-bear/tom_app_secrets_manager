@@ -26,18 +26,21 @@ import '../widgets/style.dart' show TomSecretsSpacing;
 import '../widgets/selectable.dart' show TomSecretsErrorText;
 import '../widgets/actions.dart';
 
-/// Shows the renewal of [repository]'s token (`owner/name`); answers the
-/// result, or null when cancelled.
+/// Shows the renewal of [repository]'s token (`owner/name`), **[D]** kept
+/// in [realm] (null: the realm worked in); answers the result, or null when
+/// cancelled.
 Future<TomSecretsTokenRenewed?> tomSecretsShowRenewTokenDialog(
   BuildContext context,
   String repository, {
   String? device,
+  String? realm,
 }) => TomDialogs.showDialog<TomSecretsTokenRenewed>(
   context: context,
   barrierDismissible: false,
   builder: (_) => TomSecretsRenewTokenDialog(
     repository: repository,
     device: device ?? Platform.localHostname,
+    realm: realm,
   ),
 );
 
@@ -47,8 +50,13 @@ class TomSecretsRenewTokenDialog extends TomStatefulWidget {
   TomSecretsRenewTokenDialog({
     required this.repository,
     required this.device,
+    this.realm,
     super.key,
   });
+
+  /// **[D]** The realm the token is kept in, or null for the realm worked
+  /// in.
+  final String? realm;
 
   /// The repository (`owner/name`).
   final String repository;
@@ -118,6 +126,7 @@ class _RenewState extends TomState<TomSecretsRenewTokenDialog> {
         c,
         repository: widget.repository,
         token: _token.text.trim(),
+        realm: widget.realm,
       );
       _token.clear();
       await c.refreshStatus();

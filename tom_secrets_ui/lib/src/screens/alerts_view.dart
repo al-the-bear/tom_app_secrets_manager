@@ -24,6 +24,7 @@ import '../widgets/style.dart';
 import '../widgets/selectable.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'pairing_view.dart' show tomSecretsDeclareCompromised;
+import 'realms_view.dart' show TomSecretsRealmLabel;
 
 /// The Alerts tab of the Clients screen.
 class TomSecretsAlertsView extends TomStatefulWidget {
@@ -146,6 +147,12 @@ class _AlertsViewState extends TomState<TomSecretsAlertsView> {
                       ),
                     ),
                   ),
+                  // [D] Its realm, with more than one (protocol.md 6.15).
+                  if (context.watch<TomSecretsServiceConnection>().hasRealms)
+                    if (alerts.realmOf(a) case final realm?) ...[
+                      TomSecretsRealmLabel(realm),
+                      SizedBox(width: TomSecretsSpacing.xs),
+                    ],
                   // The host's name (data).
                   TomSecretsChip(
                     a.host,
@@ -328,9 +335,10 @@ class _AlertsViewState extends TomState<TomSecretsAlertsView> {
   }
 
   Future<void> _compromised(TomSecretsUsageAlert a) async {
+    // [D] Declared in the alert's realm.
     final model = TomSecretsPairingModel(
       context.read<TomSecretsServiceConnection>(),
-    );
+    )..realm = widget.alerts.realmOf(a);
     try {
       final outcome = await tomSecretsDeclareCompromised(
         context,

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.96
+
+- **[D]** The All realms view of Keys, Clients and Pairing (protocol.md
+  6.15): the keys and secrets due, the alerts, grants and audit, and the
+  devices of every unlocked realm, the realm on every row, each action
+  (renew a token, revoke a grant or an alert's grant, mark an alert
+  expected, revoke a device) sent in its row's realm; the rail's Keys,
+  Clients and Pairing keep the All realms view. The alerts on unusual use
+  are watched in every unlocked realm, each naming its realm.
+
 ## 0.1.95
 
 - **[D]** Fills across realms (protocol.md 6.15): the macOS AutoFill

@@ -752,9 +752,28 @@ every realm.
 ![The All realms view: every unlocked realm's entries, the realm on every row](images/vaults-allrealms-light.png)
 
 **All realms.** With more than one realm, the avatar with the loop shows
-every unlocked realm at once: their entries, searched together, and their
-health findings, each row with its realm's chip. Clicking a row works in
-its realm and shows the entry. The locked realms are named above the list.
+every unlocked realm at once, each row with its realm's chip; the locked
+realms are named above the list. Its tabs, which the rail's Vaults,
+Health, Keys, Clients and Pairing open too (they stay in the All realms
+view):
+
+- **Entries** and **Health**: their entries, searched together, and their
+  health findings. Clicking a row works in its realm and shows the entry.
+- **Keys**: the keys and secrets due of every realm, soonest first.
+  "Renew…" renews a GitHub token in its realm; "Open in its realm" works
+  in the realm and shows its Keys screen, where the key is rotated.
+- **Clients**: the open alerts on unusual use ("Revoke this grant",
+  "Expected"), the grants ("Revoke") and the audit records of the last
+  7 days, each acted on in its realm.
+- **Pairing**: the paired devices of every realm; "Revoke" revokes a device
+  in its realm (another device there approves it, or, without one, that
+  realm's master password).
+
+![All realms: the keys due of every realm](images/keys-allrealms-light.png)
+
+![All realms: the grants and audit of every realm](images/clients-allrealms-light.png)
+
+![All realms: the devices of every realm](images/pairing-allrealms-light.png)
 
 **Add a realm** (the person button under the realms):
 
@@ -780,7 +799,8 @@ master password; its primary stays) and **Leave this realm…** (below).
 
 Every approval prompt, device change and notification of a further realm
 names it; Clients shows the waiting prompts of every realm, each with its
-realm, and the grants, audit and alerts of the realm worked in.
+realm, the grants and audit of the realm worked in, and the alerts of every
+unlocked realm, each with its realm's chip (answered in its realm).
 
 **Fills from every realm.** The browser extension, Password AutoFill on
 macOS and Windows' passkey dialog offer the logins and passkeys of every
@@ -1692,6 +1712,11 @@ it") and three answers:
 - **"Expected"**: it was you. The program's first use of that secret is
   not alerted again, and for 7 days it may read as many secrets as it did
   then.
+
+With several realms, the app watches every unlocked realm: each alert
+carries its realm's chip and is answered in that realm ("This device was
+compromised…" declares it there). The answers of the default realm are
+kept where `tsm alerts` reads them; a further realm's beside them.
 
 "Show the alerts already answered" lists those too, with your answer. On a
 device of a development profile, the secrets of your development vaults

@@ -563,15 +563,28 @@ final class TomSecretsSettingsReport {
 
 /// The requests of the Clients and Settings screens over [connection].
 final class TomSecretsClientsApi {
-  /// The requests over [connection].
-  const TomSecretsClientsApi(this.connection);
+  /// The requests over [connection]; **[D]** [realm] names the realm they
+  /// are sent in (protocol.md 6.15), null for the realm worked in.
+  const TomSecretsClientsApi(this.connection, {this.realm});
 
   /// The admin connection.
   final TomSecretsServiceConnection connection;
 
+  /// **[D]** The realm every request names, or null for the realm worked
+  /// in.
+  final String? realm;
+
+  Future<Map<String, Object?>> _request(
+    String op, [
+    Map<String, Object?> args = const {},
+  ]) => connection.request(
+    op,
+    realm == null || args.containsKey('realm') ? args : {...args, 'realm': realm},
+  );
+
   /// The allow list of [host], or of every host.
   Future<List<TomSecretsGrant>> grants({String? host}) async {
-    final answer = await connection.request('grants.list', {'host': ?host});
+    final answer = await _request('grants.list', {'host': ?host});
     return [
       for (final g in (answer['grants'] as List? ?? const []).cast<Map>())
         TomSecretsGrant.fromWire(g.cast<String, Object?>()),
@@ -579,7 +592,7 @@ final class TomSecretsClientsApi {
   }
 
   /// Revokes [grant] (of any host).
-  Future<void> revoke(TomSecretsGrant grant) => connection.request(
+  Future<void> revoke(TomSecretsGrant grant) => _request(
     'grants.revoke',
     {'host': grant.host, 'grantId': grant.id},
   );
@@ -587,7 +600,7 @@ final class TomSecretsClientsApi {
   /// The paired devices as the grant filters know them: their addresses
   /// and labels (`pair.list`).
   Future<Map<String, TomSecretsGrantDevice>> grantDevices() async {
-    final answer = await connection.request('pair.list');
+    final answer = await _request('pair.list');
     return {
       for (final d in (answer['devices'] as List? ?? const []).cast<Map>())
         d['device'] as String? ?? '': TomSecretsGrantDevice.fromJson(
@@ -602,7 +615,7 @@ final class TomSecretsClientsApi {
   Future<({int revoked, int delivered})> revokeMany(
     List<TomSecretsGrant> grants,
   ) async {
-    final answer = await connection.request('grants.revokeMany', {
+    final answer = await _request('grants.revokeMany', {
       'grants': [
         for (final g in grants) {'host': g.host, 'grantId': g.id},
       ],
@@ -622,7 +635,7 @@ final class TomSecretsClientsApi {
     bool confirm = false,
     DateTime? expires,
   }) async {
-    final answer = await connection.request('grants.update', {
+    final answer = await _request('grants.update', {
       'grants': [
         for (final g in grants) {'host': g.host, 'grantId': g.id},
       ],
@@ -642,7 +655,7 @@ final class TomSecretsClientsApi {
   /// (`grants.prepare`, protocol.md 7.3): [hash] its pinned state, or an
   /// image digest for a pod's grant. Answers the grants prepared.
   Future<List<String>> prepareGrant(TomSecretsGrant grant, String hash) async {
-    final answer = await connection.request('grants.prepare', {
+    final answer = await _request('grants.prepare', {
       'host': grant.host,
       'grantId': grant.id,
       'hash': hash,
@@ -654,7 +667,7 @@ final class TomSecretsClientsApi {
   /// published and taken (`releaseKeys.list`, protocol.md 6.31).
   Future<TomSecretsReleaseKeyList> releaseKeys() async =>
       TomSecretsReleaseKeyList.fromWire(
-        await connection.request('releaseKeys.list'),
+        await _request('releaseKeys.list'),
       );
 
   /// **[D]** Registers the release key [keyId] ([key], the pipeline's
@@ -666,7 +679,7 @@ final class TomSecretsClientsApi {
     required Map<String, Object?> key,
     required List<String> programs,
     DateTime? expires,
-  }) => connection.request('${target.prefix}releaseKey.set', {
+  }) => _request('${target.prefix}releaseKey.set', {
     ...target.field,
     'keyId': keyId,
     'key': key,
@@ -679,7 +692,7 @@ final class TomSecretsClientsApi {
   /// **[D]** Removes the release key [keyId] of [target]: its statements
   /// stop counting at the next refresh.
   Future<void> removeReleaseKey(TomSecretsReleaseTarget target, String keyId) =>
-      connection.request('${target.prefix}releaseKey.set', {
+      _request('${target.prefix}releaseKey.set', {
         ...target.field,
         'keyId': keyId,
         'remove': true,
@@ -687,7 +700,7 @@ final class TomSecretsClientsApi {
 
   /// Gives the paired [device] the [labels] (`device.label`).
   Future<void> setDeviceLabels(String device, List<String> labels) =>
-      connection.request('device.label', {'device': device, 'labels': labels});
+      _request('device.label', {'device': device, 'labels': labels});
 
   /// Adds a grant for [host] before a client asks (a pre-approval): [subject]
   /// (`exe <path>`, `script <interpreter> <path>`, `interpreter <path>`,
@@ -699,7 +712,7 @@ final class TomSecretsClientsApi {
     required String secret,
     required String decision,
     String? pin,
-  }) => connection.request('grants.add', {
+  }) => _request('grants.add', {
     'grant': {
       'host': host,
       'subject': subject,
@@ -716,7 +729,7 @@ final class TomSecretsClientsApi {
     required String code,
     required String decision,
   }) async {
-    final answer = await connection.request('approval.issue', {
+    final answer = await _request('approval.issue', {
       'host': host,
       'code': code.toUpperCase().replaceAll(RegExp(r'\s'), ''),
       'decision': decision,
@@ -732,7 +745,7 @@ final class TomSecretsClientsApi {
     String? subject,
     String? ref,
   }) async {
-    final answer = await connection.request('audit.query', {
+    final answer = await _request('audit.query', {
       'from': from.toUtc().toIso8601String(),
       'to': to.toUtc().toIso8601String(),
       'subject': ?subject,
@@ -747,7 +760,7 @@ final class TomSecretsClientsApi {
   /// The audit chains this device holds of the hosts it approves for
   /// (`audit.hosts`, protocol.md 7.7).
   Future<List<TomSecretsAuditHost>> auditHosts() async {
-    final answer = await connection.request('audit.hosts');
+    final answer = await _request('audit.hosts');
     return [
       for (final h in (answer['hosts'] as List? ?? const []).cast<Map>())
         TomSecretsAuditHost.fromWire(h.cast<String, Object?>()),
@@ -762,7 +775,7 @@ final class TomSecretsClientsApi {
     required DateTime to,
     String? ref,
   }) async {
-    final answer = await connection.request('audit.host.query', {
+    final answer = await _request('audit.host.query', {
       'host': host,
       'from': from.toUtc().toIso8601String(),
       'to': to.toUtc().toIso8601String(),
@@ -779,7 +792,7 @@ final class TomSecretsClientsApi {
   Future<List<TomSecretsStoreAuditRealm>> storeAudits() async {
     final Map<String, Object?> answer;
     try {
-      answer = await connection.request('audit.stores');
+      answer = await _request('audit.stores');
     } on TomSecretsAdminException {
       return const [];
     }
@@ -800,7 +813,7 @@ final class TomSecretsClientsApi {
     required DateTime from,
     required DateTime to,
   }) async {
-    final answer = await connection.request('audit.store.query', {
+    final answer = await _request('audit.store.query', {
       'audit': realm,
     });
     return [
@@ -849,11 +862,11 @@ final class TomSecretsClientsApi {
   /// "Verify the audit of [host]" (`audit.verify`): its held chain walked
   /// again.
   Future<Map<String, Object?>> verifyAudit(String host) =>
-      connection.request('audit.verify', {'host': host});
+      _request('audit.verify', {'host': host});
 
   /// Every key the service knows a due date of, soonest first.
   Future<List<TomSecretsKeyInfo>> keys() async {
-    final answer = await connection.request('keys');
+    final answer = await _request('keys');
     return [
       for (final k in (answer['keys'] as List? ?? const []).cast<Map>())
         TomSecretsKeyInfo.fromWire(k.cast<String, Object?>()),
@@ -864,7 +877,7 @@ final class TomSecretsClientsApi {
   /// (`keys.rotate`, part-key-rotation §4): both together, as an approver
   /// device does.
   Future<TomSecretsPairsRotation> rotateKeyPairs() async {
-    final answer = await connection.request('keys.rotate', {
+    final answer = await _request('keys.rotate', {
       'approver': true,
       'link': true,
     });
@@ -881,18 +894,18 @@ final class TomSecretsClientsApi {
 
   /// Switches command-line approvals on this device (DP-19).
   Future<void> setCliApprovals(bool on) =>
-      connection.request('approvers.cliSwitch', {'on': on});
+      _request('approvers.cliSwitch', {'on': on});
 
   /// The device settings.
   Future<TomSecretsSettingsReport> settings() async =>
       TomSecretsSettingsReport.fromWire(
-        await connection.request('settings.get'),
+        await _request('settings.get'),
       );
 
   /// Writes [device] as the device settings; answers the settings that
   /// apply at the next unlock.
   Future<List<String>> writeSettings(TomSecretsDeviceSettings device) async {
-    final answer = await connection.request('settings.set', {
+    final answer = await _request('settings.set', {
       'device': device.toJson(),
     });
     return (answer['nextUnlock'] as List? ?? const []).cast<String>();

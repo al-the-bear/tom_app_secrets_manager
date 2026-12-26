@@ -38,6 +38,7 @@ import '../widgets/actions.dart';
 import '../widgets/password_input.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
 import '../widgets/style.dart';
+import 'all_realms_tabs.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 
 /// The colour of [realm]: its avatar in the switcher, its chip on rows.
@@ -1272,19 +1273,58 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
   }
 }
 
-/// **[D]** The All realms view: the entries and health findings of every
-/// unlocked realm, the realm on every row. Opening a row works in its realm
-/// and shows the entry in the vault browser ([onOpen]).
+/// **[D]** The tabs of the All realms view.
+enum TomSecretsAllRealmsTab {
+  /// Every unlocked realm's entries, searched together.
+  entries,
+
+  /// Their health findings.
+  health,
+
+  /// Their keys and secrets due.
+  keys,
+
+  /// Their alerts, grants and audit records.
+  clients,
+
+  /// Their device lists.
+  pairing,
+}
+
+/// **[D]** The All realms view: the entries, health findings, keys, clients
+/// and devices of every unlocked realm, the realm on every row. Opening a
+/// row works in its realm and shows the entry in the vault browser
+/// ([onOpen]); each action of the Keys, Clients and Pairing tabs is sent
+/// in its row's realm.
 class TomSecretsAllRealmsView extends TomStatefulWidget {
-  /// The view; [health] shows the health findings first; [onOpen] shows
-  /// the vault browser.
-  TomSecretsAllRealmsView({super.key, this.health = false, this.onOpen});
+  /// The view: [tab] shown first (else the health findings with [health],
+  /// else the entries); [onTab] offers the Keys, Clients and Pairing tabs
+  /// and is told the tab chosen; [onOpen] shows the vault browser;
+  /// [onShowKeys] works in a realm and shows its Keys screen.
+  TomSecretsAllRealmsView({
+    super.key,
+    this.health = false,
+    this.tab,
+    this.onTab,
+    this.onOpen,
+    this.onShowKeys,
+  });
 
   /// Whether the health findings are shown first.
   final bool health;
 
+  /// The tab shown, or null for [health]'s.
+  final TomSecretsAllRealmsTab? tab;
+
+  /// Told the tab chosen; null: only the entries and health tabs (a
+  /// handheld).
+  final void Function(TomSecretsAllRealmsTab tab)? onTab;
+
   /// Called after a row's realm is worked in and its entry selected.
   final VoidCallback? onOpen;
+
+  /// Called with the realm whose Keys screen a key's row opens.
+  final void Function(String realm)? onShowKeys;
 
   @override
   State<TomSecretsAllRealmsView> createState() => _AllRealmsState();
@@ -1294,7 +1334,24 @@ class _AllRealmsState extends TomState<TomSecretsAllRealmsView> {
   late final _actions = TomSecretsActions(widget.constructionScope);
   late final TomSecretsAllRealms _all;
   final TextEditingController _query = TextEditingController();
-  late bool _health = widget.health;
+  late TomSecretsAllRealmsTab _tab =
+      widget.tab ??
+      (widget.health
+          ? TomSecretsAllRealmsTab.health
+          : TomSecretsAllRealmsTab.entries);
+
+  bool get _health => _tab == TomSecretsAllRealmsTab.health;
+
+  void _choose(TomSecretsAllRealmsTab tab) {
+    setState(() => _tab = tab);
+    widget.onTab?.call(tab);
+  }
+
+  @override
+  void didUpdateWidget(TomSecretsAllRealmsView old) {
+    super.didUpdateWidget(old);
+    if (widget.tab != null && widget.tab != old.tab) _tab = widget.tab!;
+  }
 
   @override
   void initState() {
@@ -1371,22 +1428,46 @@ class _AllRealmsState extends TomState<TomSecretsAllRealmsView> {
                   style: theme.textTheme.titleMedium,
                 ),
               ];
-              final chips = [
-                TomChoiceChip(
-                  tomId: 'realms.all.entriesChip',
-                  key: const Key('tsm-all-realms-entries'),
-                  selected: !_health,
-                  onSelected: (_) => setState(() => _health = false),
-                ),
-                SizedBox(width: TomSecretsSpacing.xs),
-                TomChoiceChip(
-                  tomId: 'realms.all.healthChip',
-                  key: const Key('tsm-all-realms-health'),
-                  selected: _health,
-                  onSelected: (_) => setState(() => _health = true),
-                ),
+              final tabs = [
+                TomSecretsAllRealmsTab.entries,
+                TomSecretsAllRealmsTab.health,
+                if (widget.onTab != null) ...[
+                  TomSecretsAllRealmsTab.keys,
+                  TomSecretsAllRealmsTab.clients,
+                  TomSecretsAllRealmsTab.pairing,
+                ],
               ];
-              if (box.maxWidth < 640) {
+              final chips = [
+                for (final tab in tabs) ...[
+                  if (tab != tabs.first) SizedBox(width: TomSecretsSpacing.xs),
+                  TomChoiceChip(
+                    tomId: switch (tab) {
+                      TomSecretsAllRealmsTab.entries => tomSecretsId(
+                        'realms.all.entriesChip',
+                      ),
+                      TomSecretsAllRealmsTab.health => tomSecretsId(
+                        'realms.all.healthChip',
+                      ),
+                      TomSecretsAllRealmsTab.keys => tomSecretsId(
+                        'realms.all.keysChip',
+                      ),
+                      TomSecretsAllRealmsTab.clients => tomSecretsId(
+                        'realms.all.clientsChip',
+                      ),
+                      TomSecretsAllRealmsTab.pairing => tomSecretsId(
+                        'realms.all.pairingChip',
+                      ),
+                    },
+                    key: Key('tsm-all-realms-${tab.name}'),
+                    selected: _tab == tab,
+                    onSelected: (_) => _choose(tab),
+                  ),
+                ],
+              ];
+              // The search reads the entries and findings only.
+              final searching =
+                  _tab == TomSecretsAllRealmsTab.entries || _health;
+              if (box.maxWidth < 640 + 90.0 * (tabs.length - 2)) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1399,8 +1480,10 @@ class _AllRealmsState extends TomState<TomSecretsAllRealmsView> {
                         ...chips,
                       ],
                     ),
-                    SizedBox(height: TomSecretsSpacing.s),
-                    search,
+                    if (searching) ...[
+                      SizedBox(height: TomSecretsSpacing.s),
+                      search,
+                    ],
                   ],
                 );
               }
@@ -1408,7 +1491,7 @@ class _AllRealmsState extends TomState<TomSecretsAllRealmsView> {
                 children: [
                   ...title,
                   SizedBox(width: TomSecretsSpacing.m),
-                  Expanded(child: search),
+                  if (searching) Expanded(child: search) else const Spacer(),
                   SizedBox(width: TomSecretsSpacing.s),
                   ...chips,
                 ],
@@ -1427,73 +1510,81 @@ class _AllRealmsState extends TomState<TomSecretsAllRealmsView> {
             ),
           ),
         Expanded(
-          child: _health
-              ? ListView(
-                  key: const Key('tsm-all-realms-health-list'),
-                  children: [
-                    if (findings.isEmpty)
-                      Padding(
-                        padding: EdgeInsets.all(TomSecretsSpacing.l),
-                        child: TomText(tomId: 'realms.all.noFindingsText'),
-                      ),
-                    for (final (:realm, :finding) in findings)
-                      ListTile(
-                        key: Key(
-                          'tsm-all-realms-finding-$realm-'
-                          '${finding.store}-${finding.entry.uuid}-'
-                          '${finding.issue.name}',
-                        ),
-                        dense: true,
-                        leading: TomSecretsRealmLabel(realm),
-                        title: Text(finding.entry.label ?? ''),
-                        subtitle: Text(
-                          '${finding.issue.label} · ${finding.store}'
-                          '${finding.detail.isEmpty ? '' : ' · ${finding.detail}'}',
-                        ),
-                        onTap: _actions.trigger(
-                          tomSecretsId('realms.all.openTooltip'),
-                          () => _open(
-                            realm,
-                            TomSecretsEntryRef(
-                              finding.store,
-                              finding.entry.uuid,
+          child: switch (_tab) {
+            TomSecretsAllRealmsTab.keys => TomSecretsAllRealmsKeys(
+              onShowKeys: widget.onShowKeys,
+            ),
+            TomSecretsAllRealmsTab.clients => TomSecretsAllRealmsClients(),
+            TomSecretsAllRealmsTab.pairing => TomSecretsAllRealmsPairing(),
+            _ =>
+              _health
+                  ? ListView(
+                      key: const Key('tsm-all-realms-health-list'),
+                      children: [
+                        if (findings.isEmpty)
+                          Padding(
+                            padding: EdgeInsets.all(TomSecretsSpacing.l),
+                            child: TomText(tomId: 'realms.all.noFindingsText'),
+                          ),
+                        for (final (:realm, :finding) in findings)
+                          ListTile(
+                            key: Key(
+                              'tsm-all-realms-finding-$realm-'
+                              '${finding.store}-${finding.entry.uuid}-'
+                              '${finding.issue.name}',
+                            ),
+                            dense: true,
+                            leading: TomSecretsRealmLabel(realm),
+                            title: Text(finding.entry.label ?? ''),
+                            subtitle: Text(
+                              '${finding.issue.label} · ${finding.store}'
+                              '${finding.detail.isEmpty ? '' : ' · ${finding.detail}'}',
+                            ),
+                            onTap: _actions.trigger(
+                              tomSecretsId('realms.all.openTooltip'),
+                              () => _open(
+                                realm,
+                                TomSecretsEntryRef(
+                                  finding.store,
+                                  finding.entry.uuid,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                  ],
-                )
-              : ListView(
-                  key: const Key('tsm-all-realms-list'),
-                  children: [
-                    if (rows.isEmpty)
-                      Padding(
-                        padding: EdgeInsets.all(TomSecretsSpacing.l),
-                        child: TomText(tomId: 'realms.all.emptyText'),
-                      ),
-                    for (final (:realm, :view) in rows)
-                      ListTile(
-                        key: Key('tsm-all-realms-row-$realm-${view.ref}'),
-                        dense: true,
-                        leading: Icon(
-                          tomSecretsTypeIcon(view.type),
-                          color: tomSecretsTypeColour(view.type),
-                        ),
-                        title: Text(view.title),
-                        subtitle: Text(
-                          [
-                            if (view.userName.isNotEmpty) view.userName,
-                            view.ref.store,
-                          ].join(' · '),
-                        ),
-                        trailing: TomSecretsRealmLabel(realm),
-                        onTap: _actions.trigger(
-                          tomSecretsId('realms.all.openTooltip'),
-                          () => _open(realm, view.ref),
-                        ),
-                      ),
-                  ],
-                ),
+                      ],
+                    )
+                  : ListView(
+                      key: const Key('tsm-all-realms-list'),
+                      children: [
+                        if (rows.isEmpty)
+                          Padding(
+                            padding: EdgeInsets.all(TomSecretsSpacing.l),
+                            child: TomText(tomId: 'realms.all.emptyText'),
+                          ),
+                        for (final (:realm, :view) in rows)
+                          ListTile(
+                            key: Key('tsm-all-realms-row-$realm-${view.ref}'),
+                            dense: true,
+                            leading: Icon(
+                              tomSecretsTypeIcon(view.type),
+                              color: tomSecretsTypeColour(view.type),
+                            ),
+                            title: Text(view.title),
+                            subtitle: Text(
+                              [
+                                if (view.userName.isNotEmpty) view.userName,
+                                view.ref.store,
+                              ].join(' · '),
+                            ),
+                            trailing: TomSecretsRealmLabel(realm),
+                            onTap: _actions.trigger(
+                              tomSecretsId('realms.all.openTooltip'),
+                              () => _open(realm, view.ref),
+                            ),
+                          ),
+                      ],
+                    ),
+          },
         ),
       ],
     );
@@ -1517,7 +1608,13 @@ class TomSecretsAlsoInRealmsDialog extends TomStatefulWidget {
     required this.device,
     required this.realms,
     required this.compromised,
+    this.also = true,
   });
+
+  /// Whether it is asked after a change in the realm worked in ("also in
+  /// your other realms"); false: a revocation of [device] in the one realm
+  /// of [realms] (the All realms view's Pairing).
+  final bool also;
 
   /// The device.
   final String device;
@@ -1610,9 +1707,16 @@ class _AlsoInRealmsState extends TomState<TomSecretsAlsoInRealmsDialog> {
   @override
   Widget buildContent(BuildContext context) {
     final done = _outcomes.isNotEmpty && !_busy;
+    final also = widget.also;
     return TomAlertDialog(
-      tomId: 'realms.also.alsoDialog',
-      params: {'device': widget.device, 'compromised': widget.compromised},
+      tomId: also
+          ? tomSecretsId('realms.also.alsoDialog')
+          : tomSecretsId('realms.also.revokeDialog'),
+      params: {
+        'device': widget.device,
+        'compromised': widget.compromised,
+        'realm': widget.realms.first,
+      },
       key: const Key('tsm-also-realms'),
       content: SizedBox(
         width: 480,
@@ -1621,29 +1725,33 @@ class _AlsoInRealmsState extends TomState<TomSecretsAlsoInRealmsDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TomText(
-              tomId: 'realms.also.explanationText',
+              tomId: also
+                  ? tomSecretsId('realms.also.explanationText')
+                  : tomSecretsId('realms.also.revokeExplanationText'),
               params: {
                 'device': widget.device,
                 'compromised': widget.compromised,
+                'realm': widget.realms.first,
               },
             ),
             for (final realm in widget.realms) ...[
-              TomCheckboxListTile(
-                tomId: 'realms.also.realmCheckbox',
-                params: {'realm': realm},
-                key: Key('tsm-also-realm-$realm'),
-                contentPadding: EdgeInsets.zero,
-                value: _chosen.contains(realm),
-                onChanged: _busy || done
-                    ? null
-                    : (v) => setState(() {
-                        if (v ?? false) {
-                          _chosen.add(realm);
-                        } else {
-                          _chosen.remove(realm);
-                        }
-                      }),
-              ),
+              if (also)
+                TomCheckboxListTile(
+                  tomId: 'realms.also.realmCheckbox',
+                  params: {'realm': realm},
+                  key: Key('tsm-also-realm-$realm'),
+                  contentPadding: EdgeInsets.zero,
+                  value: _chosen.contains(realm),
+                  onChanged: _busy || done
+                      ? null
+                      : (v) => setState(() {
+                          if (v ?? false) {
+                            _chosen.add(realm);
+                          } else {
+                            _chosen.remove(realm);
+                          }
+                        }),
+                ),
               if (_chosen.contains(realm) && !done)
                 TomSecretsPasswordInput(
                   tomId: widget.compromised
@@ -1678,7 +1786,9 @@ class _AlsoInRealmsState extends TomState<TomSecretsAlsoInRealmsDialog> {
         ),
         if (!done)
           TomFilledButton(
-            tomId: 'realms.also.goButton',
+            tomId: also
+                ? tomSecretsId('realms.also.goButton')
+                : tomSecretsId('realms.also.revokeButton'),
             params: {'compromised': widget.compromised},
             key: const Key('tsm-also-go'),
             onPressed:
@@ -1687,7 +1797,12 @@ class _AlsoInRealmsState extends TomState<TomSecretsAlsoInRealmsDialog> {
                     (widget.compromised &&
                         _chosen.any((r) => _passwords[r]!.text.isEmpty))
                 ? null
-                : _actions.trigger(tomSecretsId('realms.also.goButton'), _go),
+                : _actions.trigger(
+                    also
+                        ? tomSecretsId('realms.also.goButton')
+                        : tomSecretsId('realms.also.revokeButton'),
+                    _go,
+                  ),
           ),
       ],
     );

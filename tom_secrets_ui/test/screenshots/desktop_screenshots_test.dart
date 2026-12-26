@@ -1346,7 +1346,9 @@ void main() {
 
     // [D] Several realms (protocol.md 6.15): the switcher in the rail and
     // the All realms view, the realm on every row.
-    _shot('the All realms view', (tester) async {
+    /// Two realms, both unlocked, with keys, grants, audit and devices of
+    /// each, in the All realms view.
+    Future<void> allRealms(WidgetTester tester) async {
       final service = FakeService(await tester.runAsync(_browserStores) ?? []);
       final stored = await tester.runAsync(
         () => demoVault('primary', 'work-demo-pw', (f) {
@@ -1375,13 +1377,88 @@ void main() {
         locked: false,
         masterPassword: 'work-demo-pw',
       );
+      final due = DateTime.utc(2026, 12, 30, 9);
+      Map<String, Object?> token(String repository, int days) => {
+        'kind': 'github_token',
+        'key': 'github-token:$repository',
+        'expiresAt': due.add(Duration(days: days)).toIso8601String(),
+        'daysLeft': days + 3,
+        'reminding': true,
+      };
+      service.keys = [token('al-the-bear/demo-vaults', 9)];
+      work.keys = [
+        token('acme/work-vaults', 2),
+        {
+          'kind': 'vault_keys',
+          'key': 'vault-keys:primary',
+          'vault': 'primary',
+          'expiresAt': due.add(const Duration(days: 40)).toIso8601String(),
+          'daysLeft': 43,
+          'reminding': false,
+        },
+      ];
+      work.grants
+        ..clear()
+        ..add({
+          'id': 'g-w1',
+          'host': 'workbox',
+          'subject': 'exe /usr/bin/deploy',
+          'secret': 'store primary',
+          'decision': 'allow',
+          'created': '2026-12-01T00:00:00Z',
+          'accepted': true,
+        });
+      work.audit
+        ..clear()
+        ..add({
+          'time': '2026-12-20T07:00:00Z',
+          'host': 'workbox',
+          'identity': {'kind': 'exe', 'exe': '/usr/bin/deploy'},
+          'refs': ['primary/Tickets'],
+          'outcome': 'allowed',
+          'grantId': 'g-w1',
+        });
+      service.pairedDevices.addAll([
+        TomSecretsDeviceRecord(
+          device: 'bomber',
+          platform: 'linux',
+          paired: DateTime.utc(2026, 11, 20),
+        ),
+        TomSecretsDeviceRecord(
+          device: 'demo-phone',
+          platform: 'android',
+          paired: DateTime.utc(2026, 12, 2),
+        ),
+      ]);
+      work.pairedDevices.add(
+        TomSecretsDeviceRecord(
+          device: 'workbox',
+          platform: 'linux',
+          paired: DateTime.utc(2026, 12, 10),
+          serverMode: true,
+        ),
+      );
       service.addRealm('work', work);
       await unlocked(tester, service: service);
       await tester.tap(find.byKey(const Key('tsm-realm-all')));
       await wait(tester, 10);
       await tester.pumpAndSettle();
+    }
+
+    _shot('the All realms view', (tester) async {
+      await allRealms(tester);
       await snap(tester, 'vaults', 'allrealms');
     });
+
+    for (final tab in ['keys', 'clients', 'pairing']) {
+      _shot('the All realms view of $tab', (tester) async {
+        await allRealms(tester);
+        await tester.tap(find.byKey(Key('tsm-all-realms-$tab')));
+        await wait(tester, 10);
+        await tester.pumpAndSettle();
+        await snap(tester, tab, 'allrealms');
+      });
+    }
 
     _shot('the list with a login', (tester) async {
       await browser(tester);

@@ -134,11 +134,29 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
 
   bool get _onSettings => _destination == TomSecretsDestination.settings;
 
-  /// **[D]** Whether the destination has an All realms view: the vaults
-  /// and Health show every unlocked realm at once.
-  bool get _allRealmsDestination =>
-      _destination == TomSecretsDestination.vaults ||
-      _destination == TomSecretsDestination.health;
+  /// **[D]** Whether the destination has an All realms view: the vaults,
+  /// Health, Keys, Clients and Pairing show every unlocked realm at once.
+  bool get _allRealmsDestination => _allRealmsTab != null;
+
+  /// **[D]** The All realms view's tab of the destination, or null.
+  TomSecretsAllRealmsTab? get _allRealmsTab => switch (_destination) {
+    TomSecretsDestination.vaults => TomSecretsAllRealmsTab.entries,
+    TomSecretsDestination.health => TomSecretsAllRealmsTab.health,
+    TomSecretsDestination.keys => TomSecretsAllRealmsTab.keys,
+    TomSecretsDestination.clients => TomSecretsAllRealmsTab.clients,
+    TomSecretsDestination.pairing => TomSecretsAllRealmsTab.pairing,
+    _ => null,
+  };
+
+  /// **[D]** The destination of the All realms view's [tab].
+  static TomSecretsDestination _destinationOf(TomSecretsAllRealmsTab tab) =>
+      switch (tab) {
+        TomSecretsAllRealmsTab.entries => TomSecretsDestination.vaults,
+        TomSecretsAllRealmsTab.health => TomSecretsDestination.health,
+        TomSecretsAllRealmsTab.keys => TomSecretsDestination.keys,
+        TomSecretsAllRealmsTab.clients => TomSecretsDestination.clients,
+        TomSecretsAllRealmsTab.pairing => TomSecretsDestination.pairing,
+      };
 
   /// Clears the settings search (Esc, or leaving Settings).
   void _clearSettingsSearch() {
@@ -891,15 +909,24 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                     Expanded(
                       child: c.allRealms && _allRealmsDestination
                           ? TomSecretsAllRealmsView(
-                              key: ValueKey(
-                                'tsm-all-realms-${_destination.name}',
+                              tab: _allRealmsTab,
+                              onTab: (tab) => setState(
+                                () => _destination = _destinationOf(tab),
                               ),
-                              health:
-                                  _destination == TomSecretsDestination.health,
                               onOpen: () => setState(
                                 () =>
                                     _destination = TomSecretsDestination.vaults,
                               ),
+                              // A key's row: its realm's Keys screen.
+                              onShowKeys: (realm) async {
+                                await c.selectRealm(realm);
+                                if (mounted) {
+                                  setState(
+                                    () => _destination =
+                                        TomSecretsDestination.keys,
+                                  );
+                                }
+                              },
                             )
                           // [D] Each realm's screens are its own: a realm
                           // worked in anew builds them afresh.
