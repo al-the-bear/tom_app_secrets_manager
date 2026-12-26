@@ -264,9 +264,9 @@ The first time, the app asks you to approve the browser for the site's
 passkeys ("The browser extension asks for passkeys").
 
 **To create a passkey:** start it on the site; the app asks "Save a passkey
-for …?" (it is kept in the device's default realm). "Save in Tom Secrets Manager" keeps it in the login of that site
-and user (or a new login), and every device has it from there. "Not now"
-lets the browser offer its own.
+for …?" (it is kept in the device's default realm). "Save in Tom Secrets
+Manager" keeps it in the login of that site and user (or a new login), and
+every device has it from there. "Not now" lets the browser offer its own.
 
 **The browser's own passkeys** answer when you close the list, when the
 vaults hold none for the site, or when the app is locked or closed; the
