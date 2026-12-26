@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.91
+
+- **[D]** Realm uids (protocol.md 6.15): the app and its packages take
+  `tom_secrets_client` 0.4.1, `tom_secrets_core` 0.6.14 and
+  `tom_secrets_service` 0.105.0. A primary made by the First run, or the
+  demo vault of the user's own, carries a realm uid; the Pairing screen
+  hands the giver's uid on in the bundle (`giverKeys.realm`); the phone
+  checks revocations in the primary's realm.
+
 ## 0.1.90
 
 - Flutter 3.50 and Dart 3.14: the apps and `tom_secrets_ui`,

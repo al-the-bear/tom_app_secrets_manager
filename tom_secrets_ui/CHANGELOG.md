@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- **[D]** On `tom_secrets_client` 0.4.1 and `tom_secrets_core` 0.6.14
+  (protocol.md 6.15): the Pairing screen's bundle keeps the giver's realm
+  uid (`giverKeys.realm`); the demo vault of the user's own carries a
+  realm uid, as a First run's primary does.
 - Vaults on a tsm server (tsm_next3, protocol.md 6.4, 6.16): the New
   vault dialog's "On a tsm server" (the address, the client and realm, the
   server's words computed here from its key and confirmed by the user, a

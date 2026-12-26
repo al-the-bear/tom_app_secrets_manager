@@ -159,11 +159,16 @@ void main() {
         '${dir.path}/vaults/primary.kdbx.tsmx',
       ).readAsBytesSync();
       expect(tomSecretsOuterCipherOf(stored), TomSecretsOuterCipher.aes256Gcm);
-      await tomSecretsDecodeStored(
+      final created = await tomSecretsDecodeStored(
         m.locator!.text,
         stored,
         tomSecretsVaultCredentials(password: demoPassword, keyFile: keyFile),
         outerKey: repositoryKey.toBase64(),
+      );
+      // A primary made now carries a realm uid (protocol.md 6.15).
+      expect(
+        tomSecretsRealmUidOf(created),
+        matches(tomSecretsRealmUidPattern),
       );
       expect(await keychain.read(m.locator!.keyFileHandle), isNotNull);
       expect(await keychain.read(m.locator!.repositoryKeyHandle), isNotNull);

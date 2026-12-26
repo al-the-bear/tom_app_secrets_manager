@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
+- **[D]** On `tom_secrets_service` 0.105.0, `tom_secrets_core` 0.6.14 and
+  `tom_secrets_client` 0.4.1: a revocation counts only as signed in the
+  primary's realm (`tomSecretsSlotDeviceSet` with the primary's realm uid,
+  protocol.md 6.15), so a device revoked in a realm with a uid loses its
+  slot in the vaults the phone writes.
 - A repository adopted by a tsm server and made server-only is reached
   through the server (protocol.md 6.20): the primary's record routes its
   vaults, and the record kept in the keychain routes the primary itself at

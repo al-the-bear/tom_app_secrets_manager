@@ -54,6 +54,9 @@ void main() {
       linkKey: (await giver.linkKey()).publicKey,
       approverKey: (await giver.approverKey()).publicKey,
       linkAddress: '10.8.0.7:47731',
+      // The giver's realm has a uid (protocol.md 6.15): the bundle hands it
+      // on, so the new device records it.
+      realm: tomSecretsNewRealmUid(),
     );
     final receiver = TomSecretsTrust.create('bigbeast');
     receiverKeys = TomSecretsPairingPeerKeys(
@@ -228,6 +231,8 @@ void main() {
     expect(bundle.tokens.single.token, 'github_pat_demo_for_bigbeast');
     expect(bundle.giverKeys.linkKey.toJson(), giverKeys.linkKey.toJson());
     expect(bundle.giverKeys.approverKey!.keyId, giverKeys.approverKey!.keyId);
+    expect(bundle.giverKeys.realm, giverKeys.realm);
+    expect(bundle.giverKeys.realm, matches(tomSecretsRealmUidPattern));
 
     final record = service.pairRecords.single;
     expect(record['device'], 'bigbeast');

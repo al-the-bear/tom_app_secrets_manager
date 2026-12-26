@@ -188,6 +188,64 @@ void main() {
     expect(status['slotKeyId'], pair.publicKey.keyIdHex);
   });
 
+  test('a revocation counts as signed in the primary\'s realm: a device '
+      'revoked by an approval signed in it loses its slot, one signed '
+      'outside it keeps its slot (protocol.md 6.15)', () async {
+    final primary = await demo.fetch(demoPrimary, primaryCredentials());
+    final uid = tomSecretsGiveRealmUid(primary);
+    final now = DateTime.utc(2026, 12, 26, 12);
+    final mbp = TomSecretsTrust.create('mbp', now: now);
+    final laptop = TomSecretsTrust.create('laptop', now: now);
+    final tablet = TomSecretsTrust.create('tablet', now: now);
+    final records = TomSecretsDeviceRecords(primary);
+    for (final t in [mbp, laptop, tablet]) {
+      records.put(
+        TomSecretsDeviceRecord(
+          device: t.device,
+          paired: now,
+          outerKey: (await t.slotKey()).publicKey.toBase64(),
+          approverKey: (await t.approverKey()).publicKey.toJson(),
+        ),
+      );
+    }
+    Future<Map<String, Object?>> approval(String device, String? realm) async =>
+        tomSecretsApproveDeviceChange(
+          tomSecretsDeviceChange(
+            action: TomSecretsDeviceChangeAction.revoke,
+            device: device,
+            preparedBy: device == 'laptop' ? 'tablet' : 'laptop',
+            created: now,
+          ),
+          approver: 'mbp',
+          key: await mbp.approverKey(),
+          by: TomSecretsDeviceChangeBy.device,
+          realm: realm,
+        );
+    records.revoke('laptop', now, approval: await approval('laptop', uid));
+    records.revoke('tablet', now, approval: await approval('tablet', null));
+    await demo.put(demoPrimary, primary);
+    final phone = await TomSecretsSlotKeyPair.generate();
+    await keychain.write(
+      tomSecretsSlotKeyHandle('demo-phone'),
+      base64.encode(phone.secret),
+    );
+    await engine.request('unlock', {'password': demoPassword});
+    final keys = await engine.request('vaultKeys');
+    final devices = ((keys['slots']! as Map)['devices']! as List)
+        .cast<String>();
+    expect(devices, contains((await mbp.slotKey()).publicKey.toBase64()));
+    expect(
+      devices,
+      isNot(contains((await laptop.slotKey()).publicKey.toBase64())),
+      reason: 'revoked in the realm',
+    );
+    expect(
+      devices,
+      contains((await tablet.slotKey()).publicKey.toBase64()),
+      reason: 'a revocation signed outside the realm is not accepted',
+    );
+  });
+
   test('the quick-unlock PIN: set after the master password, it opens the '
       'next lock (the vaults fetched again); 5 wrong PINs wipe it; "Lock '
       'completely" ends it; only the switch is kept', () async {

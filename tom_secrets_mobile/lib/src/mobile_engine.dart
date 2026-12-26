@@ -856,9 +856,12 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
     final primary = _vaults.primary;
     if (primary == null) return;
     // The devices a format-2 write carries; a server in server mode only
-    // in the vaults it serves.
+    // in the vaults it serves. A revocation counts only as signed in the
+    // primary's realm (protocol.md 6.15): the phone keeps no trust
+    // material, so the realm is the primary's own uid.
     final set = await tomSecretsSlotDeviceSet(
       TomSecretsDeviceRecords(primary.file).list(),
+      realm: tomSecretsRealmUidOf(primary.file),
     );
     _slots
       ..devices = set.devices

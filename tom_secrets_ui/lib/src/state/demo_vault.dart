@@ -316,6 +316,8 @@ Future<String> tomSecretsCreateDemoVault({
     tomSecretsVaultCredentials(password: tomSecretsDemoVaultPassword),
     'primary',
   );
+  // The device's primary: a realm made now has a uid (protocol.md 6.15).
+  tomSecretsGiveRealmUid(file);
   await tomSecretsFillDemoVault(file);
   final storage = TomGitHubStorage.withClient(
     GitHubApiClient(

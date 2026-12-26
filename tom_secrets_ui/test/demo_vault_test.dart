@@ -143,6 +143,8 @@ void main() {
         isNot(contains(tomSecretsDemoVaultTokenEntry)),
         reason: 'the token stays in the shared file',
       );
+      // The device's new primary carries a realm uid (protocol.md 6.15).
+      expect(tomSecretsRealmUidOf(opened), matches(tomSecretsRealmUidPattern));
       final unreachable = MockClient((_) async => http.Response('', 500));
       await expectLater(
         tomSecretsCreateDemoVault(
