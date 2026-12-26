@@ -11,6 +11,10 @@
 /// A window that also waits on a relay adds its id (part-relay),
 /// `…?code=<code>&relay=github%3Aowner%2Frepo`; one on a relay alone has no
 /// addresses: `tsm-pair:relay?code=<code>&relay=<id>`.
+/// **[D]** A window that gives one realm of several names it (protocol.md
+/// 9.8), `…&realm=<name>`, and a realm on a tsm server its server and
+/// client, `…&server=<address>&client=<client>` (query-encoded): the
+/// receiving device shows them before it pairs and proposes the name.
 /// The phone scans it and connects to the address nearest its own, as it
 /// does with a window found on the LAN; typing the address and code is the
 /// fallback. The code works once, so the text is no secret once used, but a
@@ -36,6 +40,9 @@ final class TomSecretsPairingInvitation {
     required this.port,
     required this.code,
     this.relay,
+    this.realm,
+    this.server,
+    this.client,
   }) : addresses = List.unmodifiable(addresses) {
     if (this.addresses.isEmpty && relay == null) {
       throw ArgumentError.value(addresses, 'addresses', 'empty, and no relay');
@@ -55,18 +62,34 @@ final class TomSecretsPairingInvitation {
   /// The one-time code.
   final TomSecretsPairingCode code;
 
+  /// **[D]** The giving device's name of the realm it gives, or null.
+  final String? realm;
+
+  /// **[D]** The tsm server the realm lives on (its public address), or
+  /// null.
+  final String? server;
+
+  /// **[D]** The client of [server] the realm belongs to, or null.
+  final String? client;
+
+  String get _named => [
+    if (realm != null) '&realm=${Uri.encodeQueryComponent(realm!)}',
+    if (server != null) '&server=${Uri.encodeQueryComponent(server!)}',
+    if (client != null) '&client=${Uri.encodeQueryComponent(client!)}',
+  ].join();
+
   /// The text of the QR code.
   String get text {
     final via = relay == null
         ? ''
         : '&relay=${Uri.encodeQueryComponent(relay!.text)}';
     if (addresses.isEmpty) {
-      return '$tomSecretsPairingScheme:relay?code=${code.text}$via';
+      return '$tomSecretsPairingScheme:relay?code=${code.text}$via$_named';
     }
-    final hosts = [
-      for (final a in addresses) a.contains(':') ? '[$a]' : a,
-    ].join(',');
-    return '$tomSecretsPairingScheme:$hosts:$port?code=${code.text}$via';
+    final hosts = [for (final a in addresses) a.contains(':') ? '[$a]' : a]
+        .join(',');
+    return '$tomSecretsPairingScheme:$hosts:$port?code=${code.text}$via'
+        '$_named';
   }
 
   /// The invitation [text] holds; throws [FormatException] for any other
@@ -98,6 +121,9 @@ final class TomSecretsPairingInvitation {
         port: 0,
         code: code,
         relay: relay,
+        realm: params['realm'],
+        server: params['server'],
+        client: params['client'],
       );
     }
     final colon = at.lastIndexOf(':');
@@ -121,6 +147,9 @@ final class TomSecretsPairingInvitation {
       port: port,
       code: code,
       relay: relay,
+      realm: params['realm'],
+      server: params['server'],
+      client: params['client'],
     );
   }
 

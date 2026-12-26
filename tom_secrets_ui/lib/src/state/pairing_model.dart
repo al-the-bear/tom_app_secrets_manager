@@ -116,7 +116,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
 
   Future<void> _reloadAlerts() async {
     try {
-      final audit = await connection.request('audit.hosts');
+      final audit = await _request('audit.hosts');
       final hosts = (audit['hosts'] as List? ?? const []).cast<Map>();
       _auditAlerts = {
         for (final h in hosts)
@@ -195,6 +195,22 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// The admin connection.
   final TomSecretsServiceConnection connection;
 
+  /// **[D]** The realm the pairing window gives and the devices are listed
+  /// of (protocol.md 6.15): its local name, null for the device's default
+  /// realm. Every request of the model names it, so a bundle carries that
+  /// realm's vaults and keys only.
+  String? realm;
+
+  /// **[D]** Whether a device paired into a realm on a tsm server becomes a
+  /// client admin too (protocol.md 9.8): it may then create realms within
+  /// the client's policy. Off by default; the giver chooses it.
+  bool storeAdmin = false;
+
+  Future<Map<String, Object?>> _request(
+    String op, [
+    Map<String, Object?> args = const {},
+  ]) => connection.request(op, {...args, 'realm': ?realm});
+
   final Future<List<InternetAddress>> Function() _addresses;
 
   /// Whether the window may listen on loopback (tests only).
@@ -252,6 +268,10 @@ class TomSecretsPairingModel extends ChangeNotifier {
       port: window.port,
       code: code,
       relay: relay,
+      // [D] The realm it gives (protocol.md 9.8), and its tsm server.
+      realm: _identity?.realmName,
+      server: _identity?.serverRealm?.address,
+      client: _identity?.serverRealm?.client,
     );
   }
 
@@ -307,7 +327,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final answer = await connection.request('group.bundle', {'group': group});
+    final answer = await _request('group.bundle', {'group': group});
     _serverGroup = group;
     _groupKeyFile = '${(answer['bundle']! as Map)['keyFile']}';
     for (final c in _choices) {
@@ -319,7 +339,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// Reads the groups a server being paired may join.
   Future<void> _loadServerGroups() async {
     try {
-      final answer = await connection.request('groups.list');
+      final answer = await _request('groups.list');
       _serverGroups = [
         for (final g in (answer['groups'] as List? ?? const []).cast<Map>())
           '${g['group']}',
@@ -396,7 +416,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// Reads the device records (`pair.list`), and for each server in server
   /// mode the vaults its key file gives it (`host.keys.get`).
   Future<void> loadDevices() async {
-    final answer = await connection.request('pair.list');
+    final answer = await _request('pair.list');
     final listed = (answer['devices'] as List? ?? const []).cast<Map>();
     _devices = [
       for (final d in listed) _deviceRecord(d.cast<String, Object?>()),
@@ -426,7 +446,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// links (`hosts.state`, protocol.md 9.7).
   Future<void> _reloadHostStates() async {
     try {
-      final answer = await connection.request('hosts.state');
+      final answer = await _request('hosts.state');
       _hostStates = {
         for (final h in (answer['hosts'] as List? ?? const []).cast<Map>())
           '${h['host']}': TomSecretsHostState.fromJson(
@@ -487,7 +507,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   }) async {
     final fields = {'device': device, 'profile': profile};
     if (password == null) {
-      await connection.request('device.profile', fields);
+      await _request('device.profile', fields);
     } else {
       await connection.requestSealed(
         'device.profile',
@@ -505,7 +525,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// The vaults the key file of the server [host] gives it, and the ones
   /// of the primary's list it may be given (`host.keys.get`).
   Future<TomSecretsServerVaults> serverVaults(String host) async {
-    final answer = await connection.request('host.keys.get', {'host': host});
+    final answer = await _request('host.keys.get', {'host': host});
     List<String> names(Object? list) => [
       for (final v in (list as List? ?? const []).cast<Map>()) '${v['name']}',
     ];
@@ -537,7 +557,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
     TomSecretsControlChoice? control,
   }) async {
     await _keepControlToken(control);
-    final answer = await connection.request('host.serverMode', {
+    final answer = await _request('host.serverMode', {
       'host': host,
       'vaults': names,
       if (control != null) ...{
@@ -555,7 +575,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// reported the new place. Answers the key file's new version.
   Future<int> moveControl(String host, TomSecretsControlChoice choice) async {
     await _keepControlToken(choice);
-    final answer = await connection.request('host.control.move', {
+    final answer = await _request('host.control.move', {
       'host': host,
       'control': choice.control,
       'layout': choice.layout.wireName,
@@ -571,7 +591,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// with a retention of 0), so the files a moved server left there are no
   /// longer in it (protocol.md 6.14).
   Future<void> compactPrimary(String repository) async {
-    await connection.request('compact', {
+    await _request('compact', {
       'repository': repository,
       'retentionDays': 0,
     });
@@ -589,7 +609,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
     required bool readOnly,
     required List<String> relays,
   }) async {
-    await connection.request('host.keys.set', {
+    await _request('host.keys.set', {
       'host': host,
       'readOnly': readOnly,
       'relays': relays,
@@ -600,7 +620,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// The server [host] serves the vaults [names] from now on: its key file
   /// written by this device (`host.keys.set`).
   Future<void> setServerVaults(String host, List<String> names) async {
-    await connection.request('host.keys.set', {'host': host, 'vaults': names});
+    await _request('host.keys.set', {'host': host, 'vaults': names});
     await loadDevices();
   }
 
@@ -626,7 +646,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   }) async {
     final fields = {'action': action, 'device': device, 'outerKey': ?outerKey};
     final answer = password == null
-        ? await connection.request('device.change', fields)
+        ? await _request('device.change', fields)
         : await connection.requestSealed(
             'device.change',
             fields: fields,
@@ -686,7 +706,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
     final linkRelay = pairingRelay?.kind == TomSecretsRelayKind.server
         ? pairingRelay!.text
         : null;
-    final identity = await connection.request('pair.identity', {
+    final identity = await _request('pair.identity', {
       'relay': ?linkRelay,
     });
     _identity = TomSecretsPairingPeerKeys.fromJson(identity);
@@ -784,14 +804,14 @@ class TomSecretsPairingModel extends ChangeNotifier {
   }
 
   Future<void> _readChoices() async {
-    final set = await connection.request('vaultKeys');
+    final set = await _request('vaultKeys');
     final unserved = [
       for (final u in (set['unserved'] as List? ?? const []).cast<Map>())
         u['store'] as String,
     ];
     final all = unserved.isEmpty
         ? set
-        : await connection.request('vaultKeys', {
+        : await _request('vaultKeys', {
             'stores': [
               for (final s in (set['stores'] as List).cast<Map>())
                 s['store'] as String,
@@ -981,7 +1001,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
       for (final c in _choices)
         if (c.chosen) ...c.keyIds,
     ];
-    await connection.request('pair.record', {
+    await _request('pair.record', {
       'device': given.receiver,
       'tokenKey': base64.encode(given.tokenKey),
       'host': {'linkKey': keys.linkKey.toJson(), 'address': ?keys.linkAddress},
@@ -1010,6 +1030,10 @@ class TomSecretsPairingModel extends ChangeNotifier {
         // [C] Its slot key: format-2 vaults get a slot for it.
         'slotKey': ?keys.slotKey,
       },
+      // [D] A realm on a tsm server (protocol.md 9.8): its own store keys go
+      // into the realm's device lists, the admin list when chosen.
+      if (keys.storeKeys case final store?)
+        'store': {...store.toJson(), 'admin': storeAdmin},
       // The relay link both sides agreed on (part-relay).
       if (_identity != null)
         if (tomSecretsPairingLink(_identity!, keys) case final link?)
@@ -1034,7 +1058,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
         for (final c in _choices)
           if (c.chosen && !c.vault.primary) c.vault.name,
       ];
-      await connection.request('host.keys.set', {
+      await _request('host.keys.set', {
         'host': given.receiver,
         'vaults': names,
       });

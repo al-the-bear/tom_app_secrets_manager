@@ -2,6 +2,14 @@
 
 ## 0.1.0
 
+- **[D]** The Pairing model gives from one realm (`TomSecretsPairingModel.realm`,
+  protocol.md 6.15, 9.8): every request of the pairing names it, so the
+  bundle carries that realm's vaults and keys only; a device paired into a
+  realm on a tsm server goes to `pair.record` with its own store keys, into
+  the client's admin list only as chosen (`storeAdmin`, off by default).
+- **[D]** The pairing invitation (QR code) names the realm a window gives
+  and, for a realm on a tsm server, its server and client (`realm`,
+  `server`, `client`).
 - **[D]** On `tom_secrets_client` 0.4.1 and `tom_secrets_core` 0.6.14
   (protocol.md 6.15): the Pairing screen's bundle keeps the giver's realm
   uid (`giverKeys.realm`); the demo vault of the user's own carries a

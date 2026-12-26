@@ -39,6 +39,32 @@ void main() {
     expect(back.code.text, c);
   });
 
+  test('a window giving one realm names it, and a realm on a tsm server its '
+      'server and client', () {
+    final invitation = TomSecretsPairingInvitation(
+      addresses: ['10.8.0.2'],
+      port: 47900,
+      code: code,
+      realm: 'acme',
+      server: 'https://tsm.example.org',
+      client: 'acme',
+    );
+    expect(
+      invitation.text,
+      'tsm-pair:10.8.0.2:47900?code=$c&realm=acme'
+      '&server=https%3A%2F%2Ftsm.example.org&client=acme',
+    );
+    final back = TomSecretsPairingInvitation.parse(invitation.text);
+    expect(back.realm, 'acme');
+    expect(back.server, 'https://tsm.example.org');
+    expect(back.client, 'acme');
+    final plain = TomSecretsPairingInvitation.parse(
+      'tsm-pair:10.8.0.2:47900?code=$c',
+    );
+    expect(plain.realm, isNull);
+    expect(plain.server, isNull);
+  });
+
   test('the phone connects to the address in its own network', () {
     final invitation = TomSecretsPairingInvitation.parse(
       'tsm-pair:192.168.1.20,10.8.0.2:47900?code=$c',

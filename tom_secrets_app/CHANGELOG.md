@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.92
+
+- **[D]** On `tom_secrets_service` 0.106.0, `tom_secrets_core` 0.6.16 and
+  `tom_secrets_client` 0.4.2 (pairing into a realm, protocol.md 9.8): the
+  Pairing model names its realm on every request and passes a new device's
+  store keys of a server realm to `pair.record`.
+
 ## 0.1.91
 
 - **[D]** Realm uids (protocol.md 6.15): the app and its packages take

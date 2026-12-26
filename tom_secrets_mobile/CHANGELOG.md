@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- On `tom_secrets_service` 0.106.0, `tom_secrets_core` 0.6.16 and
+  `tom_secrets_client` 0.4.2.
 - **[D]** On `tom_secrets_service` 0.105.0, `tom_secrets_core` 0.6.14 and
   `tom_secrets_client` 0.4.1: a revocation counts only as signed in the
   primary's realm (`tomSecretsSlotDeviceSet` with the primary's realm uid,
