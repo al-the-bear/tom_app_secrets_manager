@@ -5,7 +5,10 @@
 /// catalogue.yaml` against its JSON Schema (`catalogue.schema.json`), and
 /// the rules a schema cannot state (every id a scenario names is an option,
 /// every option used, every answer reached, no two scenarios behind the
-/// same answers, every specification section in the protocol document).
+/// same answers, every specification section in the protocol document,
+/// every scenario's update procedure complete and leaving no prompt nobody
+/// answers), and `operations.md`'s "Updating" carrying each scenario's
+/// procedure as the catalogue words it.
 /// The scenario documents and the app's setup assistant read the
 /// catalogue, so it must be complete.
 library;
@@ -36,10 +39,74 @@ List<String> secretsScenarioCatalogueProblems(
   final sections = protocolFile == null
       ? null
       : secretsProtocolSections(File(protocolFile).readAsStringSync());
+  final operations = File(p.join(dir, 'operations.md'));
   return [
     ...secretsJsonSchemaProblems(catalogue, schema),
     ...secretsScenarioRuleProblems(catalogue, protocolSections: sections),
+    if (!operations.existsSync())
+      '${p.join(secretsScenarioCatalogueDir, 'operations.md')} is missing'
+    else
+      ...secretsScenarioOperationsProblems(
+        catalogue,
+        operations.readAsStringSync(),
+      ),
   ];
+}
+
+/// The parts of a scenario's update procedure (`updating`), in the order
+/// the setup assistant and `operations.md` show them.
+const List<String> secretsScenarioUpdatingParts = [
+  'newImage',
+  'newService',
+  'newProgram',
+  'survives',
+  'tradeoff',
+];
+
+/// The problems of `operations.md` ([markdown]) against [catalogue]: under
+/// its `## Updating`, every scenario has a `### <its name>` section holding
+/// each part of its `updating` as the catalogue words it (whitespace and
+/// code-span backticks aside).
+List<String> secretsScenarioOperationsProblems(
+  Object? catalogue,
+  String markdown,
+) {
+  if (catalogue is! Map) return const [];
+  final start = RegExp(r'^## Updating$', multiLine: true).firstMatch(markdown);
+  if (start == null) return ['operations.md: no "## Updating" section'];
+  final rest = markdown.substring(start.end);
+  final end = RegExp(r'^## ', multiLine: true).firstMatch(rest);
+  final updating = end == null ? rest : rest.substring(0, end.start);
+  String plain(String text) =>
+      text.replaceAll('`', '').replaceAll(RegExp(r'\s+'), ' ').trim();
+  final problems = <String>[];
+  for (final s in (catalogue['scenarios'] as List? ?? const []).cast<Map>()) {
+    final name = '${s['name']}';
+    final heading = RegExp(
+      '^### ${RegExp.escape(name)}\$',
+      multiLine: true,
+    ).firstMatch(updating);
+    if (heading == null) {
+      problems.add('operations.md: no "### $name" under Updating');
+      continue;
+    }
+    final after = updating.substring(heading.end);
+    final next = RegExp(r'^### ', multiLine: true).firstMatch(after);
+    final section = plain(
+      next == null ? after : after.substring(0, next.start),
+    );
+    final parts = s['updating'] as Map? ?? const {};
+    for (final part in secretsScenarioUpdatingParts) {
+      final text = parts[part];
+      if (text is String && !section.contains(plain(text))) {
+        problems.add(
+          'operations.md: "### $name" does not carry updating.$part as the '
+          'catalogue words it',
+        );
+      }
+    }
+  }
+  return problems;
 }
 
 /// [value] from `package:yaml` as plain maps, lists and scalars.
@@ -199,6 +266,13 @@ const Map<String, String> _alternativeLists = {
   'ownerKey': 'ownerKeys',
 };
 
+/// The update option that approves a new program version at its first
+/// request, by a person.
+const String _byHand = 'programs-manual';
+
+/// The delivery that means a person at the app.
+const String _apps = 'apps';
+
 /// The catalogue's rules beyond its schema. [protocolSections], when
 /// given, are the protocol document's section numbers every scenario's
 /// `specification` must name.
@@ -275,6 +349,31 @@ List<String> secretsScenarioRuleProblems(
           problems.add('scenario $id: updates.$kind names $u, no $kind update');
         }
       }
+    }
+    // The update procedure: complete, and no prompt nobody answers (a new
+    // version approved by hand needs a person at the app).
+    final procedure = s['updating'];
+    if (procedure is! Map) {
+      problems.add('scenario $id: no update procedure (updating)');
+    } else {
+      for (final part in secretsScenarioUpdatingParts) {
+        final text = procedure[part];
+        if (text is! String || text.trim().isEmpty) {
+          problems.add('scenario $id: updating.$part is empty');
+        }
+      }
+    }
+    final delivery = {
+      for (final d in (s['delivery'] as List? ?? const [])) '$d',
+    };
+    final programs = (updates['programs'] as List? ?? const []).map(
+      (v) => '$v',
+    );
+    if (programs.contains(_byHand) && !delivery.contains(_apps)) {
+      problems.add(
+        'scenario $id: updates.programs names $_byHand, a prompt nobody '
+        'answers without $_apps among its delivery',
+      );
     }
     final answers = (s['answers'] as Map? ?? const {});
     for (final MapEntry(:key, :value) in answers.entries) {

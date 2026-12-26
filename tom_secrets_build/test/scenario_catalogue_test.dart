@@ -61,6 +61,9 @@ Map<String, Object?> _scenario(String id, String answer) => {
     'service': ['service'],
     'restart': ['restart'],
   },
+  'updating': {
+    for (final part in secretsScenarioUpdatingParts) part: '$id $part text',
+  },
   'recommendations': ['r'],
   'steps': [
     {'title': 't', 'text': 's'},
@@ -117,6 +120,85 @@ void main() {
           'question q: no scenario answers y',
         ]),
       );
+    });
+
+    test('a missing or empty update procedure is named', () {
+      final c = _catalogue();
+      final scenarios = (c['scenarios']! as List).cast<Map<String, Object?>>();
+      scenarios[0].remove('updating');
+      (scenarios[1]['updating']! as Map)['tradeoff'] = ' ';
+      expect(
+        secretsScenarioRuleProblems(c),
+        containsAll([
+          'scenario one: no update procedure (updating)',
+          'scenario two: updating.tradeoff is empty',
+        ]),
+      );
+    });
+
+    test('approving by hand without the apps (nobody to answer) is named; '
+        'with the apps it is not', () {
+      final c = _catalogue();
+      final options = c['options']! as Map;
+      (options['updates'] as List).add({
+        'id': 'programs-manual',
+        'kind': 'programs',
+        'name': 'm',
+        'summary': 'm',
+      });
+      (options['delivery'] as List).add({
+        'id': 'apps',
+        'name': 'Apps',
+        'summary': 'a',
+      });
+      final scenarios = (c['scenarios']! as List).cast<Map<String, Object?>>();
+      (scenarios[0]['updates']! as Map)['programs'] = ['programs-manual'];
+      (scenarios[1]['updates']! as Map)['programs'] = ['programs-manual'];
+      scenarios[1]['delivery'] = ['apps'];
+      final problems = secretsScenarioRuleProblems(c);
+      expect(
+        problems,
+        contains(
+          'scenario one: updates.programs names programs-manual, a prompt '
+          'nobody answers without apps among its delivery',
+        ),
+      );
+      expect(problems.where((p) => p.startsWith('scenario two')), isEmpty);
+    });
+
+    test('operations.md carries each procedure under the scenario\'s name, '
+        'as the catalogue words it', () {
+      final c = _catalogue();
+      String section(String id) => [
+        '### $id',
+        '',
+        for (final part in secretsScenarioUpdatingParts)
+          // Wrapped and with code spans, as Markdown writes it.
+          '**$part.** `$id` $part\ntext',
+        '',
+      ].join('\n');
+      final complete =
+          '# Operations\n\n## Updating\n\n'
+          '${section('one')}${section('two')}';
+      expect(secretsScenarioOperationsProblems(c, complete), isEmpty);
+      final altered = complete.replaceFirst(
+        '`two` newProgram',
+        '`two` program',
+      );
+      expect(secretsScenarioOperationsProblems(c, altered), [
+        'operations.md: "### two" does not carry updating.newProgram as the '
+            'catalogue words it',
+      ]);
+      expect(
+        secretsScenarioOperationsProblems(
+          c,
+          '# Operations\n\n## Updating\n\n${section('one')}',
+        ),
+        ['operations.md: no "### two" under Updating'],
+      );
+      expect(secretsScenarioOperationsProblems(c, '# Operations\n'), [
+        'operations.md: no "## Updating" section',
+      ]);
     });
 
     test('an unused option and a missing protocol section are named', () {
