@@ -26,6 +26,8 @@ public struct TomSecretsAutofillPasskey: Codable, Equatable, Sendable {
   public let userHandle: String?
   public let userName: String?
   public let privateKeyPem: String
+  /// **[D]** The realm the passkey belongs to (protocol.md 6.15), or nil.
+  public var realm: String? = nil
 
   public init(
     id: String, store: String? = nil, title: String? = nil, rpId: String,

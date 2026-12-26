@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.95
+
+- **[D]** Fills across realms (protocol.md 6.15): the macOS AutoFill
+  snapshot holds the personal and shared logins and passkeys of every
+  unlocked realm, each naming its realm (a further realm's ids prefixed
+  `<realm>:`); the provider's list shows the realm once more than one is
+  there; a realm locked on its own drops its logins. Windows' passkey list
+  names each passkey's realm once more than one realm is unlocked.
+
 ## 0.1.94
 
 - **[D]** The All realms view's header is read in its own words again (its

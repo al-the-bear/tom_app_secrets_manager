@@ -41,6 +41,32 @@ final class TomSecretsAutofillKitTests: XCTestCase {
     XCTAssertEqual(mail.password, "demo-mail-pw")
     XCTAssertEqual(mail.urls.first?.site, "example.com")
     XCTAssertEqual(mail.totp?.digits, 6)
+    XCTAssertEqual(mail.realm, "default")
+  }
+
+  // [D] Every unlocked realm's logins (protocol.md 6.15): each names its
+  // realm, a further realm's id prefixed; the list's line names it once the
+  // snapshot holds more than one realm.
+  func testTheSnapshotNamesEachLoginsRealm() throws {
+    let (key, sealed) = try vector()
+    let snapshot = try TomSecretsAutofillSnapshot.open(sealed, key: key)
+    XCTAssertTrue(snapshot.showsRealms)
+    let work = try XCTUnwrap(snapshot.entries.first { $0.realm == "work" })
+    XCTAssertEqual(work.id, "work:team/~fedcba9876543210fedcba9876543210")
+    XCTAssertEqual(work.password, "work-mail-pw")
+    XCTAssertEqual(
+      tomSecretsWithRealm("work-user · mail.example.com", work.realm, snapshot),
+      "work-user · mail.example.com · work")
+    // Both logins match the site, each from its realm.
+    XCTAssertEqual(
+      tomSecretsMatchingEntries(snapshot.entries, for: [.url("https://mail.example.com/login")])
+        .map(\.realm), ["default", "work"])
+    // One realm: the line as it is.
+    let one = TomSecretsAutofillSnapshot(
+      header: snapshot.header, written: snapshot.written,
+      entries: snapshot.entries.filter { $0.realm == "work" })
+    XCTAssertFalse(one.showsRealms)
+    XCTAssertEqual(tomSecretsWithRealm("x", "work", one), "x")
   }
 
   func testAWrongKeyAChangedHeaderAndAForeignFileAreRefused() throws {

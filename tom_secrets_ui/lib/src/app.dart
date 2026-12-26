@@ -28,6 +28,7 @@ import 'screens/service_choice_screen.dart';
 import 'state/approval_watch.dart';
 import 'state/owner_console.dart';
 import 'state/auto_type.dart';
+import 'state/all_realms.dart';
 import 'state/autofill.dart';
 import 'state/first_run_model.dart';
 import 'state/health.dart';
@@ -135,12 +136,23 @@ class _TomSecretsAppState extends TomState<TomSecretsApp>
       preferences: widget.host.preferences,
     ),
   );
+  // The other unlocked realms' sessions, for the fills across realms
+  // (protocol.md 6.15); only where the host fills from the app.
+  late final TomSecretsAllRealms? _fillRealms =
+      widget.host.autofill == null && widget.host.windowsPasskeys == null
+      ? null
+      : TomSecretsAllRealms(
+          _connection,
+          widget.host.preferences,
+          skip: () => _session.realm,
+        );
   late final TomSecretsAutofill? _autofill = widget.host.autofill == null
       ? null
       : TomSecretsAutofill(
           port: widget.host.autofill!,
           session: _session,
           preferences: widget.host.preferences,
+          otherRealms: _fillRealms,
         );
   late final TomSecretsWindowsPasskeys? _windowsPasskeys =
       widget.host.windowsPasskeys == null
@@ -148,6 +160,7 @@ class _TomSecretsAppState extends TomState<TomSecretsApp>
       : TomSecretsWindowsPasskeys(
           port: widget.host.windowsPasskeys!,
           session: _session,
+          otherRealms: _fillRealms,
         );
   // The host's breach check, else the range API over a client of the app's
   // own (closed with the app).
@@ -243,6 +256,7 @@ class _TomSecretsAppState extends TomState<TomSecretsApp>
     _ownBreachCheck?.close();
     _autofill?.dispose();
     _windowsPasskeys?.dispose();
+    _fillRealms?.dispose();
     _osUnlock.dispose();
     _session.dispose();
     _choice?.dispose();

@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
+- **[D]** Fills across realms (protocol.md 6.15): the host passes each
+  login's and passkey's `realm` on (`tom_secrets_client` 0.4.5); the
+  extension's list shows it as a chip after the title and its filter finds
+  it; a further realm's login fills from its realm.
+
 - The extension speaks English, German, French and Spanish, following the
   browser's language (`_locales/<lang>/messages.json`, `default_locale`
   `en`, the manifest's description, title and shortcut as `__MSG_*__`;

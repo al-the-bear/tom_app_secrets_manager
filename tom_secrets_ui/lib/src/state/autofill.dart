@@ -17,6 +17,12 @@
 ///   (`KPEX_PASSKEY_*`) with its entry, relying party, credential id, user
 ///   handle and name and its private key, which the provider signs with;
 ///   still never served on the client endpoint.
+/// - **[D] Every unlocked realm** (protocol.md 6.15): the logins and
+///   passkeys of the realm worked in and of every other unlocked realm
+///   ([TomSecretsAllRealms]), each naming its `realm`, a further realm's ids
+///   prefixed `<realm>:` as the service names its entries; the provider's
+///   list shows the realm when the snapshot holds more than one. A realm
+///   locked on its own drops its logins at the next write.
 /// - **[C] Passkeys registered in the provider:** the extension cannot
 ///   write a vault, so it keeps each new passkey in the pending file of the
 ///   App Group (sealed under the lasting pending key of the shared keychain
@@ -55,7 +61,9 @@ import 'package:tom_secrets_client/admin.dart' show tomSecretsRandomBytes;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../ports/desktop_ports.dart';
+import 'all_realms.dart';
 import 'passkey_vault.dart';
+import 'service_connection.dart';
 import 'session_state.dart';
 import 'text_ref.dart';
 
@@ -261,26 +269,63 @@ abstract final class TomSecretsAutofillSnapshot {
 }
 
 /// The snapshot document of the login entries of [stores] that are not
-/// system vaults ([isSystem]), written at [written].
+/// system vaults ([isSystem]), written at [written]; [realm] names the
+/// realm they belong to on every entry and passkey ([idPrefix] before their
+/// ids: `<realm>:` for a further realm, as the service names them).
 Map<String, Object?> tomSecretsAutofillDocument(
   Iterable<TomSecretsStore> stores, {
   required bool Function(String store) isSystem,
+  required DateTime written,
+  String? realm,
+  String idPrefix = '',
+}) => tomSecretsAutofillRealmsDocument([
+  (stores: stores, isSystem: isSystem, realm: realm, idPrefix: idPrefix),
+], written: written);
+
+/// **[D]** One realm's part of the snapshot: its [stores], which of them
+/// are system vaults ([isSystem]), its name ([realm]) and the prefix of its
+/// ids ([idPrefix]).
+typedef TomSecretsAutofillRealm = ({
+  Iterable<TomSecretsStore> stores,
+  bool Function(String store) isSystem,
+  String? realm,
+  String idPrefix,
+});
+
+/// **[D]** The snapshot document of the login entries and passkeys of every
+/// realm of [realms] (protocol.md 6.15), each naming its realm, written at
+/// [written].
+Map<String, Object?> tomSecretsAutofillRealmsDocument(
+  List<TomSecretsAutofillRealm> realms, {
   required DateTime written,
 }) => {
   'formatVersion': TomSecretsAutofillSnapshot.formatVersion,
   'written': written.toUtc().toIso8601String(),
   'entries': [
-    for (final store in stores)
-      if (!isSystem(store.name))
-        for (final indexed in store.entries) ?tomSecretsAutofillEntry(indexed),
+    for (final r in realms)
+      for (final store in r.stores)
+        if (!r.isSystem(store.name))
+          for (final indexed in store.entries)
+            if (tomSecretsAutofillEntry(indexed) case final e?)
+              _inRealm(e, r.realm, r.idPrefix),
   ],
   'passkeys': [
-    for (final store in stores)
-      if (!isSystem(store.name))
-        for (final indexed in store.entries)
-          ?tomSecretsAutofillPasskey(indexed),
+    for (final r in realms)
+      for (final store in r.stores)
+        if (!r.isSystem(store.name))
+          for (final indexed in store.entries)
+            if (tomSecretsAutofillPasskey(indexed) case final p?)
+              _inRealm(p, r.realm, r.idPrefix),
   ],
 };
+
+Map<String, Object?> _inRealm(
+  Map<String, Object?> item,
+  String? realm,
+  String idPrefix,
+) => realm == null && idPrefix.isEmpty
+    ? item
+    : {...item, 'id': '$idPrefix${item['id']}', 'realm': ?realm};
 
 /// **[C]** The passkey of an entry for the snapshot, or null (none, an
 /// overlay).
@@ -420,13 +465,15 @@ class TomSecretsAutofill extends ChangeNotifier {
     required this.port,
     required this.session,
     required this.preferences,
+    this.otherRealms,
     DateTime Function()? now,
     Uint8List Function(int length)? randomBytes,
   }) : _now = now ?? DateTime.now,
        _random = randomBytes ?? tomSecretsRandomBytes {
     session.addListener(_onSession);
+    otherRealms?.addListener(_onSession);
     // Started locked: whatever an earlier run left goes (it quit unlocked).
-    if (session.vaults.isEmpty) unawaited(_enqueue(_removeWhileLocked));
+    if (!_anyUnlocked) unawaited(_enqueue(_removeWhileLocked));
   }
 
   /// The host's AutoFill.
@@ -437,6 +484,11 @@ class TomSecretsAutofill extends ChangeNotifier {
 
   /// Where the switches are kept.
   final TomSecretsPreferences preferences;
+
+  /// **[D]** The sessions of the other unlocked realms (without [session]'s
+  /// realm), whose logins the snapshot holds too; null for [session]'s
+  /// alone.
+  final TomSecretsAllRealms? otherRealms;
 
   final DateTime Function() _now;
   final Uint8List Function(int length) _random;
@@ -530,8 +582,22 @@ class TomSecretsAutofill extends ChangeNotifier {
   /// Opens System Settings at the AutoFill providers.
   Future<void> openSettings() => port.openSettings();
 
+  /// Whether any realm's vaults are open.
+  bool get _anyUnlocked =>
+      tomSecretsUnlockedRealms(session, otherRealms).isNotEmpty;
+
+  /// Whether the service holds no realm open (every realm locked, or the
+  /// service gone): a realm being switched to or opened leaves the
+  /// snapshot in place until its vaults are read.
+  bool get _serviceLocked {
+    final c = session.connection;
+    return c.phase != TomSecretsConnectionPhase.attached ||
+        (c.locked && c.realms.every((r) => r.locked));
+  }
+
   void _onSession() {
-    if (session.vaults.isEmpty) {
+    if (!_anyUnlocked) {
+      if (!_serviceLocked) return;
       // Locked (from unlocked): the snapshot, its key and the identities
       // go; AutoFill needs the next unlock (decision (a) of tsm_vuln4).
       _device = null;
@@ -583,7 +649,7 @@ class TomSecretsAutofill extends ChangeNotifier {
     _state = await port.state();
     _notify();
     if (!enabled || !_state.available || !_state.providerEnabled) return;
-    if (session.vaults.isEmpty) return;
+    if (!_anyUnlocked) return;
     if (await _thisDeviceRemoved()) {
       // A removed device keeps no logins for AutoFill.
       if (_identities == null || _identities!.isNotEmpty || _key != null) {
@@ -616,11 +682,15 @@ class TomSecretsAutofill extends ChangeNotifier {
     }
     _waiting = waiting;
     final now = _now();
-    final document = tomSecretsAutofillDocument(
-      session.resolution.stores,
-      isSystem: (s) => session.kindOf(s) == TomSecretsVaultKind.system,
-      written: now,
-    );
+    final document = tomSecretsAutofillRealmsDocument([
+      for (final r in tomSecretsUnlockedRealms(session, otherRealms))
+        (
+          stores: r.session.resolution.stores,
+          isSystem: (s) => r.session.kindOf(s) == TomSecretsVaultKind.system,
+          realm: r.realm,
+          idPrefix: r.idPrefix,
+        ),
+    ], written: now);
     final content = jsonEncode([document['entries'], document['passkeys']]);
     if (_key == null) {
       _key = _random(32);
@@ -676,8 +746,34 @@ class TomSecretsAutofill extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     session.removeListener(_onSession);
+    otherRealms?.removeListener(_onSession);
     super.dispose();
   }
+}
+
+/// **[D]** The realms whose vaults are open, [session]'s first, then each
+/// other unlocked realm of [others] (protocol.md 6.15): its name and the
+/// prefix of its entry ids (`<realm>:` for a further realm, none for the
+/// device's default realm, as the service names them).
+List<({String realm, String idPrefix, TomSecretsSession session})>
+tomSecretsUnlockedRealms(
+  TomSecretsSession session,
+  TomSecretsAllRealms? others,
+) {
+  final home = session.connection.defaultRealmName;
+  String prefix(String realm) => realm == home ? '' : '$realm:';
+  return [
+    if (session.vaults.isNotEmpty)
+      (
+        realm: session.realm,
+        idPrefix: prefix(session.realm),
+        session: session,
+      ),
+    if (others != null)
+      for (final MapEntry(key: realm, value: s) in others.sessions.entries)
+        if (realm != session.realm && s.vaults.isNotEmpty)
+          (realm: realm, idPrefix: prefix(realm), session: s),
+  ];
 }
 
 /// **[C]** The pending file of the passkeys the macOS AutoFill provider

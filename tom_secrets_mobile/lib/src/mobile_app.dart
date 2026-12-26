@@ -19,7 +19,7 @@ import 'package:tom_core_kernel/tom_core_kernel.dart'
 import 'package:tom_core_storage/settings.dart'
     show TomGatedSecretStore, TomSecretStore;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
-    show TomSecretsBreachCheck, tomSecretsPairingAddresses;
+    show TomSecretsBreachCheck, TomSecretsStore, tomSecretsPairingAddresses;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
@@ -239,15 +239,16 @@ class _MobileAppState extends TomState<TomSecretsMobileApp> {
     final platform = widget.autofill;
     if (platform == null) return;
     final responder = TomSecretsAutofillResponder(
-      stores: () => engine.autofillStores,
+      stores: () => _fillStores(engine),
       links: _links,
     );
     final passkeys = TomSecretsPasskeyAnswerer(links: _links);
     // The provider lists passkeys without unlocking: their identities
     // follow every unlock and change.
     _identities?.cancel();
-    _identities = engine.events.listen((_) {
-      final stores = engine.autofillStores;
+    // [D] Every realm's unlock, lock and change (protocol.md 6.15).
+    _identities = (_realms?.events ?? engine.events).listen((_) {
+      final stores = _fillStores(engine);
       if (stores != null) {
         unawaited(
           platform.setPasskeyIdentities(tomSecretsPasskeyIdentities(stores)),
@@ -260,7 +261,7 @@ class _MobileAppState extends TomState<TomSecretsMobileApp> {
           TomSecretsPasskeyRequest.fromMap(
             arguments as Map<Object?, Object?>? ?? const {},
           ),
-          engine.autofillStores,
+          _fillStores(engine),
           (passkey) => engine.keepPasskey(
             passkey,
             choose: (vaults) async {
@@ -291,6 +292,25 @@ class _MobileAppState extends TomState<TomSecretsMobileApp> {
         if (p != null) _deliverProposal(engine, p);
       }),
     );
+  }
+
+  /// **[D]** The open stores of every unlocked realm (protocol.md 6.15),
+  /// the phone's own realm first; null while every realm is locked. A new
+  /// passkey is kept in the phone's own realm.
+  Iterable<TomSecretsStore>? _fillStores(TomSecretsMobileEngine engine) {
+    final open = [
+      if (engine.autofillStores case final stores?)
+        (
+          realm: TomSecretsMobileRealms.defaultRealm,
+          isDefault: true,
+          stores: stores,
+        ),
+      for (final MapEntry(key: name, value: e)
+          in (_realms?.realms ?? const {}).entries)
+        if (e.autofillStores case final stores?)
+          (realm: name, isDefault: false, stores: stores),
+    ];
+    return open.isEmpty ? null : TomSecretsFillStores(open);
   }
 
   /// A login the service saw submitted, handed to the Proposals screen once

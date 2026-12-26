@@ -153,6 +153,12 @@ password fields.
 The list shows each login of the site: its title, the user name, and the
 address it matched. Once there are more than five, a filter narrows it.
 
+**Realms.** The logins come from every unlocked realm of the device (your
+own, your team's, a client's); a login of a further realm shows its realm
+as a chip after its title, and the filter finds it by its realm too. It is
+filled from its realm. A locked realm's logins are not listed, and the
+approval the app asks for belongs to the realm of the login.
+
 ![The toolbar button's popup](images/popup-logins-light.png)
 
 The popup fills the tab's top frame; a form inside a frame is filled from
@@ -249,7 +255,8 @@ the app's Password AutoFill instead.
 1. On the site, choose its passkey sign-in.
 2. When your vaults hold a passkey for the site, the extension's list
    opens at the top right of the page: "Sign in to … with a passkey".
-3. Pick the passkey. The service signs, and the site signs you in.
+3. Pick the passkey (a further realm's with its realm's chip). The service
+   signs in its realm, and the site signs you in.
 
 ![Signing in with a passkey](images/passkey-list-light.png)
 
@@ -257,7 +264,7 @@ The first time, the app asks you to approve the browser for the site's
 passkeys ("The browser extension asks for passkeys").
 
 **To create a passkey:** start it on the site; the app asks "Save a passkey
-for …?". "Save in Tom Secrets Manager" keeps it in the login of that site
+for …?" (it is kept in the device's default realm). "Save in Tom Secrets Manager" keeps it in the login of that site
 and user (or a new login), and every device has it from there. "Not now"
 lets the browser offer its own.
 

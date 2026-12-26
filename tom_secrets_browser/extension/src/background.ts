@@ -665,6 +665,7 @@ export class Background {
           userName: c.userName,
           matchedUrl: rpId,
           hasTotp: false,
+          realm: c.realm,
         })),
       },
       expires: this.now() + listLifetimeMs,

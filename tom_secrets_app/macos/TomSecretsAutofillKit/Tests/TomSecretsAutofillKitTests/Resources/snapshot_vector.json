@@ -1,6 +1,6 @@
 {
   "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
-  "sealed": "VFNNLUFVVE9GSUxMAAAATXsiZm9ybWF0VmVyc2lvbiI6MSwia2V5SWQiOiJkZW1vLWtleS0xIiwid3JpdHRlbiI6IjIwMjYtMTEtMTlUMDk6MzA6MDAuMDAwWiJ9oKGio6SlpqeoqaqrnToaQjemY8s0APWgbhWu/EqddTLlxSsY6GtIpEWJRzHgQGrOng9iBAusPfI6SrnJdzV2eFKKOFJjO2Uq1hngw5aG3hQSzIDCzsCLfe6j48T9OpmX8fSvTdZMX/jS/ijyv7UZmDebuaym4mcy5uyITgZ8Q92qWulZDfX80NE0n2/pM8QWpy7lNQ17s+p7JrP6qqzeDsyem+GY74fXy6JZROttbNTESGw08mtYURi9xIVVHN/8ZwvBE+/jH1Vx8mh1GBQ+vAy0mdfROS+iKE1cl37LkZpTEPqCtrp6kC+q+F1KOUZVyR7jEO/RIzYuJSUHatCyU+x8E+gGgsEFAlpGsDsduuSHqc+FRJl17RNPHKAaPSg41Mm3CMJFe7uL3KpI4ykr0kxnU66KAGwA0d/nKrA15HckCqzEG85Pgbf+3Hew/Cnymw1UeuO0Dif0a7mFBp6qM+IhQ4B6Je/oG1+nPyRngGr0fHwRgI9HyUHtaan4oUoU/HB4kZVKJ3PpqIeoF+mNGJEr8WoMK4ZSHYGKu3qVdfe1Gb9IGsKEqQAGHVHuNSglbI3Q2Ws4EtyyItUXfAWNtZrj1eQq0HvDIKI/UQ==",
+  "sealed": "VFNNLUFVVE9GSUxMAAAATXsiZm9ybWF0VmVyc2lvbiI6MSwia2V5SWQiOiJkZW1vLWtleS0xIiwid3JpdHRlbiI6IjIwMjYtMTEtMTlUMDk6MzA6MDAuMDAwWiJ9oKGio6SlpqeoqaqrnToaQjemY8s0APWgbhWu/EqddTLlxSsY6GtIpEWJRzHgQGrOng9iBAusPfI6SrnJdzV2eFKKOFJjO2Uq1hngw5aG3hQSzIDCzsCLfe6j48T9OpmX8fSvTdZMX/jS/ijyv7UZmDebuaym4mcy5uyITgZ8Q92qWulZDfX80NE0n2/pM8QWpy7lNQ17s+p7JrP6qqzeDsyem+GY74fXy6JZROttbNTESGw08mtYURi9xIVVHN/8ZwvBE+/jH1Vx8mh1GBQ+vAy0mdfROS+iKE1cl37LkZpTEPqCtrp6kC+q+F1KOUZVyR7jEO/RIzYuJSUHatCyU+x8E+gGgsEFAlpGsDsduuSHqc+FRJl17RNPHKAaPSg41Mm3CMJFe7uL3KpI4ykr0kxnU66KAGwA0d/nKrA15HckCqzEG85Pgbf+3Hew/Cnymw1UeuO0Dif0a7mFBp6qM+IhQ4B6Je/oG1+nPyRngGr0fHwRgI9HyUHtaan4oUoU/HB4kZVKJ3PpqIeoF+mNGJEr8WoMK4ZSHYGKu3qVdfe1Gb9IGsKEqQAGHVHuNSglbI3Q2Ws4Etyyc6oYaNqi7FWH9RSGIeTOkAYG2HjVlIWY+K/Gq/msJ9NEZ7qk8JclVnDjFU2k3BbxaIzCZMm5Mv5hceLsBUdxjkdNCDfthppdu65/jTVxwsL9ZWkgWvfgEiB2adkUxr3Nw7Rhf8X36uT6S64x2gzH6MyEIQ8VgpeviN02UOrwOLFi6rdN/IHhDt8LdYURPzdRsdOaYdbe+upA3bi7MoJuSKlvYslpa1FAjtSf8X79/iFlDWAZvp+8TheNI82VfJarwBbQc30igejpPxKXEyJoIY9MbSLiwmM5HrE/Ztce6vBuTa4exSbuCEyq1pK1IFxFkS2zBLXnXAoFL060+lkuLLl2G0Jdz029mrgEk+OqConBksWvqb+DH+p1tvhYxRzuaX3QELbY1WaWu0PufiNc91fgHFDRD2BHxNJPmhOiTgTxD0PNbbfQcLWPxfw9bBA=",
   "document": {
     "formatVersion": 1,
     "written": "2026-11-19T09:30:00.000Z",
@@ -26,7 +26,26 @@
           "digits": 6,
           "period": 30,
           "algorithm": "SHA1"
-        }
+        },
+        "realm": "default"
+      },
+      {
+        "id": "work:team/~fedcba9876543210fedcba9876543210",
+        "store": "team",
+        "title": "Work mail",
+        "userName": "work-user",
+        "password": "work-mail-pw",
+        "rule": "domain",
+        "urls": [
+          {
+            "url": "https://mail.example.com/login",
+            "scheme": "https",
+            "host": "mail.example.com",
+            "path": "/login",
+            "site": "example.com"
+          }
+        ],
+        "realm": "work"
       }
     ]
   },

@@ -544,6 +544,11 @@ Android shows the app by its short name, "Tom Secrets".
 
 ![The Autofill service's own unlock](images/autofill-unlock-light.png)
 
+With the app open and more than one realm unlocked, the logins of every
+unlocked realm are offered, each with its realm after its name
+(`Mail (alice) · work`); a realm you lock drops out. The app's own unlock
+(the app closed) opens the phone's own realm.
+
 Only logins of your personal and shared vaults are offered, never a system
 vault's. In a browser, a site's login is offered only in a browser Google
 lists for password managers (Chrome, Firefox, Edge, ...), and only for the
@@ -589,6 +594,10 @@ the passkey for *site*" with the vaults: choose one and Save ("Not now"
 creates no passkey). With one such vault it goes there unasked. It is saved
 to GitHub at once, so every device has it. Settings › "New passkeys"
 says this rule.
+
+With more than one realm unlocked, the passkeys of every unlocked realm
+are listed, each with its realm after its name; a new passkey is kept in
+the phone's own realm.
 
 Only passkeys of your personal and shared vaults are used, never a system
 vault's. An app may use a site's passkeys only when the site names that

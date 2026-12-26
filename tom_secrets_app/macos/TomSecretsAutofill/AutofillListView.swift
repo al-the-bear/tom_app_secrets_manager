@@ -128,7 +128,8 @@ struct TomSecretsAutofillListView: View {
             } label: {
               VStack(alignment: .leading) {
                 Text(passkey.userName ?? passkey.title ?? passkey.rpId).fontWeight(.semibold)
-                Text(passkey.rpId).font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: tomSecretsWithRealm(passkey.rpId, passkey.realm, model.snapshot))
+                  .font(.caption).foregroundStyle(.secondary)
               }
             }
             .buttonStyle(.plain)
@@ -149,7 +150,8 @@ struct TomSecretsAutofillListView: View {
           } label: {
             VStack(alignment: .leading) {
               Text(entry.title.isEmpty ? entry.site : entry.title).fontWeight(.semibold)
-              Text(verbatim: "\(entry.userName) · \(entry.site)").font(.caption).foregroundStyle(.secondary)
+              Text(verbatim: tomSecretsWithRealm("\(entry.userName) · \(entry.site)", entry.realm, snapshot))
+                .font(.caption).foregroundStyle(.secondary)
             }
           }
           .buttonStyle(.plain)

@@ -2,6 +2,15 @@
 
 ## 0.1.0
 
+- **[D]** Fills across realms (protocol.md 6.15): `TomSecretsAllRealms`
+  moved into the state (`skip` leaves the realm worked in out);
+  `TomSecretsAutofill` and `TomSecretsWindowsPasskeys` take `otherRealms`;
+  the snapshot (`tomSecretsAutofillRealmsDocument`) names each login's and
+  passkey's `realm`, a further realm's ids prefixed `<realm>:`
+  (`tomSecretsUnlockedRealms`); a realm locked alone drops its logins, the
+  snapshot removed only when the service holds no realm open; Windows'
+  titles name the realm once more than one is unlocked.
+
 - **[D]** Realms on a handheld: `TomSecretsRealmButton` and
   `tomSecretsShowRealmSheet` (the realms with their lock state, All realms,
   Add a realm), Add a realm by pairing only and a realm's menu without

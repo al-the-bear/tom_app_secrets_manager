@@ -158,11 +158,11 @@ export function renderList(root: HTMLElement, answer: ListAnswer, actions: ViewA
   show('');
 }
 
-/** Whether [c] matches the filter [query] (title, user name, URL). */
+/** Whether [c] matches the filter [query] (title, user name, URL, realm). */
 export function matchesFilter(c: Candidate, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  return [c.title, c.userName, c.matchedUrl].some((t) => t.toLowerCase().includes(q));
+  return [c.title, c.userName, c.matchedUrl, c.realm ?? ''].some((t) => t.toLowerCase().includes(q));
 }
 
 function candidateItem(doc: Document, c: Candidate, actions: ViewActions): HTMLLIElement {
@@ -171,6 +171,8 @@ function candidateItem(doc: Document, c: Candidate, actions: ViewActions): HTMLL
   const fill = button(doc, '', `tsm-fill-${c.entryId}`, () => actions.fill(c.entryId));
   fill.className = 'fill';
   fill.append(el(doc, 'span', { text: c.title || c.matchedUrl, className: 'title' }));
+  // The login's realm, after its title (protocol.md 6.15).
+  if (c.realm) fill.append(el(doc, 'span', { text: c.realm, className: 'realm' }));
   fill.append(el(doc, 'span', { text: c.userName, className: 'user' }));
   item.append(fill);
   if (c.hasTotp) {

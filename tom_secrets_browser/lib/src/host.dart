@@ -8,7 +8,7 @@
 /// | Request | Host → service | Answer |
 /// | --- | --- | --- |
 /// | `status` | `hello`, then `match` of a reserved name without waiting | `state`: `running`, `locked` or `not_running` |
-/// | `match {url, frameUrl?, wait?}` | `match` (`wait: false` answers `locked` at once; by default it waits for an unlock) | `candidates [{entryId, title, userName, matchedUrl, hasTotp}]`, no value |
+/// | `match {url, frameUrl?, wait?}` | `match` (`wait: false` answers `locked` at once; by default it waits for an unlock) | `candidates [{entryId, title, userName, matchedUrl, hasTotp, realm?}]` (every unlocked realm's, each naming its realm), no value |
 /// | `fill {entryId, url, frameUrl?, totp?}` | `match` (the entry must be a candidate of the page), then `getMany` of `UserName`, `Password` and `totp` | `userName`, `password`, `totp?` |
 /// | `check {url, frameUrl?, userName?, password}` | `match` without waiting, then `getMany` of the `Password` of the page's logins of that user | `state`: `new`, `changed` (with `entryId`, `userName`), `known` or `unknown`; never a value |
 /// | `propose {url, title?, userName, password}` | `propose` | `accepted`, `known` |
@@ -266,6 +266,9 @@ final class TomSecretsBrowserHost {
             'userName': c.userName,
             'matchedUrl': c.matchedUrl,
             'hasTotp': c.hasTotp,
+            // [D] Its realm, on a device with further realms (protocol.md
+            // 6.15): the list shows it.
+            'realm': ?c.realm,
           },
       ],
     };
@@ -406,6 +409,7 @@ final class TomSecretsBrowserHost {
             'title': c.title,
             'userName': c.userName,
             'credentialId': c.credentialId,
+            'realm': ?c.realm,
           },
       ],
     };

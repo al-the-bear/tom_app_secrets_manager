@@ -136,6 +136,26 @@ void main() {
             'period': 30,
             'algorithm': 'SHA1',
           },
+          'realm': 'default',
+        },
+        // [D] A further realm's login: its id prefixed, its realm named.
+        {
+          'id': 'work:team/~fedcba9876543210fedcba9876543210',
+          'store': 'team',
+          'title': 'Work mail',
+          'userName': 'work-user',
+          'password': 'work-mail-pw',
+          'rule': 'domain',
+          'urls': [
+            {
+              'url': 'https://mail.example.com/login',
+              'scheme': 'https',
+              'host': 'mail.example.com',
+              'path': '/login',
+              'site': 'example.com',
+            },
+          ],
+          'realm': 'work',
         },
       ],
     };

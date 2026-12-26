@@ -12,6 +12,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -212,6 +213,87 @@ void main() {
         ),
         isEmpty,
       );
+    });
+
+    // [D] Every unlocked realm (protocol.md 6.15): each dataset names its
+    // realm once more than one realm is unlocked, a further realm's ids are
+    // prefixed, a system vault of any realm is never offered.
+    test('across realms: the datasets name their realm, a further realm\'s '
+        'ids prefixed; one realm unlabelled; never a system vault', () async {
+      final demo = DemoVaults(FakeGitHubServer());
+      final work = DemoVaults.vault('team', demo.teamCredentials, const {});
+      _login(work, 'Work mail', {
+        'URL': 'https://mail.example.com',
+      }, password: 'work-mail-pw');
+      final key = await tomSecretsCreatePasskey(
+        rpId: 'mail.example.com',
+        userHandle: Uint8List.fromList(const [1, 2, 3]),
+        userName: 'work-user',
+      );
+      // The passkey in a vault of its own (its entry is a login of the site).
+      final keys = DemoVaults.vault('keys', demo.teamCredentials, const {});
+      tomSecretsKeepPasskey(keys, key.passkey);
+      final workFleet = DemoVaults.vault(
+        'fleet',
+        demo.systemCredentials,
+        const {},
+        kind: TomSecretsVaultKind.system,
+      );
+      _login(workFleet, 'Work fleet', {
+        'URL': 'https://mail.example.com',
+      }, password: 'work-fleet-pw');
+      const request = TomSecretsAutofillRequest(
+        packageName: 'com.android.chrome',
+        webDomain: 'mail.example.com',
+        browser: true,
+      );
+      final both = TomSecretsFillStores([
+        (realm: 'default', isDefault: true, stores: stores),
+        (
+          realm: 'work',
+          isDefault: false,
+          stores: [
+            TomSecretsStore.fromFile(work, name: 'team'),
+            TomSecretsStore.fromFile(workFleet, name: 'fleet'),
+            TomSecretsStore.fromFile(keys, name: 'keys'),
+          ],
+        ),
+      ]);
+      final logins = [
+        for (final l in tomSecretsAutofillLogins(both, request))
+          if (!l.entryId.startsWith('work:keys/')) l,
+      ];
+      expect(
+        {for (final l in logins) l.title: l.label},
+        {
+          'Mail': 'Mail (demo-user) · default',
+          'Work mail': 'Work mail (demo-user) · work',
+        },
+      );
+      final workMail = logins.singleWhere((l) => l.title == 'Work mail');
+      expect(workMail.entryId, startsWith('work:team/~'));
+      expect(workMail.password, 'work-mail-pw');
+      expect(workMail.toMap()['label'], 'Work mail (demo-user) · work');
+      expect(
+        logins.singleWhere((l) => l.title == 'Mail').entryId,
+        startsWith('team/~'),
+      );
+      // The passkey's identity: its title names the realm, its id prefixed.
+      final identity = tomSecretsPasskeyIdentities(both).single;
+      expect(identity['title'], endsWith(' · work'));
+      expect(identity['entryId'], startsWith('work:keys/~'));
+
+      // One realm unlocked: no label, ids as they are.
+      final one = TomSecretsFillStores([
+        (
+          realm: 'work',
+          isDefault: false,
+          stores: [TomSecretsStore.fromFile(work, name: 'team')],
+        ),
+      ]);
+      final alone = tomSecretsAutofillLogins(one, request).single;
+      expect(alone.label, 'Work mail (demo-user)');
+      expect(alone.entryId, startsWith('work:team/~'));
     });
 
     test('a web domain from an app that is no allow-listed browser does not '
@@ -612,9 +694,8 @@ void main() {
         expect(none.cancelled, 0);
         await installPolicy({'mobile.autofill.message.closeButton': 'none'});
         var ran = false;
-        inPackage(
-          TomSecretsActions.new,
-        ).trigger('autofill.message.closeButton', () => ran = true)();
+        inPackage(TomSecretsActions.new)
+            .trigger('autofill.message.closeButton', () => ran = true)();
         expect(ran, isFalse);
       });
     });

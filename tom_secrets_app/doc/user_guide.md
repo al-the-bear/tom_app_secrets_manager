@@ -782,6 +782,15 @@ Every approval prompt, device change and notification of a further realm
 names it; Clients shows the waiting prompts of every realm, each with its
 realm, and the grants, audit and alerts of the realm worked in.
 
+**Fills from every realm.** The browser extension, Password AutoFill on
+macOS and Windows' passkey dialog offer the logins and passkeys of every
+unlocked realm, whichever realm you work in: each names its realm once more
+than one realm is unlocked (a chip after the title in the browser, after
+the site in the AutoFill list, after the title in Windows' list). A system
+vault of any realm never fills. Locking a realm on its own takes its logins
+out at once; a browser's grant and its prompt belong to the realm of the
+login it asks for.
+
 ### Pairing into a realm and leaving one
 
 The Pairing screen gives from the realm worked in: the other device gets
@@ -3404,7 +3413,10 @@ Secrets Manager": Touch ID (or your login password) opens the list of the
 site's logins with a search over all of them; the one picked is filled. On
 macOS 15 one-time codes are offered too. A copy older than a day is shown
 with its age; open the app to bring it up to date. After a new fingerprint
-is added, AutoFill asks you to open the app once. "Fill passwords with Tom
+is added, AutoFill asks you to open the app once. The copy holds the
+logins of every unlocked realm; with more than one, the list names each
+login's realm after its site, and a realm you lock alone drops out of it
+([Realms](#realms)). "Fill passwords with Tom
 Secrets Manager" off deletes the copy and its key from this Mac.
 "QuickType suggestions" (on by default) lets the keyboard suggest the
 login of the site: macOS is told the site and the user name, never a
@@ -3460,8 +3472,9 @@ Advanced options.", then "Added to Windows and turned on":
   options; the section says whether it is on. "Remove from Windows" takes
   it out again.
 - **What Windows knows.** After every unlock and change the app tells
-  Windows the passkeys' names (site, user name, entry title), never a key.
-  The section says how many Windows lists.
+  Windows the passkeys' names (site, user name, entry title), never a key,
+  of every unlocked realm: with more than one, each title ends with its
+  realm (`Mail · work`). The section says how many Windows lists.
 - **Signing in.** Windows' dialog lists the site's passkeys; pick yours.
   The first time, the app asks "Windows asks for passkeys"; "Always" means
   it does not ask again, and later sign-ins show only Windows' dialog.

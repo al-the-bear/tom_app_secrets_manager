@@ -191,18 +191,24 @@ final class TomSecretsHeldPasskey {
   };
 }
 
-/// The passkeys of [stores]' personal and shared vaults.
+/// The passkeys of [stores]' personal and shared vaults; **[D]** of every
+/// unlocked realm's ([TomSecretsFillStores]): a further realm's ids
+/// prefixed `<realm>:`, each title naming its realm once more than one realm
+/// is unlocked (Credential Manager's display name).
 List<TomSecretsHeldPasskey> tomSecretsHeldPasskeys(
   Iterable<TomSecretsStore> stores,
 ) => [
   for (final s in stores)
     if (s.metadata.kind != TomSecretsVaultKind.system)
       for (final p in tomSecretsPasskeysIn(s.file))
-        TomSecretsHeldPasskey(
-          entryId: '${s.name}/~${tomSecretsUuidHex(p.entry.uuid)}',
-          title: p.entry.label ?? p.passkey.relyingParty,
-          passkey: p.passkey,
-        ),
+        if (tomSecretsFillRealmOf(stores, s) case (:final realm, :final prefix))
+          TomSecretsHeldPasskey(
+            entryId: '$prefix${s.name}/~${tomSecretsUuidHex(p.entry.uuid)}',
+            title: realm == null
+                ? p.entry.label ?? p.passkey.relyingParty
+                : '${p.entry.label ?? p.passkey.relyingParty} · $realm',
+            passkey: p.passkey,
+          ),
 ];
 
 /// The identities the service lists from (relying party, user name,
@@ -504,9 +510,7 @@ abstract interface class TomSecretsPasskeyUnlockPlatform {
 final class TomSecretsChannelPasskeyUnlock
     implements TomSecretsPasskeyUnlockPlatform {
   const TomSecretsChannelPasskeyUnlock({
-    this._channel = const MethodChannel(
-      tomSecretsPasskeyUnlockChannelName,
-    ),
+    this._channel = const MethodChannel(tomSecretsPasskeyUnlockChannelName),
   });
 
   final MethodChannel _channel;

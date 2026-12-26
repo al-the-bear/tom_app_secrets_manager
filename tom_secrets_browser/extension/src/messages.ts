@@ -14,6 +14,9 @@ export interface Candidate {
   userName: string;
   matchedUrl: string;
   hasTotp: boolean;
+  /** The login's realm on a device with further realms (protocol.md 6.15):
+   *  shown after the title; absent with one realm. */
+  realm?: string;
 }
 
 /** A refusal the host or the service answered. */

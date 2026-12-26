@@ -2,6 +2,12 @@
 
 ## 0.1.0
 
+- **[D]** Fills across realms (protocol.md 6.15): the Android Autofill
+  service and the credential provider answer from every unlocked realm
+  (`TomSecretsFillStores`); each dataset and passkey names its realm once
+  more than one realm is unlocked, a further realm's ids prefixed
+  `<realm>:`; a new passkey is kept in the phone's own realm.
+
 - **[D]** Realms on the phone (protocol.md 6.15): `TomSecretsMobileRealms`
   routes the app's requests to an engine per realm (the default realm the
   phone's own; further realms added by pairing, `realm.pair`, under their

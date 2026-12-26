@@ -116,6 +116,12 @@ public struct TomSecretsAutofillSnapshot: Equatable, Sendable {
       passkeys: document.passkeys ?? [])
   }
 
+  /// **[D]** Whether the list names each login's and passkey's realm: the
+  /// snapshot holds more than one realm.
+  public var showsRealms: Bool {
+    Set(entries.compactMap(\.realm) + passkeys.compactMap(\.realm)).count > 1
+  }
+
   /// Whether it is older than a day (the provider says how old then).
   public func isStale(now: Date = Date()) -> Bool {
     now.timeIntervalSince(written) > 24 * 60 * 60
@@ -172,7 +178,20 @@ public struct TomSecretsAutofillEntry: Codable, Equatable, Sendable, Identifiabl
   public let urls: [Url]
   public let totp: Totp?
   public let modified: String?
+  /// **[D]** The realm the login belongs to (protocol.md 6.15); nil in a
+  /// snapshot of an app before realms. A further realm's id is
+  /// `<realm>:<store>/~<32 hex>`.
+  public var realm: String? = nil
 
   /// The site shown in the list: the first URL's host.
   public var site: String { urls.first?.host ?? "" }
+}
+
+/// **[D]** A list's second line with the realm after it (`demo · mail.example.com
+/// · work`) when [snapshot] holds more than one realm, else as it is.
+public func tomSecretsWithRealm(
+  _ line: String, _ realm: String?, _ snapshot: TomSecretsAutofillSnapshot?
+) -> String {
+  guard let realm, snapshot?.showsRealms == true else { return line }
+  return "\(line) · \(realm)"
 }

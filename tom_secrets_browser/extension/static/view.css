@@ -129,6 +129,14 @@ button.fill:focus {
 .user {
   color: var(--tsm-muted);
 }
+.realm {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--tsm-muted);
+  border-radius: 6px;
+  font-size: 0.8em;
+  color: var(--tsm-muted);
+}
 .error {
   color: var(--tsm-error);
 }

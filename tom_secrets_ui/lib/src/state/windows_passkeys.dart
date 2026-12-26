@@ -25,6 +25,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
+import 'all_realms.dart';
+import 'autofill.dart' show tomSecretsUnlockedRealms;
 import 'session_state.dart';
 
 /// Where the plugin stands in Windows.
@@ -96,11 +98,14 @@ final class TomSecretsWindowsPasskeyName {
 
 /// The passkeys of [stores] Windows lists: those of the vaults that are not
 /// system vaults ([isSystem]) with a user handle (Windows requires one),
-/// sorted by relying party and user.
+/// sorted by relying party and user; **[D]** [realm] is shown after each
+/// title (`Mail · work`) when given.
 List<TomSecretsWindowsPasskeyName> tomSecretsWindowsPasskeyNames(
   Iterable<TomSecretsStore> stores, {
   required bool Function(String store) isSystem,
+  String? realm,
 }) {
+  String named(String title) => realm == null ? title : '$title · $realm';
   final out = <TomSecretsWindowsPasskeyName>[
     for (final store in stores)
       if (!isSystem(store.name))
@@ -111,11 +116,36 @@ List<TomSecretsWindowsPasskeyName> tomSecretsWindowsPasskeyNames(
                 TomSecretsWindowsPasskeyName(
                   credentialId: p.credentialId,
                   rpId: p.relyingParty,
-                  rpName: indexed.entry.label ?? p.relyingParty,
+                  rpName: named(indexed.entry.label ?? p.relyingParty),
                   userHandle: p.userHandle!,
                   userName: p.userName ?? '',
                   displayName: p.userName ?? '',
                 ),
+  ];
+  out.sort(
+    (a, b) => a.rpId != b.rpId
+        ? a.rpId.compareTo(b.rpId)
+        : a.userName.compareTo(b.userName),
+  );
+  return out;
+}
+
+/// **[D]** The passkeys Windows lists of every unlocked realm (protocol.md
+/// 6.15): [session]'s and [others]'; each title names its realm once more
+/// than one realm is unlocked. The plugin asks the service, which answers
+/// `passkeys` from every unlocked realm too.
+List<TomSecretsWindowsPasskeyName> tomSecretsWindowsPasskeyNamesAcrossRealms(
+  TomSecretsSession session,
+  TomSecretsAllRealms? others,
+) {
+  final realms = tomSecretsUnlockedRealms(session, others);
+  final out = [
+    for (final r in realms)
+      ...tomSecretsWindowsPasskeyNames(
+        r.session.resolution.stores,
+        isSystem: (s) => r.session.kindOf(s) == TomSecretsVaultKind.system,
+        realm: realms.length > 1 ? r.realm : null,
+      ),
   ];
   out.sort(
     (a, b) => a.rpId != b.rpId
@@ -146,8 +176,13 @@ abstract interface class TomSecretsWindowsPasskeysPort {
 /// registered: written after every unlock and change of [session].
 class TomSecretsWindowsPasskeys extends ChangeNotifier {
   /// Windows passkeys over [port] for [session].
-  TomSecretsWindowsPasskeys({required this.port, required this.session}) {
+  TomSecretsWindowsPasskeys({
+    required this.port,
+    required this.session,
+    this.otherRealms,
+  }) {
     session.addListener(_onSession);
+    otherRealms?.addListener(_onSession);
   }
 
   /// The plugin.
@@ -155,6 +190,10 @@ class TomSecretsWindowsPasskeys extends ChangeNotifier {
 
   /// The vaults whose passkeys Windows lists.
   final TomSecretsSession session;
+
+  /// **[D]** The other unlocked realms, whose passkeys Windows lists too;
+  /// null for [session]'s alone.
+  final TomSecretsAllRealms? otherRealms;
 
   TomSecretsWindowsPasskeysStatus? _status;
   List<TomSecretsWindowsPasskeyName>? _synced;
@@ -205,7 +244,8 @@ class TomSecretsWindowsPasskeys extends ChangeNotifier {
   }
 
   void _onSession() {
-    if (session.vaults.isEmpty) return; // locked: the list stays
+    // Locked: the list stays.
+    if (tomSecretsUnlockedRealms(session, otherRealms).isEmpty) return;
     unawaited(_enqueue(_sync));
   }
 
@@ -222,10 +262,10 @@ class TomSecretsWindowsPasskeys extends ChangeNotifier {
     _status = await port.status();
     _notify();
     if (_status == TomSecretsWindowsPasskeysStatus.notRegistered) return;
-    if (session.vaults.isEmpty) return;
-    final names = tomSecretsWindowsPasskeyNames(
-      session.resolution.stores,
-      isSystem: (s) => session.kindOf(s) == TomSecretsVaultKind.system,
+    if (tomSecretsUnlockedRealms(session, otherRealms).isEmpty) return;
+    final names = tomSecretsWindowsPasskeyNamesAcrossRealms(
+      session,
+      otherRealms,
     );
     if (_synced != null && listEquals(_synced, names)) return;
     await port.syncCredentials(names);
@@ -242,6 +282,7 @@ class TomSecretsWindowsPasskeys extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     session.removeListener(_onSession);
+    otherRealms?.removeListener(_onSession);
     super.dispose();
   }
 }

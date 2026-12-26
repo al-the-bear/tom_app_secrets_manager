@@ -162,6 +162,7 @@ test('a frame without a login field opens no list', async () => {
 const candidates: Candidate[] = [
   { entryId: 'a/~1', title: 'Mail', userName: 'demo', matchedUrl: 'https://mail.example.com', hasTotp: true },
   { entryId: 'a/~2', title: 'Mail (work)', userName: 'work', matchedUrl: 'https://mail.example.com', hasTotp: false },
+  { entryId: 'acme:a/~3', title: 'Mail', userName: 'client', matchedUrl: 'https://mail.example.com', hasTotp: false, realm: 'acme' },
 ];
 
 test('the view: the logins with Fill and Copy code; the states with what to do', () => {
@@ -176,7 +177,13 @@ test('the view: the logins with Fill and Copy code; the states with what to do',
     frameSite: () => did.push('frame'),
   };
   renderList(root, { state: 'running', candidates, site: 'mail.example.com' }, actions);
-  assert.equal(root.querySelectorAll('li.candidate').length, 2);
+  assert.equal(root.querySelectorAll('li.candidate').length, 3);
+  // A further realm's login shows its realm after the title (protocol.md
+  // 6.15); the others show none.
+  const realms = [...root.querySelectorAll('li.candidate')].map(
+    (li) => li.querySelector('.realm')?.textContent ?? null,
+  );
+  assert.deepEqual(realms, [null, null, 'acme']);
   (root.querySelector('#tsm-fill-a\\/\\~1') as HTMLButtonElement).click();
   (root.querySelector('#tsm-totp-a\\/\\~1') as HTMLButtonElement).click();
   assert.equal(root.querySelector('#tsm-totp-a\\/\\~2'), null);
@@ -199,6 +206,7 @@ test('the filter matches title, user name and URL', () => {
   assert.equal(matchesFilter(candidates[0], 'MAIL'), true);
   assert.equal(matchesFilter(candidates[0], 'shop'), false);
   assert.equal(matchesFilter(candidates[0], ''), true);
+  assert.equal(matchesFilter(candidates[2], 'ACME'), true);
 });
 
 test('the view\'s text: the no-host state is a sentence with where to turn the browser on', () => {

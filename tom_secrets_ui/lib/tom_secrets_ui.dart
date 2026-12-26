@@ -65,6 +65,7 @@ export 'src/state/relay_failure_text.dart';
 export 'src/state/text_ref.dart';
 export 'src/state/usage_alerts.dart';
 export 'src/state/auto_type.dart';
+export 'src/state/all_realms.dart';
 export 'src/state/autofill.dart';
 export 'src/state/clients.dart';
 export 'src/state/conflicts.dart';

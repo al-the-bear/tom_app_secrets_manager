@@ -169,6 +169,16 @@ const _mail = TomSecretsLoginCandidate(
   hasTotp: true,
 );
 
+/// A login of a further realm (protocol.md 6.15).
+const _workMail = TomSecretsLoginCandidate(
+  entryId: 'work:team/~fedcba9876543210fedcba9876543210',
+  title: 'Work mail',
+  userName: 'work-user',
+  matchedUrl: 'https://mail.example.com',
+  hasTotp: false,
+  realm: 'work',
+);
+
 void main() {
   const chromiumOrigin = 'chrome-extension://$tomSecretsChromiumDevelopmentId/';
   late _Service service;
@@ -336,6 +346,31 @@ void main() {
         'hasTotp': true,
       });
       expect(jsonEncode(answer), isNot(contains('demo-mail-pw')));
+    });
+
+    test('match passes each login\'s realm on; a further realm\'s login '
+        'fills from its realm', () async {
+      service.logins['mail.example.com'] = [_mail, _workMail];
+      service.stored[_workMail.entryId] = {
+        'UserName': 'work-user',
+        'Password': 'work-mail-pw',
+      };
+      final answer = await host.handle({
+        'id': 'm',
+        'op': 'match',
+        'url': 'https://mail.example.com/login',
+      });
+      final candidates = (answer['candidates']! as List).cast<Map>();
+      expect(candidates.first.containsKey('realm'), isFalse);
+      expect(candidates.last['realm'], 'work');
+      expect(candidates.last['entryId'], _workMail.entryId);
+      final filled = await host.handle({
+        'id': 'f',
+        'op': 'fill',
+        'url': 'https://mail.example.com/login',
+        'entryId': _workMail.entryId,
+      });
+      expect(filled['password'], 'work-mail-pw');
     });
 
     test(

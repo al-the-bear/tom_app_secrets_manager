@@ -35,14 +35,69 @@
 /// - **Saving:** the service's `onSaveRequest` opens the app with the login,
 ///   which becomes a proposal (`proposal` event, the Proposals screen):
 ///   saved into a personal or shared vault once the user confirms (BP-28).
+/// - **[D] Every unlocked realm** (protocol.md 6.15): the running app
+///   answers from the vaults of every unlocked realm
+///   ([TomSecretsFillStores]); a further realm's logins and passkeys carry
+///   ids prefixed `<realm>:`, and each dataset and passkey names its realm
+///   once more than one realm is unlocked.
 library;
 
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
+
+/// **[D]** The open stores of every unlocked realm (protocol.md 6.15), in
+/// the realms' order: each store with its realm, so a login or passkey
+/// found in it is named `<realm>:<store>/~<uuid>` for a further realm and
+/// labelled with its realm when more than one realm is here.
+final class TomSecretsFillStores extends IterableBase<TomSecretsStore> {
+  /// The stores of [realms]: each realm's name, whether it is the device's
+  /// default realm, and its open stores.
+  TomSecretsFillStores(
+    List<({String realm, bool isDefault, Iterable<TomSecretsStore> stores})>
+    realms,
+  ) : _stores = [
+        for (final r in realms)
+          for (final s in r.stores)
+            (store: s, realm: r.realm, home: r.isDefault),
+      ],
+      labelled = realms.length > 1;
+
+  final List<({TomSecretsStore store, String realm, bool home})> _stores;
+
+  /// Whether the realms are named (more than one realm is unlocked).
+  final bool labelled;
+
+  @override
+  Iterator<TomSecretsStore> get iterator =>
+      _stores.map((s) => s.store).iterator;
+
+  /// The realm of [store], or null when it is not one of these.
+  String? realmOf(TomSecretsStore store) =>
+      _stores.where((s) => identical(s.store, store)).firstOrNull?.realm;
+
+  /// The prefix of [store]'s entry ids: `<realm>:` in a further realm.
+  String prefixOf(TomSecretsStore store) {
+    final s = _stores.where((s) => identical(s.store, store)).firstOrNull;
+    return s == null || s.home ? '' : '${s.realm}:';
+  }
+}
+
+/// **[D]** The realm [store] belongs to in [stores] for its label (null
+/// while one realm is unlocked), and the prefix of its entry ids.
+({String? realm, String prefix}) tomSecretsFillRealmOf(
+  Iterable<TomSecretsStore> stores,
+  TomSecretsStore store,
+) => stores is TomSecretsFillStores
+    ? (
+        realm: stores.labelled ? stores.realmOf(store) : null,
+        prefix: stores.prefixOf(store),
+      )
+    : (realm: null, prefix: '');
 
 /// The channel between the Android Autofill service and the app.
 const String tomSecretsAutofillChannelName = 'tom_secrets_mobile/autofill';
@@ -111,6 +166,7 @@ final class TomSecretsAutofillLogin {
     required this.byPackage,
     this.verified = false,
     this.webHost,
+    this.realm,
   });
 
   final String entryId;
@@ -128,11 +184,15 @@ final class TomSecretsAutofillLogin {
   /// For a [byPackage] login: the entry's web host checked for its links.
   final String? webHost;
 
-  /// The dataset's line.
+  /// **[D]** The realm named on the dataset (more than one realm unlocked),
+  /// or null.
+  final String? realm;
+
+  /// The dataset's line, with the realm after it when it has one.
   String get label {
     final name = title.isEmpty ? userName : title;
     final user = userName.isEmpty || userName == name ? '' : ' ($userName)';
-    return '$name$user';
+    return realm == null ? '$name$user' : '$name$user · $realm';
   }
 
   TomSecretsAutofillLogin verifiedAs(bool v) => TomSecretsAutofillLogin(
@@ -143,6 +203,7 @@ final class TomSecretsAutofillLogin {
     byPackage: byPackage,
     verified: v,
     webHost: webHost,
+    realm: realm,
   );
 
   /// The native side's form.
@@ -164,12 +225,20 @@ List<TomSecretsAutofillLogin> tomSecretsAutofillLogins(
     for (final s in stores)
       if (s.metadata.kind != TomSecretsVaultKind.system) ...s.entries,
   ];
+  // [D] Each entry's realm and id prefix ([TomSecretsFillStores]).
+  final realmOf = {
+    for (final s in stores)
+      for (final e in s.entries) e: tomSecretsFillRealmOf(stores, s),
+  };
   TomSecretsAutofillLogin login(
     TomSecretsIndexedEntry e, {
     required bool byPackage,
     String? webHost,
   }) => TomSecretsAutofillLogin(
-    entryId: '${e.store}/~${tomSecretsUuidHex(e.entry.uuid)}',
+    entryId:
+        '${realmOf[e]?.prefix ?? ''}${e.store}/~'
+        '${tomSecretsUuidHex(e.entry.uuid)}',
+    realm: realmOf[e]?.realm,
     title: e.entry.label ?? '',
     userName: e.entry.getString(KdbxKeyCommon.USER_NAME)?.getText() ?? '',
     password: e.entry.getString(KdbxKeyCommon.PASSWORD)?.getText() ?? '',
@@ -435,9 +504,7 @@ final class TomSecretsChannelAutofillUnlock
     implements TomSecretsAutofillUnlockPlatform {
   /// The platform side over [_channel].
   const TomSecretsChannelAutofillUnlock({
-    this._channel = const MethodChannel(
-      tomSecretsAutofillUnlockChannelName,
-    ),
+    this._channel = const MethodChannel(tomSecretsAutofillUnlockChannelName),
   });
 
   final MethodChannel _channel;
