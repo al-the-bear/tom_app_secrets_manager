@@ -76,6 +76,9 @@ spec:
           imagePullPolicy: {{ $g.image.pullPolicy }}
           ports:
             - {name: https, containerPort: {{ $g.port }}, protocol: TCP}
+            {{- if .Values.metrics.enabled }}
+            - {name: metrics, containerPort: {{ .Values.metrics.port }}, protocol: TCP}
+            {{- end }}
           env:
             - {name: TSM_GATEWAY_LISTEN, value: {{ printf "0.0.0.0:%v" $g.port | quote }}}
             - {name: TSM_GATEWAY_TRUST, value: /gateway/trust.json}
@@ -93,6 +96,11 @@ spec:
             - {name: TSM_ENROLL_PROOF, value: kubernetes}
             - {name: TSM_ENROLL_TOKEN_PATH, value: /var/run/secrets/tokens/tsm}
             - {name: TSM_ENROLL_BUNDLE_FILE, value: /bundle/bundle.json}
+            {{- if .Values.metrics.enabled }}
+            # The operations listener (protocol.md 6.32): /health, /ready,
+            # /v1/version and /metrics over plain HTTP.
+            - {name: TSM_METRICS_LISTEN, value: {{ printf "0.0.0.0:%v" .Values.metrics.port | quote }}}
+            {{- end }}
           securityContext:
             runAsUser: 0
             runAsNonRoot: false
@@ -101,8 +109,17 @@ spec:
             capabilities:
               drop: [ALL]
           readinessProbe:
+            {{- if eq $g.readiness "https" }}
+            # GET /ready on its HTTPS listener (protocol.md 6.32): what a
+            # load balancer in front of it asks too.
+            httpGet:
+              scheme: HTTPS
+              path: /ready
+              port: https
+            {{- else }}
             exec:
               command: [tsm, status, --ready]
+            {{- end }}
             periodSeconds: 10
           lifecycle:
             preStop:
@@ -193,6 +210,15 @@ spec:
       from:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+    {{- if .Values.metrics.enabled }}
+    # The scrapers (metrics.allowFrom) reach its metrics port.
+    - ports:
+        - {port: {{ .Values.metrics.port }}, protocol: TCP}
+      {{- with .Values.metrics.allowFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
   egress:
     - ports:
         - {port: 53, protocol: UDP}

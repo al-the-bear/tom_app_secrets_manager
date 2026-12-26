@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **[D]** The Helm chart 0.33.0: `metrics.enabled` (port 9464) gives the
+  node service and the gateway the operations listener
+  (`TSM_METRICS_LISTEN`: `/health`, `/ready`, `/v1/version`, `/metrics`),
+  its container port and NetworkPolicy ingress (`metrics.allowFrom`);
+  `gateway.readiness: https` probes `GET /ready` on the gateway's HTTPS
+  listener (protocol.md 6.32; service images 0.102.0 and later).
+
 - **[D]** The Helm chart 0.32.0: the gateway's Deployment updates one member
   at a time (`maxSurge: 1`, `maxUnavailable: 0`) and its `preStop` waits 5
   seconds until the member left the Service's endpoints before its SIGTERM

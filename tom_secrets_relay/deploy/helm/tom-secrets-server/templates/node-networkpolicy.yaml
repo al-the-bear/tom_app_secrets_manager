@@ -1,5 +1,6 @@
 {{- if and .Values.nodeService.enabled .Values.networkPolicy.enabled }}
-# The node service listens on no port: pods reach it by its socket.
+# Pods reach the node service by its socket; it listens on a port only
+# for the scrapers, with metrics.enabled.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -12,7 +13,17 @@ spec:
       {{- include "tsm.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: node-service
   policyTypes: [Ingress, Egress]
+  {{- if .Values.metrics.enabled }}
+  ingress:
+    - ports:
+        - {port: {{ .Values.metrics.port }}, protocol: TCP}
+      {{- with .Values.metrics.allowFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- else }}
   ingress: []
+  {{- end }}
   egress:
     - ports:
         - {port: 53, protocol: UDP}

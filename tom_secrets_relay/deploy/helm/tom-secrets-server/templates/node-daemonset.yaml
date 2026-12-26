@@ -93,6 +93,15 @@ spec:
             {{- with $n.sigstore.insecureRegistries }}
             - {name: TSM_SIGSTORE_INSECURE_REGISTRIES, value: {{ join "," . | quote }}}
             {{- end }}
+            {{- if .Values.metrics.enabled }}
+            # The operations listener (protocol.md 6.32): /health, /ready,
+            # /v1/version and /metrics over plain HTTP.
+            - {name: TSM_METRICS_LISTEN, value: {{ printf "0.0.0.0:%v" .Values.metrics.port | quote }}}
+            {{- end }}
+          {{- if .Values.metrics.enabled }}
+          ports:
+            - {name: metrics, containerPort: {{ .Values.metrics.port }}, protocol: TCP}
+          {{- end }}
           securityContext:
             runAsUser: 0
             readOnlyRootFilesystem: true

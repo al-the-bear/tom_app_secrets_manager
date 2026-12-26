@@ -292,6 +292,16 @@ sync:
 # enrolled by their pods' tokens (E4), serving functions over HTTPS; each
 # session is opened with the function's platform identity and served as its
 # grants (gateway <subject>) allow. Off by default.
+# The operations listener (protocol.md 6.32) of the node service and the
+# gateway: /health, /ready, /v1/version and /metrics (Prometheus text) over
+# plain HTTP on this port (TSM_METRICS_LISTEN); service images 0.102.0 and
+# later. Off by default.
+metrics:
+  enabled: false
+  port: 9464
+  # NetworkPolicy peers allowed to the port (default: any).
+  allowFrom: []
+
 gateway:
   enabled: false
   image:
@@ -302,6 +312,10 @@ gateway:
   replicas: 1
   # The port it listens on (and the Service's).
   port: 8443
+  # Its readiness probe: exec (tsm status --ready, every image) or https
+  # (GET /ready on its HTTPS listener, protocol.md 6.32; service images
+  # 0.102.0 and later). Both answer by the same rule.
+  readiness: exec
   # The server group it joins, for NOTES (its bundle below).
   group: ""
   # The group's enrollment bundle, in the release's namespace.
