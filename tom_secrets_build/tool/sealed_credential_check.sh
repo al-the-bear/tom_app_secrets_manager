@@ -148,10 +148,22 @@ status=$(as demo "printf '%s\n' $password | tsm --password-stdin status" 2>&1)
 echo "$status" | grep -q 'running, unlocked' \
   && ok "demo's own tsm finds it (/run/user/$uid/tsm), unlocked" \
   || { echo "$status"; bad "demo's own tsm finds it, unlocked"; }
-nopass=$(as demo "tsm status </dev/null" 2>&1)
+# demo's tsm keeps its admin key from the start: reading the status needs
+# no password. A command that does need the master password (a device
+# setting, compared with the primary's keys) says how to pass it when no
+# terminal is there, and changes nothing.
+plain=$(as demo "tsm status </dev/null" 2>&1)
+echo "$plain" | grep -q 'running, unlocked' \
+  && ok "tsm status needs no password once tsm holds its admin key" \
+  || { echo "$plain"; bad "tsm status needs no password once tsm holds its admin key"; }
+nopass=$(as demo "tsm settings set refreshMinutes=7 </dev/null" 2>&1)
 echo "$nopass" | grep -q -- '--password-stdin' \
-  && ok "without a terminal tsm names --password-stdin" \
-  || { echo "$nopass"; bad "without a terminal tsm names --password-stdin"; }
+  && ok "without a terminal tsm names --password-stdin for a setting" \
+  || { echo "$nopass"; bad "without a terminal tsm names --password-stdin for a setting"; }
+kept=$(as demo "tsm settings get refreshMinutes </dev/null" 2>&1)
+echo "$kept" | grep -Eq '(^|[^0-9])7([^0-9]|$)' \
+  && { echo "$kept"; bad "the setting is unchanged without the password"; } \
+  || ok "the setting is unchanged without the password"
 
 echo "== stop"
 systemctl stop $unit
