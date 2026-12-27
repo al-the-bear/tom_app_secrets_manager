@@ -121,8 +121,11 @@ guest_setup() { # the tools, the service and tsm built, a demo user
   (cd "$service" && dart pub get >/dev/null && dart build cli \
     -t bin/tom_secrets_service.dart -o /build >/dev/null) \
     || { fail_line "build the service"; return; }
-  (cd /src/clients/tsm && dart pub get >/dev/null && dart compile exe bin/tsm.dart \
-    -o /build/bundle/bin/tsm >/dev/null) || { fail_line "build tsm"; return; }
+  # dart build cli (tsm's closure has build hooks): its executable and
+  # its program library (libdartaottsm.so) join the service's bundle.
+  (cd /src/clients/tsm && dart pub get >/dev/null && dart build cli -t bin/tsm.dart \
+    -o /build/tsm >/dev/null && cp /build/tsm/bundle/bin/tsm /build/bundle/bin/tsm \
+    && cp /build/tsm/bundle/lib/libdartaottsm.so /build/bundle/lib/) || { fail_line "build tsm"; return; }
   chmod -R a+rX /build
   echo "== step 1: tsm install --system, lingering"
   expect "tsm install --system" /build/bundle/bin/tsm install --system

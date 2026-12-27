@@ -108,7 +108,8 @@ class SecretsReleaseInputs {
   /// The service's `dart build cli` bundle (`bin/`, `lib/`).
   final String serviceBundle;
 
-  /// The `tsm` executable (`dart compile exe`).
+  /// The `tsm` executable of its `dart build cli` bundle (its `lib/`
+  /// beside `bin/` joins the service's).
   final String tsm;
 
   /// The browser host `tsm-browser-host` (`dart compile exe`), beside the
@@ -241,6 +242,18 @@ Future<SecretsRelease> secretsAssembleRelease(
     }
     final tsmTarget = p.join(tools, 'bin', 'tsm$exe');
     secretsPlaceFile(inputs.tsm, tsmTarget);
+    // tsm's own `dart build cli` libraries (on Linux its program,
+    // `libdartaottsm.so`, which the executable loads from `../lib`) join
+    // the service's.
+    final tsmLib = Directory(p.join(p.dirname(p.dirname(inputs.tsm)), 'lib'));
+    if (tsmLib.existsSync()) {
+      for (final f in tsmLib.listSync().whereType<File>()) {
+        final target = p.join(tools, 'lib', p.basename(f.path));
+        if (File(target).existsSync()) continue;
+        Directory(p.dirname(target)).createSync(recursive: true);
+        f.copySync(target);
+      }
+    }
     final hostTarget = p.join(tools, 'bin', 'tsm-browser-host$exe');
     secretsPlaceFile(inputs.browserHost, hostTarget);
     if (inputs.serviceHost case final serviceHost?) {
@@ -489,9 +502,8 @@ Future<void> _run(String exe, List<String> args) async {
 
 /// The version in the pubspec at [pubspecPath] (`version:` up to a `+`).
 String secretsPubspecVersion(String pubspecPath) {
-  final line = LineSplitter.split(
-    File(pubspecPath).readAsStringSync(),
-  ).firstWhere((l) => l.startsWith('version:'));
+  final line = LineSplitter.split(File(pubspecPath).readAsStringSync())
+      .firstWhere((l) => l.startsWith('version:'));
   return line.substring('version:'.length).trim().split('+').first;
 }
 
@@ -618,9 +630,8 @@ Future<String?> _loginItemDate(String account) async {
     ),
   ]);
   if (r.exitCode != 0) return null;
-  final m = RegExp(
-    r'"mdat"<timedate>=\S+\s+"([^"]*)"',
-  ).firstMatch('${r.stdout}');
+  final m = RegExp(r'"mdat"<timedate>=\S+\s+"([^"]*)"')
+      .firstMatch('${r.stdout}');
   return m?.group(1) ?? '';
 }
 

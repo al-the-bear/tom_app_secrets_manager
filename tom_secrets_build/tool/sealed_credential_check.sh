@@ -80,8 +80,11 @@ service=/src/manager/tom_secrets_service
 (cd "$service" && dart pub get >/dev/null && dart build cli \
   -t bin/tom_secrets_service.dart -o /build >/dev/null) \
   || { bad "build the service"; finish; }
-(cd /src/clients/tsm && dart pub get >/dev/null && dart compile exe bin/tsm.dart \
-  -o /build/bundle/bin/tsm >/dev/null) || { bad "build tsm"; finish; }
+# dart build cli (tsm's closure has build hooks): its executable and
+# its program library (libdartaottsm.so) join the service's bundle.
+(cd /src/clients/tsm && dart pub get >/dev/null && dart build cli -t bin/tsm.dart \
+  -o /build/tsm >/dev/null && cp /build/tsm/bundle/bin/tsm /build/bundle/bin/tsm \
+  && cp /build/tsm/bundle/lib/libdartaottsm.so /build/bundle/lib/) || { bad "build tsm"; finish; }
 chmod -R a+rX /build
 /build/bundle/bin/tsm install --system >/dev/null 2>&1 || { bad "tsm install --system"; finish; }
 

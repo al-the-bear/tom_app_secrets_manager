@@ -1539,11 +1539,19 @@ extension on SecretsCiStages {
     final tsmPackage = package(
       p.join(workspace.clientsRoot, 'clients', 'dart', 'tsm'),
     );
-    final tsm = p.join(work, 'tsm', 'tsm$exe');
-    Directory(p.dirname(tsm)).createSync(recursive: true);
+    // `dart build cli`: tsm's closure has build hooks (tom_pqc, through
+    // tom_secrets_provider), which `dart compile exe` refuses.
+    final tsm = p.join(work, 'tsm', 'bundle', 'bin', 'tsm$exe');
     await run.step(stage, 'tsm', 'release.tsm.log', [
       run.tool(tsmPackage, ['pub', 'get']),
-      run.tool(tsmPackage, ['compile', 'exe', 'bin/tsm.dart', '-o', tsm]),
+      run.tool(tsmPackage, [
+        'build',
+        'cli',
+        '--target',
+        'bin/tsm.dart',
+        '-o',
+        p.join(work, 'tsm'),
+      ]),
     ], produces: tsm);
 
     final browserPackage = package(

@@ -47,8 +47,11 @@ tsmsrc=/src/clients/tsm
 (cd "$service" && dart pub get >/dev/null && dart build cli \
   -t bin/tom_secrets_service.dart -o /build >/dev/null) \
   || { echo "FAIL: build the service"; exit 1; }
-(cd "$tsmsrc" && dart pub get >/dev/null && dart compile exe bin/tsm.dart \
-  -o /build/bundle/bin/tsm >/dev/null) || { echo "FAIL: build tsm"; exit 1; }
+# dart build cli (tsm's closure has build hooks): its executable and
+# its program library (libdartaottsm.so) join the service's bundle.
+(cd "$tsmsrc" && dart pub get >/dev/null && dart build cli -t bin/tsm.dart \
+  -o /build/tsm >/dev/null && cp /build/tsm/bundle/bin/tsm /build/bundle/bin/tsm \
+  && cp /build/tsm/bundle/lib/libdartaottsm.so /build/bundle/lib/) || { echo "FAIL: build tsm"; exit 1; }
 chmod -R a+rX /build
 release=/build/bundle/bin
 
@@ -136,6 +139,26 @@ expect "its runtime directory is the account's" test -f "/tmp/tsm-$(uid demo)/se
 expect "not the one the variable named" test ! -e /tmp/elsewhere/service.json
 as demo "printf '%s\n' $password | tsm --password-stdin stop" >/dev/null
 
+echo "== folders named by TSM_* variables: refused with what to do"
+(cd "$service" && dart run tool/demo_installation.dart \
+  /home/demo/scratch/data /home/demo/scratch/vaults >/dev/null)
+chown -R demo:demo /home/demo/scratch
+moved=$(as demo "printf '%s\n' $password | TSM_DATA_DIR=/home/demo/scratch/data \
+  TSM_RUNTIME_DIR=/home/demo/scratch/run tsm --password-stdin start --unlock" 2>&1)
+echo "$moved" | grep -q "serves only this account's own folders" \
+  && echo "$moved" | grep -q "TSM_SERVICE" && ! echo "$moved" | grep -q "FormatException" \
+  && ok "the system service refuses other folders and says what to do" \
+  || { echo "$moved"; bad "the system service refuses other folders and says what to do"; }
+expect "nothing started for the other folders" test ! -e /home/demo/scratch/run/service.json
+moved=$(as demo "printf '%s\n' $password | TSM_DATA_DIR=/home/demo/scratch/data \
+  TSM_RUNTIME_DIR=/home/demo/scratch/run TSM_SERVICE=$release/tom_secrets_service \
+  $release/tsm --password-stdin start --unlock" 2>&1)
+echo "$moved" | grep -q '^unlocked' && ok "with TSM_SERVICE the other folders start" \
+  || { echo "$moved"; bad "with TSM_SERVICE the other folders start"; }
+as demo "printf '%s\n' $password | TSM_DATA_DIR=/home/demo/scratch/data \
+  TSM_RUNTIME_DIR=/home/demo/scratch/run TSM_SERVICE=$release/tom_secrets_service \
+  $release/tsm --password-stdin stop" >/dev/null 2>&1
+
 echo "== old: the key it had signs the installed one"
 as old "printf '%s\n' $password | tsm --password-stdin start --unlock" >/dev/null
 oldsystem=/var/lib/tom-secrets-manager/identity/$(uid old).json
@@ -176,8 +199,10 @@ else
 fi
 echo "$started" | grep -q '^unlocked' && ok "the tsm that installed it unlocks it" \
   || { echo "$started"; bad "the tsm that installed it unlocks it"; }
-as demo "mkdir -p /tmp/othertsm && cp $release/tsm /tmp/othertsm/tsm"
-other=$(as demo "/tmp/othertsm/tsm status" 2>&1)
+# A copy of tsm with its program library (dart build cli's layout).
+as demo "mkdir -p /tmp/othertsm/bin /tmp/othertsm/lib && cp $release/tsm /tmp/othertsm/bin/tsm \
+  && cp $release/../lib/libdartaottsm.so /tmp/othertsm/lib/"
+other=$(as demo "/tmp/othertsm/bin/tsm status" 2>&1)
 echo "$other" | grep -q "wrong_executable" && echo "$other" | grep -q "run $inst/bin/tsm" \
   && ok "another copy of tsm is refused and told which tsm to run" \
   || { echo "$other"; bad "another copy of tsm is refused and told which tsm to run"; }
