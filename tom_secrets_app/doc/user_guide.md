@@ -3303,7 +3303,11 @@ document you save with its button.
   service waits for GitHub; on, the service starts without GitHub, but a
   copy of each vault stays on the disk; turning it off deletes the files);
 - "Days before a key expires that the reminders start";
-- "Approval link address (VPN or LAN address:port; empty: no link)";
+- "Approval link address (VPN or LAN address:port; empty: no link)": it
+  applies at the next unlock, and the devices that approve for this one
+  learn it then, also when it is set, changed or emptied after the pairing
+  (this machine's device record names it); each opens the link at its next
+  sync;
 - "Programs may be started with (injection variables, comma-separated;
   empty: none)". A program started with `LD_PRELOAD`, `PYTHONPATH`,
   `NODE_OPTIONS` or a similar variable can run other code inside it, so
