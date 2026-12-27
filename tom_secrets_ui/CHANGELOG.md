@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- The Unlock screen no longer clears its fields after an unlock that
+  replaced it (the master password's, the repository key's, the PIN's):
+  a debug build reported a `TextEditingController` used after dispose.
 - "Set this machine up again…" says it as it is now: paired again under
   the same name, the new record replaces the old one (service 0.112.0).
 - **[D]** Invitations on the phone: "Add a realm › I have an invitation"

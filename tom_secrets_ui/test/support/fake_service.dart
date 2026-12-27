@@ -747,6 +747,10 @@ final class FakeService implements TomSecretsAdminChannel {
   /// GitHub takes seconds).
   Completer<void>? holdSaves;
 
+  /// While set, a `status` waits for it before it is answered: the refresh
+  /// that ends an unlock comes after the gate was rebuilt.
+  Completer<void>? holdStatus;
+
   @override
   Future<Map<String, Object?>> request(
     String op, [
@@ -778,6 +782,7 @@ final class FakeService implements TomSecretsAdminChannel {
       case 'realm.default':
         return {'op': 'ok', 'restart': true};
       case 'status':
+        await holdStatus?.future;
         return {
           'op': 'statusReport',
           'locked': locked,

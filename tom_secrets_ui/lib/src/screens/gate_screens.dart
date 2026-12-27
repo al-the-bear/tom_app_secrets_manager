@@ -493,8 +493,12 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
         c.askPin(null);
         rethrow;
       }
-      _key.passphrase.clear();
-      _repositoryKey.clear();
+      // Unlocked, the gate may have replaced this screen already: its
+      // fields went with it.
+      if (mounted) {
+        _key.passphrase.clear();
+        _repositoryKey.clear();
+      }
       _needsRepositoryKey = false;
       // The biometric after a lock (the quick unlock's token) or
       // "remember" (the bundle) goes into the gated store.
@@ -639,10 +643,11 @@ class _UnlockScreenState extends TomState<TomSecretsUnlockScreen> {
     final c = context.read<TomSecretsServiceConnection>();
     try {
       await c.unlockWithPin(pin);
-      _pin.clear();
+      // Unlocked, the gate may have replaced this screen already.
+      if (mounted) _pin.clear();
     } on TomSecretsAdminException catch (e) {
-      _pin.clear();
       if (mounted) {
+        _pin.clear();
         setState(() {
           _error = e;
           // Nothing left for the PIN to open: the master password.
