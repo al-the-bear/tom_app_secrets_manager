@@ -842,7 +842,10 @@ installation and:
 - start it: the service started and unlocked, running as the user in the
   unit, its endpoints in `/run/user/<uid>/tsm` where the user's own `tsm`
   finds it, the credential gone once the start finished, no plain password
-  on the disk, and `tsm` without a terminal naming `--password-stdin`;
+  on the disk; `tsm status` answering without a password (`tsm` holds its
+  admin key from the start), and `tsm settings set`, which needs the
+  master password, naming `--password-stdin` without a terminal and
+  changing nothing;
 - stop it (the service stops with it) and start it again.
 
 The check's own log is `sealed_credential_check.log` in the run's folder,
