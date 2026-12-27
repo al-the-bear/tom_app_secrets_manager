@@ -3830,8 +3830,14 @@ means it lacks Contents: Read and write.
 
 ### "The vault changed meanwhile"
 
-Another device saved first; the vault was read again. Make the change once
-more.
+When another device saved the vault first, the app merges your change into
+the file as it is now and saves again by itself; both changes are kept. Only
+when that fails too do you see this message. Your change is not lost: it
+stays in the editor and in the vault on this device, and the vault browser
+lists the vault with "your change is not saved" and **Save again**. A change
+another device makes meanwhile is merged into yours, not read over it. A
+lock loses a change not saved yet. Saves of one vault go one after the
+other, so two quick saves never refuse each other.
 
 ### "The branch on GitHub was rewritten"
 

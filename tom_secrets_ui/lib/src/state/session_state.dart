@@ -63,6 +63,7 @@ final class TomSecretsOpenVault {
     required this.cipher,
     this.previousOuterKey,
     this.recovery,
+    this.readBytes,
   });
 
   /// The store's name.
@@ -73,6 +74,11 @@ final class TomSecretsOpenVault {
 
   /// The revision it was read at: a save names it as `baseRevision`.
   String revision;
+
+  /// **[D]** The file as it was read or last written (encrypted, as
+  /// stored): the base of the merge when a save finds the file moved on
+  /// (`stale_base`), so the change made here is kept.
+  Uint8List? readBytes;
 
   /// The opened file.
   KdbxFile file;
@@ -410,6 +416,15 @@ class TomSecretsSession extends ChangeNotifier {
   TomSecretsEntryRef? _changedElsewhere;
   final Set<String> _ownSaves = {};
 
+  /// **[D]** The save of each store that runs now: a save waits for it, so
+  /// it names the revision that one answered.
+  final Map<String, Completer<void>> _saveRunning = {};
+
+  /// **[D]** The stores whose change made here is held but not saved: a
+  /// save refused (after the merge with the file as it is now), the change
+  /// kept to be saved again ([unsaved]).
+  final Map<String, TomSecretsTextRef> _unsaved = {};
+
   /// The open vaults, the primary first.
   List<TomSecretsOpenVault> get vaults => _vaults.values.toList();
 
@@ -418,6 +433,12 @@ class TomSecretsSession extends ChangeNotifier {
 
   /// The vaults that could not be opened.
   List<TomSecretsVaultFailure> get failures => List.unmodifiable(_failures);
+
+  /// **[D]** The stores with a change held here that a save could not write,
+  /// and why: the change stays in the open vault until a save writes it
+  /// (Save again), and a change another device makes meanwhile is merged
+  /// into it, never read over it. A lock loses it.
+  Map<String, TomSecretsTextRef> get unsaved => Map.unmodifiable(_unsaved);
 
   /// Whether the vaults are being opened.
   bool get loading => _loading;
@@ -2400,7 +2421,6 @@ class TomSecretsSession extends ChangeNotifier {
     final outer = location.endsWith(tomSecretsOuterSuffix);
     final cipher = outer ? tomSecretsOuterCipherOf(stored) : null;
     final recovery = outer ? tomSecretsOuterRecoveryOf(stored) : null;
-    stored.fillRange(0, stored.length, 0);
     return TomSecretsOpenVault._(
       store: store,
       location: location,
@@ -2410,6 +2430,8 @@ class TomSecretsSession extends ChangeNotifier {
       cipher: cipher,
       previousOuterKey: previousOuterKey,
       recovery: recovery?.toBase64(),
+      // Encrypted as stored: the base of a later merge.
+      readBytes: stored,
     );
   }
 
@@ -2445,9 +2467,13 @@ class TomSecretsSession extends ChangeNotifier {
   final Set<String> _saving = {};
 
   /// Saves [store]'s file through the service (protocol.md 6.4) against the
-  /// revision it was read at, then reads back what was written. Throws
-  /// `TomSecretsAdminException`; on `stale_base` the vault is read again and
-  /// the edit has to be made once more.
+  /// revision it was read at, or that its last save answered: the saves of
+  /// one store go one after the other. Throws `TomSecretsAdminException`.
+  /// On `stale_base` (the file moved on meanwhile) the change made here is
+  /// merged into the file as it is now and saved once more; refused again,
+  /// or refused for another reason, the change stays held ([unsaved]) to be
+  /// saved again, never read over. A re-keyed save ([keys], [recipients])
+  /// is read again on `stale_base` and made again by its caller.
   ///
   /// The change made in the held copy is listed at once, before the save
   /// goes out: the save (the encoding, then the service's commit to GitHub)
@@ -2464,6 +2490,29 @@ class TomSecretsSession extends ChangeNotifier {
     Map<String, Object?>? keys,
     Uint8List? recipients,
   }) async {
+    // One after the other: a second save sent while the first is on its way
+    // would name the revision the first is about to replace. A save waits
+    // only while another of the store runs; else it starts at once.
+    for (var running = _saveRunning[store];
+        running != null;
+        running = _saveRunning[store]) {
+      await running.future;
+    }
+    final mine = _saveRunning[store] = Completer<void>();
+    try {
+      return await _saveNow(store, keys: keys, recipients: recipients);
+    } finally {
+      _saveRunning.remove(store);
+      mine.complete();
+    }
+  }
+
+  Future<TomSecretsSaveOutcome> _saveNow(
+    String store, {
+    Map<String, Object?>? keys,
+    Uint8List? recipients,
+    bool mergedOnce = false,
+  }) async {
     final vault = _vaultOf(store);
     if (vault == null) throw StateError('$store is not open');
     _saving.add(store);
@@ -2471,6 +2520,7 @@ class TomSecretsSession extends ChangeNotifier {
     _reindex();
     notifyListeners();
     Uint8List? bytes;
+    var again = false;
     try {
       final encoded = bytes = await tomSecretsEncodeStored(
         vault.location,
@@ -2512,19 +2562,45 @@ class TomSecretsSession extends ChangeNotifier {
         // that file, and nothing is read back (with large attachments the
         // read-back cost as much as the save).
         vault.revision = revision;
+        vault.readBytes = Uint8List.fromList(encoded);
       } else {
         // Merged with what another device wrote, re-keyed, or a service
         // that does not say: read what is there now.
         await _reopen(store);
       }
-      return answer['merged'] == true
+      _unsaved.remove(store);
+      return answer['merged'] == true || mergedOnce
           ? TomSecretsSaveOutcome.merged
           : TomSecretsSaveOutcome.written;
     } on TomSecretsAdminException catch (e) {
-      if (e.details['reason'] == 'stale_base') {
+      final stale = e.details['reason'] == 'stale_base';
+      if (stale && (keys != null || recipients != null)) {
+        // A re-keyed save is made again from the start by its caller.
         await _reopen(store);
+        rethrow;
       }
-      rethrow;
+      if (stale && !mergedOnce) {
+        // [D] The file moved on (another device, or a save of this app
+        // the service took first): this change is merged into it and
+        // saved once more, never thrown away.
+        try {
+          await _mergeKeptChange(store);
+          again = true;
+        } on Object {
+          _unsaved[store] = _describe(e);
+          // The refusal is what the user is told, not the failed merge.
+          throw e;
+        }
+      } else {
+        // Whatever refused it, the change stays held to be saved again;
+        // a rewritten or rolled-back branch excepted: the service holds
+        // that change itself and the app asks how to go on (6.4, 6.8).
+        final reason = e.details['reason'];
+        if (reason != 'history_rewritten' && reason != 'rolled_back') {
+          _unsaved[store] = _describe(e);
+        }
+        rethrow;
+      }
     } finally {
       bytes?.fillRange(0, bytes.length, 0);
       _saveProgress = null;
@@ -2533,6 +2609,56 @@ class TomSecretsSession extends ChangeNotifier {
       _reindex();
       notifyListeners();
     }
+    // again: the merged copy, against the revision it was merged with.
+    assert(again);
+    return _saveNow(store, mergedOnce: true);
+  }
+
+  /// **[D]** Merges the change held in [store]'s open vault into the file
+  /// as it is now (read through the service), against the file as it was
+  /// read or last written ([TomSecretsOpenVault.readBytes]): the open vault
+  /// is then the merged copy at the current revision. Throws when the file
+  /// cannot be read or merged; the change stays held then.
+  Future<void> _mergeKeptChange(String store) async {
+    final vault = _vaultOf(store);
+    if (vault == null) throw StateError('$store is not open');
+    final set = await _vaultKeys({
+      'stores': [store],
+    });
+    final s = (set['stores'] as List).cast<Map>().single;
+    final current = await _open(
+      store,
+      (s['keys'] as Map? ?? const {}).cast<String, Object?>(),
+    );
+    KdbxFile? base;
+    final read = vault.readBytes;
+    if (read != null) {
+      try {
+        base = await tomSecretsDecodeStored(
+          vault.location,
+          read,
+          vault.file.credentials,
+          outerKey: tomSecretsJoinOuterKeys([
+            vault.outerKey,
+            vault.previousOuterKey,
+          ]),
+          slots: _slots,
+        );
+      } on Object {
+        // Keys that changed meanwhile: merged without a base (everything
+        // present counts as added; nothing of either side is lost).
+        base = null;
+      }
+    }
+    tomSecretsMergeVaults(
+      base: base,
+      ours: vault.file,
+      theirs: current.file,
+      location: '$store (save)',
+    );
+    vault
+      ..revision = current.revision
+      ..readBytes = current.readBytes;
   }
 
   /// The entry [ref] in its open vault, or null.
@@ -4806,6 +4932,7 @@ class TomSecretsSession extends ChangeNotifier {
   void clear() {
     _vaults.clear();
     _failures.clear();
+    _unsaved.clear();
     _editOnly.clear();
     _unserved = const [];
     _resolution = null;
@@ -4861,7 +4988,13 @@ class TomSecretsSession extends ChangeNotifier {
 
   Future<void> _changed(String store) async {
     try {
-      await _reopen(store);
+      if (_unsaved.containsKey(store)) {
+        // [D] A change held here, not saved yet: merged into the new file,
+        // not read over.
+        await _mergeKeptChange(store);
+      } else {
+        await _reopen(store);
+      }
     } on Object catch (e) {
       _failures.add(TomSecretsVaultFailure(store, _describe(e)));
     }

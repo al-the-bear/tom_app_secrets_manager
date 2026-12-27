@@ -719,8 +719,9 @@ final class FakeService implements TomSecretsAdminChannel {
   /// Another device changed [name]: its file is replaced and announced.
   Future<void> changeElsewhere(
     String name,
-    void Function(KdbxFile file) change,
-  ) async {
+    void Function(KdbxFile file) change, {
+    bool emit = true,
+  }) async {
     final s = store(name);
     final file = await KdbxFormat().read(
       s.stored,
@@ -729,8 +730,16 @@ final class FakeService implements TomSecretsAdminChannel {
     change(file);
     s.stored = await file.save();
     s.revision = tomSecretsBlobId(s.stored);
-    emit({'op': 'store_changed', 'store': name, 'revision': s.revision});
+    // Without [emit]: moved on before the app hears of it (a save on its
+    // way meanwhile is then refused as stale).
+    if (emit) {
+      this.emit({'op': 'store_changed', 'store': name, 'revision': s.revision});
+    }
   }
+
+  /// How many saves to come are refused `stale_base` whatever revision
+  /// they name (a file that keeps moving on).
+  int staleSaves = 0;
 
   /// Whether a save answers its revision (a service before 0.25.10 did
   /// not: the app then reads the file back).
@@ -967,7 +976,8 @@ final class FakeService implements TomSecretsAdminChannel {
         if (s.state == 'offline') {
           throw TomSecretsAdminException('offline', 'served from the cache');
         }
-        if (args['baseRevision'] != s.revision) {
+        if (staleSaves > 0 || args['baseRevision'] != s.revision) {
+          if (staleSaves > 0) staleSaves--;
           throw TomSecretsAdminException(
             'denied',
             'stale',

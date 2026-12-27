@@ -491,25 +491,112 @@ void main() {
       expect(session.view(token.ref)!.userName, 'changed-elsewhere');
     });
 
-    test(
-      'a stale base: the vault is read again and the error says so',
-      () async {
-        await unlocked();
-        final main = session.index.firstWhere((e) => e.title == 'Main');
-        service.store('primary').revision = 'moved';
-        await expectLater(
-          session.updateEntry(main.ref, (e) => e.label = 'Changed'),
-          throwsA(
-            isA<TomSecretsAdminException>().having(
-              (e) => e.details['reason'],
-              'reason',
-              'stale_base',
-            ),
-          ),
+    test('a stale base: the change is merged into the file as it is now and '
+        'saved once more; both changes are there', () async {
+      await unlocked();
+      final main = session.index.firstWhere((e) => e.title == 'Main');
+      // Another device wrote meanwhile; the app has not heard of it yet.
+      await service.changeElsewhere('primary', (f) {
+        f.body.rootGroup.getAllEntries().first.setString(
+          KdbxKeyCommon.NOTES,
+          PlainValue('from elsewhere'),
         );
-        expect(session.vault('primary')!.revision, 'moved');
-      },
-    );
+      }, emit: false);
+      final moved = service.store('primary').revision;
+      final outcome = await session.updateEntry(
+        main.ref,
+        (e) => e.label = 'Changed',
+      );
+      expect(outcome, TomSecretsSaveOutcome.merged);
+      expect(service.saves.last['baseRevision'], moved);
+      expect(session.unsaved, isEmpty);
+      final written = await KdbxFormat().read(
+        service.store('primary').stored,
+        tomSecretsVaultCredentials(password: demoPassword),
+      );
+      final entries = written.body.rootGroup.getAllEntries();
+      expect(entries.map((e) => e.label), contains('Changed'));
+      expect(
+        entries.map((e) => e.getString(KdbxKeyCommon.NOTES)?.getText()),
+        contains('from elsewhere'),
+      );
+    });
+
+    test('two saves in a row (the second sent while the first is on its '
+        'way) both land, the second on the revision the first answered', () async {
+      await unlocked();
+      final main = session.index.firstWhere((e) => e.title == 'Main');
+      final hold = service.holdSaves = Completer<void>();
+      final first = session.updateEntry(main.ref, (e) => e.label = 'One');
+      await settle();
+      final second = session.updateEntry(
+        main.ref,
+        (e) => e.setString(KdbxKeyCommon.USER_NAME, PlainValue('two')),
+      );
+      await settle();
+      hold.complete();
+      service.holdSaves = null;
+      expect(await first, TomSecretsSaveOutcome.written);
+      expect(await second, TomSecretsSaveOutcome.written);
+      final saves = service.saves.where((s) => s['store'] == 'primary');
+      expect(saves, hasLength(2));
+      expect(
+        saves.last['baseRevision'],
+        isNot(saves.first['baseRevision']),
+        reason: 'the revision the first save answered',
+      );
+      final written = await KdbxFormat().read(
+        service.store('primary').stored,
+        tomSecretsVaultCredentials(password: demoPassword),
+      );
+      final entry = written.body.rootGroup.getAllEntries().firstWhere(
+        (e) => e.label == 'One',
+      );
+      expect(entry.getString(KdbxKeyCommon.USER_NAME)?.getText(), 'two');
+      expect(session.unsaved, isEmpty);
+    });
+
+    test('a save refused again after the merge: the change is kept, '
+        'listed as unsaved, kept through a change from elsewhere, and saved '
+        'again', () async {
+      await unlocked();
+      final main = session.index.firstWhere((e) => e.title == 'Main');
+      service.staleSaves = 2;
+      await expectLater(
+        session.updateEntry(main.ref, (e) => e.label = 'Kept'),
+        throwsA(
+          isA<TomSecretsAdminException>().having(
+            (e) => e.details['reason'],
+            'reason',
+            'stale_base',
+          ),
+        ),
+      );
+      expect(session.unsaved.keys, ['primary']);
+      expect(session.view(main.ref)!.title, 'Kept', reason: 'held here');
+      // Another device writes meanwhile: merged into the kept change.
+      await service.changeElsewhere('primary', (f) {
+        f.body.rootGroup.getAllEntries().first.setString(
+          KdbxKeyCommon.NOTES,
+          PlainValue('from elsewhere'),
+        );
+      });
+      await settle();
+      await settle();
+      expect(session.view(main.ref)!.title, 'Kept');
+      await session.save('primary');
+      expect(session.unsaved, isEmpty);
+      final written = await KdbxFormat().read(
+        service.store('primary').stored,
+        tomSecretsVaultCredentials(password: demoPassword),
+      );
+      final entries = written.body.rootGroup.getAllEntries();
+      expect(entries.map((e) => e.label), contains('Kept'));
+      expect(
+        entries.map((e) => e.getString(KdbxKeyCommon.NOTES)?.getText()),
+        contains('from elsewhere'),
+      );
+    });
 
     test('a store served from its offline copy is read-only', () async {
       service.store('team').state = 'offline';

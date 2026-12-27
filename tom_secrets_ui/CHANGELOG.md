@@ -2,6 +2,13 @@
 
 ## 0.1.0
 
+- Saves of one vault go one after the other, each on the revision the one
+  before answered: two quick saves (an overlay made, then edited) no longer
+  refuse each other. A save refused as `stale_base` merges the change into
+  the file as it is now and is saved once more; refused again (or for
+  another reason), the change stays held, the vault browser lists it ("your
+  change is not saved", Save again), and a change from another device is
+  merged into it, not read over it (`TomSecretsSession.unsaved`).
 - The Unlock screen no longer clears its fields after an unlock that
   replaced it (the master password's, the repository key's, the PIN's):
   a debug build reported a `TextEditingController` used after dispose.

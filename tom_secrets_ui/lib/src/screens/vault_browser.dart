@@ -509,6 +509,29 @@ class _GroupTree extends TomStatelessWidget {
             title: Text(failure.store),
             subtitle: Text(tomSecretsText(failure.message)),
           ),
+        // [D] A change a save could not write: kept, saved again here.
+        for (final MapEntry(key: store, value: why) in session.unsaved.entries)
+          ListTile(
+            key: Key('tsm-unsaved-$store'),
+            dense: true,
+            leading: const Icon(Icons.save_outlined),
+            title: Text(store),
+            subtitle: TomText(
+              tomId: 'vaults.tree.unsavedText',
+              params: {'reason': tomSecretsText(why)},
+            ),
+            trailing: TomTextButton(
+              tomId: 'vaults.tree.saveAgainButton',
+              key: Key('tsm-save-again-$store'),
+              onPressed: session.saving.contains(store)
+                  ? null
+                  : actions.trigger(
+                      'vaults.tree.saveAgainButton',
+                      () =>
+                          tomSecretsGuarded(context, () => session.save(store)),
+                    ),
+            ),
+          ),
         for (final store in waiting)
           ListTile(
             key: Key('tsm-needs-unlock-${store.name}'),
