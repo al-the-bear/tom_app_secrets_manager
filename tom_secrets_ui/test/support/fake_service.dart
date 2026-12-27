@@ -595,6 +595,14 @@ final class FakeService implements TomSecretsAdminChannel {
     service.events.listen((e) => emit({...e, 'realm': name}));
   }
 
+  /// **[D]** The tsm server realms of the client this device is an admin
+  /// of (`serverRealm.list`) and its policy.
+  final List<String> serverRealms = ['main'];
+  Map<String, Object?> serverPolicy = {
+    'maxRealms': 3,
+    'storageKinds': ['local', 'github'],
+  };
+
   /// **[D]** The invitation (`invite.server`, `invite.redeem`): the
   /// server's words, the code it takes (null: any), the tries left, and why
   /// it can no longer be redeemed (`expired`, `used`, `revoked`, `burnt`),
@@ -622,7 +630,10 @@ final class FakeService implements TomSecretsAdminChannel {
       {
         'name': name,
         'kind': realmKinds[name] ?? 'file',
-        'locator': r.stores.first.location,
+        // A realm on a tsm server: its primary there.
+        'locator': realmKinds[name] == 'tsm'
+            ? 'tsm:https://tsm.example.org/acme/$name/primary.kdbx'
+            : r.stores.first.location,
         'default': false,
         'locked': r.locked,
       },
@@ -1917,6 +1928,16 @@ final class FakeService implements TomSecretsAdminChannel {
           revoked: DateTime.utc(2026, 11, 16),
         );
         return {'op': 'ok'};
+      // [D] A client's realms on a tsm server and its policy (6.18).
+      case 'serverRealm.list':
+        _unlocked();
+        return {
+          'op': 'ok',
+          'realms': [
+            for (final r in serverRealms) {'realm': r, 'storage': 'local'},
+          ],
+          'policy': serverPolicy,
+        };
       // [D] The tenant key service (protocol.md 6.33).
       case 'serverRealm.keys':
         _unlocked();
@@ -2804,6 +2825,29 @@ final class FakeService implements TomSecretsAdminChannel {
     }
     // [D] The device's realm requests (protocol.md 6.15).
     switch (op) {
+      // [D] A further realm on a tsm server, within the client's policy.
+      case 'realm.create' when fields['server'] != null:
+        final max = (serverPolicy['maxRealms'] as num?)?.toInt() ?? 0;
+        if (serverRealms.length >= max) {
+          throw TomSecretsAdminException(
+            'denied',
+            'at most $max realms',
+            details: {'reason': 'policy'},
+          );
+        }
+        final name = fields['name']! as String;
+        serverRealms.add(fields['realm']! as String);
+        addRealm(
+          name,
+          FakeService(
+            await demoStores(),
+            locked: false,
+            masterPassword: utf8.decode(sealed['password']!),
+          ),
+          kind: 'tsm',
+        );
+        _realmsChanged();
+        return {'op': 'ok', 'realm': name, 'uid': 's' * 26};
       case 'realm.create' || 'realm.add':
         final name = fields['name']! as String;
         addRealm(

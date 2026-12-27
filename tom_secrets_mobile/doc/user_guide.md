@@ -286,6 +286,16 @@ QR code here (or its code and address). The desktop's name for the realm is
 proposed; type the realm's master password and choose "Pair". The phone
 gets that realm's vaults and keys only, and works in it afterwards.
 
+**A further realm on a tsm server.** Where the phone is one of a client's
+admins on a tsm server (paired into a realm of that client with "Also a
+client admin" on the desktop), "Add a realm" also offers "On *server*
+(*client*)": the client's policy is shown first ("1 of 3 realms used"),
+then the realm's name, where it lives (on the server, or in a GitHub
+repository with its token) and its master password; the realm is made
+there with an empty primary and added to the phone, unlocked, and its
+emergency sheet offered. A refusal of the server (its policy reached) is
+shown with its words, and nothing is added.
+
 **Switching.** With more than one realm, the same button shows the realm
 the phone works in (its colour and first letter). It opens the realms:
 each with its lock state; tap one to work in it. On a tablet the realms

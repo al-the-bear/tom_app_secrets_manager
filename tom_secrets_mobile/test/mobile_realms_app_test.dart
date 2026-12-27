@@ -87,6 +87,7 @@ void main() {
     ),
     ownTokens: const <String, String>{},
     slotSecret: null,
+    serverRealm: null,
   );
 
   Widget app() => inPackage(

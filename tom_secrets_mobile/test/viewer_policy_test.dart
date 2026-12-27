@@ -233,6 +233,7 @@ void main() {
     ),
     ownTokens: const <String, String>{},
     slotSecret: base64.encode(List.filled(32, 9)),
+    serverRealm: null,
   );
 
   Widget app() => inPackage(

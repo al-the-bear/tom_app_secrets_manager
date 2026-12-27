@@ -55,6 +55,9 @@ typedef TomSecretsMobileReceived = ({
   Map<String, String> ownTokens,
   // [C] This phone's slot secret (base64), or null.
   String? slotSecret,
+  // [D] This phone's own record of the giver's server realm (its store
+  // keys), or null when the realm is no server realm.
+  TomSecretsServerRealm? serverRealm,
 });
 
 /// Receives a pairing: the address and code of the giving desktop, or the
@@ -100,6 +103,7 @@ Future<TomSecretsMobileReceived> tomSecretsMobileReceive({
         bundle: receipt.bundle,
         ownTokens: const <String, String>{},
         slotSecret: receipt.trust.slotSecretBase64,
+        serverRealm: receipt.serverRealmRecord,
       );
     } on TomSecretsPairingException catch (e) {
       // Not reachable there: the relay next (part-relay: the network first).
@@ -130,6 +134,7 @@ Future<TomSecretsMobileReceived> tomSecretsMobileReceive({
     bundle: receipt.bundle,
     ownTokens: receipt.ownTokens,
     slotSecret: receipt.trust.slotSecretBase64,
+    serverRealm: receipt.serverRealmRecord,
   );
 }
 
@@ -309,6 +314,7 @@ class _SetupState extends TomState<TomSecretsMobileSetupScreen> {
         device: device,
         ownTokens: receipt.ownTokens,
         slotSecret: receipt.slotSecret,
+        serverRealm: receipt.serverRealm,
       );
       setState(
         () => _received = tomSecretsRef(

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.98
+
+- **[D]** "Add a realm › On *server*": a client's admin device makes a
+  further realm on its tsm server (on the server or in a GitHub
+  repository), the client's policy shown first; the emergency sheet
+  offered (service 0.109.0).
+
 ## 0.1.97
 
 - **[D]** Joining a tsm server by invitation: "Check the server" shows the

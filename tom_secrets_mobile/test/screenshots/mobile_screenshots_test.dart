@@ -550,6 +550,7 @@ void main() {
         ),
         ownTokens: const <String, String>{},
         slotSecret: null,
+        serverRealm: null,
       );
 
   /// The app over the demo vaults, set up as a pairing leaves it unless

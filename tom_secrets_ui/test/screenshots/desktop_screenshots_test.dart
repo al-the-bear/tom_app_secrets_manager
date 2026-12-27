@@ -1486,6 +1486,34 @@ void main() {
       await snap(tester, 'realms', 'invitation');
     });
 
+    // [D] A further realm made on the client's tsm server (protocol.md
+    // 6.15, 6.18): the client's policy shown before anything is filled.
+    _shot('a realm made on the server', (tester) async {
+      final service = FakeService(await tester.runAsync(_browserStores) ?? []);
+      service.addRealm(
+        'acme',
+        FakeService(await tester.runAsync(_browserStores) ?? [], locked: false),
+        kind: 'tsm',
+      );
+      await unlocked(tester, service: service);
+      await tester.tap(find.byKey(const Key('tsm-realm-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-realm-add-on-acme')));
+      await wait(tester, 4);
+      await tester.enterText(
+        find.byKey(const Key('tsm-realm-add-name')),
+        'team',
+      );
+      await tester.tap(find.byKey(const Key('tsm-realm-add-storage-github')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('tsm-realm-add-repository')),
+        'acme-demo/vaults',
+      );
+      await tester.pumpAndSettle();
+      await snap(tester, 'realms', 'onserver');
+    });
+
     // [D] Inviting from the app: the link, then the code (never together).
     for (final step in ['invitelink', 'invitecode']) {
       _shot('the invitation handed over: $step', (tester) async {

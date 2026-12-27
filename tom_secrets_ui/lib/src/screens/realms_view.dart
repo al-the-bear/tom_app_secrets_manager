@@ -636,6 +636,31 @@ enum TomSecretsAddRealmWay {
   /// An invitation of a tsm server (`invite.redeem`; by files
   /// `invite.admission` and `invite.import`).
   invitation,
+
+  /// **[D]** A new realm on a tsm server this device is a client admin of
+  /// (`realm.create` with `server`, protocol.md 6.18).
+  server,
+}
+
+/// **[D]** The tsm servers and clients of [realms] (those whose primary is
+/// on a tsm server): where this device may make a further realm as the
+/// client's admin, each once, in the realms' order.
+List<({String address, String client})> tomSecretsRealmServers(
+  List<TomSecretsRealm> realms,
+) {
+  final out = <({String address, String client})>[];
+  for (final r in realms) {
+    if (r.kind != 'tsm') continue;
+    final TomSecretsTsmLocator at;
+    try {
+      at = TomSecretsTsmLocator.parse(r.locator);
+    } on TomSecretsLocatorException {
+      continue;
+    }
+    final server = (address: at.serverAddress, client: at.client);
+    if (!out.contains(server)) out.add(server);
+  }
+  return out;
 }
 
 /// "Add a realm" ([way] preselected): a new or an existing primary, a
@@ -720,13 +745,35 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
   /// null: as the invitation and the client's policy have it.
   String? _storage;
 
-  /// Whether the realm was joined by invitation (its emergency sheet is
-  /// offered then).
+  /// Whether the realm was joined by invitation or made on a server (its
+  /// emergency sheet is offered then).
   bool _joined = false;
 
+  /// **[D]** The tsm server and client a realm is made on, its realms and
+  /// policy as `serverRealm.list` answered them (null while read), and the
+  /// server realm id typed.
+  ({String address, String client})? _server;
+  Map<String, Object?>? _listing;
+  final TextEditingController _serverRealm = TextEditingController();
+
+  /// The policy of [_listing]: how many realms the client may have, how
+  /// many it has, and the storage kinds a device may choose here.
+  ({int max, int used, List<String> kinds})? get _policy {
+    final listing = _listing;
+    if (listing == null) return null;
+    final policy = (listing['policy'] as Map?) ?? const {};
+    return (
+      max: (policy['maxRealms'] as num?)?.toInt() ?? 0,
+      used: (listing['realms'] as List?)?.length ?? 0,
+      kinds: [
+        for (final k in (policy['storageKinds'] as List? ?? const ['local']))
+          if (k == 'local' || k == 'github') '$k',
+      ],
+    );
+  }
+
   /// Whether the server's words were checked for the link as it is now.
-  bool get _checked =>
-      _serverWords != null && _wordsFor == _link.text.trim();
+  bool get _checked => _serverWords != null && _wordsFor == _link.text.trim();
 
   /// The invitation by files: the invitation file read
   /// (`<invitation>.tsm-invite`), or the answer file
@@ -754,6 +801,7 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
       _code,
       _reach,
       _repository,
+      _serverRealm,
     ]) {
       c.dispose();
     }
@@ -808,6 +856,55 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
                     _token.text.trim().isNotEmpty)) &&
             _password.text.isNotEmpty &&
             _password.text == _again.text;
+      case TomSecretsAddRealmWay.server:
+        final policy = _policy;
+        return _server != null &&
+            policy != null &&
+            policy.used < policy.max &&
+            RegExp(r'^[a-z0-9][a-z0-9-]{2,31}$').hasMatch(_serverRealmId) &&
+            (_storage != 'github' ||
+                (_repository.text.trim().contains('/') &&
+                    _token.text.trim().isNotEmpty)) &&
+            _password.text.isNotEmpty &&
+            _password.text == _again.text;
+    }
+  }
+
+  /// The server realm id: typed, else the realm's local name.
+  String get _serverRealmId {
+    final typed = _serverRealm.text.trim();
+    return typed.isEmpty ? _nameText : typed;
+  }
+
+  /// "On `<server>`": the client's realms and policy read, its limit shown
+  /// before anything is made.
+  Future<void> _chooseServer(({String address, String client}) server) async {
+    final c = context.read<TomSecretsServiceConnection>();
+    setState(() {
+      _way = TomSecretsAddRealmWay.server;
+      _server = server;
+      _listing = null;
+      _storage = 'local';
+      _error = null;
+      _done = null;
+      _busy = true;
+    });
+    try {
+      final listing = await c.request('serverRealm.list', {
+        'server': server.address,
+        'client': server.client,
+      });
+      if (!mounted) return;
+      setState(() {
+        _listing = listing;
+        _busy = false;
+      });
+    } on TomSecretsAdminException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = tomSecretsDescribeAdminError(e);
+        _busy = false;
+      });
     }
   }
 
@@ -891,6 +988,34 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
               'giver': answer['giver'],
               'server': server is Map ? server['address'] : null,
               'client': server is Map ? server['client'] : null,
+            },
+          );
+        case TomSecretsAddRealmWay.server:
+          final server = _server!;
+          final answer = await c.requestSealed(
+            'realm.create',
+            fields: {
+              'name': _nameText,
+              'server': {'address': server.address, 'client': server.client},
+              'realm': _serverRealmId,
+              'storage': _storage ?? 'local',
+              if (_storage == 'github') 'repository': _repository.text.trim(),
+            },
+            sealed: {
+              'password': utf8.encode(_password.text),
+              if (_storage == 'github')
+                'token': utf8.encode(_token.text.trim()),
+            },
+          );
+          added = answer['realm'] as String? ?? _nameText;
+          _joined = true;
+          _done = tomSecretsRef(
+            tomSecretsId('realms.add.serverMadeMessage'),
+            params: {
+              'name': added,
+              'realm': _serverRealmId,
+              'client': server.client,
+              'server': Uri.tryParse(server.address)?.host ?? server.address,
             },
           );
         case TomSecretsAddRealmWay.invitation:
@@ -1207,6 +1332,71 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
             'tsm-realm-add-password',
           ),
         ];
+      case TomSecretsAddRealmWay.server:
+        final policy = _policy;
+        final server = _server;
+        return [
+          if (server != null)
+            Padding(
+              padding: EdgeInsets.only(top: TomSecretsSpacing.s),
+              child: policy == null
+                  ? const LinearProgressIndicator()
+                  : TomText(
+                      tomId: 'realms.add.serverPolicyText',
+                      key: const Key('tsm-realm-add-policy'),
+                      params: {
+                        'used': policy.used,
+                        'max': policy.max,
+                        'full': policy.used >= policy.max,
+                        'client': server.client,
+                        'github': policy.kinds.contains('github'),
+                      },
+                    ),
+            ),
+          if (policy != null && policy.used < policy.max) ...[
+            _field(
+              tomSecretsId('realms.add.nameField'),
+              _name,
+              'tsm-realm-add-name',
+            ),
+            _field(
+              tomSecretsId('realms.add.serverRealmField'),
+              _serverRealm,
+              'tsm-realm-add-server-realm',
+            ),
+            SizedBox(height: TomSecretsSpacing.s),
+            TomText(tomId: 'realms.add.storageText'),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final (storage, id) in [
+                  ('local', tomSecretsId('realms.add.storageServerChip')),
+                  ('github', tomSecretsId('realms.add.storageGitHubChip')),
+                ])
+                  if (policy.kinds.contains(storage))
+                    TomChoiceChip(
+                      tomId: id,
+                      key: Key('tsm-realm-add-storage-$storage'),
+                      selected: _storage == storage,
+                      onSelected: (_) => setState(() => _storage = storage),
+                    ),
+              ],
+            ),
+            if (_storage == 'github') ...[
+              _field(
+                tomSecretsId('realms.add.repositoryField'),
+                _repository,
+                'tsm-realm-add-repository',
+              ),
+              _secret(
+                tomSecretsId('realms.add.repositoryTokenField'),
+                _token,
+                'tsm-realm-add-token',
+              ),
+            ],
+            ..._newPassword(),
+          ],
+        ];
       case TomSecretsAddRealmWay.invitation:
         return [
           Wrap(
@@ -1343,7 +1533,9 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
                 ])
                   TomChoiceChip(
                     tomId: id,
-                    key: Key('tsm-realm-add-storage-${storage ?? 'invitation'}'),
+                    key: Key(
+                      'tsm-realm-add-storage-${storage ?? 'invitation'}',
+                    ),
                     selected: _storage == storage,
                     onSelected: (_) => setState(() => _storage = storage),
                   ),
@@ -1371,6 +1563,9 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
   @override
   Widget buildContent(BuildContext context) {
     final done = _done;
+    final servers = tomSecretsRealmServers(
+      context.watch<TomSecretsServiceConnection>().realms,
+    );
     return TomAlertDialog(
       tomId: 'realms.add.addDialog',
       key: const Key('tsm-realm-add'),
@@ -1383,27 +1578,47 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
             children: [
               TomText(tomId: 'realms.add.explanationText'),
               SizedBox(height: TomSecretsSpacing.s),
-              if (!_handheld)
+              if (!_handheld || servers.isNotEmpty)
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    _wayChip(
-                      TomSecretsAddRealmWay.create,
-                      tomSecretsId('realms.add.createChip'),
-                    ),
-                    _wayChip(
-                      TomSecretsAddRealmWay.existing,
-                      tomSecretsId('realms.add.existingChip'),
-                    ),
+                    if (!_handheld) ...[
+                      _wayChip(
+                        TomSecretsAddRealmWay.create,
+                        tomSecretsId('realms.add.createChip'),
+                      ),
+                      _wayChip(
+                        TomSecretsAddRealmWay.existing,
+                        tomSecretsId('realms.add.existingChip'),
+                      ),
+                    ],
                     _wayChip(
                       TomSecretsAddRealmWay.pair,
                       tomSecretsId('realms.add.pairChip'),
                     ),
-                    _wayChip(
-                      TomSecretsAddRealmWay.invitation,
-                      tomSecretsId('realms.add.invitationChip'),
-                    ),
+                    if (!_handheld)
+                      _wayChip(
+                        TomSecretsAddRealmWay.invitation,
+                        tomSecretsId('realms.add.invitationChip'),
+                      ),
+                    // [D] "On <server>" for each server and client this
+                    // device holds a realm of.
+                    for (final server in servers)
+                      TomChoiceChip(
+                        tomId: 'realms.add.onServerChip',
+                        params: {
+                          'server':
+                              Uri.tryParse(server.address)?.host ??
+                              server.address,
+                          'client': server.client,
+                        },
+                        key: Key('tsm-realm-add-on-${server.client}'),
+                        selected:
+                            _way == TomSecretsAddRealmWay.server &&
+                            _server == server,
+                        onSelected: _busy ? null : (_) => _chooseServer(server),
+                      ),
                   ],
                 ),
               if (done == null) ..._wayFields(),

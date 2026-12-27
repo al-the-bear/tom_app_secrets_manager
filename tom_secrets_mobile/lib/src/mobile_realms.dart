@@ -317,6 +317,17 @@ final class TomSecretsMobileRealms implements TomSecretsAdminChannel {
         return primary.request('lock', {...args}..remove('realm'));
       case 'subscribe':
         return primary.request('subscribe');
+      case 'serverRealm.list':
+        return _serverRealmList(args);
+      case 'realm.create' when args['server'] != null:
+        return requestSealed(
+          op,
+          fields: args,
+          sealed: {
+            for (final k in const ['password', 'token'])
+              if (args[k] is String) k: utf8.encode(args[k]! as String),
+          },
+        );
       case 'realm.rename' || 'realm.default' || 'realm.add' || 'realm.create':
         _refuse(
           'unsupported',
@@ -366,6 +377,12 @@ final class TomSecretsMobileRealms implements TomSecretsAdminChannel {
           code: secret('code'),
           password: secret('password'),
           relayToken: secret('relayToken'),
+        );
+      case 'realm.create' when fields['server'] != null:
+        return _createOnServer(
+          fields,
+          password: secret('password'),
+          token: secret('token'),
         );
       case 'realm.remove' || 'realm.leave':
         return _forget(
@@ -459,6 +476,7 @@ final class TomSecretsMobileRealms implements TomSecretsAdminChannel {
         device: primary.device,
         ownTokens: received.ownTokens,
         slotSecret: received.slotSecret,
+        serverRealm: received.serverRealm,
       );
       final engine = _open(name)!;
       try {
@@ -488,6 +506,130 @@ final class TomSecretsMobileRealms implements TomSecretsAdminChannel {
           'realm': server.realm,
         },
     };
+  }
+
+  /// The engine holding a client-admin key of [client] on [address] (the
+  /// phone's own record of one of its realms there, or a record of an
+  /// unlocked realm's primary), or a refusal.
+  Future<TomSecretsMobileEngine> _clientAdminOf(
+    String address,
+    String client,
+  ) async {
+    for (final e in [primary, ..._further.values]) {
+      if (await e.heldServerIdentity(address, client) != null) return e;
+    }
+    _refuse('denied', 'this phone holds no realm of $client on $address', {
+      'reason': 'not_client',
+    });
+  }
+
+  static (String, String) _serverOf(Object? server) {
+    if (server
+        case {'address': final String address, 'client': final String client}
+        when address.isNotEmpty && client.isNotEmpty) {
+      return (address.replaceFirst(RegExp(r'/$'), ''), client);
+    }
+    _refuse('malformed', 'server names its address and client', {
+      'reason': 'server',
+    });
+  }
+
+  /// `serverRealm.list` (protocol.md 6.18): the realms and policy of a
+  /// client this phone is an admin of.
+  Future<Map<String, Object?>> _serverRealmList(
+    Map<String, Object?> args,
+  ) async {
+    final address = args['server'];
+    final client = args['client'];
+    final (a, c) = _serverOf({'address': address, 'client': client});
+    final engine = await _clientAdminOf(a, c);
+    final listed = await engine.serverRealmListing(a, c);
+    return {
+      'op': 'serverRealms',
+      'realms': listed['realms'] ?? const <Object?>[],
+      'policy': ?listed['policy'],
+    };
+  }
+
+  /// `realm.create` on a server (protocol.md 6.15): a further realm made on
+  /// the tsm server as the client's admin with a key this phone holds, then
+  /// set up under its own preferences and keychain names, its own record of
+  /// the new realm kept there, and unlocked with [password].
+  Future<Map<String, Object?>> _createOnServer(
+    Map<String, Object?> fields, {
+    required String? password,
+    required String? token,
+  }) async {
+    final name = fields['name'];
+    if (name is! String || !_isName(name)) {
+      _refuse('malformed', 'a realm name is a-z, then a-z, 0-9, _ and -', {
+        'reason': 'name',
+      });
+    }
+    if (_taken(name)) {
+      _refuse('denied', 'the realm $name exists', {'reason': 'exists'});
+    }
+    final (address, client) = _serverOf(fields['server']);
+    final realm = fields['realm'] ?? name;
+    if (realm is! String ||
+        !RegExp(r'^[a-z0-9][a-z0-9-]{2,31}$').hasMatch(realm)) {
+      _refuse('malformed', 'a server realm is a-z and 0-9, then -, 3 to 32', {
+        'reason': 'realm',
+      });
+    }
+    final storage = fields['storage'] ?? 'local';
+    final repository = fields['repository'];
+    if (storage != 'local' && storage != 'github') {
+      _refuse('malformed', 'storage is local or github', {'reason': 'storage'});
+    }
+    if (storage == 'github' &&
+        (repository is! String ||
+            !RegExp(r'^[^/\s]+/[^/\s]+$').hasMatch(repository) ||
+            token == null ||
+            token.isEmpty)) {
+      _refuse('malformed', 'a GitHub realm names its repository and token', {
+        'reason': 'repository',
+      });
+    }
+    if (password == null || password.isEmpty) {
+      _refuse('malformed', 'the new realm\'s master password', {
+        'reason': 'password',
+      });
+    }
+    final engine = await _clientAdminOf(address, client);
+    final made = await engine.makeServerRealm(
+      address: address,
+      client: client,
+      realm: realm,
+      password: password,
+      storage: storage as String,
+      repository: storage == 'github' ? repository as String : null,
+      token: storage == 'github' ? token : null,
+    );
+    final prefs = _preferencesOf(name);
+    final chain = _keychainOf(name);
+    try {
+      await prefs.write(TomSecretsMobileKeys.device, primary.device);
+      await prefs.write(TomSecretsMobileKeys.primary, made.primary);
+      await tomSecretsMobileKeepOwnServerRealm(chain, made.record);
+      final opened = _open(name)!;
+      try {
+        await opened.request('unlock', {'password': password});
+      } on Object {
+        await opened.close();
+        rethrow;
+      }
+      _further[name] = opened;
+      await _writeListed([..._listed, name]);
+    } on Object {
+      // The realm stays on the server, empty but for its primary: a second
+      // try names another realm, or the desktop adds it.
+      await chain.deleteAll();
+      await _clearPreferences(name);
+      rethrow;
+    }
+    _realmsChanged();
+    return {'op': 'ok', 'realm': name, 'uid': made.uid};
   }
 
   /// `realm.remove` / `realm.leave`: after the realm's master password

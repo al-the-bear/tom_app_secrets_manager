@@ -2,6 +2,14 @@
 
 ## 0.1.0
 
+- **[D]** A further realm made on a tsm server from the phone (protocol.md
+  6.15, 6.18): `serverRealm.list` and `realm.create` with `server`
+  answered by the engine holding a client-admin key of that client (no
+  approver key needed), the new realm set up under its own names and
+  unlocked; a pairing into a server realm keeps the phone's own record of
+  it (`tsm.own-server-realms`), so its primary opens with the phone's
+  store keys.
+
 - **[D]** Fills across realms (protocol.md 6.15): the Android Autofill
   service and the credential provider answer from every unlocked realm
   (`TomSecretsFillStores`); each dataset and passkey names its realm once

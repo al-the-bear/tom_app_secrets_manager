@@ -805,6 +805,24 @@ view):
 
 ![Joining by invitation: the server's words compared before the code](images/realms-invitation-light.png)
 
+- **On *server* (*client*)**, one for each tsm server and client a realm
+  of this device lives on, where this device is one of the client's admins
+  (the device that redeemed the invitation, or one paired in with "Also a
+  client admin"): a further realm of that client on that server. The app
+  first reads the client's policy and shows it ("1 of 3 realms used by
+  acme", and whether realms may be on the server or in a GitHub
+  repository); a client that uses all its realms has nothing to fill. Give
+  the realm its name on this device and, optionally, its id on the server
+  (by default the same), choose where it lives ("On the server", or "In a
+  GitHub repository" with the repository and a fine-grained token for it
+  alone, which the server checks and keeps), and set its master password
+  twice. The realm is made with an empty primary and added at once,
+  unlocked; its emergency sheet is offered. When the server refuses (the
+  policy reached meanwhile, a storage kind it does not allow), the dialog
+  says so with the server's words and nothing is added.
+
+![A further realm on the client's server, its policy shown first](images/realms-onserver-light.png)
+
 **A realm's menu** (hold or right-click its avatar): **Rename…** (it is
 locked afterwards), **Make it the default realm…** (every realm is locked,
 their states move with a backup and the service starts again),

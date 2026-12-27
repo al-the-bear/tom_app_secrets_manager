@@ -26,7 +26,10 @@ import 'package:http/http.dart' as http;
 import 'package:tom_core_storage/settings.dart'
     show TomSecretStore, TomSecretStoreException;
 import 'package:tom_core_storage/tom_core_storage.dart'
-    show TomKeyRequiredException;
+    show
+        TomKeyRequiredException,
+        TomTokenRejectedException,
+        TomUnreachableException;
 import 'package:tom_crypto/protected_value.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_service/tom_secrets_service.dart';
@@ -218,10 +221,13 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
                 github: _github,
                 // **[D]** A vault on a tsm server opens like a github: one,
                 // in memory only, with the realm key the primary keeps for
-                // it; a realm is created from a desktop, never here.
+                // it. A phone keeps no approver key: a further realm is made
+                // on a server only with a client-admin key it holds
+                // (`clientAdmins`), never a vault of a listed realm.
                 tsm: _tsm = TomSecretsTsmOpener(
                   access: _tsmAccess,
                   admin: _noTsmAdmin,
+                  clientAdmins: _tsmClientAdmins,
                   slots: _slots,
                   clock: _clock,
                   // **[D]** Split-view protection (protocol.md 6.21): the
@@ -599,11 +605,130 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
 
   static const String _serverRealmsIndex = 'tsm.server-realms';
 
+  /// **[D]** This phone's own records of server realms (its store keys,
+  /// kept by a pairing into a server realm or a realm made here), by
+  /// repository (`client/realm`).
+  final Map<String, TomSecretsServerRealm> _ownServerRealms = {};
+
+  Future<void> _loadOwnServerRealms() async {
+    _ownServerRealms
+      ..clear()
+      ..addAll(await tomSecretsMobileOwnServerRealms(keychain));
+  }
+
+  /// **[D]** The records whose keys may be the client admin of the realm
+  /// [vault] names (its server and client): the phone's own first, then the
+  /// primary's (an adopted realm's realm key).
+  Future<List<TomSecretsTsmAccess>> _tsmClientAdmins(
+    TomSecretsTsmLocator vault,
+  ) async {
+    if (_ownServerRealms.isEmpty) await _loadOwnServerRealms();
+    final prefix = 'tsm:${vault.serverAddress}/${vault.client}/';
+    return [
+      for (final r in [
+        ..._ownServerRealms.values,
+        if (_vaults.primary case final primary?)
+          ...TomSecretsServerRealms(primary.file).list(),
+      ])
+        if (r.realmLocator.startsWith(prefix))
+          ?TomSecretsTsmAccess.ofServerRealm(r),
+    ];
+  }
+
+  /// **[D]** The pinned identity key (base64) of the server at [address]
+  /// as a record of [client] this phone holds names it, or null.
+  Future<String?> heldServerIdentity(String address, String client) async {
+    final at = TomSecretsTsmLocator.parse(
+      'tsm:${address.replaceFirst(RegExp(r'/$'), '')}/$client/realms/x',
+    );
+    for (final a in await _tsmClientAdmins(at)) {
+      return base64.encode(a.identity);
+    }
+    return null;
+  }
+
+  /// **[D]** `serverRealm.list` (protocol.md 6.18): the realms and policy
+  /// of [client] on [address], asked with a client-admin key this phone
+  /// holds.
+  Future<Map<String, Object?>> serverRealmListing(
+    String address,
+    String client,
+  ) async {
+    final identity = await heldServerIdentity(address, client);
+    if (identity == null) {
+      _refuse('denied', 'this phone holds no realm of $client there', {
+        'reason': 'not_client',
+      });
+    }
+    return _asStoreRequest(
+      () => tomSecretsServerRealmListing(
+        _tsm,
+        address: address,
+        client: client,
+        identity: identity,
+      ),
+    );
+  }
+
+  /// **[D]** `realm.create` on a server (protocol.md 6.15): the realm
+  /// [realm] of [client] made on [address] as the client's admin with a key
+  /// this phone holds, its empty primary under [password]. Answers what
+  /// opens it; the caller sets the phone's further realm up with it.
+  Future<({String uid, String primary, TomSecretsServerRealm record})>
+  makeServerRealm({
+    required String address,
+    required String client,
+    required String realm,
+    required String password,
+    String storage = 'local',
+    String? repository,
+    String? token,
+  }) async {
+    final identity = await heldServerIdentity(address, client);
+    if (identity == null) {
+      _refuse('denied', 'this phone holds no realm of $client there', {
+        'reason': 'not_client',
+      });
+    }
+    return _asStoreRequest(
+      () => tomSecretsMakeServerRealm(
+        _tsm,
+        address: address,
+        client: client,
+        identity: identity,
+        realm: realm,
+        password: password,
+        storage: storage,
+        repository: repository,
+        token: token,
+      ),
+    );
+  }
+
+  /// [run] with the server's refusals as the app reads them: the policy's
+  /// `denied` (reason `policy`), not a client admin, unreachable.
+  Future<T> _asStoreRequest<T>(Future<T> Function() run) async {
+    try {
+      return await run();
+    } on TomTokenRejectedException catch (e) {
+      _refuse('denied', e.message, {'reason': 'not_client_admin'});
+    } on TomSecretsSaveException catch (e) {
+      _refuse(e.kind, e.message, {'reason': e.reason ?? 'server'});
+    } on TomUnreachableException catch (e) {
+      _refuse('unavailable', e.message, {'reason': 'server'});
+    } on TomSecretsStoreClientException catch (e) {
+      _refuse(e.kind == 'denied' ? 'denied' : 'unavailable', e.message, {
+        'reason': e.reason ?? 'server',
+      });
+    }
+  }
+
   /// **[D]** The realm access the primary keeps for the `tsm:` vault
   /// [vault]: an adopted realm's record, its own entry, else another
   /// vault's of the same realm.
   Future<TomSecretsTsmAccess?> _tsmAccess(TomSecretsTsmLocator vault) async {
     for (final r in [
+      ..._ownServerRealms.values,
       ..._routedRealms,
       if (_vaults.primary case final primary?)
         ...TomSecretsServerRealms(primary.file).list(),
@@ -748,6 +873,7 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
     // The server-only realms seen before: the primary may be one of their
     // vaults, fetched through the server (protocol.md 6.20).
     await _loadServerRealms();
+    await _loadOwnServerRealms();
     _slots.selfSecret = await _keychainSlotSecret();
     if (_slots.selfSecret case final secret?) {
       _slotPublicKey = (await TomSecretsSlotKeyPair.fromSecret(secret))
@@ -1796,4 +1922,50 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
   /// Test support: the bytes held for [store].
   Future<Uint8List> heldBytesForTest(String store) async =>
       (await _vaults.vaultFile(store)).stored;
+}
+
+/// **[D]** The keychain index of the phone's own server realm records.
+const String tomSecretsMobileOwnServerRealmsIndex = 'tsm.own-server-realms';
+
+String _ownServerRealmHandle(String repository) =>
+    'tsm.own-server-realm.$repository';
+
+/// **[D]** Keeps [record], this phone's own keys for a server realm, in
+/// [keychain] (`tsm.own-server-realm.<client>/<realm>`, listed in
+/// [tomSecretsMobileOwnServerRealmsIndex]).
+Future<void> tomSecretsMobileKeepOwnServerRealm(
+  TomSecretStore keychain,
+  TomSecretsServerRealm record,
+) async {
+  final held = await tomSecretsMobileOwnServerRealms(keychain);
+  await keychain.write(
+    _ownServerRealmHandle(record.repository),
+    jsonEncode(record.toJson()),
+  );
+  await keychain.write(
+    tomSecretsMobileOwnServerRealmsIndex,
+    jsonEncode({...held.keys, record.repository}.toList()),
+  );
+}
+
+/// **[D]** The phone's own server realm records in [keychain], by
+/// repository; an unreadable one is left out.
+Future<Map<String, TomSecretsServerRealm>> tomSecretsMobileOwnServerRealms(
+  TomSecretStore keychain,
+) async {
+  final out = <String, TomSecretsServerRealm>{};
+  try {
+    final index = await keychain.read(tomSecretsMobileOwnServerRealmsIndex);
+    if (index == null || index.isEmpty) return out;
+    for (final repository in (jsonDecode(index) as List).cast<String>()) {
+      final text = await keychain.read(_ownServerRealmHandle(repository));
+      if (text == null || text.isEmpty) continue;
+      out[repository] = TomSecretsServerRealm.fromJson(
+        (jsonDecode(text) as Map).cast<String, Object?>(),
+      );
+    }
+  } on Object {
+    // An unreadable index: none held.
+  }
+  return out;
 }

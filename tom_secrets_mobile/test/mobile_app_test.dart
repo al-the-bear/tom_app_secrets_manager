@@ -135,6 +135,7 @@ void main() {
           ? const <String, String>{}
           : {relay.address: relayToken!},
       slotSecret: base64.encode(List.filled(32, 9)),
+      serverRealm: null,
     );
   }
 

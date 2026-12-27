@@ -2,6 +2,12 @@
 
 ## 0.1.0
 
+- **[D]** "Add a realm › On *server*": a chip per tsm server and client
+  of the realms held; the client's policy read first ("1 of 3 realms
+  used", its storage kinds; at the limit nothing to fill), a further realm
+  made there (`realm.create` with `server`, on the server or in a GitHub
+  repository, the token sealed), the emergency sheet offered, a refusal of
+  the policy said with the server's words; on a phone too.
 - **[D]** Server realms in the app: the Add a realm invitation checks the
   server's words first (`invite.server`), asks the code only after "The
   words are the same", sends the first realm's storage (`create`, the

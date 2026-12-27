@@ -89,6 +89,7 @@ final class TomSecretsMobileSetup {
     required String device,
     Map<String, String> ownTokens = const {},
     String? slotSecret,
+    TomSecretsServerRealm? serverRealm,
   }) async {
     final primary = bundle.vaults.where((v) => v.primary).firstOrNull;
     if (primary == null) {
@@ -132,6 +133,12 @@ final class TomSecretsMobileSetup {
     await settings.setPairedTokenExpiries(expiries);
     if (slotSecret != null) {
       await keychain.write(tomSecretsSlotKeyHandle(device), slotSecret);
+    }
+    // **[D]** This phone's own keys for the giver's server realm
+    // (protocol.md 9.8): its primary opens with them, and, when the giver
+    // listed the phone as a client admin too, realms are made with them.
+    if (serverRealm != null) {
+      await tomSecretsMobileKeepOwnServerRealm(keychain, serverRealm);
     }
     await preferences.write(TomSecretsMobileKeys.device, device);
     await preferences.write(TomSecretsMobileKeys.primary, primary.locator);
