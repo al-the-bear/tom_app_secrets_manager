@@ -28,7 +28,9 @@ import ServiceManagement
 ///   auto-type (`TomSecretsHotkeys`);
 /// - `tom_secrets_desktop/qr`: the pasteboard's picture and a capture through
 ///   ScreenCaptureKit's picker, a TOTP's QR code read from them
-///   (`TomSecretsQrChannel`).
+///   (`TomSecretsQrChannel`);
+/// - `links`: invitation links (`tsm-invite:`) the OS opened
+///   (`TomSecretsLinks`).
 public class TomSecretsDesktopPlugin: NSObject, FlutterPlugin {
   private weak var registrar: FlutterPluginRegistrar?
 
@@ -47,6 +49,7 @@ public class TomSecretsDesktopPlugin: NSObject, FlutterPlugin {
     TomSecretsSessionEvents.register(messenger: registrar.messenger)
     TomSecretsHotkeys.register(messenger: registrar.messenger)
     TomSecretsQrChannel.register(messenger: registrar.messenger)
+    TomSecretsLinks.register(registrar: registrar)
     if #available(macOS 11.0, *) {
       TomSecretsAutofillChannel.register(messenger: registrar.messenger)
     }

@@ -34,6 +34,14 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Invitation links of a tsm server (tsm-invite:..., protocol.md
+                 6.19): the app opens Add a realm with the link filled in. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="tsm-invite"/>
+            </intent-filter>
         </activity>
         <!-- The Autofill service (part-os-integration, DP-175): a locked
              answer at once; AutofillAuthActivity answers from the running

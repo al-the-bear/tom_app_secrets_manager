@@ -139,3 +139,31 @@ Future<int> tomSecretsMobileKdfMemoryLimit({
   }
   return TomSecretsMobileEngine.defaultKdfMemoryLimit;
 }
+
+/// **[D]** The channel the phone's activity (Android's intent filter,
+/// iOS's URL type) hands invitation links (`tsm-invite:`) to.
+const MethodChannel tomSecretsMobileLinksChannel = MethodChannel(
+  'tom_secrets_mobile/links',
+);
+
+/// **[D]** Calls [onLink] with every invitation link the OS opens: those
+/// that came before the app asked (it started for one), then each one as
+/// it comes (the app was running).
+Future<void> tomSecretsMobileListenToLinks(
+  void Function(String link) onLink, {
+  MethodChannel channel = tomSecretsMobileLinksChannel,
+}) async {
+  channel.setMethodCallHandler((call) async {
+    if (call.method == 'link' && call.arguments is String) {
+      onLink(call.arguments as String);
+    }
+  });
+  try {
+    final taken = await channel.invokeListMethod<String>('take') ?? const [];
+    taken.forEach(onLink);
+  } on MissingPluginException {
+    // A host without the channel (tests).
+  } on PlatformException {
+    // Nothing to take.
+  }
+}

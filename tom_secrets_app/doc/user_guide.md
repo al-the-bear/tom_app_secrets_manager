@@ -801,9 +801,23 @@ view):
   revoked or was burnt by five wrong codes says so: ask the owner for a new
   one. Without a connection to the server, the invitation file does it in
   two steps: the request file is written for the owner, and its answer
-  file imported later.
+  file imported later. For a first realm in a GitHub repository, **Make a
+  token on GitHub…** opens GitHub's page for a new fine-grained token,
+  filled in for that repository's owner with contents read and write:
+  choose the repository under Repository access, make the token and paste
+  it (GitHub makes such tokens only on its own page, also when this device
+  is signed in with the GitHub App).
 
 ![Joining by invitation: the server's words compared before the code](images/realms-invitation-light.png)
+
+**Invitation links.** A `tsm-invite:` link clicked in a mail, a chat or a
+browser opens the app: it starts, or comes to the front when it runs, and
+opens "Add a realm" at the invitation with the link filled in (once the app
+is unlocked). The app registers the scheme on every platform: on macOS
+with its bundle, on Windows with the MSIX package (a plain install
+registers it for the user at its start, `HKCU\Software\Classes\tsm-invite`),
+on Linux with the package's `.desktop` file (a plain install writes a
+handler entry of its own and makes it the default with `xdg-mime`).
 
 - **On *server* (*client*)**, one for each tsm server and client a realm
   of this device lives on, where this device is one of the client's admins

@@ -54,6 +54,34 @@ const allowedLiterals = [
     reason: 'the group header of an XDG autostart file',
   ),
 
+  // The scheme tsm-invite: registered for a plain install (protocol.md
+  // 6.19): an XDG handler entry and the registry's URL protocol class.
+  AllowedLiteral(
+    file: 'lib/src/invite_links.dart',
+    text: '[Desktop Entry]\n',
+    reason: 'the group header of an XDG handler entry',
+  ),
+  AllowedLiteral(
+    file: 'lib/src/invite_links.dart',
+    text: 'Name=Tom Secrets Manager\n',
+    reason: "the product's name in a hidden XDG handler entry",
+  ),
+  AllowedLiteral(
+    file: 'lib/src/invite_links.dart',
+    text: 'Exec="{}" %u\n',
+    reason: 'the command line of an XDG handler entry',
+  ),
+  AllowedLiteral(
+    file: 'lib/src/invite_links.dart',
+    text: 'URL Protocol',
+    reason: "the registry value Windows reads a URL protocol's class by",
+  ),
+  AllowedLiteral(
+    file: 'lib/src/invite_links.dart',
+    text: 'URL:Tom Secrets Manager invitation',
+    reason: "the URL protocol class's name, with the product's name",
+  ),
+
   // Proper names: the platforms' unlock features and the product.
   AllowedLiteral(
     file: 'lib/src/platform_channels.dart',

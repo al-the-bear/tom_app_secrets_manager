@@ -1063,6 +1063,29 @@ void main() {
       await snap(tester, 'realms', 'all');
     });
 
+    // [D] Joining a company's server by invitation (protocol.md 6.19):
+    // the link pasted (or scanned), the server checked next.
+    _shot('the realms: an invitation of a tsm server', (tester) async {
+      size(tester, TomSecretsScreenshotSizes.phone);
+      await app(tester);
+      await unlock(tester);
+      await tester.tap(find.byKey(const Key('tsm-realm-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-realm-add-invitation')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('tsm-realm-add-link')),
+        'tsm-invite:https://tsm.example.org/ua76y6rppq6djfp4?k=d95ec022a5d6'
+        '2ad50d504e63b73011ad649c1e0a1c5c62f3aeb7bd5658d5a90c#FPwOl9gkOhFrG',
+      );
+      await tester.enterText(
+        find.byKey(const Key('tsm-realm-add-name')),
+        'acme',
+      );
+      await tester.pumpAndSettle();
+      await snap(tester, 'realms', 'invitation');
+    });
+
     _shot('search', (tester) async {
       size(tester, TomSecretsScreenshotSizes.phone);
       await app(tester);

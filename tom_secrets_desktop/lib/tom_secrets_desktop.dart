@@ -15,6 +15,7 @@ export 'src/keyboard_x11.dart';
 export 'src/browser.dart';
 export 'src/demo_aside.dart';
 export 'src/device_files.dart';
+export 'src/invite_links.dart';
 export 'src/other_login_items.dart';
 export 'src/platform_channels.dart';
 export 'src/printer.dart';

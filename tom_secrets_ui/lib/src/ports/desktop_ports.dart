@@ -29,6 +29,7 @@ import '../state/qr_reader.dart';
 import '../state/autofill.dart';
 import '../state/windows_passkeys.dart';
 import '../state/entry_requests.dart';
+import '../state/invite_links.dart';
 import 'service_host.dart';
 
 import 'pairing_discovery.dart';
@@ -408,6 +409,7 @@ final class TomSecretsHost {
     this.attachmentsShare = false,
     this.unlockFooter,
     this.entryRequests,
+    this.inviteLinks,
     this.autofill,
     this.windowsPasskeys,
     this.breachCheck,
@@ -625,6 +627,10 @@ final class TomSecretsHost {
   /// `openApp`): the vault browser shows each once the vaults are open; null:
   /// none come.
   final TomSecretsEntryRequests? entryRequests;
+
+  /// **[D]** Invitation links (`tsm-invite:`) the OS opened: each opens "Add
+  /// a realm" at the invitation once the app is unlocked; null: none come.
+  final TomSecretsInviteLinks? inviteLinks;
 
   /// Shown below the unlock screen's form, or null (the mobile app: setting
   /// the device up again when its GitHub token was refused).

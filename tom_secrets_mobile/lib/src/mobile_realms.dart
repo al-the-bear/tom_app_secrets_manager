@@ -32,6 +32,12 @@ import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show TomSecretsAdminChannel, TomSecretsPreferences;
 
+import 'package:tom_secrets_service/tom_secrets_service.dart'
+    show
+        tomSecretsIdentityWords,
+        tomSecretsInvitationRefusal,
+        tomSecretsInvitedRealmRecord;
+
 import 'mobile_engine.dart';
 import 'mobile_setup.dart';
 import 'setup_screen.dart' show TomSecretsMobileReceive;
@@ -319,6 +325,17 @@ final class TomSecretsMobileRealms implements TomSecretsAdminChannel {
         return primary.request('subscribe');
       case 'serverRealm.list':
         return _serverRealmList(args);
+      case 'invite.server' || 'invite.redeem':
+        // Their secrets come sealed (requestSealed); in plain only from
+        // tests in the same process.
+        return requestSealed(
+          op,
+          fields: args,
+          sealed: {
+            for (final k in const ['link', 'code', 'password', 'token'])
+              if (args[k] is String) k: utf8.encode(args[k]! as String),
+          },
+        );
       case 'realm.create' when args['server'] != null:
         return requestSealed(
           op,
@@ -377,6 +394,16 @@ final class TomSecretsMobileRealms implements TomSecretsAdminChannel {
           code: secret('code'),
           password: secret('password'),
           relayToken: secret('relayToken'),
+        );
+      case 'invite.server':
+        return _invitationServer(fields, link: secret('link'));
+      case 'invite.redeem':
+        return _redeem(
+          fields,
+          link: secret('link'),
+          code: secret('code'),
+          password: secret('password'),
+          token: secret('token'),
         );
       case 'realm.create' when fields['server'] != null:
         return _createOnServer(
@@ -505,6 +532,181 @@ final class TomSecretsMobileRealms implements TomSecretsAdminChannel {
           'client': server.client,
           'realm': server.realm,
         },
+    };
+  }
+
+  static TomSecretsInvitationLink _linkOf(String? text) {
+    if (text == null || text.isEmpty) {
+      _refuse('malformed', 'the invitation link', {'reason': 'link'});
+    }
+    try {
+      return TomSecretsInvitationLink.parse(text.trim());
+    } on TomSecretsInvitationFormatException catch (e) {
+      _refuse('malformed', 'not an invitation link (${e.part})', {
+        'reason': 'link',
+      });
+    }
+  }
+
+  /// The address the server is reached at instead of its public URL
+  /// (`address`), or null.
+  static String? _addressOf(Map<String, Object?> fields) {
+    final address = fields['address'];
+    if (address == null) return null;
+    if (address is! String || Uri.tryParse(address)?.host.isEmpty != false) {
+      _refuse('malformed', 'address is the server\'s URL', {
+        'reason': 'address',
+      });
+    }
+    return address.replaceFirst(RegExp(r'/$'), '');
+  }
+
+  /// [run], an invitation failure answered as the service answers it.
+  static Future<T> _asInvitation<T>(Future<T> Function() run) async {
+    try {
+      return await run();
+    } on TomSecretsInvitationException catch (e) {
+      final refusal = tomSecretsInvitationRefusal(e);
+      _refuse(refusal.kind, e.message, {
+        'reason': refusal.reason,
+        'left': ?refusal.left,
+      });
+    } on TomSecretsStoreClientException catch (e) {
+      _refuse('unavailable', e.message, {'reason': e.reason ?? 'store'});
+    }
+  }
+
+  /// `invite.server` (protocol.md 6.19): the server [link] names, its key
+  /// checked against the link, its words answered to compare before the
+  /// code is typed; nothing is redeemed.
+  Future<Map<String, Object?>> _invitationServer(
+    Map<String, Object?> fields, {
+    required String? link,
+  }) async {
+    final parsed = _linkOf(link);
+    final address = _addressOf(fields);
+    return _asInvitation(() async {
+      final server = await tomSecretsInvitationServer(parsed, address: address);
+      try {
+        return {
+          'op': 'ok',
+          'server': server.publicAddress.toString(),
+          'words': tomSecretsIdentityWords(server.identity),
+        };
+      } finally {
+        await server.close();
+      }
+    });
+  }
+
+  /// `invite.redeem` (protocol.md 6.19): the invitation [link] redeemed
+  /// with the [code] the user typed, the first realm created within the
+  /// client's policy (`create`: on the server, or in GitHub with its
+  /// [token]), its primary written under [password], this phone's record of
+  /// the server realm kept in the new realm's keychain, the realm set up
+  /// under its own names and unlocked.
+  Future<Map<String, Object?>> _redeem(
+    Map<String, Object?> fields, {
+    required String? link,
+    required String? code,
+    required String? password,
+    required String? token,
+  }) async {
+    final name = fields['name'];
+    if (name is! String || !_isName(name)) {
+      _refuse('malformed', 'a realm name is a-z, then a-z, 0-9, _ and -', {
+        'reason': 'name',
+      });
+    }
+    if (_taken(name)) {
+      _refuse('denied', 'the realm $name exists', {'reason': 'exists'});
+    }
+    final address = _addressOf(fields);
+    final parsed = _linkOf(link);
+    if (code == null || code.isEmpty) {
+      _refuse('malformed', 'the code the server\'s owner gave you', {
+        'reason': 'code',
+      });
+    }
+    if (password == null || password.isEmpty) {
+      _refuse('malformed', 'the new realm\'s master password', {
+        'reason': 'password',
+      });
+    }
+    final c = fields['create'];
+    final TomSecretsInvitationCreate? create = switch (c) {
+      null => null,
+      {'storage': final String storage} when storage == 'github' =>
+        TomSecretsInvitationCreate(
+          storage: storage,
+          repository: c['repository'] as String?,
+          realm: c['realm'] as String?,
+          token: token,
+        ),
+      Map() => TomSecretsInvitationCreate(
+        storage: c['storage'] as String? ?? 'local',
+        realm: c['realm'] as String?,
+      ),
+      _ => _refuse('malformed', 'create is {storage, repository?, realm?}', {
+        'reason': 'create',
+      }),
+    };
+    final made = await _asInvitation(() async {
+      final server = await tomSecretsInvitationServer(parsed, address: address);
+      try {
+        final admission = await tomSecretsAdmitByInvitation(
+          link: parsed,
+          code: code,
+          device: primary.device,
+          platform: platform ?? 'mobile',
+          create: create,
+          address: address,
+          server: server,
+        );
+        final realm = await tomSecretsWriteInvitedPrimary(
+          admission,
+          password: password,
+        );
+        return (admission: admission, realm: realm);
+      } finally {
+        await server.close();
+      }
+    });
+    final prefs = _preferencesOf(name);
+    final chain = _keychainOf(name);
+    try {
+      await prefs.write(TomSecretsMobileKeys.device, primary.device);
+      await prefs.write(TomSecretsMobileKeys.primary, made.realm.locator);
+      final record = tomSecretsInvitedRealmRecord(made.admission, made.realm);
+      await tomSecretsMobileKeepOwnServerRealm(chain, record);
+      // Reached at the address the redemption named (protocol.md 6.22 R2).
+      if (address != null && !made.realm.locator.startsWith('tsm:tunnel+')) {
+        await prefs.write(
+          TomSecretsMobileKeys.serverReach,
+          jsonEncode({record.address: address}),
+        );
+      }
+      final opened = _open(name)!;
+      try {
+        await opened.request('unlock', {'password': password});
+      } on Object {
+        await opened.close();
+        rethrow;
+      }
+      _further[name] = opened;
+      await _writeListed([..._listed, name]);
+    } on Object {
+      await chain.deleteAll();
+      await _clearPreferences(name);
+      rethrow;
+    }
+    _realmsChanged();
+    return {
+      'op': 'ok',
+      'realm': name,
+      'client': made.admission.client,
+      'server': made.admission.server.publicAddress.toString(),
+      'words': tomSecretsIdentityWords(made.admission.server.identity),
     };
   }
 
@@ -681,6 +883,7 @@ final class TomSecretsMobileRealms implements TomSecretsAdminChannel {
       TomSecretsMobileKeys.tokenExpires,
       TomSecretsMobileKeys.vaultVersions,
       TomSecretsMobileKeys.headBook,
+      TomSecretsMobileKeys.serverReach,
       TomSecretsPrefixedKeychain.handlesKey,
     ]) {
       await prefs.write(key, null);

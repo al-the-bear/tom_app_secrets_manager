@@ -40,6 +40,8 @@ import java.io.File
  *   (the copy in the cache is removed at the next share and the next start);
  * - `app`: the device's physical memory (the limit a vault's Argon2 may
  *   take);
+ * - `links`: invitation links (`tsm-invite:`) the OS opened, kept until
+ *   Dart takes them, then pushed (`link`);
  * - `autofill` (part-os-integration, DP-175): its engine is kept in
  *   [FlutterEngineCache] while it runs, so the Autofill service's
  *   [AutofillAuthActivity] can ask the unlocked app for logins; a login the
@@ -54,6 +56,9 @@ open class MainActivity : FlutterFragmentActivity() {
     protected open val isAutofillUnlock: Boolean get() = false
 
     private var proposal: Map<String, String>? = null
+    private val links = mutableListOf<String>()
+    private var linksChannel: MethodChannel? = null
+    private var linksTaken = false
     private var autofillChannel: MethodChannel? = null
     private var pendingVault: MethodChannel.Result? = null
     private var pendingFile: MethodChannel.Result? = null
@@ -102,11 +107,20 @@ open class MainActivity : FlutterFragmentActivity() {
         if (!isAutofillUnlock) {
             sharedFolder().deleteRecursively()
             proposal = proposalOf(intent)
+            linkOf(intent)?.let { links.add(it) }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        linkOf(intent)?.let { link ->
+            val channel = linksChannel
+            if (channel == null || !linksTaken) {
+                links.add(link)
+            } else {
+                channel.invokeMethod("link", link)
+            }
+        }
         val p = proposalOf(intent) ?: return
         val channel = autofillChannel
         if (channel == null) {
@@ -114,6 +128,13 @@ open class MainActivity : FlutterFragmentActivity() {
         } else {
             channel.invokeMethod("proposal", p)
         }
+    }
+
+    /** The invitation link (`tsm-invite:`) an [Intent.ACTION_VIEW] opens. */
+    private fun linkOf(intent: Intent?): String? {
+        if (isAutofillUnlock || intent?.action != Intent.ACTION_VIEW) return null
+        val data = intent.data ?: return null
+        return if (data.scheme == "tsm-invite") data.toString() else null
     }
 
     /** The login of an [ACTION_PROPOSE] intent (the service's onSaveRequest). */
@@ -131,6 +152,8 @@ open class MainActivity : FlutterFragmentActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         if (!isAutofillUnlock) FlutterEngineCache.getInstance().remove(ENGINE)
         autofillChannel = null
+        linksChannel = null
+        linksTaken = false
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -138,6 +161,20 @@ open class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         if (!isAutofillUnlock) {
+            // Invitation links: those that came before Dart asked, then each
+            // one as it comes.
+            linksChannel = MethodChannel(messenger, "tom_secrets_mobile/links").also {
+                it.setMethodCallHandler { call, result ->
+                    when (call.method) {
+                        "take" -> {
+                            result.success(links.toList())
+                            links.clear()
+                            linksTaken = true
+                        }
+                        else -> result.notImplemented()
+                    }
+                }
+            }
             FlutterEngineCache.getInstance().put(ENGINE, flutterEngine)
             autofillChannel = MethodChannel(messenger, AutofillAuthActivity.CHANNEL).also {
                 it.setMethodCallHandler { call, result ->

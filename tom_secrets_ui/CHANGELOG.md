@@ -2,6 +2,18 @@
 
 ## 0.1.0
 
+- **[D]** Invitations on the phone: "Add a realm › I have an invitation"
+  (the link pasted or its QR code scanned, the server's words, the code,
+  the first realm, the emergency sheet; no invitation files). "Make a
+  token on GitHub…" for a first realm in GitHub (and a realm made on a
+  server) opens GitHub's new-token page filled in.
+- **[D]** `tsm-invite:` links opened by the OS (`TomSecretsInviteLinks`,
+  `TomSecretsHost.inviteLinks`, `TomSecretsInviteLinkOpener`): "Add a
+  realm" opens at the invitation with the link filled in once the app is
+  unlocked.
+- Fixed: "Add a realm" and the realm menu's dialogs are built in this
+  package's scope, so they speak in words when the phone's realm sheet or a
+  link opens them (they showed text ids on the phone).
 - **[D]** "Serve through a tsm server…" in a realm's menu (desktop,
   `TomSecretsServeRealmDialog`): the realm's GitHub repositories adopted
   by a tsm server this device is a client admin of

@@ -2,6 +2,15 @@
 
 ## 0.1.0
 
+- **[D]** Invitations of a tsm server redeemed on the phone (protocol.md
+  6.19): `invite.server` and `invite.redeem` answered by the realms'
+  router itself (core's `tomSecretsInvitationServer`,
+  `tomSecretsAdmitByInvitation`, `tomSecretsWriteInvitedPrimary`), the new
+  realm set up under its own names with its server realm record and,
+  where one was named, the server's address (`mobile.serverReach`); on
+  service 0.111.0.
+- **[D]** `tsm-invite:` links: Android's intent filter, iOS's URL type,
+  the `links` channel (`tomSecretsMobileListenToLinks`).
 - On service 0.110.0 and core 0.6.17.
 - **[D]** A further realm made on a tsm server from the phone (protocol.md
   6.15, 6.18): `serverRealm.list` and `realm.create` with `server`

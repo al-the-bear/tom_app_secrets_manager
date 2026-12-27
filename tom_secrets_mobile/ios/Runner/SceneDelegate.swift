@@ -6,8 +6,25 @@ import UIKit
 
 /// The scene: a cover over the window while the app is not active, so the app
 /// switcher's snapshot shows no entry (iOS has no FLAG_SECURE).
+///
+/// It also takes invitation links (`tsm-invite:`) the OS opens, at the
+/// start and while the app runs ([TomSecretsLinks]).
 class SceneDelegate: FlutterSceneDelegate {
   private var cover: UIView?
+
+  override func scene(
+    _ scene: UIScene, willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    super.scene(scene, willConnectTo: session, options: connectionOptions)
+    TomSecretsLinks.shared.open(connectionOptions.urlContexts.map { $0.url })
+  }
+
+  override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+    if !TomSecretsLinks.shared.open(URLContexts.map { $0.url }) {
+      super.scene(scene, openURLContexts: URLContexts)
+    }
+  }
 
   override func sceneWillResignActive(_ scene: UIScene) {
     super.sceneWillResignActive(scene)

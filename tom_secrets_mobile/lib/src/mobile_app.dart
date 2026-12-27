@@ -66,7 +66,12 @@ class TomSecretsMobileApp extends TomStatefulWidget {
     this.passkeyUnlock,
     this.assetLinks,
     this.breachCheck,
+    this.inviteLinks,
   });
+
+  /// **[D]** Invitation links (`tsm-invite:`) the OS opened: each opens
+  /// "Add a realm" at the invitation once the phone is unlocked; null: none.
+  final TomSecretsInviteLinks? inviteLinks;
 
   /// The device preferences.
   final TomSecretsPreferences preferences;
@@ -472,6 +477,7 @@ class _MobileAppState extends TomState<TomSecretsMobileApp> {
             sendsShares: false,
             handheld: true,
             scanner: widget.scanner,
+            inviteLinks: widget.inviteLinks,
             files: widget.documents == null
                 ? null
                 : TomSecretsMobileFiles(widget.documents!),

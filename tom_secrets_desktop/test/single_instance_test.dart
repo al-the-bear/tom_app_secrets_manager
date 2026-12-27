@@ -66,6 +66,24 @@ void main() {
     await (after as TomSecretsInstanceClaimed).instance.close();
   });
 
+  test('a launch with an invitation link (tsm-invite:, the OS opened it) '
+      'hands the link to the running app', () async {
+    const link =
+        'tsm-invite:https://tsm.example.org/inv1?k=abcdefghijklmnop#demo-secret';
+    final activated = <String?>[];
+    final first = await claim(_installed, onActivate: activated.add);
+    expect(
+      await claim(
+        _installed,
+        entry: tomSecretsInviteLinkArgument(['--hidden', link]),
+      ),
+      isA<TomSecretsInstanceHandedOver>(),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(activated, [link]);
+    await (first as TomSecretsInstanceClaimed).instance.close();
+  });
+
   test('another build (another path, another version) is named, not handed '
       'over to; asked to quit, it ends, and the launch becomes the instance',
       () async {

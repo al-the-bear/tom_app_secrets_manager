@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.100
+
+- **[D]** `tsm-invite:` links open the app at "Add a realm" with the link
+  filled in, on every platform: the Info.plist URL type (macOS), the MSIX
+  protocol extension and a plain install's registry (Windows), the deb's
+  `.desktop` handler and a plain install's own (Linux).
+- **[D]** "Make a token on GitHub…" for an invitation's first realm in
+  GitHub (service 0.111.0).
+
 ## 0.1.99
 
 - **[D]** "Serve through a tsm server…" in a realm's menu: adopt a

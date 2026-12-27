@@ -2,6 +2,14 @@
 
 ## 0.1.0
 
+- **[D]** `tsm-invite:` links opened by the OS (`invite_links.dart`): the
+  macOS `links` channel (`TomSecretsLinks` over Flutter's lifecycle
+  delegate, `TomSecretsDesktopLinks`), the link as an argument on Windows
+  and Linux (`tomSecretsInviteLinkArgument`, handed to a running app over
+  the one-instance channel), and a plain install's registration
+  (`TomSecretsLinkRegistration`: the user's registry on Windows, a handler
+  entry and `xdg-mime` on Linux).
+
 - `unlockWithBundle` passes the realm (protocol.md 6.15).
 
 - The hotkeys (X11, macOS, Windows) and the AutoFill pending file refuse

@@ -23,6 +23,7 @@ import 'ports/service_host.dart';
 import 'screens/first_run_wizard.dart';
 import 'screens/gate_screens.dart';
 import 'screens/pin_fields.dart';
+import 'screens/invite_link_opener.dart';
 import 'screens/main_shell.dart';
 import 'screens/service_choice_screen.dart';
 import 'state/approval_watch.dart';
@@ -330,8 +331,16 @@ class _Gate extends TomStatelessWidget {
             ? TomSecretsUnlockScreen(keyFiles: keyFiles)
             : c.pinStep != null
             ? TomSecretsPinStepScreen()
-            : (context.read<TomSecretsHost>().shell?.call(context, clipboard) ??
-                  TomSecretsMainShell(clipboard: clipboard)),
+            // [D] An invitation link the OS opened: "Add a realm" once
+            // unlocked.
+            : TomSecretsInviteLinkOpener(
+                child:
+                    context.read<TomSecretsHost>().shell?.call(
+                      context,
+                      clipboard,
+                    ) ??
+                    TomSecretsMainShell(clipboard: clipboard),
+              ),
       TomSecretsConnectionPhase.claimNeeded => TomSecretsClaimScreen(
         keyFiles: keyFiles,
       ),

@@ -129,7 +129,8 @@ void main() {
         '$secretsLinuxAppId.desktop',
       ),
     ).readAsStringSync();
-    expect(desktop, contains('Exec=tom-secrets-manager\n'));
+    expect(desktop, contains('Exec=tom-secrets-manager %u\n'));
+    expect(desktop, contains('MimeType=x-scheme-handler/tsm-invite;'));
     expect(desktop, contains('Icon=$secretsLinuxAppId\n'));
     expect(desktop, contains('StartupWMClass=$secretsLinuxAppId\n'));
     final cmake = File(

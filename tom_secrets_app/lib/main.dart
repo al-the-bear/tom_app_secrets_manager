@@ -92,6 +92,12 @@ Future<void> main(List<String> args) async {
   final entry = at >= 0 && at + 1 < args.length ? args[at + 1] : null;
   final entryRequests = TomSecretsEntryRequests();
   if (entry != null) entryRequests.request(entry);
+  // [D] An invitation link the OS opened (`tsm-invite:`, protocol.md
+  // 6.19): the argument on Windows and Linux, the links channel on macOS;
+  // a running app is handed it and opens Add a realm at the invitation.
+  final inviteLink = tomSecretsInviteLinkArgument(args);
+  final inviteLinks = TomSecretsInviteLinks();
+  if (inviteLink != null) inviteLinks.request(inviteLink);
 
   TomSecretsWindowHost? shown;
   // One instance per build: a launch of the same build hands over to the
@@ -101,10 +107,11 @@ Future<void> main(List<String> args) async {
   Future<TomSecretsInstanceClaim> claim() => TomSecretsSingleInstance.claim(
     File('$data${Platform.pathSeparator}app.port'),
     build: build,
-    entry: entry,
+    entry: entry ?? inviteLink,
     onActivate: (asked) {
       unawaited(shown?.show());
-      if (asked != null) entryRequests.request(asked);
+      if (asked == null) return;
+      if (!inviteLinks.request(asked)) entryRequests.request(asked);
     },
     // Another build asked this one to end (its user chose "Quit it").
     onQuit: () => exit(0),
@@ -271,6 +278,7 @@ Future<void> main(List<String> args) async {
             browserHostExecutable: serviceHost.browserHostExecutable,
           ),
     entryRequests: entryRequests,
+    inviteLinks: inviteLinks,
     // "Leave the demo vault": this machine's demo setup moved aside, the
     // First run next (the service is stopped first by the app).
     leaveDemo: () async => tomSecretsSetDemoAside(
@@ -295,6 +303,15 @@ Future<void> main(List<String> args) async {
     alertState: TomSecretsAlertState(
       File(tomSecretsAlertStateFile(environment: serviceHost.environment)),
     ),
+  );
+  // [D] The links macOS opens come over the plugin's channel; on Windows
+  // and Linux a plain install registers the scheme for itself.
+  unawaited(TomSecretsDesktopLinks.listen((link) {
+    unawaited(shown?.show());
+    inviteLinks.request(link);
+  }));
+  unawaited(
+    TomSecretsLinkRegistration(appId: 'de.kyaw.tomSecretsApp').ensure(),
   );
   runApp(
     TomSecretsAppResourcesRoot(

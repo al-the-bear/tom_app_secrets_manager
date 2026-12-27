@@ -33,6 +33,48 @@ import UniformTypeIdentifiers
     let documents = FlutterMethodChannel(
       name: "tom_secrets_mobile/documents", binaryMessenger: registrar.messenger())
     documents.setMethodCallHandler(TomSecretsDocuments.shared.handle)
+    TomSecretsLinks.shared.register(messenger: registrar.messenger())
+  }
+}
+
+/// Invitation links of a tsm server opened by the OS (`tsm-invite:`, the
+/// URL type in Info.plist, protocol.md 6.19), from the scene: those that
+/// came before Dart asked (`take`), then each one as it comes (`link`).
+final class TomSecretsLinks {
+  static let shared = TomSecretsLinks()
+
+  private var channel: FlutterMethodChannel?
+  private var pending: [String] = []
+  private var taken = false
+
+  func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "tom_secrets_mobile/links", binaryMessenger: messenger)
+    self.channel = channel
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self, call.method == "take" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      result(self.pending)
+      self.pending = []
+      self.taken = true
+    }
+  }
+
+  /// Takes the invitation links among [urls]; whether there was one.
+  @discardableResult
+  func open(_ urls: [URL]) -> Bool {
+    var any = false
+    for url in urls where url.scheme?.lowercased() == "tsm-invite" {
+      any = true
+      if taken, let channel = channel {
+        channel.invokeMethod("link", arguments: url.absoluteString)
+      } else {
+        pending.append(url.absoluteString)
+      }
+    }
+    return any
   }
 }
 

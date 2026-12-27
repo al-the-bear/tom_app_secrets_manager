@@ -11,7 +11,6 @@
 /// naming it, the new realm kept across a restart. Demo data only.
 library;
 
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -30,110 +29,7 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show TomSecretsMemoryPreferences, TomSecretsPreferences;
 
 import 'support/demo_vaults.dart';
-
-final String? _relayDir = Platform.environment['TSM_RELAY_DIR'];
-
-/// The tsm server started from its checkout on a loopback port, its client
-/// `acme` created by the owner's command line with [admin] as its admin.
-final class _Server {
-  _Server(this.process, this.port, this.storage);
-  final Process process;
-  final int port;
-  final Directory storage;
-  String get address => 'http://127.0.0.1:$port';
-  String get config => '${storage.path}/relay.yaml';
-
-  static Future<_Server> start() async {
-    final storage = await Directory.systemTemp.createTemp('tsm_mobile_e2e');
-    final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    final port = probe.port;
-    await probe.close();
-    File('${storage.path}/relay.yaml').writeAsStringSync('''
-port: $port
-host: 127.0.0.1
-logLevel: warn
-store:
-  enabled: true
-relay:
-  mode: open
-  storage: ${storage.path}/data
-  dos:
-    perSecond: 1000
-    perMinute: 100000
-    perDay: 1000000
-''');
-    final process = await Process.start('dart', [
-      'run',
-      'bin/tom_secrets_relay.dart',
-      'config=${storage.path}/relay.yaml',
-    ], workingDirectory: _relayDir);
-    unawaited(process.stdout.drain<void>());
-    final errors = StringBuffer();
-    process.stderr.transform(utf8.decoder).listen(errors.write);
-    final client = HttpClient();
-    try {
-      for (var i = 0; i < 240; i++) {
-        try {
-          final r = await (await client.getUrl(
-            Uri.parse('http://127.0.0.1:$port/health'),
-          )).close();
-          await r.drain<void>();
-          if (r.statusCode == 200) return _Server(process, port, storage);
-        } on SocketException {
-          // Not listening yet.
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-      }
-    } finally {
-      client.close(force: true);
-    }
-    process.kill();
-    throw StateError('the relay did not start: $errors');
-  }
-
-  Future<String> identity() async {
-    final client = HttpClient();
-    try {
-      final r = await (await client.getUrl(Uri.parse('$address/v1/identity')))
-          .close();
-      return (jsonDecode(await utf8.decodeStream(r)) as Map)['identity']!
-          as String;
-    } finally {
-      client.close(force: true);
-    }
-  }
-
-  /// `clients create acme` with [maxRealms], [device] and its approver key
-  /// [adminKey] (JSON) its admin.
-  Future<void> createClient({
-    required int maxRealms,
-    required String device,
-    required Object adminKey,
-  }) async {
-    final key = File('${storage.path}/admin-key.json')
-      ..writeAsStringSync(jsonEncode(adminKey));
-    final r = await Process.run('dart', [
-      'run',
-      'bin/tom_secrets_relay.dart',
-      'clients',
-      'create',
-      'acme',
-      'maxRealms=$maxRealms',
-      'adminKey=${key.path}',
-      'adminDevice=$device',
-      'config=$config',
-    ], workingDirectory: _relayDir);
-    if (r.exitCode != 0) {
-      throw StateError('clients create: ${r.stdout}${r.stderr}');
-    }
-  }
-
-  Future<void> stop() async {
-    process.kill();
-    await process.exitCode;
-    if (storage.existsSync()) await storage.delete(recursive: true);
-  }
-}
+import 'support/tsm_server.dart';
 
 void main() {
   late FakeGitHubServer github;
@@ -239,13 +135,13 @@ void main() {
     'a further realm made on the server as the client\'s admin with the '
     'phone\'s own key: the policy read first, a second beyond it refused '
     'naming the policy, the new realm kept across a restart',
-    skip: _relayDir == null ? 'TSM_RELAY_DIR names no relay checkout' : null,
+    skip: tsmRelayDir == null ? 'TSM_RELAY_DIR names no relay checkout' : null,
     timeout: const Timeout(Duration(minutes: 4)),
     () async {
       // flutter_test answers every HttpClient request with 400; this test
       // talks to the server on loopback.
       HttpOverrides.global = null;
-      final server = await _Server.start();
+      final server = await TsmTestServer.start();
       addTearDown(server.stop);
       final identity = await server.identity();
       final admin = tomSecretsNewRealmKey();

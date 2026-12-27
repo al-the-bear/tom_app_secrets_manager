@@ -85,6 +85,11 @@ abstract final class TomSecretsMobileKeys {
   /// JSON (protocol.md 6.21): the tree heads verified, the heads seen, the
   /// split views found. No secret.
   static const headBook = 'mobile.headBook';
+
+  /// **[D]** The addresses the tsm servers of this realm are reached at
+  /// instead of their public URLs (a VPN, protocol.md 6.22 R2), JSON
+  /// (`{origin: address}`), named when an invitation was redeemed with one.
+  static const serverReach = 'mobile.serverReach';
 }
 
 /// The mobile app's settings (device preferences, never synced).
@@ -228,6 +233,7 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
                   access: _tsmAccess,
                   admin: _noTsmAdmin,
                   clientAdmins: _tsmClientAdmins,
+                  reachFor: _tsmReach,
                   slots: _slots,
                   clock: _clock,
                   // **[D]** Split-view protection (protocol.md 6.21): the
@@ -604,6 +610,19 @@ final class TomSecretsMobileEngine implements TomSecretsAdminChannel {
   }
 
   static const String _serverRealmsIndex = 'tsm.server-realms';
+
+  /// **[D]** The address the server of public URL [origin] is reached at
+  /// ([TomSecretsMobileKeys.serverReach]), or null.
+  Uri? _tsmReach(Uri origin) {
+    final reach = _jsonOrNull(
+      settings.preferences.read(TomSecretsMobileKeys.serverReach),
+    );
+    final key = origin.toString().replaceFirst(RegExp(r'/$'), '');
+    if (reach is! Map) return null;
+    final address = reach[key];
+    return address is String ? Uri.tryParse(address) : null;
+  }
+
 
   /// **[D]** This phone's own records of server realms (its store keys,
   /// kept by a pairing into a server realm or a realm made here), by

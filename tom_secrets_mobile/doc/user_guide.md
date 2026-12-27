@@ -281,10 +281,33 @@ reaches another.
 
 **Adding a realm.** The button left of the sync button in the top bar
 (a person with a plus while the phone has one realm) opens "Add a realm":
-on the desktop, open Pairing in the realm to give and paste the link of its
+pair with a desktop, join a company's server by invitation (below), or make
+a realm on a server the phone is a client admin of. To pair, on the
+desktop open Pairing in the realm to give and paste the link of its
 QR code here (or its code and address). The desktop's name for the realm is
 proposed; type the realm's master password and choose "Pair". The phone
 gets that realm's vaults and keys only, and works in it afterwards.
+
+**Joining a company's server.** The server's owner sends you an
+invitation: a link (`tsm-invite:…`, also as a QR code) and, by another
+channel, a code. Tap the link (the app opens "Add a realm" with it filled
+in), or in "Add a realm" choose **I have an invitation** and paste the link
+or **Scan its QR code**. Fill in "Reach the server at another address"
+only when the owner names one (on the VPN, say). Press **Check the
+server**: the app shows the server's words; compare them with the words
+the owner gave you. Only after **The words are the same** does it ask for
+the code, which you type (it is never taken from the link or the
+clipboard). Choose where the first realm lives (as the invitation says, on
+the server, or in a GitHub repository with a token for it alone; **Make a
+token on GitHub…** opens GitHub's page for it), set the realm's master
+password and add it: the phone is admitted, the realm is made, its primary
+written under that password, and the realm unlocked; its emergency sheet
+is offered. A wrong code says how many tries are left; an invitation that
+expired, was used, was revoked or was burnt by five wrong codes says so:
+ask the owner for a new one.
+
+![Joining a company's server: the server's words, then the
+code](images/realms-invitation-light.png)
 
 **A further realm on a tsm server.** Where the phone is one of a client's
 admins on a tsm server (paired into a realm of that client with "Also a

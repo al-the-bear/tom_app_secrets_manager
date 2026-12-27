@@ -19,6 +19,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:tom_core_kernel/tom_core_kernel.dart'
@@ -34,6 +35,7 @@ import '../state/pairing_invitation.dart';
 import '../state/service_connection.dart';
 import '../state/session_state.dart';
 import '../state/text_ref.dart';
+import '../state/token_renewal.dart';
 import '../widgets/actions.dart';
 import '../widgets/emergency_sheet_offer.dart';
 import '../widgets/password_input.dart';
@@ -42,6 +44,7 @@ import '../widgets/style.dart';
 import 'all_realms_tabs.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'serve_realm_dialog.dart';
+import '../app_resources.dart' show tomSecretsUiScope;
 
 /// The colour of [realm]: its avatar in the switcher, its chip on rows.
 Color tomSecretsRealmColour(String realm) => tomSecretsVaultColour(realm);
@@ -395,18 +398,20 @@ Future<void> tomSecretsRenameRealmDialog(
   final c = context.read<TomSecretsServiceConnection>();
   await TomDialogs.showDialog<void>(
     context: context,
-    builder: (_) => _RealmFormDialog(
-      dialogId: tomSecretsId('realms.rename.renameDialog'),
-      params: {'name': name},
-      goId: tomSecretsId('realms.rename.renameButton'),
-      explanationId: tomSecretsId('realms.rename.explanationText'),
-      nameField: true,
-      run: (form) async {
-        final to = form.name;
-        await c.request('realm.rename', {'realm': name, 'to': to});
-        await c.refreshStatus();
-        return null;
-      },
+    builder: (_) => tomSecretsUiScope.runInScope(
+      () => _RealmFormDialog(
+        dialogId: tomSecretsId('realms.rename.renameDialog'),
+        params: {'name': name},
+        goId: tomSecretsId('realms.rename.renameButton'),
+        explanationId: tomSecretsId('realms.rename.explanationText'),
+        nameField: true,
+        run: (form) async {
+          final to = form.name;
+          await c.request('realm.rename', {'realm': name, 'to': to});
+          await c.refreshStatus();
+          return null;
+        },
+      ),
     ),
   );
 }
@@ -420,18 +425,20 @@ Future<void> tomSecretsDefaultRealmDialog(
   final c = context.read<TomSecretsServiceConnection>();
   await TomDialogs.showDialog<void>(
     context: context,
-    builder: (_) => _RealmFormDialog(
-      dialogId: tomSecretsId('realms.makeDefault.defaultDialog'),
-      params: {'name': name},
-      goId: tomSecretsId('realms.makeDefault.defaultButton'),
-      explanationId: tomSecretsId('realms.makeDefault.explanationText'),
-      run: (_) async {
-        final answer = await c.request('realm.default', {'realm': name});
-        if (answer['restart'] == true) {
-          await tomSecretsStartAgain(c);
-        }
-        return null;
-      },
+    builder: (_) => tomSecretsUiScope.runInScope(
+      () => _RealmFormDialog(
+        dialogId: tomSecretsId('realms.makeDefault.defaultDialog'),
+        params: {'name': name},
+        goId: tomSecretsId('realms.makeDefault.defaultButton'),
+        explanationId: tomSecretsId('realms.makeDefault.explanationText'),
+        run: (_) async {
+          final answer = await c.request('realm.default', {'realm': name});
+          if (answer['restart'] == true) {
+            await tomSecretsStartAgain(c);
+          }
+          return null;
+        },
+      ),
     ),
   );
 }
@@ -458,43 +465,45 @@ Future<void> tomSecretsRemoveRealmDialog(
   final texts = tomSecretsInScopeOf(context, TomTexts.new);
   await TomDialogs.showDialog<void>(
     context: context,
-    builder: (_) => _RealmFormDialog(
-      dialogId: leave
-          ? tomSecretsId('realms.leave.leaveDialog')
-          : tomSecretsId('realms.remove.removeDialog'),
-      params: {'name': name},
-      goId: leave
-          ? tomSecretsId('realms.leave.leaveButton')
-          : tomSecretsId('realms.remove.removeButton'),
-      explanationId: leave
-          ? tomSecretsId('realms.leave.explanationText')
-          : tomSecretsId('realms.remove.explanationText'),
-      passwordField: true,
-      run: (form) async {
-        final answer = await c.requestSealed(
-          leave ? 'realm.leave' : 'realm.remove',
-          fields: {'realm': name},
-          sealed: {'password': utf8.encode(form.password)},
-        );
-        if (c.realm == name) await c.selectRealm(null);
-        await c.refreshStatus();
-        // A phone keeps no approver key: an approver of the realm revokes
-        // it there.
-        if (answer['approverRevokes'] == true) {
-          tomShowNotice(
-            messenger,
-            kind: 'realm-left',
-            message: tomSecretsText(
-              tomSecretsRef(
-                'realms.leave.approverRevokesMessage',
-                params: {'name': name},
-              ),
-              texts,
-            ),
+    builder: (_) => tomSecretsUiScope.runInScope(
+      () => _RealmFormDialog(
+        dialogId: leave
+            ? tomSecretsId('realms.leave.leaveDialog')
+            : tomSecretsId('realms.remove.removeDialog'),
+        params: {'name': name},
+        goId: leave
+            ? tomSecretsId('realms.leave.leaveButton')
+            : tomSecretsId('realms.remove.removeButton'),
+        explanationId: leave
+            ? tomSecretsId('realms.leave.explanationText')
+            : tomSecretsId('realms.remove.explanationText'),
+        passwordField: true,
+        run: (form) async {
+          final answer = await c.requestSealed(
+            leave ? 'realm.leave' : 'realm.remove',
+            fields: {'realm': name},
+            sealed: {'password': utf8.encode(form.password)},
           );
-        }
-        return null;
-      },
+          if (c.realm == name) await c.selectRealm(null);
+          await c.refreshStatus();
+          // A phone keeps no approver key: an approver of the realm revokes
+          // it there.
+          if (answer['approverRevokes'] == true) {
+            tomShowNotice(
+              messenger,
+              kind: 'realm-left',
+              message: tomSecretsText(
+                tomSecretsRef(
+                  'realms.leave.approverRevokesMessage',
+                  params: {'name': name},
+                ),
+                texts,
+              ),
+            );
+          }
+          return null;
+        },
+      ),
     ),
   );
 }
@@ -683,6 +692,7 @@ List<({String address, String client})> tomSecretsRealmServers(
 Future<void> tomSecretsAddRealmDialog(
   BuildContext context, {
   TomSecretsAddRealmWay way = TomSecretsAddRealmWay.create,
+  String? link,
 }) {
   // The session of the realm worked in, where there is one: after joining a
   // realm by invitation its emergency sheet is offered from it.
@@ -694,14 +704,22 @@ Future<void> tomSecretsAddRealmDialog(
   }
   return TomDialogs.showDialog<void>(
     context: context,
-    builder: (_) => MultiProvider(
-      providers: [
-        ChangeNotifierProvider.value(
-          value: context.read<TomSecretsServiceConnection>(),
+    // Built later, outside the caller's scope (the phone's realm sheet, a
+    // link the OS opened): this package's own scope, where its texts are.
+    builder: (_) => tomSecretsUiScope.runInScope(
+      () => MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(
+            value: context.read<TomSecretsServiceConnection>(),
+          ),
+          Provider.value(value: context.read<TomSecretsHost>()),
+        ],
+        child: TomSecretsAddRealmDialog(
+          way: link != null ? TomSecretsAddRealmWay.invitation : way,
+          session: session,
+          link: link,
         ),
-        Provider.value(value: context.read<TomSecretsHost>()),
-      ],
-      child: TomSecretsAddRealmDialog(way: way, session: session),
+      ),
     ),
   );
 }
@@ -713,10 +731,15 @@ class TomSecretsAddRealmDialog extends TomStatefulWidget {
     super.key,
     this.way = TomSecretsAddRealmWay.create,
     this.session,
+    this.link,
   });
 
   /// The way preselected.
   final TomSecretsAddRealmWay way;
+
+  /// **[D]** An invitation link opened by the OS (`tsm-invite:`), filled in;
+  /// null: none.
+  final String? link;
 
   /// The session of the realm worked in (the realm joined by invitation is
   /// worked in afterwards): its emergency sheet is offered; null: none.
@@ -729,9 +752,11 @@ class TomSecretsAddRealmDialog extends TomStatefulWidget {
 class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
   late final _actions = TomSecretsActions(widget.constructionScope);
   late final _texts = widget.constructionScope.runInScope(TomTexts.new);
-  // A phone adds a realm by pairing only (protocol.md 6.15).
+  // A phone adds a realm by pairing, an invitation or on a server it is a
+  // client admin of (protocol.md 6.15).
   late final bool _handheld = context.read<TomSecretsHost>().handheld;
-  late TomSecretsAddRealmWay _way = _handheld
+  late TomSecretsAddRealmWay _way =
+      _handheld && widget.way == TomSecretsAddRealmWay.create
       ? TomSecretsAddRealmWay.pair
       : widget.way;
   final TextEditingController _name = TextEditingController();
@@ -741,7 +766,9 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
   final TextEditingController _token = TextEditingController();
   final TextEditingController _pairing = TextEditingController();
   final TextEditingController _address = TextEditingController();
-  final TextEditingController _link = TextEditingController();
+  late final TextEditingController _link = TextEditingController(
+    text: widget.link ?? '',
+  );
   final TextEditingController _code = TextEditingController();
   final TextEditingController _reach = TextEditingController();
   final TextEditingController _repository = TextEditingController();
@@ -1227,6 +1254,91 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
         ),
       );
 
+  /// **[D]** The QR code of an invitation link read with the camera; a
+  /// code that is no `tsm-invite:` link is said so.
+  Future<void> _scanLink(TomSecretsCodeScanner scanner) async {
+    final text = await scanner.scan(
+      context,
+      title: tomSecretsText(
+        tomSecretsRef(tomSecretsId('realms.add.scanLinkButton')),
+        _texts,
+      ),
+    );
+    if (!mounted || text == null) return;
+    final link = text.trim();
+    setState(() {
+      if (link.startsWith('tsm-invite:')) {
+        _link.text = link;
+        _error = null;
+      } else {
+        _error = tomSecretsRef(tomSecretsId('realms.add.notLinkMessage'));
+      }
+    });
+  }
+
+  /// **[D]** "Make a token on GitHub…": GitHub's new-token page filled in
+  /// for the first realm's repository (a fine-grained token the server
+  /// checks and keeps); GitHub makes such tokens only on its own page.
+  Widget _makeTokenButton() {
+    final repository = _repository.text.trim();
+    final owner = repository.contains('/') ? repository.split('/').first : '';
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: TomTextButton(
+        tomId: 'realms.add.makeTokenButton',
+        key: const Key('tsm-realm-add-make-token'),
+        onPressed: _busy || owner.isEmpty || repository.endsWith('/')
+            ? null
+            : _actions.trigger(
+                tomSecretsId('realms.add.makeTokenButton'),
+                () => _openNewToken(repository),
+              ),
+      ),
+    );
+  }
+
+  Future<void> _openNewToken(String repository) async {
+    final Uri url;
+    try {
+      url = tomSecretsNewTokenUrl(
+        repositories: [repository],
+        device: _tokenHolder,
+        expiresInDays: tomSecretsTokenExpiryDays.last,
+        texts: _texts,
+      );
+    } on ArgumentError {
+      setState(
+        () => _error = tomSecretsRef(
+          tomSecretsId('realms.add.notRepositoryMessage'),
+        ),
+      );
+      return;
+    }
+    final open = context.read<TomSecretsHost>().openUrl;
+    if (open == null || !await open(url)) {
+      await Clipboard.setData(ClipboardData(text: '$url'));
+      if (mounted) {
+        setState(
+          () => _error = tomSecretsRef(
+            tomSecretsId('realms.add.tokenPageCopiedMessage'),
+          ),
+        );
+      }
+    }
+  }
+
+  /// Who the token's name on GitHub says it is for: the tsm server.
+  String get _tokenHolder {
+    final server = _server;
+    if (server != null) return Uri.tryParse(server.address)?.host ?? 'tsm';
+    // `tsm-invite:<scheme>://<host>/...` (a tunnel's `tunnel+https`).
+    final link = _link.text.trim();
+    final host = link.startsWith('tsm-invite:')
+        ? Uri.tryParse(link.substring('tsm-invite:'.length))?.host
+        : null;
+    return host == null || host.isEmpty ? 'tsm' : host;
+  }
+
   List<Widget> _newPassword() => [
     _secret(
       tomSecretsId('realms.add.newPasswordField'),
@@ -1407,49 +1519,68 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
                 _token,
                 'tsm-realm-add-token',
               ),
+              _makeTokenButton(),
             ],
             ..._newPassword(),
           ],
         ];
       case TomSecretsAddRealmWay.invitation:
+        final scanner = context.read<TomSecretsHost>().scanner;
         return [
-          Wrap(
-            spacing: 6,
-            children: [
-              TomChoiceChip(
-                tomId: 'realms.add.onlineChip',
-                key: const Key('tsm-realm-add-online'),
-                selected: !_offline && _answerFile == null,
-                onSelected: (_) => setState(() {
-                  _offline = false;
-                  _answerFile = null;
-                }),
-              ),
-              TomChoiceChip(
-                tomId: 'realms.add.requestFileChip',
-                key: const Key('tsm-realm-add-offline'),
-                selected: _offline,
-                onSelected: (_) => setState(() {
-                  _offline = true;
-                  _answerFile = null;
-                }),
-              ),
-              TomChoiceChip(
-                tomId: 'realms.add.answerFileChip',
-                key: const Key('tsm-realm-add-answer'),
-                selected: _answerFile != null,
-                onSelected: (_) => _pickFile(
-                  (b) => _answerFile = utf8.decode(b, allowMalformed: true),
+          // A phone redeems online only: no invitation files.
+          if (!_handheld)
+            Wrap(
+              spacing: 6,
+              children: [
+                TomChoiceChip(
+                  tomId: 'realms.add.onlineChip',
+                  key: const Key('tsm-realm-add-online'),
+                  selected: !_offline && _answerFile == null,
+                  onSelected: (_) => setState(() {
+                    _offline = false;
+                    _answerFile = null;
+                  }),
                 ),
-              ),
-            ],
-          ),
+                TomChoiceChip(
+                  tomId: 'realms.add.requestFileChip',
+                  key: const Key('tsm-realm-add-offline'),
+                  selected: _offline,
+                  onSelected: (_) => setState(() {
+                    _offline = true;
+                    _answerFile = null;
+                  }),
+                ),
+                TomChoiceChip(
+                  tomId: 'realms.add.answerFileChip',
+                  key: const Key('tsm-realm-add-answer'),
+                  selected: _answerFile != null,
+                  onSelected: (_) => _pickFile(
+                    (b) => _answerFile = utf8.decode(b, allowMalformed: true),
+                  ),
+                ),
+              ],
+            ),
           if (_answerFile == null && !_offline) ...[
             _field(
               tomSecretsId('realms.add.linkField'),
               _link,
               'tsm-realm-add-link',
             ),
+            // [D] Its QR code read with the camera (the phone).
+            if (scanner != null && !_checked)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TomTextButton(
+                  tomId: 'realms.add.scanLinkButton',
+                  key: const Key('tsm-realm-add-scan-link'),
+                  onPressed: _busy
+                      ? null
+                      : _actions.trigger(
+                          tomSecretsId('realms.add.scanLinkButton'),
+                          () => _scanLink(scanner),
+                        ),
+                ),
+              ),
             _field(
               tomSecretsId('realms.add.reachField'),
               _reach,
@@ -1566,6 +1697,7 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
                 _token,
                 'tsm-realm-add-token',
               ),
+              _makeTokenButton(),
             ],
           ],
           if (_answerFile != null || (!_offline && _wordsSame))
@@ -1592,49 +1724,49 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
             children: [
               TomText(tomId: 'realms.add.explanationText'),
               SizedBox(height: TomSecretsSpacing.s),
-              if (!_handheld || servers.isNotEmpty)
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    if (!_handheld) ...[
-                      _wayChip(
-                        TomSecretsAddRealmWay.create,
-                        tomSecretsId('realms.add.createChip'),
-                      ),
-                      _wayChip(
-                        TomSecretsAddRealmWay.existing,
-                        tomSecretsId('realms.add.existingChip'),
-                      ),
-                    ],
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  if (!_handheld) ...[
                     _wayChip(
-                      TomSecretsAddRealmWay.pair,
-                      tomSecretsId('realms.add.pairChip'),
+                      TomSecretsAddRealmWay.create,
+                      tomSecretsId('realms.add.createChip'),
                     ),
-                    if (!_handheld)
-                      _wayChip(
-                        TomSecretsAddRealmWay.invitation,
-                        tomSecretsId('realms.add.invitationChip'),
-                      ),
-                    // [D] "On <server>" for each server and client this
-                    // device holds a realm of.
-                    for (final server in servers)
-                      TomChoiceChip(
-                        tomId: 'realms.add.onServerChip',
-                        params: {
-                          'server':
-                              Uri.tryParse(server.address)?.host ??
-                              server.address,
-                          'client': server.client,
-                        },
-                        key: Key('tsm-realm-add-on-${server.client}'),
-                        selected:
-                            _way == TomSecretsAddRealmWay.server &&
-                            _server == server,
-                        onSelected: _busy ? null : (_) => _chooseServer(server),
-                      ),
+                    _wayChip(
+                      TomSecretsAddRealmWay.existing,
+                      tomSecretsId('realms.add.existingChip'),
+                    ),
                   ],
-                ),
+                  _wayChip(
+                    TomSecretsAddRealmWay.pair,
+                    tomSecretsId('realms.add.pairChip'),
+                  ),
+                  _wayChip(
+                    TomSecretsAddRealmWay.invitation,
+                    _handheld
+                        ? tomSecretsId('realms.add.invitationPhoneChip')
+                        : tomSecretsId('realms.add.invitationChip'),
+                  ),
+                  // [D] "On <server>" for each server and client this
+                  // device holds a realm of.
+                  for (final server in servers)
+                    TomChoiceChip(
+                      tomId: 'realms.add.onServerChip',
+                      params: {
+                        'server':
+                            Uri.tryParse(server.address)?.host ??
+                            server.address,
+                        'client': server.client,
+                      },
+                      key: Key('tsm-realm-add-on-${server.client}'),
+                      selected:
+                          _way == TomSecretsAddRealmWay.server &&
+                          _server == server,
+                      onSelected: _busy ? null : (_) => _chooseServer(server),
+                    ),
+                ],
+              ),
               if (done == null) ..._wayFields(),
               if (done != null) ...[
                 SizedBox(height: TomSecretsSpacing.m),

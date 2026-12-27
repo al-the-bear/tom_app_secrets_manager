@@ -61,6 +61,14 @@
             </com:ExeServer>
           </com:ComServer>
         </com:Extension>
+        <!-- Invitation links of a tsm server (tsm-invite:...): Windows
+             starts the app (or its running instance takes it over) with the
+             link as its argument. -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="tsm-invite">
+            <uap:DisplayName>Tom Secrets Manager invitation</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
       </Extensions>
     </Application>
   </Applications>

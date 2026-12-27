@@ -138,8 +138,13 @@ void main() {
   Future<void> addWork(WidgetTester tester) async {
     await tester.tap(find.byKey(const Key('tsm-realm-button')));
     await tester.pumpAndSettle();
-    // A phone adds a realm by pairing only.
+    // A phone adds a realm by pairing or an invitation, never a new or
+    // existing primary; the dialog speaks in words (built in
+    // tom_secrets_ui's own scope).
     expect(find.byKey(const Key('tsm-realm-add-create')), findsNothing);
+    expect(find.text('Add a realm'), findsOneWidget);
+    expect(find.text('I have an invitation'), findsOneWidget);
+    expect(find.textContaining('realms.add.'), findsNothing);
     final invitation = TomSecretsPairingInvitation(
       addresses: const ['10.8.0.7'],
       port: 47900,

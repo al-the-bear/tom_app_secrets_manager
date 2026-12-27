@@ -4,6 +4,7 @@
 /// The composition root of the mobile app.
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -15,6 +16,7 @@ import 'package:tom_secrets_ui/tom_secrets_ui.dart'
     show
         TomSecretsAppResourcesRoot,
         TomSecretsBonsoirPairingDiscovery,
+        TomSecretsInviteLinks,
         TomSecretsLanguage,
         tomSecretsInstallTheme,
         tomSecretsLoadTheme;
@@ -62,6 +64,12 @@ Future<void> _run({
   // change, and the app keeps its state and these.
   final keychain = TomSecretsMobileKeychain();
   final gated = TomBiometricGatedSecretStore();
+  // [D] Invitation links the OS opened; the unlocks of the Autofill service
+  // and of the passkey provider run on engines of their own and take none.
+  final inviteLinks = TomSecretsInviteLinks();
+  if (autofillUnlock == null && passkeyUnlock == null) {
+    unawaited(tomSecretsMobileListenToLinks(inviteLinks.request));
+  }
   runApp(
     TomSecretsAppResourcesRoot(
       scope: tomSecretsMobileScope,
@@ -89,6 +97,8 @@ Future<void> _run({
             : null,
         autofillUnlock: autofillUnlock,
         passkeyUnlock: passkeyUnlock,
+        // [D] Invitation links the OS opened (protocol.md 6.19).
+        inviteLinks: inviteLinks,
       ),
     ),
   );
