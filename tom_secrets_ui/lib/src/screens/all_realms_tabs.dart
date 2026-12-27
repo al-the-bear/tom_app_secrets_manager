@@ -82,16 +82,36 @@ abstract class _AcrossRealmsState<W extends TomStatefulWidget, T>
   /// What [realm] holds.
   Future<T> readRealm(String realm);
 
+  /// Whether a store's change or state read every realm again (the device
+  /// records come from each realm's primary, which may arrive after the
+  /// unlock).
+  bool get followsStores => false;
+
+  StreamSubscription<Map<String, Object?>>? _stores;
+  Timer? _storesFollow;
+
   @override
   void initState() {
     super.initState();
     connection.addListener(_follow);
+    if (followsStores) {
+      _stores = connection.events.listen((e) {
+        if (e['op'] != 'store_changed' && e['op'] != 'store_state') return;
+        // A burst of events is read once, shortly after.
+        _storesFollow?.cancel();
+        _storesFollow = Timer(const Duration(milliseconds: 200), () {
+          if (mounted) unawaited(load());
+        });
+      });
+    }
     unawaited(load());
   }
 
   @override
   void dispose() {
     connection.removeListener(_follow);
+    unawaited(_stores?.cancel());
+    _storesFollow?.cancel();
     super.dispose();
   }
 
@@ -463,6 +483,9 @@ class _PairingState
           TomSecretsAllRealmsPairing,
           List<TomSecretsDeviceRecord>
         > {
+  @override
+  bool get followsStores => true;
+
   @override
   Future<List<TomSecretsDeviceRecord>> readRealm(String realm) async {
     final model = TomSecretsPairingModel(connection)..realm = realm;

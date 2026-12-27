@@ -19,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tom_basics/utilities.dart';
 import 'package:tom_secrets_client/admin.dart'
     show
+        TomSecretsAdminException,
         tomSecretsIdentityKeyLength,
         tomSecretsIdentityWords,
         tomSecretsSettingKeys;
@@ -1562,6 +1563,123 @@ void main() {
     await wait(tester, 3);
     expect(service.profiles['build1'], 'production');
     expect(find.byKey(const Key('tsm-paired-profile-build1')), findsNothing);
+  });
+
+  group('the device list follows the primary (tsm_next23)', () {
+    void legiondary01() => service.pairedDevices.add(
+      TomSecretsDeviceRecord(
+        device: 'legiondary01',
+        platform: 'windows',
+        paired: DateTime.utc(2026, 11, 2),
+        pairedBy: 'mbp',
+      ),
+    );
+
+    testWidgets('the primary arriving after the unlock fills the list, '
+        'without reloading the vaults', (tester) async {
+      legiondary01();
+      service.primaryHeld = false;
+      await pairingScreen(tester);
+      expect(find.text('No device is paired yet.'), findsOneWidget);
+      // The refresh brings the primary's copy: the service tells it.
+      await tester.runAsync(() async {
+        service
+          ..primaryHeld = true
+          ..emit({'op': 'store_changed', 'store': 'primary', 'revision': 'r2'});
+      });
+      // A burst of events is read once, shortly after.
+      await tester.pump(const Duration(milliseconds: 300));
+      await wait(tester, 5);
+      expect(find.textContaining('legiondary01 · Windows'), findsOneWidget);
+      expect(find.text('No device is paired yet.'), findsNothing);
+      expect(service.reloads, 0, reason: 'no reload of the vaults needed');
+    });
+
+    testWidgets('connected to a service unlocked already: the list fills '
+        'when its primary is held', (tester) async {
+      legiondary01();
+      service
+        ..locked = false
+        ..primaryHeld = false;
+      tester.view.physicalSize = const Size(1700, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        inScopePath('tom_secrets_ui', () => TomSecretsApp(host: host)),
+      );
+      await wait(tester, 10);
+      expect(find.byKey(const Key('tsm-unlock-passphrase')), findsNothing);
+      await tester.tap(find.text('Pairing'));
+      await wait(tester, 3);
+      expect(find.text('No device is paired yet.'), findsOneWidget);
+      await tester.runAsync(() async {
+        service
+          ..primaryHeld = true
+          ..emit({
+            'op': 'store_state',
+            'store': 'primary',
+            'state': 'current',
+          });
+      });
+      // A burst of events is read once, shortly after.
+      await tester.pump(const Duration(milliseconds: 300));
+      await wait(tester, 5);
+      expect(find.textContaining('legiondary01 · Windows'), findsOneWidget);
+    });
+
+    testWidgets("an event of another realm does not read this realm's list",
+        (tester) async {
+      legiondary01();
+      service.primaryHeld = false;
+      await pairingScreen(tester);
+      await tester.runAsync(() async {
+        service
+          ..primaryHeld = true
+          ..emit({
+            'op': 'store_changed',
+            'store': 'primary',
+            'revision': 'r2',
+            'realm': 'work',
+          });
+      });
+      await tester.pump(const Duration(milliseconds: 300));
+      await wait(tester, 5);
+      expect(find.text('No device is paired yet.'), findsOneWidget);
+    });
+
+    testWidgets("the section's reload has the service refresh its stores, "
+        'then reads the list again', (tester) async {
+      legiondary01();
+      service.primaryHeld = false;
+      await pairingScreen(tester);
+      expect(find.text('No device is paired yet.'), findsOneWidget);
+      // No event comes: the reload alone finds the primary.
+      await tester.tap(find.byTooltip('Read again'));
+      await wait(tester, 5);
+      expect(service.reloads, 1);
+      expect(find.textContaining('legiondary01 · Windows'), findsOneWidget);
+    });
+
+    testWidgets('a store that cannot be reached still lets the reload read '
+        'the list from the copy held', (tester) async {
+      legiondary01();
+      await pairingScreen(tester);
+      service.failReloads = TomSecretsAdminException(
+        'offline',
+        'a store could not be reached',
+      );
+      service.pairedDevices.add(
+        TomSecretsDeviceRecord(
+          device: 'pixel',
+          platform: 'android',
+          paired: DateTime.utc(2026, 11, 3),
+          pairedBy: 'mbp',
+        ),
+      );
+      await tester.tap(find.byTooltip('Read again'));
+      await wait(tester, 5);
+      expect(find.textContaining('pixel · Android'), findsOneWidget);
+    });
   });
 
   testWidgets('locking closes the window', (tester) async {

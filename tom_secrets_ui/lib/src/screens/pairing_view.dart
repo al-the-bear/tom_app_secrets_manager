@@ -172,9 +172,17 @@ class _PairingState extends TomState<TomSecretsPairingView> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _loadDevices() async {
+  /// Reads the device records; [refresh] (the section's reload) has the
+  /// service refresh its stores first, the primary holding them.
+  Future<void> _loadDevices({bool refresh = false}) async {
     try {
-      await _model.loadDevices();
+      if (refresh) {
+        await _model.reloadDevices();
+        // Read again as asked: an earlier refusal is no longer the state.
+        _say();
+      } else {
+        await _model.loadDevices();
+      }
     } on TomSecretsAdminException catch (e) {
       _say(error: tomSecretsDescribeAdminError(e));
     }
@@ -698,7 +706,7 @@ class _PairingState extends TomState<TomSecretsPairingView> {
         icon: const Icon(Icons.refresh),
         onPressed: _actions.trigger(
           'pairing.devices.reloadIconButton',
-          _loadDevices,
+          () => _loadDevices(refresh: true),
         ),
       ),
       children: [

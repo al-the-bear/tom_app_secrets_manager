@@ -2388,6 +2388,11 @@ with the reason (see
 server that lacked protection at its last unlock shows it beside its line,
 for example "Hardening: memory not locked (LimitMEMLOCK=infinity),
 unencrypted swap" (the service guide says how to fix each).
+The devices come from the primary vault: while the service is still
+fetching it (just after an unlock, or when the app attaches to a service
+that has not reached GitHub yet), the list fills by itself once the primary
+arrives. The section's "Read again" has the service fetch its vaults first,
+then reads the list.
 A device this one approves for shows its key file (a server) and its
 vaults as it last said over the approval link: "all 2 vaults current", or
 in red what is not, such as "Key file offline, the cached copy from

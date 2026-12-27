@@ -344,4 +344,26 @@ void main() {
     expect(change['realm'], 'work');
     expect(find.byKey(const Key('tsm-also-outcome-work')), findsOneWidget);
   });
+
+  testWidgets('Pairing: a realm\'s devices appear once its primary arrives '
+      'after the unlock, without a reload', (tester) async {
+    service.primaryHeld = false;
+    await started(tester);
+    await tester.tap(rail('Pairing'));
+    await wait(tester, 5);
+    await until(tester, find.byKey(const Key('tsm-all-device-work-workbox')));
+    expect(
+      find.byKey(const Key('tsm-all-device-default-bomber')),
+      findsNothing,
+    );
+    await tester.runAsync(() async {
+      service
+        ..primaryHeld = true
+        ..emit({'op': 'store_changed', 'store': 'primary', 'revision': 'r2'});
+    });
+    // A burst of events is read once, shortly after.
+    await tester.pump(const Duration(milliseconds: 300));
+    await until(tester, find.byKey(const Key('tsm-all-device-default-bomber')));
+    expect(service.reloads, 0);
+  });
 }

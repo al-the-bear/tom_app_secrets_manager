@@ -109,7 +109,53 @@ class TomSecretsPairingModel extends ChangeNotifier {
       if (e['op'] == 'host_state' && !_disposed) {
         unawaited(_reloadHostStates());
       }
+      // The device records live in the primary (protocol.md 9.8): the
+      // service answers none while it does not hold its copy yet (an unlock
+      // still fetching it, a refresh that has not reached it). Once the
+      // list was read, it follows the unlock and every change of a store
+      // of this realm, so it fills when the primary arrives.
+      if (const {
+            'unlocked',
+            'store_changed',
+            'store_state',
+          }.contains(e['op']) &&
+          (e['realm'] as String? ?? connection.defaultRealmName) ==
+              (realm ?? connection.defaultRealmName)) {
+        _followDevices();
+      }
     });
+  }
+
+  /// Whether [loadDevices] ran once: only then are the records followed.
+  bool _devicesRead = false;
+  Timer? _devicesFollow;
+
+  /// Reads the records again shortly (a burst of events reads them once).
+  void _followDevices() {
+    if (_disposed || !_devicesRead) return;
+    _devicesFollow?.cancel();
+    _devicesFollow = Timer(const Duration(milliseconds: 200), () async {
+      if (_disposed) return;
+      try {
+        await loadDevices();
+      } on TomSecretsAdminException {
+        // Locked meanwhile: the next unlock reads them.
+      }
+    });
+  }
+
+  /// The Pairing screen's reload: the service refreshes its stores first
+  /// (`reload`, the primary included: the records come from its copy),
+  /// then the records are read again. A store that cannot be reached or
+  /// refuses its credentials still lets the list be read from the copy
+  /// held.
+  Future<void> reloadDevices() async {
+    try {
+      await _request('reload');
+    } on TomSecretsAdminException catch (e) {
+      if (e.kind != 'offline' && e.kind != 'token_expired') rethrow;
+    }
+    await loadDevices();
   }
 
   StreamSubscription<Map<String, Object?>>? _alerts;
@@ -416,6 +462,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   /// Reads the device records (`pair.list`), and for each server in server
   /// mode the vaults its key file gives it (`host.keys.get`).
   Future<void> loadDevices() async {
+    _devicesRead = true;
     final answer = await _request('pair.list');
     final listed = (answer['devices'] as List? ?? const []).cast<Map>();
     _devices = [
@@ -1148,6 +1195,7 @@ class TomSecretsPairingModel extends ChangeNotifier {
   void dispose() {
     unawaited(close());
     unawaited(_alerts?.cancel());
+    _devicesFollow?.cancel();
     _disposed = true;
     super.dispose();
   }

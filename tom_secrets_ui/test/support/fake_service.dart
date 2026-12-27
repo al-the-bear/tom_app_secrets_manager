@@ -2289,8 +2289,10 @@ final class FakeService implements TomSecretsAdminChannel {
         return {
           'op': 'pairedDevices',
           'devices': [
-            for (final d in pairedDevices)
-              {...d.toJson(), 'profile': profiles[d.device] ?? 'production'},
+            // Without its primary's copy the service holds no records.
+            if (primaryHeld)
+              for (final d in pairedDevices)
+                {...d.toJson(), 'profile': profiles[d.device] ?? 'production'},
           ],
         };
       case 'derive.test':
@@ -2335,6 +2337,8 @@ final class FakeService implements TomSecretsAdminChannel {
       case 'reload':
         _unlocked();
         reloads++;
+        // The refresh fetches the primary it did not hold yet.
+        primaryHeld = true;
         if (failReloads case final refusal?) throw refusal;
         // The refresh takes the keys the primary lists for each further
         // vault (another member re-keyed a shared vault: its new keys).
@@ -2922,6 +2926,11 @@ final class FakeService implements TomSecretsAdminChannel {
   /// The device records (`pair.list`); `pair.record` and `pair.revoke`
   /// change them.
   final List<TomSecretsDeviceRecord> pairedDevices = [];
+
+  /// Whether the service holds its primary's copy: while not (an unlock
+  /// still fetching it), `pair.list` answers no records; a `reload` fetches
+  /// it.
+  bool primaryHeld = true;
 
   /// The devices' security profiles as `device.profile` set them.
   final Map<String, String> profiles = {};
