@@ -786,10 +786,24 @@ view):
   realm to give; type the link of its QR code (or its code and address)
   here. The other device's name for the realm is proposed. A realm on a tsm
   server names its server and client;
-- **An invitation of a tsm server**: the link and the code the server's
-  owner sent (or, without a connection, the invitation file: the request
-  file is written for the owner, and its answer file imported later). Compare
-  the server's words shown afterwards with the owner's.
+- **An invitation of a tsm server** (joining a company's server): the
+  server's owner sends you a link (`tsm-invite:…`) and, by another channel,
+  a code. Paste the link and press "Check the server": the app reads the
+  server's identity key, checks it against the link and shows its words.
+  Compare them with the words the owner gave you; only after "The words
+  are the same" does the app ask for the code (typed by you, never taken
+  from the link or the clipboard). Choose where the first realm lives ("As
+  the invitation says", "On the server", or "In a GitHub repository" with
+  the repository and a fine-grained token for it alone, which the server
+  checks and keeps), set the realm's master password and add it. The
+  emergency sheet of the new realm is offered at once. A wrong code says
+  how many tries are left; an invitation that expired, was used, was
+  revoked or was burnt by five wrong codes says so: ask the owner for a new
+  one. Without a connection to the server, the invitation file does it in
+  two steps: the request file is written for the owner, and its answer
+  file imported later.
+
+![Joining by invitation: the server's words compared before the code](images/realms-invitation-light.png)
 
 **A realm's menu** (hold or right-click its avatar): **Rename…** (it is
 locked afterwards), **Make it the default realm…** (every realm is locked,
@@ -2641,14 +2655,21 @@ key**. A server may have several owner keys and a threshold, for example 2 of
 waits as a **proposal** until then (at most 7 days). Reading the clients,
 realms, invitations and proposals needs one signature.
 
+Settings › This app › "Servers I own…" opens it too.
+
 **The owner key.** "Make an owner key" makes one on this device;
 "Import a key file…" takes the file `tom_secrets_relay owner keygen` wrote
-(pasted, or chosen with "Choose a file…"). The key is kept in the app's
-own keychain item, beside its admin keys, never in a file. Its fingerprint
-shows as eight words; "Copy the public key" copies the public key to give
-the server's operator, who adds it to the server's owner keys
+on the server host (pasted, or chosen with "Choose a file…"). The device's
+working copy is kept in the app's own keychain item, beside its admin keys,
+never in a file. "Keep it in a vault…" keeps the key file as an entry of
+one of your personal vaults ("Owner key of tsm servers", its Password),
+so you keep it with your other keys and it reaches your other devices;
+never keep it in the server's storage. "From a vault" takes it back from
+that entry (on another device, or after "Forget the owner key"). Its
+fingerprint shows as eight words; "Copy the public key" copies the public
+key to give the server's operator, who adds it to the server's owner keys
 (`tom_secrets_relay owner keys set` there). "Forget the owner key" removes
-it from this device; keep a copy of the key file if you want it back.
+it from this device.
 
 **A server.** Type its address (`https://tsm.example.org`) and press "Look
 it up": the app reads the server's identity key and shows its eight words
@@ -2668,12 +2689,27 @@ For the server chosen, the screen shows:
   that reaches the threshold applies the change. **Decline** leaves it
   unsigned and stops telling you of it; it expires unless the other
   owners reach the threshold without you;
-- **Clients**, with their state, realms and bytes stored: "New client…"
-  (an id, a name, how many realms it may make), Suspend, Resume and
-  Remove. With several owner keys each change is proposed: "Proposed: it
-  waits for one more owner signature until …";
+- **Clients**, with their state and usage (realms of the policy's limit,
+  devices, bytes stored; never their content): "New client…" (an id, a
+  name, how many realms it may make, where they may be stored, a storage
+  limit), "Policy…" to change those, Suspend, Resume and Remove. With
+  several owner keys each change is proposed: "Proposed: it waits for one
+  more owner signature until …";
 - **Realms**, per client, with their storage, vaults, bytes and last
-  write, and **Invitations** with their state.
+  write;
+- **Invitations** with their state, "Revoke" on an open one, and "New
+  invitation…" (inviting from the app): the client, where its first realm
+  lives (or the person's choice), how many days it is valid, a note, the
+  code as eight digits or four words, and "Invite again" when the client
+  already has a device or an open invitation. The invitation is then
+  handed over in two steps, never both on one screen: first the link
+  ("Copy the link"), and after "Next: the code" the code ("Copy the code")
+  with the server's words the person compares. Send the code by another
+  channel than the link (a call, another messenger).
+
+![Inviting from the app: the link first](images/servers-invitelink-light.png)
+
+![Then the code, by another channel](images/servers-invitecode-light.png)
 
 While the app runs it reads its servers every minute. A proposal that
 waits for your signature puts a badge on **Servers**, and when the window

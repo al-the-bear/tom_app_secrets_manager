@@ -309,6 +309,12 @@ final List<TomSecretsSettingRef> tomSecretsDesktopSettingsIndex = [
     _app,
   ),
   TomSecretsSettingRef(
+    'servers-owned',
+    tomSecretsId('settingsIndex.serversOwnedTitleMessage'),
+    tomSecretsId('settingsIndex.serversOwnedKeywordsMessage'),
+    _app,
+  ),
+  TomSecretsSettingRef(
     'login',
     tomSecretsId('settingsIndex.loginTitleMessage'),
     tomSecretsId('settingsIndex.loginKeywordsMessage'),

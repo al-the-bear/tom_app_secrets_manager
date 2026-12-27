@@ -47,6 +47,7 @@ export 'src/screens/main_shell.dart';
 export 'src/screens/other_builds.dart';
 export 'src/screens/new_vault_dialog.dart';
 export 'src/screens/overlay_editor.dart';
+export 'src/screens/owner_dialogs.dart';
 export 'src/screens/owner_view.dart';
 export 'src/screens/rewritten_question.dart';
 export 'src/screens/settings_view.dart';

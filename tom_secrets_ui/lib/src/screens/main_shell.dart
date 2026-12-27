@@ -984,6 +984,10 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                                 TomSecretsDestination.settings =>
                                   TomSecretsSettingsView(
                                     search: _settingsSearch,
+                                    onShowServers: () => setState(
+                                      () => _destination =
+                                          TomSecretsDestination.servers,
+                                    ),
                                   ),
                                 TomSecretsDestination.status =>
                                   TomSecretsStatusView(),

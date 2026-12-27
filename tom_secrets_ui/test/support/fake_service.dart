@@ -595,6 +595,15 @@ final class FakeService implements TomSecretsAdminChannel {
     service.events.listen((e) => emit({...e, 'realm': name}));
   }
 
+  /// **[D]** The invitation (`invite.server`, `invite.redeem`): the
+  /// server's words, the code it takes (null: any), the tries left, and why
+  /// it can no longer be redeemed (`expired`, `used`, `revoked`, `burnt`),
+  /// or null.
+  String inviteWords = 'demo words of the server';
+  String? inviteCode;
+  int inviteTriesLeft = 5;
+  String? inviteEnded;
+
   /// **[D]** The realm name the giver of a `realm.pair` names, and its
   /// server realm (`{address, client, realm}`), or null.
   String pairGiverRealm = 'work';
@@ -2835,7 +2844,32 @@ final class FakeService implements TomSecretsAdminChannel {
         realmKinds.remove(name);
         _realmsChanged();
         return {'op': 'ok'};
+      case 'invite.server':
+        // [D] The server's words, checked against the link (protocol.md
+        // 6.19); nothing redeemed.
+        return {
+          'op': 'ok',
+          'server': 'https://tsm.example.org',
+          'words': inviteWords,
+        };
       case 'invite.redeem':
+        if (inviteEnded case final reason?) {
+          throw TomSecretsAdminException(
+            'denied',
+            'the invitation is $reason',
+            details: {'reason': reason},
+          );
+        }
+        final code = inviteCode;
+        if (code != null && utf8.decode(sealed['code']!) != code) {
+          inviteTriesLeft--;
+          if (inviteTriesLeft <= 0) inviteEnded = 'burnt';
+          throw TomSecretsAdminException(
+            'denied',
+            'wrong code',
+            details: {'reason': 'code', 'left': inviteTriesLeft},
+          );
+        }
         final name = fields['name']! as String;
         addRealm(
           name,

@@ -164,6 +164,7 @@ relay in token mode without tokens starts, warns, and refuses every put
 and link:
 
 <!-- transcript put-without-token -->
+
 ```text
 $ curl -i -X PUT -H 'Tsm-Expires: 2026-12-01T00:00:00Z' --data 'age-encryption.org/v1' https://relay.example.org/v1/mailbox/abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrst/item-1
 HTTP/1.1 401
@@ -208,6 +209,7 @@ sequenceDiagram
 -->
 
 <!-- transcript list-without-proof -->
+
 ```text
 $ curl -i https://relay.example.org/v1/mailbox/abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrst
 HTTP/1.1 401
@@ -291,6 +293,7 @@ address) leaves at most 50 items or 10 MB in one mailbox, so it cannot
 fill it for the others.
 
 <!-- transcript rate-limited -->
+
 ```text
 $ curl -i -X POST https://relay.example.org/v1/pair
 HTTP/1.1 429
@@ -426,6 +429,7 @@ Devices then use the relay as `tsm:https://relay.example.org`.
 `GET /health` (and `GET /ready`) answer 200 while the relay runs:
 
 <!-- transcript health -->
+
 ```text
 $ curl -i https://relay.example.org/health
 HTTP/1.1 200
@@ -472,6 +476,7 @@ Every path the relay does not serve answers 404, the framework's own
 services among them:
 
 <!-- transcript unknown-path -->
+
 ```text
 $ curl -i https://relay.example.org/admin
 HTTP/1.1 404
@@ -492,6 +497,7 @@ content-type: application/json
 Nameplates, pairing channels and links live in memory only.
 
 <!-- transcript pair -->
+
 ```text
 $ curl -i -X POST https://relay.example.org/v1/pair
 HTTP/1.1 200
@@ -663,6 +669,19 @@ device; the device sends the public keys it made for the realm and is
 recorded as the client's first admin; the first realm is created within
 the policy (`--first-realm` fixes its storage kind) or the realm you
 mapped is taken.
+
+**Inviting from the app.** The manager app's **Servers** screen (Settings
+› This app › "Servers I own…") does the same with your owner key: on the
+server, "New invitation…" (the client, its first realm's storage or the
+person's choice, the days it is valid, a note, the code as digits or words,
+"Invite again"), then the invitation handed over in two steps, never both
+on one screen: the link with "Copy the link", and after "Next: the code"
+the code with "Copy the code" and the server's words. "Revoke" ends an open
+invitation; "Policy…" changes a client's realms, storage kinds and quota,
+and the client's line shows its usage (realms of the limit, devices, bytes;
+never content). With several owner keys and a threshold, an invitation
+waits as a proposal; the owner whose signature applies it is shown the link
+and the code.
 
 An invitation is valid 7 days by default (`--expires`, at most 30) and
 used once. Five wrong codes **burn** it; it then opens nothing and you

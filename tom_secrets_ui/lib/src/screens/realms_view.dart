@@ -35,6 +35,7 @@ import '../state/service_connection.dart';
 import '../state/session_state.dart';
 import '../state/text_ref.dart';
 import '../widgets/actions.dart';
+import '../widgets/emergency_sheet_offer.dart';
 import '../widgets/password_input.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
 import '../widgets/style.dart';
@@ -643,18 +644,28 @@ enum TomSecretsAddRealmWay {
 Future<void> tomSecretsAddRealmDialog(
   BuildContext context, {
   TomSecretsAddRealmWay way = TomSecretsAddRealmWay.create,
-}) => TomDialogs.showDialog<void>(
-  context: context,
-  builder: (_) => MultiProvider(
-    providers: [
-      ChangeNotifierProvider.value(
-        value: context.read<TomSecretsServiceConnection>(),
-      ),
-      Provider.value(value: context.read<TomSecretsHost>()),
-    ],
-    child: TomSecretsAddRealmDialog(way: way),
-  ),
-);
+}) {
+  // The session of the realm worked in, where there is one: after joining a
+  // realm by invitation its emergency sheet is offered from it.
+  TomSecretsSession? session;
+  try {
+    session = context.read<TomSecretsSession>();
+  } on ProviderNotFoundException {
+    session = null;
+  }
+  return TomDialogs.showDialog<void>(
+    context: context,
+    builder: (_) => MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(
+          value: context.read<TomSecretsServiceConnection>(),
+        ),
+        Provider.value(value: context.read<TomSecretsHost>()),
+      ],
+      child: TomSecretsAddRealmDialog(way: way, session: session),
+    ),
+  );
+}
 
 /// The "Add a realm" dialog.
 class TomSecretsAddRealmDialog extends TomStatefulWidget {
@@ -662,10 +673,15 @@ class TomSecretsAddRealmDialog extends TomStatefulWidget {
   TomSecretsAddRealmDialog({
     super.key,
     this.way = TomSecretsAddRealmWay.create,
+    this.session,
   });
 
   /// The way preselected.
   final TomSecretsAddRealmWay way;
+
+  /// The session of the realm worked in (the realm joined by invitation is
+  /// worked in afterwards): its emergency sheet is offered; null: none.
+  final TomSecretsSession? session;
 
   @override
   State<TomSecretsAddRealmDialog> createState() => _AddRealmState();
@@ -689,7 +705,28 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
   final TextEditingController _link = TextEditingController();
   final TextEditingController _code = TextEditingController();
   final TextEditingController _reach = TextEditingController();
+  final TextEditingController _repository = TextEditingController();
   Uint8List? _keyFile;
+
+  /// The server's words as `invite.server` answered them for the link
+  /// [_wordsFor], or null before the check.
+  String? _serverWords;
+  String? _wordsFor;
+
+  /// The user compared the server's words with the owner's: the same.
+  bool _wordsSame = false;
+
+  /// The first realm's storage the device asks for (`local`, `github`), or
+  /// null: as the invitation and the client's policy have it.
+  String? _storage;
+
+  /// Whether the realm was joined by invitation (its emergency sheet is
+  /// offered then).
+  bool _joined = false;
+
+  /// Whether the server's words were checked for the link as it is now.
+  bool get _checked =>
+      _serverWords != null && _wordsFor == _link.text.trim();
 
   /// The invitation by files: the invitation file read
   /// (`<invitation>.tsm-invite`), or the answer file
@@ -716,6 +753,7 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
       _link,
       _code,
       _reach,
+      _repository,
     ]) {
       c.dispose();
     }
@@ -762,7 +800,12 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
           return _invitationFile != null && _code.text.trim().isNotEmpty;
         }
         return _link.text.trim().startsWith('tsm-invite:') &&
+            _checked &&
+            _wordsSame &&
             _code.text.trim().isNotEmpty &&
+            (_storage != 'github' ||
+                (_repository.text.trim().contains('/') &&
+                    _token.text.trim().isNotEmpty)) &&
             _password.text.isNotEmpty &&
             _password.text == _again.text;
     }
@@ -897,14 +940,23 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
                 'name': _nameText,
                 if (_reach.text.trim().isNotEmpty)
                   'address': _reach.text.trim(),
+                if (_storage case final storage?)
+                  'create': {
+                    'storage': storage,
+                    if (storage == 'github')
+                      'repository': _repository.text.trim(),
+                  },
               },
               sealed: {
                 'link': utf8.encode(_link.text.trim()),
                 'code': utf8.encode(_code.text.trim()),
                 'password': utf8.encode(_password.text),
+                if (_storage == 'github')
+                  'token': utf8.encode(_token.text.trim()),
               },
             );
             added = answer['realm'] as String?;
+            _joined = true;
             _done = _invited(answer);
           }
       }
@@ -917,15 +969,68 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
       if (mounted) {
         setState(() {
           _done = null;
-          _error = e.details['reason'] == 'code'
+          final reason = e.details['reason'];
+          _error = reason == 'code'
               ? tomSecretsRef(
                   tomSecretsId('realms.add.wrongCodeMessage'),
                   params: {'left': e.details['left']},
+                )
+              // An invitation that can be redeemed no more: said plainly.
+              : e.kind == 'denied' &&
+                    const {
+                      'expired',
+                      'used',
+                      'revoked',
+                      'burnt',
+                      'closed',
+                    }.contains(reason)
+              ? tomSecretsRef(
+                  tomSecretsId('realms.add.invitationEndedMessage'),
+                  params: {'reason': reason},
+                )
+              : e.details['reason'] == 'policy'
+              ? tomSecretsRef(
+                  tomSecretsId('realms.add.policyMessage'),
+                  params: {'message': e.message},
                 )
               : tomSecretsDescribeAdminError(e);
           _busy = false;
         });
       }
+    }
+  }
+
+  /// "Check the server": its words, checked against the link by the
+  /// service (`invite.server`), shown to compare before the code is typed.
+  Future<void> _checkServer() async {
+    final c = context.read<TomSecretsServiceConnection>();
+    final link = _link.text.trim();
+    setState(() {
+      _busy = true;
+      _error = null;
+      _wordsSame = false;
+    });
+    try {
+      final answer = await c.requestSealed(
+        'invite.server',
+        fields: {
+          if (_reach.text.trim().isNotEmpty) 'address': _reach.text.trim(),
+        },
+        sealed: {'link': utf8.encode(link)},
+      );
+      if (!mounted) return;
+      setState(() {
+        _serverWords = '${answer['words'] ?? ''}';
+        _wordsFor = link;
+        _busy = false;
+      });
+    } on TomSecretsAdminException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _serverWords = null;
+        _error = tomSecretsDescribeAdminError(e);
+        _busy = false;
+      });
     }
   }
 
@@ -1135,12 +1240,63 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
               ),
             ],
           ),
-          if (_answerFile == null && !_offline)
+          if (_answerFile == null && !_offline) ...[
             _field(
               tomSecretsId('realms.add.linkField'),
               _link,
               'tsm-realm-add-link',
             ),
+            _field(
+              tomSecretsId('realms.add.reachField'),
+              _reach,
+              'tsm-realm-add-reach',
+            ),
+            if (!_checked)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TomOutlinedButton(
+                  tomId: 'realms.add.checkServerButton',
+                  key: const Key('tsm-realm-add-check'),
+                  onPressed:
+                      _busy || !_link.text.trim().startsWith('tsm-invite:')
+                      ? null
+                      : _actions.trigger(
+                          tomSecretsId('realms.add.checkServerButton'),
+                          _checkServer,
+                        ),
+                ),
+              )
+            else ...[
+              TomText(
+                tomId: 'realms.add.serverWordsText',
+                key: const Key('tsm-realm-add-words'),
+                params: {'words': _serverWords},
+              ),
+              Wrap(
+                spacing: 6,
+                children: [
+                  TomChoiceChip(
+                    tomId: 'realms.add.wordsSameChip',
+                    key: const Key('tsm-realm-add-words-same'),
+                    selected: _wordsSame,
+                    onSelected: (_) => setState(() => _wordsSame = true),
+                  ),
+                  TomChoiceChip(
+                    tomId: 'realms.add.wordsDifferentChip',
+                    key: const Key('tsm-realm-add-words-different'),
+                    selected: false,
+                    onSelected: (_) => setState(() {
+                      _wordsSame = false;
+                      _serverWords = null;
+                      _error = tomSecretsRef(
+                        tomSecretsId('realms.add.wordsDifferentMessage'),
+                      );
+                    }),
+                  ),
+                ],
+              ),
+            ],
+          ],
           if (_offline)
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -1167,18 +1323,47 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
               _name,
               'tsm-realm-add-name',
             ),
-          _secret(
-            tomSecretsId('realms.add.codeField'),
-            _code,
-            'tsm-realm-add-code',
-          ),
-          if (!_offline) ..._newPassword(),
-          if (!_offline)
-            _field(
-              tomSecretsId('realms.add.reachField'),
-              _reach,
-              'tsm-realm-add-reach',
+          // The code is typed only once the server's words were compared
+          // (never taken from the link or the clipboard).
+          if (_offline || _answerFile != null || _wordsSame)
+            _secret(
+              tomSecretsId('realms.add.codeField'),
+              _code,
+              'tsm-realm-add-code',
             ),
+          if (!_offline && _answerFile == null && _wordsSame) ...[
+            TomText(tomId: 'realms.add.storageText'),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final (storage, id) in [
+                  (null, tomSecretsId('realms.add.storageInvitationChip')),
+                  ('local', tomSecretsId('realms.add.storageServerChip')),
+                  ('github', tomSecretsId('realms.add.storageGitHubChip')),
+                ])
+                  TomChoiceChip(
+                    tomId: id,
+                    key: Key('tsm-realm-add-storage-${storage ?? 'invitation'}'),
+                    selected: _storage == storage,
+                    onSelected: (_) => setState(() => _storage = storage),
+                  ),
+              ],
+            ),
+            if (_storage == 'github') ...[
+              _field(
+                tomSecretsId('realms.add.repositoryField'),
+                _repository,
+                'tsm-realm-add-repository',
+              ),
+              _secret(
+                tomSecretsId('realms.add.repositoryTokenField'),
+                _token,
+                'tsm-realm-add-token',
+              ),
+            ],
+          ],
+          if (_answerFile != null || (!_offline && _wordsSame))
+            ..._newPassword(),
         ];
     }
   }
@@ -1228,6 +1413,15 @@ class _AddRealmState extends TomState<TomSecretsAddRealmDialog> {
                   tomSecretsText(done, _texts),
                   key: const Key('tsm-realm-add-done'),
                 ),
+                // A realm joined by invitation: its emergency sheet, as
+                // after a First run.
+                if (widget.session case final session? when _joined) ...[
+                  SizedBox(height: TomSecretsSpacing.s),
+                  TomSecretsEmergencySheetOffer(
+                    key: const Key('tsm-realm-add-sheet'),
+                    sheet: session.emergencySheet,
+                  ),
+                ],
               ],
               if (_error != null) ...[
                 SizedBox(height: TomSecretsSpacing.s),

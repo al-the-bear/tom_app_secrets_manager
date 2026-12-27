@@ -99,8 +99,13 @@ String _text(String id, String key, [Map<String, Object?>? params]) =>
 
 /// The Settings screen.
 class TomSecretsSettingsView extends TomStatefulWidget {
-  /// The screen; [search] (the top bar's on this page) filters it.
-  TomSecretsSettingsView({super.key, this.search});
+  /// The screen; [search] (the top bar's on this page) filters it;
+  /// [onShowServers] shows the Servers screen (Servers I own).
+  TomSecretsSettingsView({super.key, this.search, this.onShowServers});
+
+  /// **[D]** Shows the Servers screen, where the owner of tsm servers
+  /// administers them; null: no such entry.
+  final VoidCallback? onShowServers;
 
   /// The settings search over [tomSecretsDesktopSettingsIndex], or null.
   final TomSecretsSettingsSearch? search;
@@ -1295,6 +1300,32 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
                 context.read<TomSecretsHealth>().setBreachEnabled(on),
           ),
         ),
+        // [D] Servers I own: the owner key and the servers it administers.
+        if (widget.onShowServers case final show?)
+          TomSecretsSetting(
+            id: 'servers-owned',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TomText(
+                  tomId: 'settings.app.serversText',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TomOutlinedButton(
+                    tomId: 'settings.app.serversButton',
+                    key: const Key('tsm-settings-servers'),
+                    icon: const Icon(Icons.dns_rounded),
+                    onPressed: _actions.trigger(
+                      'settings.app.serversButton',
+                      show,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         if (host.loginItem case final login?)
           TomSecretsSetting(
             id: 'login',

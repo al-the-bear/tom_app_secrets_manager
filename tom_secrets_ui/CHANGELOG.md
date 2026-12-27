@@ -2,6 +2,16 @@
 
 ## 0.1.0
 
+- **[D]** Server realms in the app: the Add a realm invitation checks the
+  server's words first (`invite.server`), asks the code only after "The
+  words are the same", sends the first realm's storage (`create`, the
+  GitHub token sealed), offers the emergency sheet and names an ended
+  invitation's reason; the Servers screen's `TomSecretsOwnerPolicyDialog`,
+  `TomSecretsNewInvitationDialog` and `TomSecretsInvitationHandOverDialog`
+  (`owner_dialogs.dart`), invitation revoke, client usage with devices, the
+  owner key kept in and read from a personal vault entry
+  (`tsm.ownerKey`); Settings' "Servers I own…" (`onShowServers`).
+
 - **[D]** The All realms view of Keys, Clients and Pairing:
   `TomSecretsAllRealmsTab`, the view's `tab`, `onTab` and `onShowKeys`
   (`all_realms_tabs.dart`: `TomSecretsAllRealmsKeys`,

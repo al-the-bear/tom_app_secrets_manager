@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.97
+
+- **[D]** Joining a tsm server by invitation: "Check the server" shows the
+  server's words before the code is asked (`invite.server`, service
+  0.108.0); the first realm on the server or in a GitHub repository; the
+  emergency sheet offered; an expired, used, revoked or burnt invitation
+  said plainly.
+- **[D]** Servers I own (Settings › This app, the Servers screen): a
+  client's policy and usage (realms of the limit, devices, bytes), "New
+  invitation…" handed over in two steps (the link, then the code, never on
+  one screen), "Revoke"; the owner key kept in a personal vault entry and
+  read back from it.
+
 ## 0.1.96
 
 - **[D]** The All realms view of Keys, Clients and Pairing (protocol.md

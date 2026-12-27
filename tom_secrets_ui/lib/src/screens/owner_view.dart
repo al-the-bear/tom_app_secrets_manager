@@ -25,10 +25,12 @@ import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../ports/desktop_ports.dart';
 import '../state/owner_console.dart';
+import '../state/session_state.dart';
 import '../widgets/actions.dart';
 import '../widgets/password_input.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
 import '../widgets/style.dart';
+import 'owner_dialogs.dart';
 import 'tenant_keys_section.dart';
 
 /// The Servers screen over the [TomSecretsOwnerConsole] provided above it.
@@ -85,6 +87,106 @@ class _OwnerViewState extends TomState<TomSecretsOwnerView> {
       builder: (_) => _ImportKeyDialog(files: files),
     );
     if (text == null || text.trim().isEmpty) return;
+    await _run(() => _console.importKey(text.trim()));
+  }
+
+  /// The marker field of the vault entry that keeps the owner key file
+  /// (its Password), naming the key's fingerprint.
+  static const String _ownerKeyField = 'tsm.ownerKey';
+
+  /// The session, where the screen has one (a test may show it alone).
+  TomSecretsSession? get _session {
+    try {
+      return context.read<TomSecretsSession>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  /// The entries of the open vaults that keep an owner key file.
+  List<TomSecretsEntryView> _ownerKeyEntries(TomSecretsSession session) => [
+    for (final v in session.index)
+      if ((v.entry.getString(KdbxKey(_ownerKeyField))?.getText() ?? '')
+          .isNotEmpty)
+        v,
+  ];
+
+  /// "Keep it in a vault…": the owner key file kept as an entry of a
+  /// personal vault (its Password), so the owner keeps it with the other
+  /// keys, never in the server's storage.
+  Future<void> _keepInVault(TomSecretsOwnerSigningKey key) async {
+    final session = _session;
+    if (session == null) return;
+    final stores = [
+      for (final s in session.proposalVaults)
+        if (session.kindOf(s) == TomSecretsVaultKind.personal) s,
+    ];
+    if (stores.isEmpty) {
+      setState(
+        () => _error = _texts.text('owner.key.noPersonalVaultMessage.text'),
+      );
+      return;
+    }
+    final store = stores.length == 1
+        ? stores.single
+        : await TomDialogs.showDialog<String>(
+            context: context,
+            builder: (dialog) => TomSimpleDialog(
+              tomId: 'owner.key.vaultDialog',
+              key: const Key('tsm-owner-key-vault'),
+              children: [
+                for (final s in stores)
+                  SimpleDialogOption(
+                    key: Key('tsm-owner-key-vault-$s'),
+                    onPressed: () => Navigator.pop(dialog, s),
+                    // The vault's name (data).
+                    child: Text(s),
+                  ),
+              ],
+            ),
+          );
+    if (store == null || !mounted) return;
+    final title = _texts.text('owner.key.entryTitleMessage.text');
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    await _run(() async {
+      final ref = await session.createEntry(
+        store,
+        title: title,
+        type: TomSecretsEntryType.note,
+        select: false,
+      );
+      await session.updateEntry(ref, (entry) {
+        entry
+          ..setString(
+            KdbxKeyCommon.PASSWORD,
+            ProtectedValue.fromString(key.toKeyFile()),
+          )
+          ..setString(KdbxKey(_ownerKeyField), PlainValue(key.fingerprint));
+      });
+      tomShowNotice(
+        messenger,
+        kind: 'owner-key-kept',
+        message: _texts.text(
+          'owner.key.keptMessage.text',
+          params: {'store': store, 'title': title},
+        ),
+      );
+    });
+  }
+
+  /// "From a vault": the owner key read from the entry a vault keeps it in.
+  Future<void> _importFromVault() async {
+    final session = _session;
+    if (session == null) return;
+    final entries = _ownerKeyEntries(session);
+    if (entries.isEmpty) {
+      setState(
+        () => _error = _texts.text('owner.key.noVaultEntryMessage.text'),
+      );
+      return;
+    }
+    final text =
+        entries.first.entry.getString(KdbxKeyCommon.PASSWORD)?.getText() ?? '';
     await _run(() => _console.importKey(text.trim()));
   }
 
@@ -177,9 +279,58 @@ class _OwnerViewState extends TomState<TomSecretsOwnerView> {
   Future<void> _newClient(String server) async {
     final request = await TomDialogs.showDialog<Map<String, Object?>>(
       context: context,
-      builder: (_) => _NewClientDialog(),
+      builder: (_) => TomSecretsOwnerPolicyDialog(),
     );
     if (request != null) await _change(server, request);
+  }
+
+  /// "Policy…": [client]'s policy changed (`owner.client.update`).
+  Future<void> _policy(String server, Map<String, Object?> client) async {
+    final request = await TomDialogs.showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (_) => TomSecretsOwnerPolicyDialog(
+        client: '${client['client']}',
+        policy: (client['policy'] as Map?)?.cast<String, Object?>(),
+      ),
+    );
+    if (request != null) await _change(server, request);
+  }
+
+  /// "New invitation…": created, then handed over in two steps (the link,
+  /// then the code); while other owners must sign, it waits as a proposal.
+  Future<void> _newInvitation(
+    String server,
+    List<Map<String, Object?>> clients, [
+    String? client,
+  ]) async {
+    final request = await TomDialogs.showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (_) => TomSecretsNewInvitationDialog(
+        clients: [
+          for (final c in clients)
+            if (c['state'] != 'suspended') c,
+        ],
+        client: client,
+      ),
+    );
+    if (request == null) return;
+    await _run(() async {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      final result = await _console.propose(server, request);
+      if (!result.applied || result.answer['link'] == null) {
+        _say(messenger, result);
+        return;
+      }
+      if (!mounted) return;
+      await TomDialogs.showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => TomSecretsInvitationHandOverDialog(
+          invitation: result.answer,
+          client: '${request['client']}',
+        ),
+      );
+    });
   }
 
   Future<void> _removeClient(String server, String client) async {
@@ -269,6 +420,18 @@ class _OwnerViewState extends TomState<TomSecretsOwnerView> {
                             _importKey,
                           ),
                   ),
+                  if (_session != null)
+                    TomFilledButton(
+                      tomId: 'owner.key.fromVaultButton',
+                      tonal: true,
+                      key: const Key('tsm-owner-key-from-vault'),
+                      onPressed: _busy
+                          ? null
+                          : _actions.trigger(
+                              'owner.key.fromVaultButton',
+                              _importFromVault,
+                            ),
+                    ),
                 ],
               ),
             ] else ...[
@@ -290,6 +453,18 @@ class _OwnerViewState extends TomState<TomSecretsOwnerView> {
                       () => _copyKey(key),
                     ),
                   ),
+                  if (_session != null)
+                    TomFilledButton(
+                      tomId: 'owner.key.keepInVaultButton',
+                      tonal: true,
+                      key: const Key('tsm-owner-key-keep'),
+                      onPressed: _busy
+                          ? null
+                          : _actions.trigger(
+                              'owner.key.keepInVaultButton',
+                              () => _keepInVault(key),
+                            ),
+                    ),
                   TomTextButton(
                     tomId: 'owner.key.forgetButton',
                     key: const Key('tsm-owner-key-forget'),
@@ -461,7 +636,7 @@ class _OwnerViewState extends TomState<TomSecretsOwnerView> {
         _proposals(console, server, view),
         _clients(server, view, theme),
         _realms(view),
-        _invitations(view),
+        _invitations(server, view),
       ],
     ];
   }
@@ -632,11 +807,23 @@ class _OwnerViewState extends TomState<TomSecretsOwnerView> {
             params: {
               'suspended': c['state'] == 'suspended',
               'realms': (c['realms'] as List?)?.length ?? 0,
+              'maxRealms':
+                  ((c['policy'] as Map?)?['maxRealms'] as num?)?.toInt() ?? 0,
               'bytes': ((c['usage'] as Map?)?['bytes'] as num?)?.toInt() ?? 0,
+              'devices':
+                  ((c['usage'] as Map?)?['devices'] as num?)?.toInt() ?? 0,
             },
           ),
           trailing: Wrap(
             children: [
+              TomTextButton(
+                tomId: 'owner.clients.policyButton',
+                key: Key('tsm-owner-client-policy-${c['client']}'),
+                onPressed: _actions.trigger(
+                  'owner.clients.policyButton',
+                  () => _policy(server.id, c),
+                ),
+              ),
               if (c['state'] == 'suspended')
                 TomTextButton(
                   tomId: 'owner.clients.resumeButton',
@@ -706,7 +893,10 @@ class _OwnerViewState extends TomState<TomSecretsOwnerView> {
     ],
   );
 
-  Widget _invitations(TomSecretsOwnerServerView view) => TomSecretsSection(
+  Widget _invitations(
+    TomSecretsOwnedServer server,
+    TomSecretsOwnerServerView view,
+  ) => TomSecretsSection(
     title: TomCtr.text(
       TomCtr.resolvePath(
         'owner.invitations.invitationsSection',
@@ -715,6 +905,17 @@ class _OwnerViewState extends TomState<TomSecretsOwnerView> {
       'title',
     ),
     icon: Icons.mail_outline_rounded,
+    trailing: TomFilledButton(
+      tomId: 'owner.invitations.newButton',
+      tonal: true,
+      key: const Key('tsm-owner-invite-new'),
+      onPressed: _busy || view.clients.isEmpty
+          ? null
+          : _actions.trigger(
+              'owner.invitations.newButton',
+              () => _newInvitation(server.id, view.clients),
+            ),
+    ),
     children: [
       if (view.invitations.isEmpty)
         TomText(tomId: 'owner.invitations.noneText'),
@@ -732,6 +933,19 @@ class _OwnerViewState extends TomState<TomSecretsOwnerView> {
               'expires': _time(DateTime.tryParse('${i['expires']}')),
             },
           ),
+          trailing: i['state'] == 'open'
+              ? TomTextButton(
+                  tomId: 'owner.invitations.revokeButton',
+                  key: Key('tsm-owner-invitation-revoke-${i['invitation']}'),
+                  onPressed: _actions.trigger(
+                    'owner.invitations.revokeButton',
+                    () => _change(server.id, {
+                      'op': 'owner.invite.revoke',
+                      'invitation': i['invitation'],
+                    }),
+                  ),
+                )
+              : null,
         ),
     ],
   );
@@ -867,77 +1081,3 @@ class _PinDialogState extends TomState<_PinDialog> {
 
 /// A new client: its id, name and how many realms it may make. Answers the
 /// `owner.client.create` request, or null.
-class _NewClientDialog extends TomStatefulWidget {
-  _NewClientDialog();
-
-  @override
-  State<_NewClientDialog> createState() => _NewClientDialogState();
-}
-
-class _NewClientDialogState extends TomState<_NewClientDialog> {
-  late final _actions = TomSecretsActions(widget.constructionScope);
-  final _id = TextEditingController();
-  final _name = TextEditingController();
-  final _realms = TextEditingController(text: '1');
-
-  @override
-  void dispose() {
-    _id.dispose();
-    _name.dispose();
-    _realms.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget buildContent(BuildContext context) => TomAlertDialog(
-    tomId: 'owner.newClient.newClientDialog',
-    content: SizedBox(
-      width: 420,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TomTextField(
-            tomId: 'owner.newClient.idField',
-            key: const Key('tsm-owner-new-id'),
-            controller: _id,
-            autocorrect: false,
-          ),
-          TomTextField(
-            tomId: 'owner.newClient.nameField',
-            key: const Key('tsm-owner-new-name'),
-            controller: _name,
-          ),
-          TomTextField(
-            tomId: 'owner.newClient.realmsField',
-            key: const Key('tsm-owner-new-realms'),
-            controller: _realms,
-            keyboardType: TextInputType.number,
-          ),
-        ],
-      ),
-    ),
-    actions: [
-      TomTextButton(
-        tomId: 'common.cancelButton',
-        onPressed: () => Navigator.pop(context),
-      ),
-      TomFilledButton(
-        tomId: 'owner.newClient.createButton',
-        key: const Key('tsm-owner-new-create'),
-        onPressed: _actions.trigger('owner.newClient.createButton', () {
-          final id = _id.text.trim();
-          if (id.isEmpty) return;
-          Navigator.pop(context, <String, Object?>{
-            'op': 'owner.client.create',
-            'client': id,
-            'name': _name.text.trim().isEmpty ? id : _name.text.trim(),
-            'policy': {
-              'maxRealms': int.tryParse(_realms.text.trim()) ?? 1,
-              'storageKinds': ['local'],
-            },
-          });
-        }),
-      ),
-    ],
-  );
-}

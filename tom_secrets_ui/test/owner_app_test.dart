@@ -22,6 +22,7 @@ import 'package:tom_core_storage/settings.dart' show TomSecretStore;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
+import 'support/fake_service.dart';
 import 'support/scope.dart';
 
 final class _Keychain implements TomSecretStore {
@@ -62,6 +63,9 @@ final class _Server implements TomSecretsOwnerApi {
   final sent = <Map<String, Object?>>[];
   final cosigned = <String>[];
   var _next = 0;
+
+  /// Whether a request applies at once (one owner key is enough).
+  bool applies = false;
 
   TomSecretsServerOwners get owners => TomSecretsServerOwners([
     TomSecretsServerOwnerKey('operator', me),
@@ -138,6 +142,27 @@ final class _Server implements TomSecretsOwnerApi {
   @override
   Future<TomSecretsOwnerResult> send(Map<String, Object?> request) async {
     sent.add(request);
+    if (applies) {
+      switch (request['op']) {
+        case 'owner.invite.create':
+          return TomSecretsOwnerResult.of({
+            'op': 'owner.invitation',
+            'invitation': 'inv2',
+            'link': 'tsm-invite:https://tsm.example.org/inv2?k=abc#secret',
+            'code': '4815 1623',
+            'expires': '2027-01-03T09:00:00Z',
+            'words': 'apple banana cherry delta',
+          });
+        case 'owner.client.update':
+          final row = clientRows.firstWhere(
+            (c) => c['client'] == request['client'],
+          );
+          row['policy'] = request['policy'];
+          return TomSecretsOwnerResult.of({'op': 'owner.clientInfo', ...row});
+        default:
+          return TomSecretsOwnerResult.of({'op': 'ok'});
+      }
+    }
     return TomSecretsOwnerResult.of({
       'op': 'owner.proposal',
       ...propose(request, me),
@@ -419,6 +444,170 @@ void main() {
     expect(console.waiting, 0);
     await tester.runAsync(console.poll);
     expect(notifier.told, hasLength(1), reason: 'nothing new to tell');
+  });
+
+  testWidgets('one owner key applies: a client\'s policy and usage, its '
+      'policy changed; an invitation handed over in two steps, the link and '
+      'the code never on one screen; an open invitation revoked', (
+    tester,
+  ) async {
+    await tester.runAsync(console.makeKey);
+    final info = await tester.runAsync(
+      () => console.lookUp(Uri.parse('https://tsm.example.org')),
+    );
+    await tester.runAsync(() => console.pin(info!, 'Demo'));
+    await open(tester);
+    server!
+      ..applies = true
+      ..clientRows.add({
+        'client': 'acme',
+        'name': 'Acme (demo)',
+        'state': 'active',
+        'realms': const ['main'],
+        'policy': {
+          'maxRealms': 3,
+          'storageKinds': ['local'],
+        },
+        'usage': {'bytes': 4096, 'realms': 1, 'devices': 2},
+      });
+    await tester.runAsync(() => console.refresh(console.servers.single.id));
+    await settle(tester);
+    expect(
+      find.textContaining('realms: 1 of 3 · devices: 2 · bytes: 4096'),
+      findsOneWidget,
+    );
+
+    // The policy: GitHub allowed too, a quota of 100 MB.
+    await tester.tap(find.byKey(const Key('tsm-owner-client-policy-acme')));
+    await tester.pumpAndSettle();
+    expect(find.text('The policy of acme'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-owner-policy-github')));
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const Key('tsm-owner-policy-quota')),
+        matching: find.byType(TextField),
+      ),
+      '100',
+    );
+    await tester.tap(find.byKey(const Key('tsm-owner-new-create')));
+    await settle(tester);
+    final update = server!.sent.last;
+    expect(update['op'], 'owner.client.update');
+    expect(update['policy'], {
+      'maxRealms': 3,
+      'storageKinds': ['local', 'github'],
+      'quotaBytes': 100 * 1024 * 1024,
+    });
+
+    // A new invitation: its first realm in GitHub, the code as words.
+    await tester.tap(find.byKey(const Key('tsm-owner-invite-new')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-owner-invite-storage-github')));
+    await tester.tap(find.byKey(const Key('tsm-owner-invite-words')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-owner-invite-create')));
+    await settle(tester);
+    final created = server!.sent.last;
+    expect(created, {
+      'op': 'owner.invite.create',
+      'client': 'acme',
+      'expiresDays': 7,
+      'code': 'words',
+      'firstRealm': 'github',
+    });
+    // First the link alone.
+    expect(find.text('The invitation for acme'), findsOneWidget);
+    expect(find.byKey(const Key('tsm-owner-hand-over-link')), findsOneWidget);
+    expect(find.byKey(const Key('tsm-owner-hand-over-code')), findsNothing);
+    expect(find.textContaining('4815 1623'), findsNothing);
+    await tester.tap(find.byKey(const Key('tsm-owner-hand-over-copy-link')));
+    await tester.pump();
+    // Then, after the step between, the code alone.
+    await tester.tap(find.byKey(const Key('tsm-owner-hand-over-next')));
+    await tester.pumpAndSettle();
+    expect(find.text('The code for acme'), findsOneWidget);
+    expect(find.byKey(const Key('tsm-owner-hand-over-link')), findsNothing);
+    expect(find.textContaining('tsm-invite:'), findsNothing);
+    expect(find.text('4815 1623'), findsOneWidget);
+    expect(find.textContaining('apple banana cherry delta'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-owner-hand-over-done')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tsm-owner-hand-over')), findsNothing);
+
+    // The open invitation revoked.
+    await tester.tap(find.byKey(const Key('tsm-owner-invitation-revoke-inv1')));
+    await settle(tester);
+    expect(server!.sent.last, {
+      'op': 'owner.invite.revoke',
+      'invitation': 'inv1',
+    });
+  });
+
+  testWidgets('the owner key kept in a personal vault entry and read back '
+      'from it after this device forgot it', (tester) async {
+    final service = FakeService(await tester.runAsync(demoStores) ?? []);
+    final ownerKeychain = _Keychain();
+    tester.view.physicalSize = const Size(1700, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      inPackage(
+        () => TomSecretsApp(
+          host: TomSecretsHost(
+            service: FakeHost(service),
+            preferences: TomSecretsMemoryPreferences(),
+            ownerKeychain: () async => ownerKeychain,
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+    await tester.enterText(
+      find.byKey(const Key('tsm-unlock-passphrase')),
+      demoPassword,
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-unlock')));
+    for (var i = 0; i < 4; i++) {
+      await settle(tester);
+    }
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('Servers'),
+      ),
+    );
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('tsm-owner-key-make')));
+    await settle(tester);
+    final words = text(tester, const Key('tsm-owner-key-words'));
+    final keyFile = ownerKeychain.values[tomSecretsOwnerKeyHandle]!;
+
+    await tester.tap(find.byKey(const Key('tsm-owner-key-keep')));
+    await tester.pumpAndSettle();
+    // Several personal vaults: the one chosen.
+    if (find.byKey(const Key('tsm-owner-key-vault')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('tsm-owner-key-vault-primary')));
+      await tester.pumpAndSettle();
+    }
+    for (var i = 0; i < 4; i++) {
+      await settle(tester);
+    }
+    expect(
+      find.textContaining('The owner key is kept in primary'),
+      findsOneWidget,
+    );
+
+    // Forgotten here, read back from the vault entry.
+    await tester.tap(find.byKey(const Key('tsm-owner-key-forget')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-owner-key-forget-confirm')));
+    await settle(tester);
+    expect(ownerKeychain.values, isEmpty);
+    await tester.tap(find.byKey(const Key('tsm-owner-key-from-vault')));
+    await settle(tester);
+    expect(text(tester, const Key('tsm-owner-key-words')), words);
+    expect(ownerKeychain.values[tomSecretsOwnerKeyHandle], keyFile);
   });
 
   test('a forgotten key and a forgotten server leave nothing behind', () async {

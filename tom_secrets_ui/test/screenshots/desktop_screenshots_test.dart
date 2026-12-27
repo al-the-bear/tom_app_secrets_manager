@@ -34,6 +34,7 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:tom_secrets_ui/screenshots.dart';
 import 'package:tom_secrets_ui/src/screens/remove_vault_dialog.dart'
     show tomSecretsRemoveVaultDialog;
+import 'package:tom_flutter_ui/tom_flutter_ui.dart' show TomDialogs;
 import 'package:tom_secrets_ui/tom_secrets_ui.dart';
 
 import '../support/fake_service.dart';
@@ -416,9 +417,8 @@ Future<List<FakeStore>> _browserStores({
 }) async {
   final fixed = fixedKeys
       ? (jsonDecode(
-              File('test/screenshots/baseline_keys.json').readAsStringSync(),
-            )
-            as Map<String, Object?>)
+          File('test/screenshots/baseline_keys.json').readAsStringSync(),
+        ) as Map<String, Object?>)
       : null;
   final member = fixedKeys
       ? await TomSecretsMemberKey.parse(_baselineMemberKey)
@@ -800,9 +800,9 @@ void main() {
       await unlock(tester);
       await tester.tap(find.byTooltip('List'));
       await tester.pumpAndSettle();
-      final ref = session(
-        tester,
-      ).index.firstWhere((v) => v.title == 'Mail').ref;
+      final ref = session(tester).index
+          .firstWhere((v) => v.title == 'Mail')
+          .ref;
       await tester.tap(find.byKey(Key('tsm-entry-$ref')));
       await tester.pumpAndSettle();
       return s;
@@ -894,9 +894,9 @@ void main() {
         await go(tester, 'Vaults');
         await tester.tap(find.byTooltip('List'));
         await tester.pumpAndSettle();
-        final ref = session(
-          tester,
-        ).index.firstWhere((v) => v.title == 'Main').ref;
+        final ref = session(tester).index
+            .firstWhere((v) => v.title == 'Main')
+            .ref;
         await tester.tap(find.byKey(Key('tsm-entry-$ref')));
         await write(tester, 'entry-editor-$at');
       });
@@ -1460,6 +1460,63 @@ void main() {
       });
     }
 
+    // [D] Joining a tsm server by invitation (protocol.md 6.19): the
+    // server's words compared before the code is asked.
+    _shot('the invitation\'s server words', (tester) async {
+      final service = FakeService(await tester.runAsync(_browserStores) ?? [])
+        ..inviteWords = 'apple bridge cloud dance eagle fable grape harbor';
+      await unlocked(tester, service: service);
+      await tester.tap(find.byKey(const Key('tsm-realm-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tsm-realm-add-invitation')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('tsm-realm-add-link')),
+        'tsm-invite:https://tsm.example.org/inv1?k=abcdefghijklmnop#secret',
+      );
+      await tester.enterText(
+        find.byKey(const Key('tsm-realm-add-name')),
+        'acme',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tsm-realm-add-check')));
+      await wait(tester, 4);
+      await tester.tap(find.byKey(const Key('tsm-realm-add-words-same')));
+      await tester.pumpAndSettle();
+      await snap(tester, 'realms', 'invitation');
+    });
+
+    // [D] Inviting from the app: the link, then the code (never together).
+    for (final step in ['invitelink', 'invitecode']) {
+      _shot('the invitation handed over: $step', (tester) async {
+        await unlocked(tester);
+        unawaited(
+          TomDialogs.showDialog<void>(
+            context: tester.element(find.byType(TomSecretsMainShell)),
+            builder: (_) => tomSecretsUiScope.runInScope(
+              () => TomSecretsInvitationHandOverDialog(
+                client: 'acme',
+                invitation: const {
+                  'link':
+                      'tsm-invite:https://tsm.example.org/k3v9q2xw7m?'
+                      'k=7f3c2a1b4d5e6f70#Zm9yIHRoZSBkZW1vIG9ubHk',
+                  'code': '4815 1623',
+                  'expires': '2027-01-03T09:00:00Z',
+                  'words': 'apple bridge cloud dance eagle fable grape harbor',
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (step == 'invitecode') {
+          await tester.tap(find.byKey(const Key('tsm-owner-hand-over-next')));
+          await tester.pumpAndSettle();
+        }
+        await snap(tester, 'servers', step);
+      });
+    }
+
     _shot('the list with a login', (tester) async {
       await browser(tester);
       await list(tester);
@@ -1582,9 +1639,8 @@ void main() {
       await system(tester);
       await tester.tap(find.byTooltip('List'));
       await tester.pumpAndSettle();
-      final stripe = session(tester).index.firstWhere(
-        (v) => v.title == 'Stripe' && v.ref.store == 'primary',
-      );
+      final stripe = session(tester).index
+          .firstWhere((v) => v.title == 'Stripe' && v.ref.store == 'primary');
       await tester.tap(find.byKey(Key('tsm-entry-${stripe.ref}')));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
@@ -2291,9 +2347,8 @@ void main() {
 
     _shot('a paired device given its device key', (tester) async {
       final stores = await tester.runAsync(demoStores) ?? [];
-      final key = (await tester.runAsync(
-        TomSecretsSlotKeyPair.generate,
-      ))!.publicKey;
+      final key = (await tester.runAsync(TomSecretsSlotKeyPair.generate))!
+          .publicKey;
       final service = FakeService(stores)..changeApprovers = ['bigbeast'];
       service.pairedDevices.add(
         TomSecretsDeviceRecord(
@@ -2884,9 +2939,9 @@ void main() {
           await tester.tap(find.byTooltip('List'));
           await tester.pumpAndSettle();
           for (final MapEntry(key: type, value: title) in entries.entries) {
-            final ref = session(
-              tester,
-            ).index.firstWhere((v) => v.title == title).ref;
+            final ref = session(tester).index
+                .firstWhere((v) => v.title == title)
+                .ref;
             await tap(tester, find.byKey(Key('tsm-entry-$ref')));
             await tester.pumpAndSettle();
             await keepScrolled(
