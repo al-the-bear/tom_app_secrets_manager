@@ -595,6 +595,30 @@ final class FakeService implements TomSecretsAdminChannel {
     service.events.listen((e) => emit({...e, 'realm': name}));
   }
 
+  static const Set<String> _serverRealmOps = {
+    'serverRealm.create',
+    'serverRealm.adopt',
+    'serverRealm.migrate',
+  };
+
+  /// **[D]** The repositories of this realm's primary adopted by a tsm
+  /// server (`serverRealm.adopted`): each `{repository, server, client,
+  /// realm, serverOnly, viaServer, storage}`.
+  final List<Map<String, Object?>> adopted = [];
+
+  /// **[D]** The repositories not adopted yet.
+  final List<String> adoptCandidates = ['al-the-bear/demo-vaults'];
+
+  /// **[D]** The other devices' states of an adopted repository, as their
+  /// records say (`server`, `direct`, `unknown`).
+  final Map<String, String> adoptDevices = {
+    'bomber': 'direct',
+    'demo-phone': 'unknown',
+  };
+
+  /// **[D]** What a migration leaves behind (`store.migration` `loss`).
+  Map<String, Object?> migrationLoss = {'storage': 'github', 'commits': 42};
+
   /// **[D]** The tsm server realms of the client this device is an admin
   /// of (`serverRealm.list`) and its policy.
   final List<String> serverRealms = ['main'];
@@ -644,6 +668,19 @@ final class FakeService implements TomSecretsAdminChannel {
 
   /// **[D]** The further realm a request names, or null: this one answers.
   FakeService? _realmOf(String op, Map<String, Object?> args) {
+    // [D] A server realm request names the device realm as deviceRealm.
+    if (_serverRealmOps.contains(op)) {
+      final device = args['deviceRealm'];
+      if (realms.isEmpty || device is! String || device == 'default') {
+        return null;
+      }
+      return realms[device] ??
+          (throw TomSecretsAdminException(
+            'not_found',
+            'no realm $device',
+            details: {'reason': 'realm'},
+          ));
+    }
     final realm = args['realm'];
     // A fake without further realms answers whatever realm a request names.
     if (realms.isEmpty ||
@@ -1938,6 +1975,114 @@ final class FakeService implements TomSecretsAdminChannel {
           ],
           'policy': serverPolicy,
         };
+      // [D] Repositories served through a tsm server (protocol.md 6.20).
+      case 'serverRealm.adopted':
+        _unlocked();
+        return {
+          'op': 'ok',
+          'adopted': [
+            for (final a in adopted)
+              () {
+                final only = a['serverOnly'] == true;
+                final mine = only || a['viaServer'] == true;
+                final devices = [
+                  {
+                    'device': 'demo-host',
+                    'self': true,
+                    'state': mine ? 'server' : 'direct',
+                  },
+                  for (final MapEntry(key: d, value: state)
+                      in adoptDevices.entries)
+                    {'device': d, 'state': only ? 'server' : state},
+                ];
+                return {
+                  ...a,
+                  'primary': a['repository'] == 'al-the-bear/demo-vaults',
+                  'viaServer': mine,
+                  'parallelAccess':
+                      !only && devices.any((d) => d['state'] != 'server'),
+                  'devices': devices,
+                }..remove('storage');
+              }(),
+          ],
+          'candidates': adoptCandidates,
+        };
+      case 'serverRealm.adopt':
+        _unlocked();
+        final repository =
+            args['repository'] as String? ?? 'al-the-bear/demo-vaults';
+        if (adopted.any((a) => a['repository'] == repository)) {
+          throw TomSecretsAdminException(
+            'denied',
+            '$repository is adopted already',
+            details: {'reason': 'exists'},
+          );
+        }
+        adoptCandidates.remove(repository);
+        adopted.add({
+          'repository': repository,
+          'server': args['server'],
+          'client': args['client'],
+          'realm': args['realm'],
+          'serverOnly': false,
+          'viaServer': false,
+          'storage': 'github',
+        });
+        return {'op': 'ok', 'repository': repository, 'realms': const []};
+      case 'serverRealm.useServer' || 'serverRealm.serverOnly':
+        _unlocked();
+        final a = adopted.firstWhere(
+          (a) => a['repository'] == (args['repository'] ?? a['repository']),
+        );
+        final on = args['on'] != false;
+        if (op == 'serverRealm.useServer') {
+          if (!on && a['serverOnly'] == true) {
+            throw TomSecretsAdminException(
+              'denied',
+              '${a['repository']} is server-only',
+              details: {'reason': 'server_only'},
+            );
+          }
+          a['viaServer'] = on;
+          return {'op': 'ok', 'repository': a['repository'], 'on': on};
+        }
+        if (on && a['viaServer'] != true) {
+          throw TomSecretsAdminException(
+            'denied',
+            'use the server for it first',
+            details: {'reason': 'use_server_first'},
+          );
+        }
+        a['serverOnly'] = on;
+        return {
+          'op': 'ok',
+          'repository': a['repository'],
+          'serverOnly': on,
+          'revoke': on
+              ? [
+                  {'device': 'demo-host', 'githubAuth': 'app'},
+                  {
+                    'device': 'bomber',
+                    'githubAuth': 'token',
+                    'githubTokenExpires': '2027-03-01T00:00:00.000Z',
+                  },
+                  {'device': 'demo-phone'},
+                ]
+              : const [],
+        };
+      case 'serverRealm.migrate':
+        _unlocked();
+        final a = adopted.firstWhere((a) => a['realm'] == args['realm']);
+        final to = args['storage']! as String;
+        final migration = {
+          'realm': a['realm'],
+          'from': a['storage'],
+          'to': to,
+          'vaults': 2,
+          'loss': {...migrationLoss, 'storage': a['storage']},
+        };
+        if (args['dryRun'] != true) a['storage'] = to;
+        return {'op': 'ok', 'migration': migration};
       // [D] The tenant key service (protocol.md 6.33).
       case 'serverRealm.keys':
         _unlocked();

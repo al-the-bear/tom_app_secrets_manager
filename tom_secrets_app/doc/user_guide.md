@@ -825,9 +825,50 @@ view):
 
 **A realm's menu** (hold or right-click its avatar): **Rename…** (it is
 locked afterwards), **Make it the default realm…** (every realm is locked,
-their states move with a backup and the service starts again),
-**Remove from this device…** (its keys, data and cache deleted after its
-master password; its primary stays) and **Leave this realm…** (below).
+their states move with a backup and the service starts again), **Serve
+through a tsm server…** (below), **Remove from this device…** (its keys,
+data and cache deleted after its master password; its primary stays) and
+**Leave this realm…** (below).
+
+**Moving a realm to a tsm server.** A realm whose vaults are in GitHub
+repositories can be served by a tsm server this device is a client admin
+of, without copying anything: "Serve through a tsm server…" in the realm's
+menu lists its repositories.
+
+1. **Adopt a repository:** choose it and the server, optionally the
+   realm id it gets there (by default the repository's name), and give the
+   server a fine-grained GitHub token of its own for that repository alone
+   (contents read and write); the server checks and keeps it. The vaults
+   stay where they are, and every device still reaches them directly.
+2. **Switch the devices one by one:** "Use the server on this device"
+   on each device of the realm ("Reach it directly again" goes back).
+   The dialog shows each device's state, as its own record says: through
+   the server, directly on GitHub, or not reported yet.
+3. **Parallel access:** while any device still writes the repository
+   directly, the dialog says so in red. The server's guarantees (each
+   device's access, the audit of fetches, signed writes, the head log)
+   hold only on its own path; a device writing directly uses a token the
+   server checks nothing about.
+4. **Server only:** once this device uses the server, "Server only…"
+   (confirmed) ends direct access: every device reaches the repository
+   through the server, and its tokens are removed from the realm's primary
+   and this device. The dialog then lists the devices whose own GitHub
+   access you revoke on GitHub (a GitHub App sign-in or a fine-grained
+   token with its expiry): the server cannot do it for them. "Allow direct
+   access again" undoes it.
+5. **Move to another storage kind…:** the server keeps the realm's vaults
+   in the GitHub repository or on the server itself. Choose the other
+   kind (for GitHub, a repository and its token) and "What is left
+   behind?": the dialog states it first (the GitHub history of N commits
+   stays in the repository but is no longer used, or the older versions
+   kept on the server are set aside). "Move it" then moves the newest
+   version of each vault; the devices' paths do not change.
+
+![A repository adopted by a tsm server: this device through it, another
+still direct](images/realms-serve-light.png)
+
+![Server only: the GitHub access to revoke on
+GitHub](images/realms-serveronly-light.png)
 
 Every approval prompt, device change and notification of a further realm
 names it; Clients shows the waiting prompts of every realm, each with its

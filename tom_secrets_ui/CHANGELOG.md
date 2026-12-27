@@ -2,6 +2,15 @@
 
 ## 0.1.0
 
+- **[D]** "Serve through a tsm server…" in a realm's menu (desktop,
+  `TomSecretsServeRealmDialog`): the realm's GitHub repositories adopted
+  by a tsm server this device is a client admin of
+  (`serverRealm.adopted`), each device's state (through the server,
+  directly, not reported yet), "parallel access" while a device writes
+  directly, this device through the server and back, server only with the
+  devices whose GitHub access to revoke, and the move to another storage
+  kind with what is left behind stated first; a repository adopted with a
+  token for the server.
 - **[D]** "Add a realm › On *server*": a chip per tsm server and client
   of the realms held; the client's policy read first ("1 of 3 realms
   used", its storage kinds; at the limit nothing to fill), a further realm

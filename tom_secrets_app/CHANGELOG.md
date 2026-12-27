@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.99
+
+- **[D]** "Serve through a tsm server…" in a realm's menu: adopt a
+  realm's GitHub repository by a tsm server, see each device's route,
+  switch this device, make it server-only (the GitHub access to revoke
+  listed) and move it to another storage kind, what is left behind stated
+  first (service 0.110.0).
+
 ## 0.1.98
 
 - **[D]** "Add a realm › On *server*": a client's admin device makes a

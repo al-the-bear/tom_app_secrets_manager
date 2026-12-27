@@ -1514,6 +1514,57 @@ void main() {
       await snap(tester, 'realms', 'onserver');
     });
 
+    // [D] A realm's repository served through a tsm server (protocol.md
+    // 6.20): adopted, this device through the server, another device still
+    // direct (parallel access); then server only with the GitHub access to
+    // revoke.
+    for (final only in [false, true]) {
+      _shot(
+        'a realm served through a tsm server${only ? ': server only' : ''}',
+        (tester) async {
+          final service = FakeService(
+            await tester.runAsync(_browserStores) ?? [],
+          );
+          service.addRealm(
+            'acme',
+            FakeService(
+              await tester.runAsync(_browserStores) ?? [],
+              locked: false,
+            ),
+            kind: 'tsm',
+          );
+          service.adoptCandidates.clear();
+          service.adopted.add({
+            'repository': 'al-the-bear/demo-vaults',
+            'server': 'https://tsm.example.org',
+            'client': 'acme',
+            'realm': 'demo-vaults',
+            'serverOnly': false,
+            'viaServer': true,
+            'storage': 'github',
+          });
+          await unlocked(tester, service: service);
+          await tester.longPress(find.byKey(const Key('tsm-realm-default')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('tsm-realm-menu-serve')));
+          await wait(tester, 4);
+          if (only) {
+            const key = 'al-the-bear-demo-vaults';
+            await tester.tap(
+              find.byKey(const Key('tsm-serve-server-only-$key-button')),
+            );
+            await wait(tester, 2);
+            await tester.tap(
+              find.byKey(const Key('tsm-serve-server-only-go-$key')),
+            );
+            await wait(tester, 4);
+          }
+          await tester.pumpAndSettle();
+          await snap(tester, 'realms', only ? 'serveronly' : 'serve');
+        },
+      );
+    }
+
     // [D] Inviting from the app: the link, then the code (never together).
     for (final step in ['invitelink', 'invitecode']) {
       _shot('the invitation handed over: $step', (tester) async {

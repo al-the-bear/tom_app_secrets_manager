@@ -2,6 +2,7 @@
 
 ## 0.1.0
 
+- On service 0.110.0 and core 0.6.17.
 - **[D]** A further realm made on a tsm server from the phone (protocol.md
   6.15, 6.18): `serverRealm.list` and `realm.create` with `server`
   answered by the engine holding a client-admin key of that client (no

@@ -41,6 +41,7 @@ import '../widgets/selectable.dart' show TomSecretsErrorText;
 import '../widgets/style.dart';
 import 'all_realms_tabs.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
+import 'serve_realm_dialog.dart';
 
 /// The colour of [realm]: its avatar in the switcher, its chip on rows.
 Color tomSecretsRealmColour(String realm) => tomSecretsVaultColour(realm);
@@ -304,7 +305,8 @@ Future<void> tomSecretsGuarded2(
 }
 
 /// A realm's menu (the switcher's avatar, held or right-clicked): rename,
-/// make it the default, remove it from this device, leave it.
+/// make it the default, serve it through a tsm server, remove it from this
+/// device, leave it.
 Future<void> tomSecretsRealmMenu(
   BuildContext context,
   TomSecretsRealm realm,
@@ -343,6 +345,16 @@ Future<void> tomSecretsRealmMenu(
             enabled: !realm.isDefault,
             child: TomText(tomId: 'realms.menu.defaultMenuItem'),
           ),
+        // [D] Its repositories served through a tsm server (protocol.md
+        // 6.20); the phone has no such requests.
+        if (!handheld)
+          TomPopupMenuItem(
+            tomId: 'realms.menu.serveMenuItem',
+            key: const Key('tsm-realm-menu-serve'),
+            value: 'serve',
+            enabled: !realm.locked,
+            child: TomText(tomId: 'realms.menu.serveMenuItem'),
+          ),
         TomPopupMenuItem(
           tomId: 'realms.menu.removeMenuItem',
           key: const Key('tsm-realm-menu-remove'),
@@ -366,6 +378,8 @@ Future<void> tomSecretsRealmMenu(
       await tomSecretsRenameRealmDialog(context, realm.name);
     case 'default':
       await tomSecretsDefaultRealmDialog(context, realm.name);
+    case 'serve':
+      await tomSecretsServeRealmDialog(context, realm.name);
     case 'remove':
       await tomSecretsRemoveRealmDialog(context, realm.name, leave: false);
     case 'leave':
