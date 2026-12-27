@@ -2,6 +2,7 @@
 
 ## 0.1.0
 
+- On service 0.112.0 and core 0.6.18.
 - **[D]** Invitations of a tsm server redeemed on the phone (protocol.md
   6.19): `invite.server` and `invite.redeem` answered by the realms'
   router itself (core's `tomSecretsInvitationServer`,

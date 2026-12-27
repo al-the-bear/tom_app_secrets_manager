@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- "Set this machine up again…" says it as it is now: paired again under
+  the same name, the new record replaces the old one (service 0.112.0).
 - **[D]** Invitations on the phone: "Add a realm › I have an invitation"
   (the link pasted or its QR code scanned, the server's words, the code,
   the first realm, the emergency sheet; no invitation files). "Make a

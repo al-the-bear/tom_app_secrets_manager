@@ -126,7 +126,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      inDialog('gets a new record beside it'),
+      inDialog('the new record replaces the old one'),
       findsOneWidget,
       reason: 'what becomes of the device record',
     );

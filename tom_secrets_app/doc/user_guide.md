@@ -3399,8 +3399,9 @@ the keys this machine holds. After you confirm:
    vault with its master password, key file and repository key).
 
 Your vaults on GitHub stay as they are. The primary vault keeps this
-machine's device record: paired again under the same name, the machine
-gets a new record beside it, and the Pairing screen shows the newer one.
+machine's device record: paired again under the same name, the new record
+replaces the old one (its old keys and what it signed with them go with
+it).
 The service has a new identity key, which the app pins when it starts it;
 a `tsm` that pinned the old one shows "The service's identity changed":
 remove its pin (`tsm trust --remove`) and compare the new words. Once the
