@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- The entry editor's save keeps what another part of the app changed in
+  the entry while it was open (a field set from the overlay editor, a tag,
+  a session call): a field the form left as it was loaded keeps that change;
+  a field the form changed is the form's.
 - Saves of one vault go one after the other, each on the revision the one
   before answered: two quick saves (an overlay made, then edited) no longer
   refuse each other. A save refused as `stale_base` merges the change into

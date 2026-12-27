@@ -182,6 +182,11 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
   final List<(TextEditingController, TextEditingController)> _windows = [];
   DateTime? _expiry;
   bool _dirty = false;
+
+  /// **[D]** The entry's fields as the form was loaded from them
+  /// ([_fieldsOf]): a field the form leaves as it was but that another part
+  /// of the app changed meanwhile keeps that change at the save.
+  Map<String, String> _base = const {};
   bool _saving = false;
   _KeyProblem? _keyError;
   _OtpProblem? _otpError;
@@ -303,9 +308,63 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
     _serveSource = TomSecretsDerivationSource.allowsServingSource(entry);
     _deriveStatus = null;
     _maxAge.text = text(tomSecretsMaxAgeField);
+    _base = _fieldsOf(entry);
     _dirty = false;
     _keyError = null;
     _otpError = null;
+  }
+
+  /// The fields the editor writes, as text: every string field
+  /// (`s:<name>`), the tags and the expiry.
+  static Map<String, String> _fieldsOf(KdbxEntry entry) => {
+    for (final MapEntry(:key, :value) in entry.stringEntries)
+      's:${key.key}': value?.getText() ?? '',
+    'tags': entry.tags.get() ?? '',
+    'expires': '${entry.times.expires.get() == true}',
+    'expiryTime': entry.times.expiryTime.get()?.toIso8601String() ?? '',
+  };
+
+  /// [_apply] that keeps what another part of the app changed meanwhile (a
+  /// field set from the overlay editor, a tag added, a session call): each
+  /// field the form leaves as it was loaded but that is not so in [entry]
+  /// any more is put back as [entry] had it. A field the form changed is
+  /// the form's.
+  void _applyKeepingMeanwhile(KdbxEntry entry, TomSecretsTotp? totp) {
+    final meanwhile = _fieldsOf(entry);
+    final protectedNow = {
+      for (final MapEntry(:key, :value) in entry.stringEntries)
+        key.key: value is ProtectedValue,
+    };
+    final expiryNow = entry.times.expiryTime.get();
+    _apply(entry, totp);
+    final written = _fieldsOf(entry);
+    for (final field in {..._base.keys, ...meanwhile.keys, ...written.keys}) {
+      // An absent string field reads as an empty one (the form writes ''
+      // for a field the entry did not have).
+      final base = _base[field] ?? '';
+      final now = meanwhile[field] ?? '';
+      // Nobody else changed it, or the form did: the form's value stands.
+      if (now == base || (written[field] ?? '') != base) continue;
+      if (field.startsWith('s:')) {
+        final key = KdbxKey(field.substring(2));
+        if (!meanwhile.containsKey(field)) {
+          entry.removeString(key);
+        } else {
+          entry.setString(
+            key,
+            protectedNow[key.key] == true
+                ? ProtectedValue.fromString(now)
+                : PlainValue(now),
+          );
+        }
+      } else if (field == 'tags') {
+        entry.tags.set(now);
+      } else if (field == 'expires') {
+        entry.times.expires.set(now == 'true');
+      } else if (field == 'expiryTime' && expiryNow != null) {
+        entry.times.expiryTime.set(expiryNow);
+      }
+    }
   }
 
   /// The key's problem, or null: its grammar, and no other entry of the
@@ -482,7 +541,7 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
     try {
       final outcome = await _session.updateEntry(
         widget.ref,
-        (entry) => _apply(entry, totp),
+        (entry) => _applyKeepingMeanwhile(entry, totp),
       );
       _load();
       tomShowNotice(
@@ -819,6 +878,23 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
       _expiry = entry.times.expiryTime.get();
       _dirty = dirty;
     });
+    // What the form took over is the base of those fields now.
+    final now = _fieldsOf(entry);
+    final base = {..._base};
+    for (final field in [
+      's:${TomSecretsEntryFields.type.key}',
+      's:${KdbxKeyCommon.PASSWORD.key}',
+      'expires',
+      'expiryTime',
+    ]) {
+      final value = now[field];
+      if (value == null) {
+        base.remove(field);
+      } else {
+        base[field] = value;
+      }
+    }
+    _base = base;
   }
 
   Widget _sshSection(BuildContext context, KdbxEntry entry, bool readOnly) {
