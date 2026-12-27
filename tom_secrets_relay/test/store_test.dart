@@ -299,9 +299,9 @@ void main() {
   tearDown(() => relay.stop());
 
   test('the identity names its fingerprint and words', () async {
-    final r =
-        RelayHarness.json((await relay.send('GET', '/v1/identity')).body)
-            as Map;
+    final r = RelayHarness.json(
+      (await relay.send('GET', '/v1/identity')).body,
+    ) as Map;
     expect(r['fingerprint'], hasLength(64));
     expect('${r['words']}'.split('-'), hasLength(8));
     expect(r['identity'], isA<String>());
@@ -310,9 +310,8 @@ void main() {
   test(
     'two clients with every storage kind read and write only their own',
     () async {
-      final mapped = await Directory(
-        p.join(relay.storage.path, 'mapped'),
-      ).create();
+      final mapped = await Directory(p.join(relay.storage.path, 'mapped'))
+          .create();
       expect(
         (await ownerRequest({
           'op': 'owner.realm.map',
@@ -595,6 +594,12 @@ void main() {
     }, session: token);
     expect(after.status, 403);
     expect(((after.json! as Map)['details'] as Map)['reason'], 'not_listed');
+    // The owner counts the distinct devices the lists name now.
+    final acme =
+        ((await ownerRequest({'op': 'owner.clients'}))['clients']! as List)
+            .cast<Map>()
+            .singleWhere((c) => c['client'] == 'acme');
+    expect(acme['usage'], containsPair('devices', 1));
   });
 
   test('unlisted, revoked and wrongly signing devices are refused', () async {
@@ -687,6 +692,14 @@ void main() {
   );
 
   test('the policy\'s realm count and storage kinds are enforced', () async {
+    // The realm list carries the policy, so a device shows its limits.
+    final before = await adminRequest(adminB, 'bravo', {
+      'op': 'store.realms',
+      'client': 'bravo',
+    });
+    expect(before['realms'], isEmpty);
+    expect(before['policy'], containsPair('maxRealms', 1));
+    expect((before['policy']! as Map)['storageKinds'], ['local']);
     final github = await adminRequest(adminB, 'bravo', {
       'op': 'store.realm.create',
       'client': 'bravo',
@@ -709,6 +722,13 @@ void main() {
       'storage': 'local',
     });
     expect((second['details'] as Map)['reason'], 'policy');
+    // The owner's usage: the realm, never its content.
+    final bravo =
+        ((await ownerRequest({'op': 'owner.clients'}))['clients']! as List)
+            .cast<Map>()
+            .singleWhere((c) => c['client'] == 'bravo');
+    expect(bravo['usage'], containsPair('realms', 1));
+    expect(bravo['usage'], contains('devices'));
     final path = await adminRequest(adminB, 'bravo', {
       'op': 'store.realm.create',
       'client': 'bravo',
@@ -844,9 +864,8 @@ void main() {
     });
     expect((list['realms'] as List).map((r) => (r as Map)['realm']), ['main']);
     expect(
-      File(
-        p.join(relay.storage.path, 'store', 'keys', 'owner-key.json'),
-      ).existsSync(),
+      File(p.join(relay.storage.path, 'store', 'keys', 'owner-key.json'))
+          .existsSync(),
       isTrue,
     );
   });

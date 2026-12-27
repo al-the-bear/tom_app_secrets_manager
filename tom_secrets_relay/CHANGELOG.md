@@ -30,6 +30,13 @@
   (members as cattle), say `TSM_STATE_EPHEMERAL=1` for the node image's
   `tsm doctor --state`.
 
+## 0.26.0
+
+- **[D]** `store.realms` answers the client's `policy` (protocol.md 6.18),
+  so a device shows its limits ("1 of 3 realms used") before it asks;
+  `owner.clientInfo` and `owner.clientList` count the distinct devices the
+  client's device lists name (`usage.devices`), never their keys.
+
 ## 0.25.1
 
 - **[D]** The tenant key service's AWS identity (protocol.md 6.33):

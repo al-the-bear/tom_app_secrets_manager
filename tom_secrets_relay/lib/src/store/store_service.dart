@@ -1138,6 +1138,15 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
         : policy;
   }
 
+  /// **[D]** How many distinct devices the device lists of [client]'s realms
+  /// name (the owner's usage, never their keys).
+  int _clientDevices(TomSecretsClientRecord client) => {
+    for (final r in tenancy.realmsOf(client.id))
+      for (final list in r.deviceLists.values)
+        for (final d in (list['devices'] as List? ?? const []))
+          if (d is Map && d['device'] is String) d['device'] as String,
+  }.length;
+
   Future<int> _clientBytes(TomSecretsClientRecord client) async {
     var total = 0;
     for (final r in tenancy.realmsOf(client.id)) {
@@ -2034,6 +2043,9 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
     TomSecretsClientRecord client,
   ) async => {
     'op': 'store.realmList',
+    // [D] The client's policy, so a device shows its limits (`1 of 3
+    // realms used`) before it asks.
+    'policy': client.policy.toJson(),
     'realms': [
       for (final r in tenancy.realmsOf(client.id))
         {
@@ -3193,6 +3205,7 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
     'usage': {
       'bytes': await _clientBytes(c),
       'realms': tenancy.realmsOf(c.id).length,
+      'devices': _clientDevices(c),
     },
   };
 
