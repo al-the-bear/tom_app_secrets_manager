@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0
+
+- **[D]** The endpoints `POST /confidential/challenge` and
+  `POST /confidential/release` (`confidentialChallenge`,
+  `confidentialRelease`, public): a confidential server's challenge and
+  its release request (protocol.md 6.11).
+
 ## 0.8.0
 
 - **[D]** The endpoints `POST /enroll` and `POST /enroll/status`

@@ -223,6 +223,18 @@ class TomSecretsRelayServer implements TomSecretsRelayService {
   });
 
   @override
+  Future<Response> confidentialChallenge(Request request) =>
+      _storeAnswer(() async => _store.confidentialChallenge());
+
+  @override
+  Future<Response> confidentialRelease(Request request) => _storeAnswer(
+    () async => _store.confidentialRelease(
+      await _jsonBody(request),
+      address: state.addressOf(request),
+    ),
+  );
+
+  @override
   Future<Response> enrollStatus(Request request) =>
       _storeAnswer(() async => _store.enrollStatus(await _jsonBody(request)));
 

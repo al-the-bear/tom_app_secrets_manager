@@ -84,6 +84,13 @@ store:
   # backupDirectory: /data/backups  # owner.backup.run's exports (6.25);
   #                                  # default: backups beside the store's folder
   backupKeep: 7            # exports kept there, the oldest removed
+  # [D] A confidential VM's slot key released by this server (6.11): the
+  # vendors' services the collateral is fetched from, and the roots
+  # trusted. Defaults: AMD's and Intel's.
+  # confidential:
+  #   kds: https://kdsintf.amd.com
+  #   pcs: https://api.trustedservices.intel.com
+  #   pcsRootCrl: https://certificates.trustedservices.intel.com/IntelSGXRootCA.der
   # [D] Sealed backups (B3): `backup --sealed` seals the export to these
   # hybrid recipients (tom_secrets_relay backup keygen <file> prints one).
   # backupRecipients:

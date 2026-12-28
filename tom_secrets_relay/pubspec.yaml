@@ -4,7 +4,7 @@ description: >-
   application carrying pairing rendezvous, approval links and mailboxes of
   age packages between devices, seeing only ciphertext. License: BSD-3-Clause.
 publish_to: none
-version: 0.26.0
+version: 0.27.0
 repository: https://github.com/al-the-bear/tom_app_secrets_manager
 
 environment:
@@ -36,7 +36,10 @@ dependencies:
   tom_reflection: ^1.2.0
   # The recipient proof: a nonce encrypted to the member's hybrid key. No
   # vault format (the relay imports no KDBX).
-  tom_secrets_age: ^0.5.3
+  tom_secrets_age: ^0.5.6
+  # [D] A confidential server's evidence and the release check, without the
+  # vault format (protocol.md 6.11).
+  tom_secrets_attestation: ^0.1.3
   # The signed objects, the length-prefixed encoding, the invitation and
   # admission core, the Noise NK tunnel (protocol.md 6.19, 6.22, 6.23).
   tom_secure_link: ^0.2.1

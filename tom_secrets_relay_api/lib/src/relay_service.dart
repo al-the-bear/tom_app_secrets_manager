@@ -16,6 +16,7 @@
 /// | `GET /v1/store/subscribe` | WebSocket: a device's subscription to its realm (protocol.md 6.17) |
 /// | `POST /v1/owner` | the owner's requests |
 /// | `POST /v1/keys` | the tenant key service: wrap, unwrap, version, status, rotate, import (protocol.md 6.33) |
+/// | `POST /v1/confidential/challenge`, `POST /v1/confidential/release` | a confidential server's slot key released by the server (protocol.md 6.11) |
 /// | `POST /v1/enroll`, `POST /v1/enroll/status` | a workload machine's enrollment request and its state (protocol.md 6.27) |
 /// | `GET /v1/invite/<invitation>` | WebSocket: an invitation's redemption (protocol.md 6.19) |
 /// | `GET /v1/server-key` | the identity key and the server link key's statement |
@@ -149,6 +150,31 @@ abstract class TomSecretsRelayService {
     produces: TomMimeType.json,
   )
   Future<Response> keys(Request request);
+
+  /// **[D]** A single-use challenge for a confidential server's release
+  /// request (protocol.md 6.11): public, the release's evidence is what
+  /// authorizes it.
+  @TomPublicAccess()
+  @TomEndpoint(
+    methods: [TomHttpMethod.post],
+    uri: '/confidential/challenge',
+    consumes: TomMimeType.octetStream,
+    produces: TomMimeType.json,
+  )
+  Future<Response> confidentialChallenge(Request request);
+
+  /// **[D]** A confidential server's release request (protocol.md 6.11):
+  /// public, its evidence checked against the expectation its client's
+  /// admins escrowed; answered with the slot key sealed to the guest's
+  /// one-time key.
+  @TomPublicAccess()
+  @TomEndpoint(
+    methods: [TomHttpMethod.post],
+    uri: '/confidential/release',
+    consumes: TomMimeType.octetStream,
+    produces: TomMimeType.json,
+  )
+  Future<Response> confidentialRelease(Request request);
 
   /// **[D]** Where an enrollment request stands (`enroll.status`).
   @TomPublicAccess()

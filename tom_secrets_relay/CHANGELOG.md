@@ -30,6 +30,23 @@
   (members as cattle), say `TSM_STATE_EPHEMERAL=1` for the node image's
   `tsm doctor --state`.
 
+## 0.27.0
+
+- **[D]** A confidential VM's slot key released by the tsm server
+  (protocol.md 6.11; security.md, The tsm server as the releasing party):
+  a client admin keeps a server's expectation with its escrowed slot key
+  in one of the client's realms (`confidential.set`, `.get`, `.remove`,
+  `.list`, signed client-admin requests), sealed in the store's secret
+  store (`confidential/<client>`) and never answered back. A confidential
+  server whose approvers do not answer asks a single-use challenge
+  (`POST /v1/confidential/challenge`) and sends its evidence bound to it
+  and to this server's identity (`POST /v1/confidential/release`); the
+  server runs the approvers' check (`tom_secrets_attestation`) and answers
+  the slot key sealed to the guest's one-time key. Every escrow, release
+  and refusal goes into the realm's audit. 20 requests a minute per
+  address on `/v1/confidential`; `store.confidential` names other vendor
+  services and roots.
+
 ## 0.26.0
 
 - **[D]** `store.realms` answers the client's `policy` (protocol.md 6.18),

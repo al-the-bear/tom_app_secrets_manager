@@ -28,6 +28,7 @@ package's tests, shown as `curl -i` against `https://relay.example.org`.
 - [Upgrading](#upgrading)
 - [The store: a tsm server](#the-store-a-tsm-server)
 - [The tenant key service](#the-tenant-key-service)
+- [Releasing a confidential VM's slot key](#releasing-a-confidential-vms-slot-key)
 - [GitHub realms, adoption and migration](#github-realms-adoption-and-migration)
 - [Behind a firewall: the tunnel and offline admission](#behind-a-firewall-the-tunnel-and-offline-admission)
 - [Vaults in object storage](#vaults-in-object-storage)
@@ -995,6 +996,59 @@ Options `host=` (`0.0.0.0` in a container), `port=` (the service) and
 The harness is an open relay without TLS holding demo data; it stops on
 SIGINT or SIGTERM and removes its directory. In Dart tests,
 `TomSecretsKeyHarness.start()` runs the same in-process.
+
+## Releasing a confidential VM's slot key
+
+With the store on, the server can release a confidential server's slot
+key when none of its approver devices answers (protocol.md 6.11;
+security.md, "The tsm server as the releasing party"). So a server in
+server mode on a confidential VM (AMD SEV-SNP, Intel TDX, also under
+Azure's paravisor) restarts unattended with no approver on line.
+
+- **What the client does,** as a client admin device, an approver of
+  that server: `tsm server confidential <host> --release-server
+  https://tsm.example.org --release-client <client> --release-realm
+  <realm>` (the server's words compared). The approver writes the
+  server's expectation with its escrowed slot key into that realm
+  (`confidential.set`), and the key file tells the confidential server
+  where to ask. `--release-server none` takes it off.
+- **What the confidential server does:** when no approver has released
+  its key 30 seconds into its start (and every 30 seconds after), it asks
+  a single-use challenge (`POST /v1/confidential/challenge`) and sends
+  its evidence, bound to that challenge and to this server's identity, to
+  `POST /v1/confidential/release`.
+- **What this server does:** the check an approver runs
+  (`tom_secrets_attestation`): the vendor's chain, the debug flag, the
+  binding, the expected launch measurement and service version, the host
+  data, the platform's TCB and revocations; then it answers the slot key
+  sealed to the guest's one-time key. Every escrow written or removed,
+  release and refusal goes into the realm's audit (`confidential_set`,
+  `confidential_removed`, `confidential_release`,
+  `confidential_refused:<reason>`), which the client's admins read.
+- **What it keeps:** the expectations and escrowed keys in the store's
+  sealed secret store (`confidential/<client>`), never answered back. The
+  trade-off: whoever controls this server (its owner, root on its host,
+  whoever reads its secret store's key; with `keys.kms`, the KMS key's
+  administrators and the server's cloud identity) can release the key to
+  a VM of the expected image. Offer it only on a server protected at
+  least as well as the clients' approver devices.
+- **Its limits:** 20 requests per address and minute on
+  `/v1/confidential`; a challenge holds 2 minutes and is used once. Pass
+  `/v1/confidential` through a reverse proxy like the other `/v1` paths.
+- **What it reaches:** AMD's key distribution service and Intel's
+  provisioning certification service for the collateral, kept for an
+  hour (the service's operator guide names the paths). `store.confidential`
+  names other ones, and other roots, for a test or a private mirror:
+
+  ```yaml
+  store:
+    confidential:
+      kds: https://kdsintf.amd.com
+      pcs: https://api.trustedservices.intel.com
+      pcsRootCrl: https://certificates.trustedservices.intel.com/IntelSGXRootCA.der
+      # amdArks: {Milan: <SHA-256 of the ARK, 64 hex>}  # default AMD's
+      # tdxRoots: [<SHA-256 of the root, 64 hex>]       # default Intel's
+  ```
 
 ## GitHub realms, adoption and migration
 

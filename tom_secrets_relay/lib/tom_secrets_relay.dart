@@ -16,6 +16,7 @@ export 'src/relay_authenticators.dart';
 export 'src/relay_proofs.dart';
 export 'src/relay_health.dart';
 export 'src/relay_state.dart';
+export 'src/store/confidential_releases.dart';
 export 'src/store/github_realms.dart';
 export 'src/store/key_harness.dart';
 export 'src/store/key_service.dart';

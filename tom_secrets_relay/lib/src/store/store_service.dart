@@ -47,6 +47,7 @@ import 'store_audit.dart';
 import 'backup_targets.dart';
 import 'store_backup.dart';
 import 'store_database.dart';
+import 'confidential_releases.dart';
 import 'key_service.dart';
 import 'store_enrollments.dart';
 import 'store_push.dart';
@@ -525,6 +526,34 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
     record: (client, realm, fields) =>
         _realmRecord(client, realm, fields, trail: true),
   );
+
+  /// **[D]** The tsm server as a releasing party of confidential servers'
+  /// slot keys (protocol.md 6.11): their escrows and the releases.
+  late final TomSecretsConfidentialReleases confidentialReleases =
+      TomSecretsConfidentialReleases(
+        secrets: secrets,
+        tenancy: tenancy,
+        serverId: server,
+        config: config.confidential,
+        clock: _clock,
+        record: (client, realm, fields) =>
+            _realmRecord(client, realm, fields, trail: true),
+      );
+
+  /// **[D]** `POST /v1/confidential/challenge`: a single-use challenge for
+  /// a confidential server's release request.
+  Map<String, Object?> confidentialChallenge() =>
+      confidentialReleases.challenge();
+
+  /// **[D]** `POST /v1/confidential/release` from [address]: a confidential
+  /// server's release request.
+  Future<Map<String, Object?>> confidentialRelease(
+    Map<String, Object?> body, {
+    required String address,
+  }) async {
+    await tenancy.refresh();
+    return confidentialReleases.release(body, address: address);
+  }
 
   /// **[D]** `POST /v1/keys` from [address]: a key service request of a
   /// principal proving itself with [credential].
@@ -2024,6 +2053,13 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
       'store.realm.adopt' => _adoptRealm(client, body),
       'store.realm.serverOnly' => _serverOnly(client, body),
       'store.realm.migrate' => _migrateRealm(client, body),
+      final String op when op.startsWith('confidential.') =>
+        confidentialReleases.admin(
+          client.id,
+          request.device,
+          request.keyId,
+          body,
+        ),
       final String op when op.startsWith('key.') => keyService.admin(
         client.id,
         request.device,

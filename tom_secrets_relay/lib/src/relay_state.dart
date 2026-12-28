@@ -310,7 +310,11 @@ final class TomSecretsRelayState {
                   'ops',
                   'subscribe',
                 }.contains(segments[2])) ||
-            (segments[1] == 'enroll' && segments[2] == 'status'),
+            (segments[1] == 'enroll' && segments[2] == 'status') ||
+            // [D] A confidential server's challenge and release request
+            // (protocol.md 6.11).
+            (segments[1] == 'confidential' &&
+                const {'challenge', 'release'}.contains(segments[2])),
       4 =>
         segments[1] == 'mailbox' ||
             (segments[1] == 'tunnel' && segments[3] == 'serve'),

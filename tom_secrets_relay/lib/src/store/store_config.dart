@@ -48,6 +48,7 @@ final class TomSecretsStoreConfig {
     this.backupObject,
     this.awsStsRegions = const {'us-east-1'},
     this.awsStsEndpoints,
+    this.confidential = const TomSecretsConfidentialReleaseConfig(),
   });
 
   /// These settings with the data source [database] (the `database:`
@@ -83,6 +84,7 @@ final class TomSecretsStoreConfig {
         backupObject: backupObject,
         awsStsRegions: awsStsRegions,
         awsStsEndpoints: awsStsEndpoints,
+        confidential: confidential,
       );
 
   /// The settings of the configuration's `store`, `owner` and `storage`
@@ -185,6 +187,17 @@ final class TomSecretsStoreConfig {
       githubApi: githubApi,
       awsStsRegions: awsStsRegions.isEmpty ? d.awsStsRegions : awsStsRegions,
       awsStsEndpoints: awsStsEndpoints,
+      confidential: TomSecretsConfidentialReleaseConfig.fromMap(
+        switch (s['confidential']) {
+          null => null,
+          final Map m => m.cast<Object?, Object?>(),
+          final v => throw TomSecretsRelayConfigException(
+            'store.confidential',
+            'a map (kds, pcs, pcsRootCrl, amdArks, tdxRoots) is expected, '
+                'not "$v"',
+          ),
+        },
+      ),
       watchInterval: Duration(
         seconds: number(s, 'store', 'watchSeconds', d.watchInterval.inSeconds),
       ),
@@ -343,6 +356,10 @@ final class TomSecretsStoreConfig {
   /// A proof naming any other endpoint is refused before anything is sent.
   final Set<Uri>? awsStsEndpoints;
 
+  /// **[D]** Where a confidential server's evidence is checked against
+  /// (`store.confidential`, protocol.md 6.11).
+  final TomSecretsConfidentialReleaseConfig confidential;
+
   /// (`store.githubApi`): GitHub Enterprise Server's `https://<host>/api/v3`;
   /// null: `https://api.github.com`.
   final String? githubApi;
@@ -463,4 +480,83 @@ Uri _stsEndpoint(String text) {
     );
   }
   return u.path.isEmpty ? u.replace(path: '/') : u;
+}
+
+/// **[D]** What the server checks a confidential server's evidence against
+/// before it releases its slot key (`store.confidential`, protocol.md
+/// 6.11): AMD's key distribution service ([kds]) and Intel's provisioning
+/// certification service ([pcs], [pcsRootCrl]) for the collateral, and the
+/// roots it trusts ([amdArks], product → SHA-256; [tdxRoots]), by default
+/// AMD's and Intel's. Other services and roots are for a private
+/// collateral cache or tests.
+final class TomSecretsConfidentialReleaseConfig {
+  /// The settings; null: the vendors'.
+  const TomSecretsConfidentialReleaseConfig({
+    this.kds,
+    this.pcs,
+    this.pcsRootCrl,
+    this.amdArks,
+    this.tdxRoots,
+  });
+
+  /// AMD's KDS.
+  final Uri? kds;
+
+  /// Intel's PCS.
+  final Uri? pcs;
+
+  /// Intel's root CA revocation list.
+  final Uri? pcsRootCrl;
+
+  /// The AMD root keys trusted.
+  final Map<String, String>? amdArks;
+
+  /// The Intel roots trusted.
+  final Set<String>? tdxRoots;
+
+  /// From `store.confidential`. Throws [TomSecretsRelayConfigException].
+  static TomSecretsConfidentialReleaseConfig fromMap(Map<Object?, Object?>? m) {
+    if (m == null) return const TomSecretsConfidentialReleaseConfig();
+    Uri? url(String key) {
+      final v = m[key];
+      if (v == null) return null;
+      final u = Uri.tryParse('$v');
+      if (u == null || (u.scheme != 'https' && u.scheme != 'http')) {
+        throw TomSecretsRelayConfigException(
+          'store.confidential.$key',
+          'an https URL is expected, not "$v"',
+        );
+      }
+      return u;
+    }
+
+    final fp = RegExp(r'^[0-9a-f]{64}$');
+    Map<String, String>? arks;
+    if (m['amdArks'] case final Map a) {
+      arks = {for (final e in a.entries) '${e.key}': '${e.value}'};
+      if (arks.values.any((v) => !fp.hasMatch(v))) {
+        throw const TomSecretsRelayConfigException(
+          'store.confidential.amdArks',
+          'product: SHA-256 fingerprint (64 hex) is expected',
+        );
+      }
+    }
+    Set<String>? roots;
+    if (m['tdxRoots'] case final List r) {
+      roots = {for (final v in r) '$v'};
+      if (roots.any((v) => !fp.hasMatch(v))) {
+        throw const TomSecretsRelayConfigException(
+          'store.confidential.tdxRoots',
+          'SHA-256 fingerprints (64 hex) are expected',
+        );
+      }
+    }
+    return TomSecretsConfidentialReleaseConfig(
+      kds: url('kds'),
+      pcs: url('pcs'),
+      pcsRootCrl: url('pcsRootCrl'),
+      amdArks: arks,
+      tdxRoots: roots,
+    );
+  }
 }

@@ -42,6 +42,10 @@ const String tomSecretsRelayCountedPath = '/v1/';
 /// machine asks about once a minute.
 const int tomSecretsEnrollRequestsPerMinute = 12;
 
+/// **[D]** A confidential server's challenges and release requests per
+/// address and minute (`/v1/confidential`, protocol.md 6.11).
+const int tomSecretsConfidentialRequestsPerMinute = 20;
+
 /// **[D]** Tenant key service requests per address per minute (`POST
 /// /v1/keys`, protocol.md 6.33): a key service's callers ask a few times
 /// per tenant every 15 minutes, and several of them may share an address.
@@ -230,6 +234,25 @@ List<TomSecretsRelayLimit> tomSecretsRelayLimits(
         (_) =>
             'at most $tomSecretsKeyRequestsPerMinute key service requests '
             'per address per minute',
+        store: true,
+      ),
+      // [D] A confidential server's challenges and release requests
+      // (protocol.md 6.11): public, its evidence checked per request, so
+      // counted per address.
+      TomSecretsRelayLimit(
+        TomRateLimitRule(
+          name: 'confidentialRequests',
+          scope: TomRateLimitScope.address,
+          limit: tomSecretsConfidentialRequestsPerMinute,
+          window: const Duration(minutes: 1),
+          pathPrefixes: const ['/v1/confidential'],
+          anonymousOnly: false,
+          blocks: false,
+        ),
+        (r) => _under(r, '/v1/confidential'),
+        (_) =>
+            'at most $tomSecretsConfidentialRequestsPerMinute confidential '
+            'release requests per address per minute',
         store: true,
       ),
       TomSecretsRelayLimit(

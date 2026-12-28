@@ -44,70 +44,74 @@ import 'package:tom_core_server/src/tomserver/authentication/oauth_tokens.dart' 
 import 'package:tom_core_server/src/tomserver/authentication/saml_endpoints.dart' as prefix34;
 import 'package:tom_core_server/src/tomserver/authentication/scim_endpoints.dart' as prefix35;
 import 'package:tom_core_server/src/tomserver/authentication/server_identity_endpoints.dart' as prefix36;
-import 'package:tom_core_server/src/tomserver/authentication/sql_api_key_store.dart' as prefix37;
-import 'package:tom_core_server/src/tomserver/authentication/sql_oauth_state_store.dart' as prefix38;
-import 'package:tom_core_server/src/tomserver/authentication/sql_scim_store.dart' as prefix39;
-import 'package:tom_core_server/src/tomserver/authentication/tenant_keys.dart' as prefix40;
-import 'package:tom_core_server/src/tomserver/authentication/two_factor.dart' as prefix41;
-import 'package:tom_core_server/src/tomserver/authentication/two_factor_delivered_code.dart' as prefix42;
-import 'package:tom_core_server/src/tomserver/authentication/two_factor_enrolment.dart' as prefix43;
-import 'package:tom_core_server/src/tomserver/authentication/two_factor_webauthn.dart' as prefix44;
-import 'package:tom_core_server/src/tomserver/authorization/graded_authorization.dart' as prefix45;
-import 'package:tom_core_server/src/tomserver/authorization/principal_delegation.dart' as prefix46;
-import 'package:tom_core_server/src/tomserver/authorization/principal_resource_grant.dart' as prefix47;
-import 'package:tom_core_server/src/tomserver/authorization/quorum_endpoints.dart' as prefix48;
-import 'package:tom_core_server/src/tomserver/authorization/quorum_sql.dart' as prefix49;
-import 'package:tom_core_server/src/tomserver/cache/sql_cache_epochs.dart' as prefix50;
-import 'package:tom_core_server/src/tomserver/cache/sql_invalidation_channel.dart' as prefix51;
-import 'package:tom_core_server/src/tomserver/configuration/base_server_configuration.dart' as prefix52;
-import 'package:tom_core_server/src/tomserver/configuration/feature_flags_server.dart' as prefix53;
-import 'package:tom_core_server/src/tomserver/datasources/datasource_initialization.dart' as prefix54;
-import 'package:tom_core_server/src/tomserver/datasources/mariadb_datasource.dart' as prefix55;
-import 'package:tom_core_server/src/tomserver/datasources/postgres_datasource.dart' as prefix56;
-import 'package:tom_core_server/src/tomserver/datasources/queries.dart' as prefix57;
-import 'package:tom_core_server/src/tomserver/datasources/sql_datasource.dart' as prefix58;
-import 'package:tom_core_server/src/tomserver/db_migration/framework_convergence.dart' as prefix59;
-import 'package:tom_core_server/src/tomserver/db_migration/mariadb_migration_adapter.dart' as prefix60;
-import 'package:tom_core_server/src/tomserver/db_migration/postgres_migration_adapter.dart' as prefix61;
-import 'package:tom_core_server/src/tomserver/db_migration/sql_migration_adaptor.dart' as prefix62;
-import 'package:tom_core_server/src/tomserver/db_migration/sqlite_migration_adapter.dart' as prefix63;
-import 'package:tom_core_server/src/tomserver/endpoints/endpoint_annotation.dart' as prefix64;
-import 'package:tom_core_server/src/tomserver/endpoints/file_endpoint.dart' as prefix65;
-import 'package:tom_core_server/src/tomserver/endpoints/idempotency.dart' as prefix66;
-import 'package:tom_core_server/src/tomserver/endpoints/openapi_document_endpoint.dart' as prefix67;
-import 'package:tom_core_server/src/tomserver/endpoints/web_socket_endpoint.dart' as prefix68;
-import 'package:tom_core_server/src/tomserver/export/export_register_sql.dart' as prefix69;
-import 'package:tom_core_server/src/tomserver/file_storage/blob_ledger_sql.dart' as prefix70;
-import 'package:tom_core_server/src/tomserver/file_storage/blob_store_backends.dart' as prefix71;
-import 'package:tom_core_server/src/tomserver/file_storage/database_blob_store.dart' as prefix72;
-import 'package:tom_core_server/src/tomserver/healthcheck/health_check.dart' as prefix73;
-import 'package:tom_core_server/src/tomserver/messaging/delivery_report_endpoint.dart' as prefix74;
-import 'package:tom_core_server/src/tomserver/messaging/inbox.dart' as prefix75;
-import 'package:tom_core_server/src/tomserver/messaging/sql_delivery_report_store.dart' as prefix76;
-import 'package:tom_core_server/src/tomserver/messaging/sql_suppression_list.dart' as prefix77;
-import 'package:tom_core_server/src/tomserver/notifications/notification_preferences_endpoint.dart' as prefix78;
-import 'package:tom_core_server/src/tomserver/object_persistence/crud_repository.dart' as prefix79;
-import 'package:tom_core_server/src/tomserver/object_persistence/entity_lifecycle.dart' as prefix80;
-import 'package:tom_core_server/src/tomserver/object_persistence/field_encryption.dart' as prefix81;
-import 'package:tom_core_server/src/tomserver/object_persistence/mariadb_repository.dart' as prefix82;
-import 'package:tom_core_server/src/tomserver/object_persistence/persistence_annotations.dart' as prefix83;
-import 'package:tom_core_server/src/tomserver/preferences/preference_default.dart' as prefix84;
-import 'package:tom_core_server/src/tomserver/preferences/user_preference.dart' as prefix85;
-import 'package:tom_core_server/src/tomserver/preferences/user_preferences_endpoints.dart' as prefix86;
-import 'package:tom_core_server/src/tomserver/privacy/subject_keys.dart' as prefix87;
-import 'package:tom_core_server/src/tomserver/ratelimit/sql_address_block_store.dart' as prefix88;
-import 'package:tom_core_server/src/tomserver/ratelimit/sql_rate_limiter.dart' as prefix89;
-import 'package:tom_core_server/src/tomserver/scheduling/sql_job_store.dart' as prefix90;
-import 'package:tom_core_server/src/tomserver/scheduling/sql_lease_lock.dart' as prefix91;
-import 'package:tom_core_server/src/tomserver/scheduling/sql_scheduler_nodes.dart' as prefix92;
-import 'package:tom_core_server/src/tomserver/sync/sync.dart' as prefix93;
-import 'package:tom_core_server/src/tomserver/sync/sync_endpoint.dart' as prefix94;
-import 'package:tom_core_server/src/tomserver/tenancy/tenant_registry.dart' as prefix95;
-import 'package:tom_core_server/src/tomserver/transactions/saga.dart' as prefix96;
-import 'package:tom_core_server/src/tomserver/transactions/transaction_recovery.dart' as prefix97;
-import 'package:tom_secrets_relay_api/src/relay_configuration.dart' as prefix98;
-import 'package:tom_secrets_relay_api/src/relay_service.dart' as prefix99;
-import 'package:tom_secrets_relay_api/src/store_tables.dart' as prefix100;
+import 'package:tom_core_server/src/tomserver/authentication/session_sql.dart' as prefix37;
+import 'package:tom_core_server/src/tomserver/authentication/sql_api_key_store.dart' as prefix38;
+import 'package:tom_core_server/src/tomserver/authentication/sql_oauth_state_store.dart' as prefix39;
+import 'package:tom_core_server/src/tomserver/authentication/sql_scim_store.dart' as prefix40;
+import 'package:tom_core_server/src/tomserver/authentication/tenant_kek_material.dart' as prefix41;
+import 'package:tom_core_server/src/tomserver/authentication/tenant_key_encryption.dart' as prefix42;
+import 'package:tom_core_server/src/tomserver/authentication/tenant_keys.dart' as prefix43;
+import 'package:tom_core_server/src/tomserver/authentication/two_factor.dart' as prefix44;
+import 'package:tom_core_server/src/tomserver/authentication/two_factor_delivered_code.dart' as prefix45;
+import 'package:tom_core_server/src/tomserver/authentication/two_factor_enrolment.dart' as prefix46;
+import 'package:tom_core_server/src/tomserver/authentication/two_factor_send_limit_sql.dart' as prefix47;
+import 'package:tom_core_server/src/tomserver/authentication/two_factor_webauthn.dart' as prefix48;
+import 'package:tom_core_server/src/tomserver/authorization/graded_authorization.dart' as prefix49;
+import 'package:tom_core_server/src/tomserver/authorization/principal_delegation.dart' as prefix50;
+import 'package:tom_core_server/src/tomserver/authorization/principal_resource_grant.dart' as prefix51;
+import 'package:tom_core_server/src/tomserver/authorization/quorum_endpoints.dart' as prefix52;
+import 'package:tom_core_server/src/tomserver/authorization/quorum_sql.dart' as prefix53;
+import 'package:tom_core_server/src/tomserver/cache/sql_cache_epochs.dart' as prefix54;
+import 'package:tom_core_server/src/tomserver/cache/sql_invalidation_channel.dart' as prefix55;
+import 'package:tom_core_server/src/tomserver/configuration/base_server_configuration.dart' as prefix56;
+import 'package:tom_core_server/src/tomserver/configuration/feature_flags_server.dart' as prefix57;
+import 'package:tom_core_server/src/tomserver/datasources/datasource_initialization.dart' as prefix58;
+import 'package:tom_core_server/src/tomserver/datasources/mariadb_datasource.dart' as prefix59;
+import 'package:tom_core_server/src/tomserver/datasources/postgres_datasource.dart' as prefix60;
+import 'package:tom_core_server/src/tomserver/datasources/queries.dart' as prefix61;
+import 'package:tom_core_server/src/tomserver/datasources/sql_datasource.dart' as prefix62;
+import 'package:tom_core_server/src/tomserver/db_migration/framework_convergence.dart' as prefix63;
+import 'package:tom_core_server/src/tomserver/db_migration/mariadb_migration_adapter.dart' as prefix64;
+import 'package:tom_core_server/src/tomserver/db_migration/postgres_migration_adapter.dart' as prefix65;
+import 'package:tom_core_server/src/tomserver/db_migration/sql_migration_adaptor.dart' as prefix66;
+import 'package:tom_core_server/src/tomserver/db_migration/sqlite_migration_adapter.dart' as prefix67;
+import 'package:tom_core_server/src/tomserver/endpoints/endpoint_annotation.dart' as prefix68;
+import 'package:tom_core_server/src/tomserver/endpoints/file_endpoint.dart' as prefix69;
+import 'package:tom_core_server/src/tomserver/endpoints/idempotency.dart' as prefix70;
+import 'package:tom_core_server/src/tomserver/endpoints/openapi_document_endpoint.dart' as prefix71;
+import 'package:tom_core_server/src/tomserver/endpoints/web_socket_endpoint.dart' as prefix72;
+import 'package:tom_core_server/src/tomserver/export/export_register_sql.dart' as prefix73;
+import 'package:tom_core_server/src/tomserver/file_storage/blob_ledger_sql.dart' as prefix74;
+import 'package:tom_core_server/src/tomserver/file_storage/blob_store_backends.dart' as prefix75;
+import 'package:tom_core_server/src/tomserver/file_storage/database_blob_store.dart' as prefix76;
+import 'package:tom_core_server/src/tomserver/healthcheck/health_check.dart' as prefix77;
+import 'package:tom_core_server/src/tomserver/messaging/delivery_report_endpoint.dart' as prefix78;
+import 'package:tom_core_server/src/tomserver/messaging/inbox.dart' as prefix79;
+import 'package:tom_core_server/src/tomserver/messaging/sql_delivery_report_store.dart' as prefix80;
+import 'package:tom_core_server/src/tomserver/messaging/sql_suppression_list.dart' as prefix81;
+import 'package:tom_core_server/src/tomserver/notifications/notification_preferences_endpoint.dart' as prefix82;
+import 'package:tom_core_server/src/tomserver/object_persistence/crud_repository.dart' as prefix83;
+import 'package:tom_core_server/src/tomserver/object_persistence/entity_lifecycle.dart' as prefix84;
+import 'package:tom_core_server/src/tomserver/object_persistence/field_encryption.dart' as prefix85;
+import 'package:tom_core_server/src/tomserver/object_persistence/mariadb_repository.dart' as prefix86;
+import 'package:tom_core_server/src/tomserver/object_persistence/persistence_annotations.dart' as prefix87;
+import 'package:tom_core_server/src/tomserver/preferences/preference_default.dart' as prefix88;
+import 'package:tom_core_server/src/tomserver/preferences/user_preference.dart' as prefix89;
+import 'package:tom_core_server/src/tomserver/preferences/user_preferences_endpoints.dart' as prefix90;
+import 'package:tom_core_server/src/tomserver/privacy/subject_keys.dart' as prefix91;
+import 'package:tom_core_server/src/tomserver/ratelimit/sql_address_block_store.dart' as prefix92;
+import 'package:tom_core_server/src/tomserver/ratelimit/sql_rate_limiter.dart' as prefix93;
+import 'package:tom_core_server/src/tomserver/scheduling/sql_job_store.dart' as prefix94;
+import 'package:tom_core_server/src/tomserver/scheduling/sql_lease_lock.dart' as prefix95;
+import 'package:tom_core_server/src/tomserver/scheduling/sql_scheduler_nodes.dart' as prefix96;
+import 'package:tom_core_server/src/tomserver/sync/sync.dart' as prefix97;
+import 'package:tom_core_server/src/tomserver/sync/sync_endpoint.dart' as prefix98;
+import 'package:tom_core_server/src/tomserver/tenancy/tenant_registry.dart' as prefix99;
+import 'package:tom_core_server/src/tomserver/transactions/saga.dart' as prefix100;
+import 'package:tom_core_server/src/tomserver/transactions/transaction_recovery.dart' as prefix101;
+import 'package:tom_secrets_relay_api/src/relay_configuration.dart' as prefix102;
+import 'package:tom_secrets_relay_api/src/relay_service.dart' as prefix103;
+import 'package:tom_secrets_relay_api/src/store_tables.dart' as prefix104;
 
 // ignore_for_file: camel_case_types
 // ignore_for_file: implementation_imports
@@ -128,7 +132,7 @@ const reflectionSegmentName = 'tom_secrets_relay_api';
 final reflectionSegment = <r.Reflection, r.ReflectorData>{
   const prefix18.TomReflector(): r.ReflectorData(
     <m.TypeMirror>[
-      r.NonGenericClassMirrorImpl<prefix98.TomSecretsRelayServerConfiguration>(
+      r.NonGenericClassMirrorImpl<prefix102.TomSecretsRelayServerConfiguration>(
         r'TomSecretsRelayServerConfiguration',
         r'.TomSecretsRelayServerConfiguration',
         134217735,
@@ -141,11 +145,11 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const <int>[26],
         5,
         {
-          r'relaySections': () => prefix98.TomSecretsRelayServerConfiguration.relaySections
+          r'relaySections': () => prefix102.TomSecretsRelayServerConfiguration.relaySections
         },
         {},
         {
-          r'': (bool b) => (args) => b ? prefix98.TomSecretsRelayServerConfiguration(args) : null
+          r'': (bool b) => (args) => b ? prefix102.TomSecretsRelayServerConfiguration(args) : null
         },
         0,
         0,
@@ -153,13 +157,15 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const <Object>[prefix18.tomReflector],
         null
       ),
-      r.NonGenericClassMirrorImpl<prefix99.TomSecretsRelayService>(
+      r.NonGenericClassMirrorImpl<prefix103.TomSecretsRelayService>(
         r'TomSecretsRelayService',
         r'.TomSecretsRelayService',
         134218247,
         1,
         const prefix18.TomReflector(),
-        const <int>[36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50],
+        const <int>[
+          36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52
+        ],
         const <int>[],
         const <int>[],
         6,
@@ -171,85 +177,85 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const <int>[],
         const <Object>[
           prefix18.tomReflector,
-          const prefix64.TomService(version: 1)
+          const prefix68.TomService(version: 1)
         ],
         null
       ),
-      r.NonGenericClassMirrorImpl<prefix100.TomSecretsRealmRow>(
+      r.NonGenericClassMirrorImpl<prefix104.TomSecretsRealmRow>(
         r'TomSecretsRealmRow',
         r'.TomSecretsRealmRow',
         134217735,
         2,
         const prefix18.TomReflector(),
-        const <int>[8, 9, 10, 57],
-        const <int>[51, 52, 53, 54, 55, 56],
+        const <int>[8, 9, 10, 59],
+        const <int>[53, 54, 55, 56, 57, 58],
         const <int>[],
         6,
         {},
         {},
-        {r'': (bool b) => () => b ? prefix100.TomSecretsRealmRow() : null},
+        {r'': (bool b) => () => b ? prefix104.TomSecretsRealmRow() : null},
         2,
         2,
         const <int>[],
         const <Object>[
           prefix18.tomReflector,
-          const prefix83.TomTenantTable(),
-          const prefix83.TomDbTable(
-            datasource: prefix100.tomSecretsStoreDatasource,
+          const prefix87.TomTenantTable(),
+          const prefix87.TomDbTable(
+            datasource: prefix104.tomSecretsStoreDatasource,
             table: 'tsm_realm',
             primaryKeyFields: const ['tenantId', 'realm']
           )
         ],
         null
       ),
-      r.NonGenericClassMirrorImpl<prefix100.TomSecretsDeviceListRow>(
+      r.NonGenericClassMirrorImpl<prefix104.TomSecretsDeviceListRow>(
         r'TomSecretsDeviceListRow',
         r'.TomSecretsDeviceListRow',
         134217735,
         3,
         const prefix18.TomReflector(),
-        const <int>[11, 12, 13, 14, 66],
-        const <int>[58, 59, 60, 61, 62, 63, 64, 65],
+        const <int>[11, 12, 13, 14, 68],
+        const <int>[60, 61, 62, 63, 64, 65, 66, 67],
         const <int>[],
         6,
         {},
         {},
-        {r'': (bool b) => () => b ? prefix100.TomSecretsDeviceListRow() : null},
+        {r'': (bool b) => () => b ? prefix104.TomSecretsDeviceListRow() : null},
         2,
         3,
         const <int>[],
         const <Object>[
           prefix18.tomReflector,
-          const prefix83.TomTenantTable(),
-          const prefix83.TomDbTable(
-            datasource: prefix100.tomSecretsStoreDatasource,
+          const prefix87.TomTenantTable(),
+          const prefix87.TomDbTable(
+            datasource: prefix104.tomSecretsStoreDatasource,
             table: 'tsm_device_list',
             primaryKeyFields: const ['tenantId', 'realm', 'vault']
           )
         ],
         null
       ),
-      r.NonGenericClassMirrorImpl<prefix100.TomSecretsInvitationRow>(
+      r.NonGenericClassMirrorImpl<prefix104.TomSecretsInvitationRow>(
         r'TomSecretsInvitationRow',
         r'.TomSecretsInvitationRow',
         134217735,
         4,
         const prefix18.TomReflector(),
-        const <int>[15, 16, 17, 73],
-        const <int>[67, 68, 69, 70, 71, 72],
+        const <int>[15, 16, 17, 75],
+        const <int>[69, 70, 71, 72, 73, 74],
         const <int>[],
         6,
         {},
         {},
-        {r'': (bool b) => () => b ? prefix100.TomSecretsInvitationRow() : null},
+        {r'': (bool b) => () => b ? prefix104.TomSecretsInvitationRow() : null},
         2,
         4,
         const <int>[],
         const <Object>[
           prefix18.tomReflector,
-          const prefix83.TomTenantTable(),
-          const prefix83.TomDbTable(
-            datasource: prefix100.tomSecretsStoreDatasource,
+          const prefix87.TomTenantTable(),
+          const prefix87.TomDbTable(
+            datasource: prefix104.tomSecretsStoreDatasource,
             table: 'tsm_invitation',
             primaryKeyFields: const ['invitation']
           )
@@ -355,7 +361,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         10,
         10,
         const <int>[],
-        const <Object>[const prefix83.TomDbColumn(columnName: 'tenant_id')]
+        const <Object>[const prefix87.TomDbColumn(columnName: 'tenant_id')]
       ),
       r.VariableMirrorImpl(
         r'realm',
@@ -366,7 +372,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         10,
         10,
         const <int>[],
-        const <Object>[const prefix83.TomDbColumn(columnName: 'realm')]
+        const <Object>[const prefix87.TomDbColumn(columnName: 'realm')]
       ),
       r.VariableMirrorImpl(
         r'record',
@@ -377,7 +383,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         10,
         10,
         const <int>[],
-        const <Object>[const prefix83.TomDbColumn(columnName: 'record')]
+        const <Object>[const prefix87.TomDbColumn(columnName: 'record')]
       ),
       r.VariableMirrorImpl(
         r'tenantId',
@@ -388,7 +394,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         10,
         10,
         const <int>[],
-        const <Object>[const prefix83.TomDbColumn(columnName: 'tenant_id')]
+        const <Object>[const prefix87.TomDbColumn(columnName: 'tenant_id')]
       ),
       r.VariableMirrorImpl(
         r'realm',
@@ -399,7 +405,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         10,
         10,
         const <int>[],
-        const <Object>[const prefix83.TomDbColumn(columnName: 'realm')]
+        const <Object>[const prefix87.TomDbColumn(columnName: 'realm')]
       ),
       r.VariableMirrorImpl(
         r'vault',
@@ -410,7 +416,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         10,
         10,
         const <int>[],
-        const <Object>[const prefix83.TomDbColumn(columnName: 'vault')]
+        const <Object>[const prefix87.TomDbColumn(columnName: 'vault')]
       ),
       r.VariableMirrorImpl(
         r'list',
@@ -421,7 +427,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         10,
         10,
         const <int>[],
-        const <Object>[const prefix83.TomDbColumn(columnName: 'list')]
+        const <Object>[const prefix87.TomDbColumn(columnName: 'list')]
       ),
       r.VariableMirrorImpl(
         r'tenantId',
@@ -432,7 +438,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         10,
         10,
         const <int>[],
-        const <Object>[const prefix83.TomDbColumn(columnName: 'tenant_id')]
+        const <Object>[const prefix87.TomDbColumn(columnName: 'tenant_id')]
       ),
       r.VariableMirrorImpl(
         r'invitation',
@@ -443,7 +449,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         10,
         10,
         const <int>[],
-        const <Object>[const prefix83.TomDbColumn(columnName: 'invitation')]
+        const <Object>[const prefix87.TomDbColumn(columnName: 'invitation')]
       ),
       r.VariableMirrorImpl(
         r'record',
@@ -454,7 +460,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         10,
         10,
         const <int>[],
-        const <Object>[const prefix83.TomDbColumn(columnName: 'record')]
+        const <Object>[const prefix87.TomDbColumn(columnName: 'record')]
       ),
       r.MethodMirrorImpl(
         r'setValues',
@@ -519,7 +525,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const prefix18.TomReflector(),
         const <Object>[
           const prefix19.TomPublicAccess(),
-          const prefix64.TomEndpoint(
+          const prefix68.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.get],
             uri: '/identity',
             consumes: prefix14.TomMimeType.octetStream,
@@ -539,7 +545,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const prefix18.TomReflector(),
         const <Object>[
           const prefix19.TomPublicAccess(),
-          const prefix64.TomEndpoint(
+          const prefix68.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.get],
             uri: '/store/challenge',
             consumes: prefix14.TomMimeType.octetStream,
@@ -559,7 +565,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const prefix18.TomReflector(),
         const <Object>[
           const prefix19.TomPublicAccess(),
-          const prefix64.TomEndpoint(
+          const prefix68.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.post],
             uri: '/store/session',
             consumes: prefix14.TomMimeType.octetStream,
@@ -579,10 +585,10 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const prefix18.TomReflector(),
         const <Object>[
           const prefix19.TomRoleAccess(const [
-            prefix99.TomSecretsRelayRoles.device,
-            prefix99.TomSecretsRelayRoles.clientAdmin
+            prefix103.TomSecretsRelayRoles.device,
+            prefix103.TomSecretsRelayRoles.clientAdmin
           ]),
-          const prefix64.TomEndpoint(
+          const prefix68.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.post],
             uri: '/store/ops',
             consumes: prefix14.TomMimeType.octetStream,
@@ -601,8 +607,8 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const <int>[13, 14, 15, 16],
         const prefix18.TomReflector(),
         const <Object>[
-          const prefix19.TomRoleAccess(const [prefix99.TomSecretsRelayRoles.device]),
-          const prefix64.TomEndpoint(
+          const prefix19.TomRoleAccess(const [prefix103.TomSecretsRelayRoles.device]),
+          const prefix68.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.put],
             uri: '/store/blobs/{client}/{realm}/{blob}',
             consumes: prefix14.TomMimeType.octetStream,
@@ -621,8 +627,8 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const <int>[17, 18, 19, 20],
         const prefix18.TomReflector(),
         const <Object>[
-          const prefix19.TomRoleAccess(const [prefix99.TomSecretsRelayRoles.device]),
-          const prefix64.TomEndpoint(
+          const prefix19.TomRoleAccess(const [prefix103.TomSecretsRelayRoles.device]),
+          const prefix68.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.get],
             uri: '/store/blobs/{client}/{realm}/{blob}',
             consumes: prefix14.TomMimeType.octetStream,
@@ -642,7 +648,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const prefix18.TomReflector(),
         const <Object>[
           const prefix19.TomPublicAccess(),
-          const prefix64.TomEndpoint(
+          const prefix68.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.post],
             uri: '/enroll',
             consumes: prefix14.TomMimeType.octetStream,
@@ -662,9 +668,49 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const prefix18.TomReflector(),
         const <Object>[
           const prefix19.TomPublicAccess(),
-          const prefix64.TomEndpoint(
+          const prefix68.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.post],
             uri: '/keys',
+            consumes: prefix14.TomMimeType.octetStream,
+            produces: prefix14.TomMimeType.json
+          )
+        ]
+      ),
+      r.MethodMirrorImpl(
+        r'confidentialChallenge',
+        35652098,
+        1,
+        11,
+        14,
+        15,
+        const <int>[13],
+        const <int>[23],
+        const prefix18.TomReflector(),
+        const <Object>[
+          const prefix19.TomPublicAccess(),
+          const prefix68.TomEndpoint(
+            methods: const [prefix4.TomHttpMethod.post],
+            uri: '/confidential/challenge',
+            consumes: prefix14.TomMimeType.octetStream,
+            produces: prefix14.TomMimeType.json
+          )
+        ]
+      ),
+      r.MethodMirrorImpl(
+        r'confidentialRelease',
+        35652098,
+        1,
+        11,
+        14,
+        15,
+        const <int>[13],
+        const <int>[24],
+        const prefix18.TomReflector(),
+        const <Object>[
+          const prefix19.TomPublicAccess(),
+          const prefix68.TomEndpoint(
+            methods: const [prefix4.TomHttpMethod.post],
+            uri: '/confidential/release',
             consumes: prefix14.TomMimeType.octetStream,
             produces: prefix14.TomMimeType.json
           )
@@ -678,11 +724,11 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         14,
         15,
         const <int>[13],
-        const <int>[23],
+        const <int>[25],
         const prefix18.TomReflector(),
         const <Object>[
           const prefix19.TomPublicAccess(),
-          const prefix64.TomEndpoint(
+          const prefix68.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.post],
             uri: '/enroll/status',
             consumes: prefix14.TomMimeType.octetStream,
@@ -698,11 +744,11 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         14,
         15,
         const <int>[13],
-        const <int>[24],
+        const <int>[26],
         const prefix18.TomReflector(),
         const <Object>[
-          const prefix19.TomRoleAccess(const [prefix99.TomSecretsRelayRoles.owner]),
-          const prefix64.TomEndpoint(
+          const prefix19.TomRoleAccess(const [prefix103.TomSecretsRelayRoles.owner]),
+          const prefix68.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.post],
             uri: '/owner',
             consumes: prefix14.TomMimeType.octetStream,
@@ -718,11 +764,11 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         14,
         15,
         const <int>[13],
-        const <int>[25],
+        const <int>[27],
         const prefix18.TomReflector(),
         const <Object>[
           const prefix19.TomPublicAccess(),
-          const prefix64.TomEndpoint(
+          const prefix68.TomEndpoint(
             methods: const [prefix4.TomHttpMethod.get],
             uri: '/server-key',
             consumes: prefix14.TomMimeType.octetStream,
@@ -738,11 +784,11 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         16,
         17,
         const <int>[-1],
-        const <int>[26, 27],
+        const <int>[28, 29],
         const prefix18.TomReflector(),
         const <Object>[
-          const prefix19.TomRoleAccess(const [prefix99.TomSecretsRelayRoles.device]),
-          const prefix68.TomWebSocketEndpoint(uri: '/store/subscribe')
+          const prefix19.TomRoleAccess(const [prefix103.TomSecretsRelayRoles.device]),
+          const prefix72.TomWebSocketEndpoint(uri: '/store/subscribe')
         ]
       ),
       r.MethodMirrorImpl(
@@ -753,11 +799,11 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         16,
         17,
         const <int>[-1],
-        const <int>[28, 29, 30],
+        const <int>[30, 31, 32],
         const prefix18.TomReflector(),
         const <Object>[
           const prefix19.TomPublicAccess(),
-          const prefix68.TomWebSocketEndpoint(uri: '/invite/{invitation}')
+          const prefix72.TomWebSocketEndpoint(uri: '/invite/{invitation}')
         ]
       ),
       r.MethodMirrorImpl(
@@ -768,11 +814,11 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         16,
         17,
         const <int>[-1],
-        const <int>[31, 32],
+        const <int>[33, 34],
         const prefix18.TomReflector(),
         const <Object>[
           const prefix19.TomPublicAccess(),
-          const prefix68.TomWebSocketEndpoint(uri: '/e2e')
+          const prefix72.TomWebSocketEndpoint(uri: '/e2e')
         ]
       ),
       r.MethodMirrorImpl(
@@ -787,12 +833,12 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const prefix18.TomReflector(),
         const []
       ),
-      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 8, 51),
-      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 9, 52),
-      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 10, 53),
-      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 8, 54),
-      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 9, 55),
-      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 10, 56),
+      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 8, 53),
+      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 9, 54),
+      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 10, 55),
+      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 8, 56),
+      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 9, 57),
+      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 10, 58),
       r.MethodMirrorImpl(
         r'',
         64,
@@ -805,14 +851,14 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const prefix18.TomReflector(),
         const []
       ),
-      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 11, 58),
-      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 12, 59),
-      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 13, 60),
-      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 14, 61),
-      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 11, 62),
-      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 12, 63),
-      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 13, 64),
-      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 14, 65),
+      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 11, 60),
+      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 12, 61),
+      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 13, 62),
+      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 14, 63),
+      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 11, 64),
+      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 12, 65),
+      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 13, 66),
+      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 14, 67),
       r.MethodMirrorImpl(
         r'',
         64,
@@ -825,12 +871,12 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const prefix18.TomReflector(),
         const []
       ),
-      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 15, 67),
-      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 16, 68),
-      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 17, 69),
-      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 15, 70),
-      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 16, 71),
-      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 17, 72),
+      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 15, 69),
+      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 16, 70),
+      r.ImplicitGetterMirrorImpl(const prefix18.TomReflector(), 17, 71),
+      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 15, 72),
+      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 16, 73),
+      r.ImplicitSetterMirrorImpl(const prefix18.TomReflector(), 17, 74),
       r.MethodMirrorImpl(
         r'',
         64,
@@ -1184,19 +1230,6 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         null
       ),
       r.ParameterMirrorImpl(
-        r'socket',
-        134348806,
-        47,
-        const prefix18.TomReflector(),
-        14,
-        21,
-        21,
-        const <int>[],
-        const [],
-        null,
-        null
-      ),
-      r.ParameterMirrorImpl(
         r'request',
         134348806,
         47,
@@ -1210,9 +1243,22 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         null
       ),
       r.ParameterMirrorImpl(
-        r'socket',
+        r'request',
         134348806,
         48,
+        const prefix18.TomReflector(),
+        13,
+        20,
+        20,
+        const <int>[],
+        const [],
+        null,
+        null
+      ),
+      r.ParameterMirrorImpl(
+        r'socket',
+        134348806,
+        49,
         const prefix18.TomReflector(),
         14,
         21,
@@ -1225,7 +1271,33 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
       r.ParameterMirrorImpl(
         r'request',
         134348806,
-        48,
+        49,
+        const prefix18.TomReflector(),
+        13,
+        20,
+        20,
+        const <int>[],
+        const [],
+        null,
+        null
+      ),
+      r.ParameterMirrorImpl(
+        r'socket',
+        134348806,
+        50,
+        const prefix18.TomReflector(),
+        14,
+        21,
+        21,
+        const <int>[],
+        const [],
+        null,
+        null
+      ),
+      r.ParameterMirrorImpl(
+        r'request',
+        134348806,
+        50,
         const prefix18.TomReflector(),
         13,
         20,
@@ -1238,7 +1310,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
       r.ParameterMirrorImpl(
         r'invitation',
         134348806,
-        48,
+        50,
         const prefix18.TomReflector(),
         9,
         9,
@@ -1251,7 +1323,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
       r.ParameterMirrorImpl(
         r'socket',
         134348806,
-        49,
+        51,
         const prefix18.TomReflector(),
         14,
         21,
@@ -1264,37 +1336,11 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
       r.ParameterMirrorImpl(
         r'request',
         134348806,
-        49,
+        51,
         const prefix18.TomReflector(),
         13,
         20,
         20,
-        const <int>[],
-        const [],
-        null,
-        null
-      ),
-      r.ParameterMirrorImpl(
-        r'value',
-        67240006,
-        54,
-        const prefix18.TomReflector(),
-        9,
-        10,
-        10,
-        const <int>[],
-        const [],
-        null,
-        null
-      ),
-      r.ParameterMirrorImpl(
-        r'value',
-        67240006,
-        55,
-        const prefix18.TomReflector(),
-        9,
-        10,
-        10,
         const <int>[],
         const [],
         null,
@@ -1316,7 +1362,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
       r.ParameterMirrorImpl(
         r'value',
         67240006,
-        62,
+        57,
         const prefix18.TomReflector(),
         9,
         10,
@@ -1329,7 +1375,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
       r.ParameterMirrorImpl(
         r'value',
         67240006,
-        63,
+        58,
         const prefix18.TomReflector(),
         9,
         10,
@@ -1368,7 +1414,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
       r.ParameterMirrorImpl(
         r'value',
         67240006,
-        70,
+        66,
         const prefix18.TomReflector(),
         9,
         10,
@@ -1381,7 +1427,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
       r.ParameterMirrorImpl(
         r'value',
         67240006,
-        71,
+        67,
         const prefix18.TomReflector(),
         9,
         10,
@@ -1403,14 +1449,40 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
         const [],
         null,
         null
+      ),
+      r.ParameterMirrorImpl(
+        r'value',
+        67240006,
+        73,
+        const prefix18.TomReflector(),
+        9,
+        10,
+        10,
+        const <int>[],
+        const [],
+        null,
+        null
+      ),
+      r.ParameterMirrorImpl(
+        r'value',
+        67240006,
+        74,
+        const prefix18.TomReflector(),
+        9,
+        10,
+        10,
+        const <int>[],
+        const [],
+        null,
+        null
       )
     ],
     <Type>[
-      prefix98.TomSecretsRelayServerConfiguration,
-      prefix99.TomSecretsRelayService,
-      prefix100.TomSecretsRealmRow,
-      prefix100.TomSecretsDeviceListRow,
-      prefix100.TomSecretsInvitationRow,
+      prefix102.TomSecretsRelayServerConfiguration,
+      prefix103.TomSecretsRelayService,
+      prefix104.TomSecretsRealmRow,
+      prefix104.TomSecretsDeviceListRow,
+      prefix104.TomSecretsInvitationRow,
       const m.TypeValue<Map<String, dynamic>>().type,
       Map,
       const m.TypeValue<Set<String>>().type,
@@ -1427,7 +1499,7 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
       const m.TypeValue<List<String>>().type,
       List,
       prefix1.Request,
-      prefix68.TomWebSocketConnection
+      prefix72.TomWebSocketConnection
     ],
     5,
     {
@@ -1496,8 +1568,8 @@ final reflectionSegment = <r.Reflection, r.ReflectorData>{
     ],
     [],
     externalTypes: <Type>[
-      prefix52.TomBaseServerConfiguration, Object, Map, Set, String, Iterable,
-      prefix0.Future, List, prefix1.Request, prefix68.TomWebSocketConnection
+      prefix56.TomBaseServerConfiguration, Object, Map, Set, String, Iterable,
+      prefix0.Future, List, prefix1.Request, prefix72.TomWebSocketConnection
     ]
   )
 };
