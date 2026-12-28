@@ -30,6 +30,7 @@ password='primary-demo-pw'
 
 echo "== tools"
 apt-get update -qq >/dev/null && apt-get install -y -qq clang gcc libc6-dev procps systemd \
+  swtpm swtpm-tools tpm2-tools acl \
   >/dev/null || { echo "FAIL: apt-get"; exit 1; }
 
 echo "== the working tree"
@@ -87,7 +88,7 @@ oldkey=$(pubkey "$oldfile")
 as old "printf '%s\n' $password | $release/tsm --password-stdin stop" >/dev/null
 
 echo "== install"
-out=$("$release/tsm" install --system 2>&1) || { echo "$out"; bad "install"; }
+out=$("$release/tsm" install --system --accept-admin-risk 2>&1) || { echo "$out"; bad "install"; }
 expect "installed" test -x /opt/tom-secrets-manager/bin/tom_secrets_service
 expect "the service is root's, set-group-ID to tsm-identity" \
   test "$(stat -c '%U:%G %a' /opt/tom-secrets-manager/bin/tom_secrets_service)" = 'root:tsm-identity 2755'
@@ -167,6 +168,56 @@ expect "its data-directory key is gone" test ! -e "$oldfile"
 expect "the previous key signed the new one" grep -q "\"from\":\"$oldkey\"" "$oldsystem"
 as old "printf '%s\n' $password | tsm --password-stdin stop" >/dev/null
 
+echo "== the TPM: the identity key sealed to it (a software TPM, swtpm)"
+expect "the udev rule gives the group the TPM" \
+  grep -q 'setfacl -m g:tsm-identity:rw /dev/tpmrm0' /etc/udev/rules.d/70-tom-secrets-manager-tpm.rules
+tpm_start() { # tpm_start <state directory>: a TPM 2.0 on 127.0.0.1:2321
+  mkdir -p "$1"
+  swtpm socket --tpm2 --tpmstate dir="$1" --server type=tcp,port=2321 \
+    --ctrl type=tcp,port=2322 --flags not-need-init,startup-clear --daemon
+  sleep 1
+}
+tpm_stop() { pkill -x swtpm; sleep 1; }
+tpm_start /tmp/tpm-a
+printf 'swtpm:host=127.0.0.1,port=2321\n' > /var/lib/tom-secrets-manager/tpm-tcti
+chmod 644 /var/lib/tom-secrets-manager/tpm-tcti
+sealed=$(as other "printf '%s\n' $password | tsm --password-stdin start --unlock" 2>&1)
+echo "$sealed" | grep -q '^unlocked' && ok "other's service starts with the TPM" \
+  || { echo "$sealed"; bad "other's service starts with the TPM"; }
+twords=$(echo "$sealed" | sed -n 's/^identity //p' | head -1)
+otherkey=/var/lib/tom-secrets-manager/identity/$(uid other).json
+expect "its key file holds the secret sealed to the TPM" grep -q '"store":"tpm"' "$otherkey"
+expect "and no plain secret" sh -c "! grep -q secretKey $otherkey"
+tstatus=$(as other "printf '%s\n' $password | tsm --password-stdin status --json" 2>&1)
+echo "$tstatus" | grep -q '"kept": "tpm"' && echo "$tstatus" | grep -q '"protection": "tpm"' \
+  && ok "status: kept tpm, protection tpm" || { echo "$tstatus"; bad "status: kept tpm, protection tpm"; }
+expect "no scratch folder of the tools is left" \
+  sh -c "! ls -a /var/lib/tom-secrets-manager/identity | grep -q '^.tpm-'"
+as other "printf '%s\n' $password | tsm --password-stdin stop" >/dev/null
+again=$(as other "tsm start" 2>&1)
+test "$(echo "$again" | sed -n 's/^identity //p' | head -1)" = "$twords" \
+  && ok "the same identity after a restart through the TPM" \
+  || { echo "$again"; tail -5 /home/other/.local/share/tom-secrets-manager/service.log 2>/dev/null; bad "the same identity after a restart through the TPM"; }
+as other "printf '%s\n' $password | tsm --password-stdin stop" >/dev/null
+cp "$otherkey" /tmp/other-key-copy.json
+tpm_stop
+tpm_start /tmp/tpm-b
+refuse "another TPM (another machine) does not open the key" as other "tsm start"
+expect "the key file is kept, never replaced" cmp -s "$otherkey" /tmp/other-key-copy.json
+as other "tsm stop" >/dev/null 2>&1
+tpm_stop
+rm -f /var/lib/tom-secrets-manager/tpm-tcti
+refuse "without the TPM the sealed key does not open (no plain fallback)" as other "tsm start"
+expect "and is still sealed" cmp -s "$otherkey" /tmp/other-key-copy.json
+tpm_start /tmp/tpm-a
+printf 'swtpm:host=127.0.0.1,port=2321\n' > /var/lib/tom-secrets-manager/tpm-tcti
+back=$(as other "tsm start" 2>&1)
+expect "its own TPM opens it again" \
+  test "$(echo "$back" | sed -n 's/^identity //p' | head -1)" = "$twords"
+as other "printf '%s\n' $password | tsm --password-stdin stop" >/dev/null
+tpm_stop
+rm -f /var/lib/tom-secrets-manager/tpm-tcti
+
 echo "== uninstall"
 "$release/tsm" uninstall --system >/dev/null 2>&1 || bad "uninstall"
 expect "the programs are gone" test ! -e /opt/tom-secrets-manager
@@ -175,6 +226,7 @@ expect "the record is gone" test ! -e /etc/tom-secrets-manager/system.json
 expect "the identity keys stay" test -f "$keyfile"
 "$release/tsm" uninstall --system --purge >/dev/null 2>&1 || bad "purge"
 expect "--purge removes the keys" test ! -e /var/lib/tom-secrets-manager
+expect "the TPM rule is gone" test ! -e /etc/udev/rules.d/70-tom-secrets-manager-tpm.rules
 refuse "--purge removes the group" getent group tsm-identity
 
 echo "== one user: the service installed on its own (tsm install)"

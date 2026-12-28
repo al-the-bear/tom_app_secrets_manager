@@ -86,7 +86,7 @@ service=/src/manager/tom_secrets_service
   -o /build/tsm >/dev/null && cp /build/tsm/bundle/bin/tsm /build/bundle/bin/tsm \
   && cp /build/tsm/bundle/lib/libdartaottsm.so /build/bundle/lib/) || { bad "build tsm"; finish; }
 chmod -R a+rX /build
-/build/bundle/bin/tsm install --system >/dev/null 2>&1 || { bad "tsm install --system"; finish; }
+/build/bundle/bin/tsm install --system --accept-admin-risk >/dev/null 2>&1 || { bad "tsm install --system"; finish; }
 
 echo "== a demo user"
 useradd -m -s /bin/bash demo

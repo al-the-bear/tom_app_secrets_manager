@@ -128,7 +128,7 @@ guest_setup() { # the tools, the service and tsm built, a demo user
     && cp /build/tsm/bundle/lib/libdartaottsm.so /build/bundle/lib/) || { fail_line "build tsm"; return; }
   chmod -R a+rX /build
   echo "== step 1: tsm install --system, lingering"
-  expect "tsm install --system" /build/bundle/bin/tsm install --system
+  expect "tsm install --system" /build/bundle/bin/tsm install --system --accept-admin-risk
   useradd -m -s /bin/bash demo
   (cd "$service" && dart run tool/demo_installation.dart \
     /home/demo/.local/share/tom-secrets-manager /home/demo/vaults >/dev/null) \

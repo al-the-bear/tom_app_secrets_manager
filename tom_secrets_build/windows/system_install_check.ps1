@@ -192,7 +192,7 @@ try {
   $plan = & "$tools\tsm.exe" install --system --user $user --plan
   Check 'the plan lists the service and its account' (
     ($plan -join "`n") -match [regex]::Escape("sc.exe create $service"))
-  $out = & "$tools\tsm.exe" install --system --user $user 2>&1
+  $out = & "$tools\tsm.exe" install --system --user $user --accept-admin-risk 2>&1
   $installed = $true
   Check 'tsm install --system' ($LASTEXITCODE -eq 0) ($out -join ' ')
   $qc = (sc.exe qc $service) -join "`n"
