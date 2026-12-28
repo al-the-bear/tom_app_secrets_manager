@@ -1134,18 +1134,18 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: "8643f552ad7907314a9618aecffc39722ac991b70265d9ac10c06cee90d48544"
+      sha256: "123af2427dde4ec81f627a262e47bc3c0b2a1e84ae51bc0367093137b7924d01"
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.9"
+    version: "0.4.12"
   tom_secrets_core:
     dependency: transitive
     description:
       name: tom_secrets_core
-      sha256: "0c2283d653c98cb4548921ac95ffdcd2ce9879ad183abf4fd56838a8e081ef76"
+      sha256: f0008756224752246ce79125fe0050afd0b16e1065c022c45930b558908b33a8
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.20"
+    version: "0.6.22"
   tom_secrets_desktop:
     dependency: "direct main"
     description:
