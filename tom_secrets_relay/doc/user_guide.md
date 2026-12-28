@@ -1568,6 +1568,16 @@ A setup is five choices. Whatever you choose, devices pin the server's
 identity key and are admitted by an invitation's link and code, and no
 one but the client's own devices can read a vault.
 
+Root on the tsm server's host reads ciphertext, the storage tokens and
+the tenant keys it keeps, never a vault's contents. The machines that use
+the secrets are another matter: root or an administrator of a server that
+runs the secrets service reads every vault that server serves, and a
+rebuilt service run by its ordinary users gets nothing only where its
+identity key is behind the system install or the macOS keychain item.
+Choose those machines with
+[A rebuilt or modified service](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#a-rebuilt-or-modified-service)
+in mind.
+
 1. **Where the server runs:**
    - S1: an internet-facing host you run (a VM, a machine like bigbeast);
    - S2: your account in a public cloud;

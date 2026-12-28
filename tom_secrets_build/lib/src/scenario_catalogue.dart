@@ -63,6 +63,15 @@ const List<String> secretsScenarioUpdatingParts = [
   'tradeoff',
 ];
 
+/// The parts of a scenario's risk (`risk`, security.md "A rebuilt or
+/// modified service") the setup assistant shows as text.
+const List<String> secretsScenarioRiskParts = ['rebuiltAsUser', 'root'];
+
+/// Identity-key protection levels only the user's account protects: a
+/// production server refuses them (protocol.md 6.11), so no scenario names
+/// them.
+const Set<String> _userAccountLevels = {'user', 'file'};
+
 /// The problems of `operations.md` ([markdown]) against [catalogue]: under
 /// its `## Updating`, every scenario has a `### <its name>` section holding
 /// each part of its `updating` as the catalogue words it (whitespace and
@@ -360,6 +369,28 @@ List<String> secretsScenarioRuleProblems(
         final text = procedure[part];
         if (text is! String || text.trim().isEmpty) {
           problems.add('scenario $id: updating.$part is empty');
+        }
+      }
+    }
+    // What a rebuilt service gets (security.md): complete, and never an
+    // identity key only the user's account protects.
+    final risk = s['risk'];
+    if (risk is! Map) {
+      problems.add('scenario $id: no risk');
+    } else {
+      for (final part in secretsScenarioRiskParts) {
+        final text = risk[part];
+        if (text is! String || text.trim().isEmpty) {
+          problems.add('scenario $id: risk.$part is empty');
+        }
+      }
+      for (final level in (risk['protection'] as List? ?? const [])) {
+        if (_userAccountLevels.contains('$level')) {
+          problems.add(
+            'scenario $id: risk.protection names $level, an identity key '
+            'only the user\'s account protects (a production server refuses '
+            'it)',
+          );
         }
       }
     }

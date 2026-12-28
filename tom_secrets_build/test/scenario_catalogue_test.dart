@@ -64,6 +64,10 @@ Map<String, Object?> _scenario(String id, String answer) => {
   'updating': {
     for (final part in secretsScenarioUpdatingParts) part: '$id $part text',
   },
+  'risk': {
+    'protection': ['system'],
+    for (final part in secretsScenarioRiskParts) part: '$id $part text',
+  },
   'recommendations': ['r'],
   'steps': [
     {'title': 't', 'text': 's'},
@@ -132,6 +136,25 @@ void main() {
         containsAll([
           'scenario one: no update procedure (updating)',
           'scenario two: updating.tradeoff is empty',
+        ]),
+      );
+    });
+
+    test('a missing or empty risk, and a level only the user\'s account '
+        'protects, are named', () {
+      final c = _catalogue();
+      final scenarios = (c['scenarios']! as List).cast<Map<String, Object?>>();
+      scenarios[0].remove('risk');
+      final risk = scenarios[1]['risk']! as Map;
+      risk['root'] = ' ';
+      risk['protection'] = ['system', 'file'];
+      expect(
+        secretsScenarioRuleProblems(c),
+        containsAll([
+          'scenario one: no risk',
+          'scenario two: risk.root is empty',
+          'scenario two: risk.protection names file, an identity key only the '
+              'user\'s account protects (a production server refuses it)',
         ]),
       );
     });
