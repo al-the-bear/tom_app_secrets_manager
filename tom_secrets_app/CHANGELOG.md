@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.103
+
+- **[D]** Entries of type "Environment profile" (`env-profile`, run by
+  `tsm env`) are shown with their own label, colour and icon, and a
+  `tsm-env` grant on Clients › Grants as the run it is.
+
 ## 0.1.102
 
 - **[D]** A server on a confidential VM (AMD SEV-SNP, Intel TDX): its

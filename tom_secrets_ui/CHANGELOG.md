@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- The entry type "Environment profile" (`env-profile`) has its label,
+  colour and icon; Clients › Grants groups a `tsm-env` grant as the run it
+  is, its arguments naming the profile.
 - The admin-breach warning of a server at `confidential` (a confidential
   VM) is the reduced one, and its line names the released slot key.
 - The admin-breach warning of a server at `measured` (a Nitro enclave) is

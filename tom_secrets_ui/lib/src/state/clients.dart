@@ -182,6 +182,11 @@ final class TomSecretsGrant {
       ),
       'tsm-get' => _tsmGetGroup(rest),
       'tsm-run' => _tsmRunGroup(rest),
+      // `tsm-env <digest> <tsm> => …`: grouped as the run it is; its
+      // arguments name the profile and its dimensions.
+      'tsm-env' when rest.contains(' ') => _tsmRunGroup(
+        rest.substring(rest.indexOf(' ') + 1),
+      ),
       _ => _subjectGroup,
     };
   }

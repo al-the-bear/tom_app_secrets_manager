@@ -1268,6 +1268,9 @@ String tomSecretsTypeNameId(TomSecretsEntryType type) => switch (type) {
     'common.entryTypes.memberKeyText',
   ),
   TomSecretsEntryType.member => tomSecretsId('common.entryTypes.memberText'),
+  TomSecretsEntryType.envProfile => tomSecretsId(
+    'common.entryTypes.envProfileText',
+  ),
   TomSecretsEntryType.login => tomSecretsId('common.entryTypes.loginText'),
 };
 
