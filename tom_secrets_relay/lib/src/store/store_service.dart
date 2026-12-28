@@ -381,6 +381,20 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
           '*.migrated',
         );
       }
+      // The owner proposals (K3): an older server's file taken in once, so
+      // every instance finds them.
+      final migratedProposals = await TomSecretsOwnerProposals(database)
+          .migrateFile(
+            File(p.join(directory, tomSecretsOwnerProposalsFile)),
+            (clock ?? DateTime.now)().toUtc(),
+          );
+      if (migratedProposals > 0) {
+        (warn ?? (_) {})(
+          'store: $tomSecretsOwnerProposalsFile taken into the database '
+          '($migratedProposals proposals); kept as '
+          '$tomSecretsOwnerProposalsFile.migrated',
+        );
+      }
     } on Object {
       await database.close();
       keys.dispose();
@@ -442,9 +456,7 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
       clock ?? DateTime.now,
       publicUrl,
       objectStore,
-      TomSecretsOwnerProposals(
-        File(p.join(directory, tomSecretsOwnerProposalsFile)),
-      ),
+      TomSecretsOwnerProposals(database),
       audit,
     );
   }
@@ -2583,13 +2595,26 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
         details: {'op': op},
       );
     }
-    final proposal = await proposals.add(
-      body: body,
-      nonce: nonce,
-      time: time,
-      signatures: signed,
-      now: _now,
-    );
+    // At most tomSecretsMaxOwnerProposals wait at once, counted under the
+    // proposals' lock so two instances do not both take the last place.
+    final proposal = await tenancy.database.lockedOwnerProposals(() async {
+      if ((await proposals.open(_now)).length >= tomSecretsMaxOwnerProposals) {
+        throw const TomSecretsStoreError(
+          429,
+          'rate_limited',
+          '$tomSecretsMaxOwnerProposals owner proposals wait already: sign '
+              'one, or let one expire',
+          reason: 'proposals',
+        );
+      }
+      return proposals.add(
+        body: body,
+        nonce: nonce,
+        time: time,
+        signatures: signed,
+        now: _now,
+      );
+    });
     tomLog.info(
       'store: owner request $op proposed (${proposal.id}), '
       '${signed.length} of ${keys.ownerSet.threshold} signatures',
@@ -2711,42 +2736,58 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
   }
 
   /// Adds the verified [fresh] signatures to the proposal [id]; the one
-  /// that reaches the threshold applies it.
+  /// that reaches the threshold applies it. The proposal is read, extended
+  /// and written (or deleted when complete) under the proposals' lock across
+  /// every instance, so no signature is lost to a cosignature at another
+  /// instance; only the instance that deleted it applies the request, after
+  /// the lock, so it is applied once.
   Future<Map<String, Object?>> _cosign(
     String id,
     Map<String, String> fresh,
   ) async {
-    final proposal = await proposals.find(id, _now);
-    if (proposal == null) {
-      throw const TomSecretsStoreError(
-        404,
-        'not_found',
-        'no such proposal, or it expired',
-        reason: 'proposal',
-      );
-    }
-    final signatures = {...proposal.signatures, ...fresh};
-    final request = proposal.request;
-    if (signatures.length >= keys.ownerSet.threshold) {
-      await proposals.remove(proposal.id);
-      tomLog.info(
-        'store: owner request ${request['op']} (${proposal.id}) applied with '
-        '${signatures.length} signatures',
-      );
-      return _ownerApplyAudited(request, signatures.keys);
-    }
-    final updated = TomSecretsOwnerProposal(
-      id: proposal.id,
-      body: proposal.body,
-      nonce: proposal.nonce,
-      time: proposal.time,
-      signatures: signatures,
-      proposedBy: proposal.proposedBy,
-      created: proposal.created,
-      expires: proposal.expires,
+    final (:proposal, :complete) = await tenancy.database.lockedOwnerProposals(
+      () async {
+        final found = await proposals.find(id, _now);
+        if (found == null) {
+          throw const TomSecretsStoreError(
+            404,
+            'not_found',
+            'no such proposal, or it expired',
+            reason: 'proposal',
+          );
+        }
+        final signed = TomSecretsOwnerProposal(
+          id: found.id,
+          body: found.body,
+          nonce: found.nonce,
+          time: found.time,
+          signatures: {...found.signatures, ...fresh},
+          proposedBy: found.proposedBy,
+          created: found.created,
+          expires: found.expires,
+        );
+        if (signed.signatures.length >= keys.ownerSet.threshold) {
+          if (!await proposals.remove(signed.id)) {
+            throw const TomSecretsStoreError(
+              404,
+              'not_found',
+              'no such proposal, or it expired',
+              reason: 'proposal',
+            );
+          }
+          return (proposal: signed, complete: true);
+        }
+        await proposals.update(signed);
+        return (proposal: signed, complete: false);
+      },
     );
-    await proposals.update(updated);
-    return _proposalInfo(updated, op: 'owner.proposal');
+    if (!complete) return _proposalInfo(proposal, op: 'owner.proposal');
+    final request = proposal.request;
+    tomLog.info(
+      'store: owner request ${request['op']} (${proposal.id}) applied with '
+      '${proposal.signatures.length} signatures',
+    );
+    return _ownerApplyAudited(request, proposal.signatures.keys);
   }
 
   Map<String, Object?> _proposalInfo(

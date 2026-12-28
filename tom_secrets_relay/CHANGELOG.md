@@ -30,6 +30,21 @@
   (members as cattle), say `TSM_STATE_EPHEMERAL=1` for the node image's
   `tsm doctor --state`.
 
+## 0.28.0
+
+- **[D]** The owner proposals waiting for more owner-key signatures (K3,
+  protocol.md 6.26) are kept in the store's database (`tsm_owner_proposal`,
+  migration `[2]-create_owner_proposal_table.sql` with its PostgreSQL and
+  SQLite forms), so every instance of a server lists and cosigns them. A
+  cosignature reads, extends and writes a proposal (or deletes the one it
+  completes) under a session lock every instance takes
+  (`TomSecretsStoreDatabase.lockedOwnerProposals`), and only the instance
+  that deleted it applies the request, once. An older server's
+  `owner-proposals.json` is taken in at the first start and kept as
+  `owner-proposals.json.migrated`.
+- At most 64 owner proposals wait at once (protocol.md 11); one more is
+  refused `rate_limited`, reason `proposals`.
+
 ## 0.27.0
 
 - **[D]** A confidential VM's slot key released by the tsm server

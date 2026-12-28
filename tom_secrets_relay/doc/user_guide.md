@@ -810,10 +810,13 @@ of that tenant (`tsm_realm`, `tsm_device_list`, `tsm_invitation`). A
 request never names its tenant: it is the client of the device that
 authenticated, or of the client admin or owner that signed. The same
 database holds the used nonces of challenges and signed requests
-(`tsm_nonce`), a change counter (`tsm_store_state`) and the secret store
+(`tsm_nonce`), a change counter (`tsm_store_state`), the secret store
 (`tsm_secret`: the `github` realms' tokens, the open invitations' SPAKE2
 password values and the object storage's access keys, sealed with
-AES-256-GCM under a key derived from the identity key).
+AES-256-GCM under a key derived from the identity key) and the owner
+requests waiting for more owner-key signatures (`tsm_owner_proposal`, K3:
+the request, its signatures, when it was proposed and when it is dropped;
+[Who holds the owner key](#who-holds-the-owner-key)), at most 64 at once.
 
 By default it is a SQLite file, `store.sqlite` in the storage directory:
 nothing to set up, for one instance. For several instances name a MariaDB
@@ -835,8 +838,10 @@ The server migrates the database at every start (the tree it writes into
 its tables along. A server that finds `tenancy.json` and `secrets.json`
 of an older version takes them in at its first start and renames them
 `*.migrated` (`store: tenancy.json and secrets.json taken into the
-database ...` in its log). `tom_secrets_relay health` reads the counts of
-clients and realms from the database.
+database ...` in its log), and so the waiting owner proposals of
+`owner-proposals.json` (`store: owner-proposals.json taken into the
+database ...`; an expired one is left out). `tom_secrets_relay health`
+reads the counts of clients and realms from the database.
 
 ### The audit trail
 
@@ -1418,7 +1423,12 @@ files, or the same keys wrapped by one KMS). Then:
   device's write);
 - a change that finds the tenancy changed by another instance since the
   request read it is answered `unavailable` with reason `retry`, and the
-  device sends it again.
+  device sends it again;
+- an owner proposal (K3) made at one instance is listed and cosigned at
+  any other: a cosignature reads, extends and writes the proposal under a
+  lock every instance takes (`tsm-owner-proposals`), and only the instance
+  that deletes the completed proposal applies it, so two cosignatures at
+  two instances neither lose a signature nor apply the request twice.
 
 Serve `object` and `github` realms this way; a `local` or `path` realm
 lives in one instance's directory and belongs to one instance. The head
@@ -1426,9 +1436,7 @@ log (above) is still kept per instance: two instances serving the devices
 of one realm keep two logs, which the devices take for a forked server and
 stop writing (`split_view`). Until the log moves into the shared database,
 let one instance serve each realm. Each instance keeps its own hash chain
-in the audit trail, which `audit list` reads across all of them. The
-owner proposals waiting for signatures (K3) are kept by the instance that
-took them: send the owner's requests to one instance.
+in the audit trail, which `audit list` reads across all of them.
 
 What the cloud provider sees is in the security model's
 [Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).

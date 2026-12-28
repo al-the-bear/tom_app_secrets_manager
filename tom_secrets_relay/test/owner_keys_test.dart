@@ -6,8 +6,10 @@
 /// stays a proposal and is not applied, a read needs one; the second
 /// signature applies it; one key counts once and a key outside the set
 /// counts not at all; an expired proposal is dropped; changing the owner
-/// set needs the old threshold and drops the waiting proposals; the kept
-/// set wins over a changed configuration; the owner command line proposes,
+/// set needs the old threshold and drops the waiting proposals; the
+/// proposals live in the store's database (kept across a restart, an older
+/// server's file taken in once); the kept set wins over a changed
+/// configuration; the owner command line proposes,
 /// shows and signs. Demo keys only.
 library;
 
@@ -119,9 +121,8 @@ void main() {
           .toList();
 
   Future<List<Map>> proposals(TomSecretsCompositeKey key) async =>
-      ((await post(
-                await sign(key, {'op': 'owner.proposals'}),
-              )).json['proposals']!
+      ((await post(await sign(key, {'op': 'owner.proposals'})))
+                  .json['proposals']!
               as List)
           .cast<Map>();
 
@@ -152,9 +153,9 @@ void main() {
 
   test('the identity names the owner set; the server makes no owner key of '
       'its own', () async {
-    final id =
-        RelayHarness.json((await relay.send('GET', '/v1/identity')).body)
-            as Map;
+    final id = RelayHarness.json(
+      (await relay.send('GET', '/v1/identity')).body,
+    ) as Map;
     final owners = id['owners'] as Map;
     expect(owners['threshold'], 2);
     expect((owners['keys'] as List).map((k) => (k as Map)['label']), [
@@ -162,9 +163,8 @@ void main() {
       'client',
     ]);
     expect(
-      File(
-        p.join(relay.storage.path, 'store', 'keys', tomSecretsOwnerKeyFile),
-      ).existsSync(),
+      File(p.join(relay.storage.path, 'store', 'keys', tomSecretsOwnerKeyFile))
+          .existsSync(),
       isFalse,
     );
   });
@@ -295,6 +295,91 @@ void main() {
     )!;
     expect(kept.threshold, 1);
     expect(kept.keys.map((k) => k.label), ['operator', 'client', 'auditor']);
+  });
+
+  test('the waiting proposals live in the store\'s database: kept across a '
+      'restart; an older server\'s owner-proposals.json is taken in once, '
+      'kept as .migrated, and cosigned like any other', () async {
+    final kept = await post(await sign(operator, create('kept')));
+    await relay.stop(keepStorage: true);
+    // A proposal as a server before the database kept it in its file.
+    final envelope = await sign(operator, create('legacy'));
+    final storeDir = p.join(relay.storage.path, 'store');
+    final file = File(p.join(storeDir, tomSecretsOwnerProposalsFile));
+    file.writeAsStringSync(
+      jsonEncode({
+        'version': 1,
+        'proposals': [
+          {
+            'id': 'legacyproposal22',
+            'body': envelope['body'],
+            'nonce': envelope['nonce'],
+            'time': envelope['time'],
+            'signatures': {operator.fingerprint: envelope['signature']},
+            'proposedBy': operator.fingerprint,
+            'created': now.toIso8601String(),
+            'expires': now.add(const Duration(days: 7)).toIso8601String(),
+          },
+          {
+            'id': 'expiredproposal2',
+            'body': envelope['body'],
+            'nonce': envelope['nonce'],
+            'time': envelope['time'],
+            'signatures': {operator.fingerprint: envelope['signature']},
+            'proposedBy': operator.fingerprint,
+            'created': now.subtract(const Duration(days: 8)).toIso8601String(),
+            'expires': now.subtract(const Duration(days: 1)).toIso8601String(),
+          },
+        ],
+      }),
+    );
+    relay = await start(storage: relay.storage);
+    expect(file.existsSync(), isFalse);
+    expect(File('${file.path}.migrated').existsSync(), isTrue);
+    final waiting = await proposals(client);
+    expect(waiting.map((w) => w['id']), [kept.json['id'], 'legacyproposal22']);
+    final legacy = waiting.last.cast<String, Object?>();
+    expect((legacy['request']! as Map)['client'], 'legacy');
+    final applied = await post(
+      await TomSecretsStoreService.cosignOwnerProposal(client, server, legacy),
+    );
+    expect(applied.json['op'], 'owner.clientInfo', reason: '${applied.json}');
+    expect(await clients(operator), ['legacy']);
+    // Started again: nothing is taken in twice.
+    await relay.stop(keepStorage: true);
+    relay = await start(storage: relay.storage);
+    expect((await proposals(client)).map((w) => w['id']), [kept.json['id']]);
+  });
+
+  test('at most 64 proposals wait at once; one more is refused '
+      '(rate_limited, reason proposals)', () async {
+    await relay.stop(keepStorage: true);
+    final envelope = await sign(operator, create('many'));
+    File(p.join(relay.storage.path, 'store', tomSecretsOwnerProposalsFile))
+        .writeAsStringSync(
+          jsonEncode({
+            'version': 1,
+            'proposals': [
+              for (var i = 0; i < tomSecretsMaxOwnerProposals; i++)
+                {
+                  'id': 'p${i.toString().padLeft(15, 'a')}',
+                  'body': envelope['body'],
+                  'nonce': envelope['nonce'],
+                  'time': envelope['time'],
+                  'signatures': {operator.fingerprint: envelope['signature']},
+                  'proposedBy': operator.fingerprint,
+                  'created': now.toIso8601String(),
+                  'expires': now.add(const Duration(days: 7)).toIso8601String(),
+                },
+            ],
+          }),
+        );
+    relay = await start(storage: relay.storage);
+    expect(await proposals(client), hasLength(tomSecretsMaxOwnerProposals));
+    final refused = await post(await sign(operator, create('one-more')));
+    expect(refused.status, 429, reason: '${refused.json}');
+    expect((refused.json['details']! as Map)['reason'], 'proposals');
+    expect(await proposals(client), hasLength(tomSecretsMaxOwnerProposals));
   });
 
   test('the kept owner set wins over a changed configuration', () async {

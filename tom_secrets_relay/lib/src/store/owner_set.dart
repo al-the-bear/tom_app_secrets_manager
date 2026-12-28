@@ -10,8 +10,8 @@
 ///   threshold. A server with one owner key is a set of one, threshold 1.
 /// - A request that reads needs one owner signature; one that changes
 ///   anything needs `threshold` signatures of different keys. With fewer it
-///   is kept as a proposal (`owner-proposals.json` in the store directory)
-///   for 7 days, until `owner.cosign` adds the signatures still needed; the
+///   is kept as a proposal (in the store's database, `tsm_owner_proposal`,
+///   where every instance finds it) for 7 days, until `owner.cosign` adds the signatures still needed; the
 ///   last one applies it.
 library;
 
@@ -25,15 +25,20 @@ import 'package:tom_core_pqc/tom_core_pqc.dart' show tomPqcIdentityKeyLength;
 
 import '../config.dart' show TomSecretsRelayConfigException;
 import 'server_keys.dart';
+import 'store_database.dart';
 
 /// The file of the owner set in the keys directory.
 const String tomSecretsOwnerSetFile = 'owner-set.json';
 
-/// The file of the waiting owner requests in the store directory.
+/// The file a server before the database kept the waiting owner requests
+/// in (the store directory); taken into the database at the start.
 const String tomSecretsOwnerProposalsFile = 'owner-proposals.json';
 
 /// The most owner keys a set holds.
 const int tomSecretsMaxOwnerKeys = 8;
+
+/// The most owner proposals waiting at once on a server (protocol.md 11).
+const int tomSecretsMaxOwnerProposals = 64;
 
 /// How long a proposal waits for its signatures.
 const Duration tomSecretsProposalLifetime = Duration(days: 7);
@@ -271,46 +276,28 @@ final class TomSecretsOwnerProposal {
   };
 }
 
-/// The waiting owner requests, kept in one file of the store directory.
+/// The waiting owner requests, kept in the store's database
+/// (`tsm_owner_proposal`, protocol.md 6.24, 6.26), so every instance of the
+/// server finds and cosigns them.
 final class TomSecretsOwnerProposals {
-  /// The proposals of [file].
-  TomSecretsOwnerProposals(this.file) {
-    if (file.existsSync()) {
-      final json = jsonDecode(file.readAsStringSync());
-      if (json is Map && json['proposals'] is List) {
-        for (final e in json['proposals'] as List) {
-          final proposal = TomSecretsOwnerProposal.fromJson(
-            (e as Map).cast<String, Object?>(),
-          );
-          _byId[proposal.id] = proposal;
-        }
-      }
-    }
-  }
+  /// The proposals of [database].
+  TomSecretsOwnerProposals(this.database);
 
-  /// The file.
-  final File file;
-
-  final Map<String, TomSecretsOwnerProposal> _byId = {};
+  /// The store's database.
+  final TomSecretsStoreDatabase database;
 
   /// The proposals not expired at [now], oldest first; the expired ones
   /// are dropped.
-  Future<List<TomSecretsOwnerProposal>> open(DateTime now) async {
-    final expired = [
-      for (final p in _byId.values)
-        if (!p.expires.isAfter(now)) p.id,
-    ];
-    if (expired.isNotEmpty) {
-      expired.forEach(_byId.remove);
-      await _save();
-    }
-    return _byId.values.toList()
-      ..sort((a, b) => a.created.compareTo(b.created));
-  }
+  Future<List<TomSecretsOwnerProposal>> open(DateTime now) async => [
+    for (final j in await database.ownerProposals(now))
+      TomSecretsOwnerProposal.fromJson(j),
+  ]..sort((a, b) => a.created.compareTo(b.created));
 
   /// The proposal [id] when it is there and not expired at [now].
-  Future<TomSecretsOwnerProposal?> find(String id, DateTime now) async =>
-      (await open(now)).where((p) => p.id == id).firstOrNull;
+  Future<TomSecretsOwnerProposal?> find(String id, DateTime now) async {
+    final json = await database.ownerProposal(id, now);
+    return json == null ? null : TomSecretsOwnerProposal.fromJson(json);
+  }
 
   /// Keeps a new proposal of [body] signed by [signatures].
   Future<TomSecretsOwnerProposal> add({
@@ -335,43 +322,44 @@ final class TomSecretsOwnerProposals {
       created: now,
       expires: now.add(tomSecretsProposalLifetime),
     );
-    _byId[id] = proposal;
-    await _save();
+    await database.putOwnerProposal(proposal.toJson(), onlyNew: true);
     return proposal;
   }
 
   /// Saves the signatures [proposal] holds now.
-  Future<void> update(TomSecretsOwnerProposal proposal) async {
-    _byId[proposal.id] = proposal;
-    await _save();
-  }
+  Future<void> update(TomSecretsOwnerProposal proposal) =>
+      database.putOwnerProposal(proposal.toJson());
 
-  /// Drops [id].
-  Future<void> remove(String id) async {
-    if (_byId.remove(id) != null) await _save();
-  }
+  /// Drops [id]; whether it was there (of two instances dropping it, only
+  /// one is told so).
+  Future<bool> remove(String id) => database.deleteOwnerProposal(id);
 
   /// Drops every proposal (the owner set changed: their signatures were
   /// made under the old one).
-  Future<int> clear() async {
-    final n = _byId.length;
-    if (n > 0) {
-      _byId.clear();
-      await _save();
-    }
-    return n;
-  }
+  Future<int> clear() => database.clearOwnerProposals();
 
-  Future<void> _save() async {
-    final temp = File('${file.path}.tmp')
-      ..writeAsStringSync(
-        jsonEncode({
-          'version': 1,
-          'proposals': [for (final p in _byId.values) p.toJson()],
-        }),
-        flush: true,
-      );
-    await tomSecretsOwnerOnly(temp.path);
-    temp.renameSync(file.path);
+  /// Takes the proposals of the file a server before the database kept
+  /// them in (`owner-proposals.json` in the store directory) into the
+  /// database, and keeps the file as `owner-proposals.json.migrated`;
+  /// answers how many were taken. Nothing when the file is not there; a
+  /// proposal the database holds already (or one expired at [now]) is left
+  /// as it is.
+  Future<int> migrateFile(File file, DateTime now) async {
+    if (!file.existsSync()) return 0;
+    final json = jsonDecode(file.readAsStringSync());
+    var taken = 0;
+    if (json is Map && json['proposals'] is List) {
+      for (final e in json['proposals'] as List) {
+        final proposal = TomSecretsOwnerProposal.fromJson(
+          (e as Map).cast<String, Object?>(),
+        );
+        if (!proposal.expires.isAfter(now)) continue;
+        if (await database.putOwnerProposal(proposal.toJson(), onlyNew: true)) {
+          taken++;
+        }
+      }
+    }
+    file.renameSync('${file.path}.migrated');
+    return taken;
   }
 }

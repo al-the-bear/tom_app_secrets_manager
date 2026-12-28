@@ -1027,6 +1027,144 @@ void main() {
         },
         timeout: const Timeout(Duration(minutes: 8)),
       );
+
+      test(
+        'the owner proposals (K3) are the database\'s: a proposal made at '
+        'one instance is listed and cosigned at the other, and the same '
+        'cosignature at both instances at once applies it once',
+        skip: testsOnPostgres
+            ? null
+            : 'TSM_POSTGRES_HOST is not set (tom_secrets_build/ci.sh :object)',
+        () async {
+          final dir = await _storageWithKeys(_accessKey, _secretKey);
+          final keys = await Directory.systemTemp.createTemp('tsm_obj_owners');
+          final operator = await TomSecretsServerKeys.makeKeyFile(
+            p.join(keys.path, 'operator.json'),
+          );
+          final cosigner = await TomSecretsServerKeys.makeKeyFile(
+            p.join(keys.path, 'client.json'),
+          );
+          // The kept owner set wins over the configuration, and
+          // _storageWithKeys made the store's keys (a set of one) already:
+          // the two-key set is written where both processes read it.
+          await TomSecretsOwnerSet([
+            TomSecretsOwnerKey('operator', operator.publicKey),
+            TomSecretsOwnerKey('client', cosigner.publicKey),
+          ], 2).save(p.join(dir.path, 'store', 'keys'));
+          Future<RelayProcess> process() => RelayProcess.start(dir, {
+            'logLevel': 'ERRORS',
+            'relay': {
+              'mode': 'open',
+              'dos': {
+                'perSecond': 1000,
+                'perMinute': 100000,
+                'perDay': 1000000,
+              },
+            },
+            'store': {'enabled': true},
+            'storage': {
+              'object': {'endpoint': _endpoint, 'bucket': _versioned},
+            },
+            'database': _databaseOf(dir),
+          });
+          final one = await process();
+          final two = await process();
+          final client = _unique('acme');
+          try {
+            final server =
+                (RelayHarness.json(
+                          (await one.send('GET', '/v1/identity')).body,
+                        )!
+                        as Map)['fingerprint']!
+                    as String;
+            Future<({int status, Map<String, Object?> json})> post(
+              RelayEndpoint to,
+              Object body,
+            ) async {
+              final r = await to.send(
+                'POST',
+                '/v1/owner',
+                body: utf8.encode(jsonEncode(body)),
+              );
+              return (
+                status: r.status,
+                json: (RelayHarness.json(r.body)! as Map)
+                    .cast<String, Object?>(),
+              );
+            }
+
+            Future<List<Map>> waiting(RelayEndpoint at) async =>
+                ((await post(
+                          at,
+                          await TomSecretsStoreService.signOwnerRequest(
+                            cosigner,
+                            server,
+                            {'op': 'owner.proposals'},
+                          ),
+                        )).json['proposals']!
+                        as List)
+                    .cast<Map>();
+
+            final proposed = await post(
+              one,
+              await TomSecretsStoreService.signOwnerRequest(operator, server, {
+                'op': 'owner.client.create',
+                'client': client,
+                'name': 'Demo $client',
+                'policy': {
+                  'maxRealms': 1,
+                  'storageKinds': ['object'],
+                },
+              }),
+            );
+            expect(proposed.json['op'], 'owner.proposal', reason: '$proposed');
+            final atTwo = (await waiting(two))
+                .where((w) => w['id'] == proposed.json['id'])
+                .single
+                .cast<String, Object?>();
+            final cosign = await TomSecretsStoreService.cosignOwnerProposal(
+              cosigner,
+              server,
+              atTwo,
+            );
+            final both = await Future.wait([
+              post(one, cosign),
+              post(two, cosign),
+            ]);
+            final applied = [
+              for (final r in both)
+                if (r.json['op'] == 'owner.clientInfo') r,
+            ];
+            expect(applied, hasLength(1), reason: '$both');
+            final other = both.firstWhere(
+              (r) => r.json['op'] != 'owner.clientInfo',
+            );
+            expect(other.status, 404, reason: '$other');
+            expect((other.json['details']! as Map)['reason'], 'proposal');
+            expect(
+              (await waiting(one)).where((w) => w['id'] == proposed.json['id']),
+              isEmpty,
+            );
+            final clients = await post(
+              two,
+              await TomSecretsStoreService.signOwnerRequest(operator, server, {
+                'op': 'owner.clients',
+              }),
+            );
+            expect([
+              for (final c in clients.json['clients']! as List)
+                if ((c as Map)['client'] == client) c,
+            ], hasLength(1));
+          } finally {
+            await two.stop(keepStorage: true);
+            await one.stop();
+            operator.dispose();
+            cosigner.dispose();
+            await keys.delete(recursive: true);
+          }
+        },
+        timeout: const Timeout(Duration(minutes: 8)),
+      );
     },
   );
 

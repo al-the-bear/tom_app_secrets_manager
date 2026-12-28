@@ -243,6 +243,14 @@ final class TomSecretsStoreDatabase {
   Future<T> locked<T>(Future<T> Function() body) =>
       datasource.withSessionLock('tsm-tenancy', body);
 
+  /// **[D]** Runs [body] holding the owner proposals' lock across every
+  /// instance (protocol.md 6.26): a cosignature reads, extends and writes a
+  /// proposal (or deletes the one it completes) alone. A lock of its own,
+  /// not the tenancy's: the request a cosignature completes is applied after
+  /// it, by a tenancy change that takes the tenancy's lock in its turn.
+  Future<T> lockedOwnerProposals<T>(Future<T> Function() body) =>
+      datasource.withSessionLock('tsm-owner-proposals', body);
+
   // --- reading -------------------------------------------------------------
 
   /// Everything the tenancy holds.
@@ -465,6 +473,112 @@ final class TomSecretsStoreDatabase {
     'DELETE FROM tsm_nonce WHERE expires < :now',
     {'now': now.toUtc()},
   );
+
+  // --- owner proposals (K3) ------------------------------------------------
+
+  /// The owner proposals not expired at [now] (protocol.md 6.26), as their
+  /// JSON (`TomSecretsOwnerProposal.toJson`); the expired ones are deleted.
+  Future<List<Map<String, Object?>>> ownerProposals(DateTime now) async {
+    await datasource.executeCommand(
+      'DELETE FROM tsm_owner_proposal WHERE expires <= :now',
+      {'now': now.toUtc()},
+    );
+    final r = await datasource.executeResult(
+      'SELECT id, body, signed_nonce, signed_time, signatures, proposed_by, '
+      'created, expires FROM tsm_owner_proposal',
+    );
+    return [for (final row in r.rows) _proposalOf(row)];
+  }
+
+  /// The owner proposal [id] when it is there and not expired at [now], as
+  /// its JSON, or null.
+  Future<Map<String, Object?>?> ownerProposal(String id, DateTime now) async {
+    final r = await datasource.executeResult(
+      'SELECT id, body, signed_nonce, signed_time, signatures, proposed_by, '
+      'created, expires FROM tsm_owner_proposal '
+      'WHERE id = :id AND expires > :now',
+      {'id': id, 'now': now.toUtc()},
+    );
+    return r.rows.isEmpty ? null : _proposalOf(r.rows.single);
+  }
+
+  /// Keeps the owner proposal [json] (`TomSecretsOwnerProposal.toJson`),
+  /// replacing the one of its id; with [onlyNew] a proposal of its id
+  /// already there is kept as it is. Answers whether a row was written.
+  Future<bool> putOwnerProposal(
+    Map<String, Object?> json, {
+    bool onlyNew = false,
+  }) async {
+    final values = {
+      'id': ':id',
+      'body': ':body',
+      'signed_nonce': ':nonce',
+      'signed_time': ':time',
+      'signatures': ':signatures',
+      'proposed_by': ':proposedBy',
+      'created': ':created',
+      'expires': ':expires',
+    };
+    final written = await datasource.executeCommand(
+      onlyNew
+          ? _sql.insertInto('tsm_owner_proposal', values, ignoreConflict: true)
+          : _sql.upsert(
+              'tsm_owner_proposal',
+              values,
+              conflictKey: const ['id'],
+              updateColumns: const ['signatures'],
+            ),
+      {
+        'id': json['id'],
+        'body': json['body'],
+        'nonce': json['nonce'],
+        'time': json['time'],
+        'signatures': jsonEncode(json['signatures']),
+        'proposedBy': json['proposedBy'],
+        'created': json['created'],
+        'expires': DateTime.parse(json['expires']! as String).toUtc(),
+      },
+    );
+    return written > BigInt.zero;
+  }
+
+  /// Deletes the owner proposal [id]; whether it was there (of two
+  /// instances deleting it, only one is told so).
+  Future<bool> deleteOwnerProposal(String id) async {
+    final deleted = await datasource.executeCommand(
+      'DELETE FROM tsm_owner_proposal WHERE id = :id',
+      {'id': id},
+    );
+    return deleted > BigInt.zero;
+  }
+
+  /// Deletes every owner proposal; how many there were.
+  Future<int> clearOwnerProposals() async {
+    final deleted = await datasource.executeCommand(
+      'DELETE FROM tsm_owner_proposal',
+      const {},
+    );
+    return deleted.toInt();
+  }
+
+  static Map<String, Object?> _proposalOf(TomSqlRow row) => {
+    'id': row.text('id'),
+    'body': row.text('body'),
+    'nonce': row.text('signed_nonce'),
+    'time': row.text('signed_time'),
+    'signatures': _json(row.text('signatures')),
+    'proposedBy': row.text('proposed_by'),
+    'created': row.text('created'),
+    'expires': _timestampText(row.text('expires')),
+  };
+
+  /// A timestamp column as ISO 8601 text in UTC: the drivers answer an
+  /// instant as `YYYY-MM-DD HH:MM:SS.ffffff` in UTC (`TomSqlRow`).
+  static String _timestampText(String? text) {
+    final s = (text ?? '').trim().replaceFirst(' ', 'T');
+    final hasZone = RegExp(r'(Z|[+-]\d\d(:?\d\d)?)$').hasMatch(s);
+    return DateTime.parse(hasZone ? s : '${s}Z').toUtc().toIso8601String();
+  }
 
   // --- sealed secrets ------------------------------------------------------
 
