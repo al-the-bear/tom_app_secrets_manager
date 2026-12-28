@@ -2470,10 +2470,18 @@ choose "Continue"; Cancel changes nothing. It comes at "Pair *name*" for a
 server, "Make it a server…", "Security profile…" on a server's line, and
 "Change…" when you give a server vaults it was not acknowledged for. The
 acknowledgement is kept in the server's device record. Each server's line
-reads "identity protection: *level*" (`system`, `tpm`, `signature`,
-`user`, `file`, or not reported yet), in red when its warning is not
-acknowledged or only its user's account protects its identity key
+reads "identity protection: *level*" (`measured`, `system`, `tpm`,
+`signature`, `user`, `file`, or not reported yet), in red when its warning
+is not acknowledged or only its user's account protects its identity key
 (`user`, `file`): a production server refuses to start that way.
+
+A server whose keys live in a Nitro enclave reports `measured` ("keys
+released only to the measured enclave image"). Its warning is the reduced
+one: root on that machine reads the values its grants give the programs
+there, as they receive them, while the vaults and their keys stay sealed
+in the enclave. It is acknowledged at the level `measured` ("I
+understand: root or an administrator of *name* reads the values its grants
+give") and asked again if the server's keys are ever protected less.
 
 **A server's control location.** A server's key file, waiting requests
 and audit go to a control location of their own, never the primary

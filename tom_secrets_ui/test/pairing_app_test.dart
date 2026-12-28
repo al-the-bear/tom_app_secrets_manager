@@ -1729,6 +1729,53 @@ void main() {
     expect(line().data, contains('only the user\'s account protects'));
   });
 
+  testWidgets('a server in a Nitro enclave: its line names the measured '
+      'release, the reduced warning names the values its grants give, '
+      'acknowledged at the level measured (protocol.md 6.11)', (tester) async {
+    service.pairedDevices.add(
+      TomSecretsDeviceRecord(
+        device: 'enc',
+        paired: DateTime.utc(2026, 12),
+        serverMode: true,
+        identityProtection: 'measured',
+      ),
+    );
+    service.serverVaults['enc'] = ['team'];
+    service.serverKeysVersions['enc'] = 1;
+    await pairingScreen(tester);
+    Text line() => tester.widget<Text>(
+      inner<Text>(find.byKey(const Key('tsm-paired-admin-risk-enc'))),
+    );
+    expect(line().data, contains('identity protection: measured'));
+    expect(
+      line().data,
+      contains('keys released only to the measured enclave image'),
+    );
+    expect(line().data, contains('admin risk not acknowledged'));
+    await tester.tap(find.byKey(const Key('tsm-paired-security-enc')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-security-profile-production')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-security-profile-go')));
+    await tester.pumpAndSettle();
+    await until(tester, find.byKey(const Key('tsm-admin-risk')));
+    expect(
+      find.textContaining('reads the values its grants give the programs'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('can read every secret'), findsNothing);
+    expect(find.byKey(const Key('tsm-admin-risk-strong')), findsNothing);
+    await tester.tap(find.byKey(const Key('tsm-admin-risk-accept')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-admin-risk-continue')));
+    await tester.pumpAndSettle();
+    await wait(tester, 3);
+    final ack = service.adminRisks.single['adminRisk']! as Map;
+    expect(ack['level'], 'measured');
+    expect(ack['vaults'], ['team']);
+    expect(line().data, isNot(contains('admin risk not acknowledged')));
+  });
+
   group('the device list follows the primary (tsm_next23)', () {
     void legiondary01() => service.pairedDevices.add(
       TomSecretsDeviceRecord(

@@ -4,7 +4,9 @@
 /// The admin-breach warning of a server setup (protocol.md 6.11): what
 /// anyone with root or administrator rights on the server reads, what stays
 /// safe, what limits the damage, stronger when the setup weakens it
-/// further; acknowledged with a checkbox, never by default. Shown by the
+/// further; for a measured key release (a Nitro enclave) the reduced
+/// warning, the values its grants give. Acknowledged with a checkbox, never
+/// by default. Shown by the
 /// Pairing screen at "This is a server", "Make it a server…", "Change…"
 /// (when vaults are added) and "Security profile…".
 library;
@@ -17,9 +19,9 @@ import 'actions.dart';
 import 'style.dart' show TomSecretsSpacing;
 
 /// Shows [warning] and answers its acknowledgement by [by] (the record's
-/// `adminRisk`), or null when the user cancels or no warning is due (a
-/// measured key release). [levelKnown] false: the server has not reported
-/// its protection level yet (the warning then assumes [warning]'s).
+/// `adminRisk`), or null when the user cancels. [levelKnown] false: the
+/// server has not reported its protection level yet (the warning then
+/// assumes [warning]'s).
 Future<Map<String, Object?>?> tomSecretsAcknowledgeAdminRisk(
   BuildContext context, {
   required TomSecretsAdminRiskWarning warning,
@@ -27,7 +29,6 @@ Future<Map<String, Object?>?> tomSecretsAcknowledgeAdminRisk(
   bool levelKnown = true,
   TomScope? scope,
 }) async {
-  if (!warning.required) return null;
   final at = scope ?? tomSecretsScopeOf(context);
   final accepted = await showDialog<bool>(
     context: context,
@@ -80,7 +81,10 @@ class _TomSecretsAdminRiskDialogState
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TomText(tomId: 'adminRisk.introText', params: {'host': w.host}),
+              TomText(
+                tomId: 'adminRisk.introText',
+                params: {'host': w.host, 'measured': w.measured},
+              ),
               SizedBox(height: TomSecretsSpacing.xs),
               if (w.vaults.isEmpty)
                 TomText(tomId: 'adminRisk.noVaultText')
@@ -98,11 +102,17 @@ class _TomSecretsAdminRiskDialogState
                 },
               ),
               SizedBox(height: TomSecretsSpacing.s),
-              TomText(tomId: 'adminRisk.safeText'),
+              TomText(
+                tomId: 'adminRisk.safeText',
+                params: {'measured': w.measured},
+              ),
               SizedBox(height: TomSecretsSpacing.xs),
               TomText(tomId: 'adminRisk.helpsText'),
               SizedBox(height: TomSecretsSpacing.xs),
-              TomText(tomId: 'adminRisk.measuredText'),
+              TomText(
+                tomId: 'adminRisk.measuredText',
+                params: {'measured': w.measured},
+              ),
               if (w.strong) ...[
                 SizedBox(height: TomSecretsSpacing.s),
                 TomText(
@@ -124,7 +134,7 @@ class _TomSecretsAdminRiskDialogState
               SizedBox(height: TomSecretsSpacing.s),
               TomCheckboxListTile(
                 tomId: 'adminRisk.acceptCheckbox',
-                params: {'host': w.host},
+                params: {'host': w.host, 'measured': w.measured},
                 key: const Key('tsm-admin-risk-accept'),
                 value: _accepted,
                 onChanged: (on) => setState(() => _accepted = on ?? false),

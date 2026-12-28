@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- The admin-breach warning of a server at `measured` (a Nitro enclave) is
+  the reduced one, and its line names the measured key release.
 - The entry editor's save keeps what another part of the app changed in
   the entry while it was open (a field set from the overlay editor, a tag,
   a session call): a field the form left as it was loaded keeps that change;

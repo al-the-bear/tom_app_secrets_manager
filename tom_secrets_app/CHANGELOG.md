@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.101
+
+- **[D]** A server in a Nitro enclave: its line on the Pairing screen
+  reads "identity protection: measured · keys released only to the
+  measured enclave image", and its admin-breach warning is the reduced one
+  (root reads the values its grants give the programs there, the vaults
+  and their keys stay in the enclave), acknowledged at the level
+  `measured` and asked again if the level drops (tom_secrets_client
+  0.4.13).
+
 ## 0.1.100
 
 - **[D]** `tsm-invite:` links open the app at "Add a realm" with the link
