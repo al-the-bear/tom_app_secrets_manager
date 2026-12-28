@@ -14,9 +14,11 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:cryptography/cryptography.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:tom_secrets_age/tom_secrets_age.dart';
 import 'package:tom_core_server/tom_core_server.dart' show TomTenantStatus;
 import 'package:tom_secrets_relay/tom_secrets_relay.dart';
 
@@ -57,6 +59,9 @@ TomSecretsInvitationRecord _invitation(String id, String client) =>
       expires: _created.add(const Duration(days: 7)),
       note: 'demo',
     );
+
+/// The SHA-256 of [bytes], lower-case hex.
+String sha256hex(List<int> bytes) => crypto.sha256.convert(bytes).toString();
 
 void main() {
   setUpAll(RelayHarness.initialise);
@@ -290,6 +295,157 @@ void main() {
       } finally {
         keys.dispose();
       }
+    });
+
+    group('the head logs and realm audits (protocol.md 6.17, 6.21)', () {
+      late TomSecretsCompositeKey identity;
+
+      setUp(() async {
+        identity = await TomSecretsServerKeys.makeKeyFile(
+          p.join(dir.path, 'identity.json'),
+        );
+      });
+      tearDown(() => identity.dispose());
+
+      String leaf(int i) => sha256hex(utf8.encode('leaf $i')); // 64 hex digits
+
+      test('two instances appending at once keep one log: every leaf once, '
+          'in one order, the same tree head', () async {
+        final db = await openDatabase();
+        final one = TomSecretsRealmHeadLog(db, dir.path, 'acme', 'main');
+        final two = TomSecretsRealmHeadLog(db, dir.path, 'acme', 'main');
+        final added = await Future.wait([
+          for (var i = 0; i < 20; i++) ...[
+            one.append(leaf(i)),
+            two.append(leaf(i + 10)),
+          ],
+        ]);
+        // Leaves 10 to 19 were appended by both: each counted once.
+        expect(added.where((a) => a), hasLength(30));
+        final now = DateTime.utc(2026, 12, 28, 12);
+        final a = await one.treeHead(identity, 'srv', now);
+        final b = await two.treeHead(identity, 'srv', now);
+        expect(a['size'], 30);
+        expect(b['size'], 30);
+        expect(a['root'], b['root']);
+        expect(
+          {for (var i = 0; i < 30; i++) one.indexOf(leaf(i))},
+          {for (var i = 0; i < 30; i++) i},
+        );
+        // A third instance reading the log afterwards finds it as it is.
+        final three = TomSecretsRealmHeadLog(db, dir.path, 'acme', 'main');
+        expect((await three.treeHead(identity, 'srv', now))['root'], a['root']);
+      });
+
+      test('two instances appending at once keep one audit chain, which a '
+          'device verifies; acknowledged old records are dropped, the base '
+          'kept', () async {
+        final db = await openDatabase();
+        final one = TomSecretsRealmAudit(db, dir.path, 'acme', 'main');
+        final two = TomSecretsRealmAudit(db, dir.path, 'acme', 'main');
+        final at = DateTime.utc(2026, 11, 1);
+        await Future.wait([
+          for (var i = 0; i < 20; i++) ...[
+            one.append({'event': 'fetch', 'n': i}, at),
+            two.append({'event': 'head', 'n': i}, at),
+          ],
+        ]);
+        expect(await one.seq(), 40);
+        expect(await two.seq(), 40);
+        final records = await two.since(0);
+        expect(records.map((r) => r['seq']), [for (var i = 1; i <= 40; i++) i]);
+        final head = await one.head(
+          identity,
+          identity.fingerprint,
+          DateTime.utc(2026, 12, 28),
+        );
+        final check = await tomSecretsCheckStoreAudit(
+          records: records,
+          head: head,
+          identity: identity.publicKey,
+          client: 'acme',
+          realm: 'main',
+        );
+        expect(check.isValid, isTrue, reason: '$check');
+        // Both admins hold 30: the records up to 30, older than 30 days,
+        // go; the chain goes on from the base.
+        final now = DateTime.utc(2026, 12, 28);
+        await one.acknowledge('mbp/k1', 30, ['mbp/k1', 'pad/k2'], now);
+        expect(await two.since(0), hasLength(40), reason: 'pad not yet');
+        await two.acknowledge('pad/k2', 35, ['mbp/k1', 'pad/k2'], now);
+        expect(await one.acknowledged('pad/k2'), 35);
+        final kept = await one.since(0);
+        expect(kept.first['seq'], 31);
+        final next = await two.append({'event': 'write'}, now);
+        expect(next['seq'], 41);
+        expect(next['prev'], records.last['hash']);
+        final after = await tomSecretsCheckStoreAudit(
+          records: await one.since(30),
+          head: await two.head(identity, identity.fingerprint, now),
+          identity: identity.publicKey,
+          client: 'acme',
+          realm: 'main',
+          afterSeq: 30,
+          afterHash: '${records[29]['hash']}',
+        );
+        expect(after.isValid, isTrue, reason: '$after');
+      });
+
+      test('an older server\'s files are taken in once and kept as '
+          '.migrated', () async {
+        final db = await openDatabase();
+        final logFile = File(p.join(dir.path, 'logs', 'acme', 'main.json'))
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync(
+            jsonEncode({
+              'version': 1,
+              'leaves': [leaf(1), leaf(2)],
+            }),
+          );
+        final base = p.join(dir.path, 'realm-audit', 'acme', 'main');
+        Directory(p.dirname(base)).createSync(recursive: true);
+        final r1 = <String, Object?>{
+          'seq': 1,
+          'prev': tomSecretsStoreAuditGenesis,
+          'at': '2026-12-01T10:00:00.000Z',
+          'event': 'fetch',
+        }..['hash'] = '';
+        r1['hash'] = tomSecretsStoreAuditHash(r1..remove('hash'));
+        final r2 = <String, Object?>{
+          'seq': 2,
+          'prev': r1['hash'],
+          'at': '2026-12-01T10:01:00.000Z',
+          'event': 'write',
+        };
+        r2['hash'] = tomSecretsStoreAuditHash(r2);
+        File('$base.jsonl')
+            .writeAsStringSync('${jsonEncode(r1)}\n${jsonEncode(r2)}\n');
+        File('$base.state.json').writeAsStringSync(
+          jsonEncode({
+            'acks': {'mbp/k1': 1},
+          }),
+        );
+        final log = TomSecretsRealmHeadLog(db, dir.path, 'acme', 'main');
+        await log.sync();
+        expect(log.size, 2);
+        expect(log.indexOf(leaf(2)), 1);
+        expect(logFile.existsSync(), isFalse);
+        expect(File('${logFile.path}.migrated').existsSync(), isTrue);
+        final audit = TomSecretsRealmAudit(db, dir.path, 'acme', 'main');
+        expect(await audit.seq(), 2);
+        expect(await audit.acknowledged('mbp/k1'), 1);
+        expect((await audit.since(0)).last['hash'], r2['hash']);
+        expect(File('$base.jsonl.migrated').existsSync(), isTrue);
+        expect(File('$base.state.json.migrated').existsSync(), isTrue);
+        final r3 = await audit.append({
+          'event': 'head',
+        }, DateTime.utc(2026, 12, 2));
+        expect(r3['prev'], r2['hash']);
+        // Opened again (another instance, or a restart): nothing twice.
+        final again = TomSecretsRealmHeadLog(db, dir.path, 'acme', 'main');
+        await again.sync();
+        expect(again.size, 2);
+      });
     });
   });
 

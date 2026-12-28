@@ -3,10 +3,11 @@
 
 /// **[D]** A realm's head log on the server (protocol.md 6.21): the leaf
 /// hashes of every write record and device-signed head the server accepted,
-/// append-only, kept in `logs/<client>/<realm>.json` under the store's
-/// directory, each leaf once; the tree head signed with the server's
-/// identity key after every append and at least every minute; the audit
-/// and consistency paths a device checks.
+/// append-only, each leaf once, kept in the store's database
+/// (`tsm_head_leaf`), so every instance of the server appends to and signs
+/// the same log; the tree head signed with the server's identity key after
+/// every append and at least every minute; the audit and consistency paths
+/// a device checks.
 library;
 
 import 'dart:convert';
@@ -14,33 +15,29 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
+import 'package:tom_core_server/tom_core_server.dart' show tomLog;
 import 'package:tom_secrets_age/tom_secrets_age.dart';
 
 import 'server_keys.dart';
+import 'store_database.dart';
 
 /// The head log of one realm.
 final class TomSecretsRealmHeadLog {
-  TomSecretsRealmHeadLog._(this._file, this.client, this.realm, this._leaves)
-    : _index = {for (var i = 0; i < _leaves.length; i++) _hex(_leaves[i]): i};
+  /// The log of [client]'s [realm] in [database]; an older server's file of
+  /// it under [directory] (`logs/<client>/<realm>.json`) is taken in at its
+  /// first use.
+  TomSecretsRealmHeadLog(
+    this.database,
+    this.directory,
+    this.client,
+    this.realm,
+  );
 
-  /// The log of [client]'s [realm] kept under [directory] (the store's).
-  factory TomSecretsRealmHeadLog.open(
-    String directory,
-    String client,
-    String realm,
-  ) {
-    final file = File(p.join(directory, 'logs', client, '$realm.json'));
-    final leaves = <Uint8List>[];
-    if (file.existsSync()) {
-      final json = jsonDecode(file.readAsStringSync());
-      for (final l in (json is Map ? json['leaves'] as List? : null) ?? []) {
-        leaves.add(tomSecretsHexBytes('$l'));
-      }
-    }
-    return TomSecretsRealmHeadLog._(file, client, realm, leaves);
-  }
+  /// The store's database.
+  final TomSecretsStoreDatabase database;
 
-  final File _file;
+  /// The store's directory.
+  final String directory;
 
   /// The client.
   final String client;
@@ -48,9 +45,13 @@ final class TomSecretsRealmHeadLog {
   /// The realm.
   final String realm;
 
-  final List<Uint8List> _leaves;
-  final Map<String, int> _index;
+  /// The log's key in the database: `<client>/<realm>`.
+  String get key => '$client/$realm';
+
+  final List<Uint8List> _leaves = [];
+  final Map<String, int> _index = {};
   Map<String, Object?>? _sth;
+  bool _migrated = false;
 
   static String _hex(List<int> b) =>
       b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
@@ -58,47 +59,84 @@ final class TomSecretsRealmHeadLog {
   /// How old a tree head may be before it is signed again.
   static const Duration treeHeadInterval = Duration(minutes: 1);
 
-  /// The number of leaves.
+  /// The number of leaves as last read ([sync]).
   int get size => _leaves.length;
+
+  /// Reads the leaves other instances (or this one) appended since the last
+  /// read. Every other member answers what this read gave. One read at a
+  /// time: two at once would both read from the same index and keep the
+  /// leaves twice.
+  Future<void> sync() {
+    final next = _reading.then((_) async {
+      await _migrate();
+      for (final leaf in await database.headLeaves(key, from: _leaves.length)) {
+        _index[leaf] = _leaves.length;
+        _leaves.add(tomSecretsHexBytes(leaf));
+      }
+    });
+    _reading = next.then((_) {}, onError: (_) {});
+    return next;
+  }
+
+  Future<void> _reading = Future<void>.value();
+
+  /// An older server's file of the log taken in once: into an empty log its
+  /// leaves in order; the file kept as `.migrated` either way (a log the
+  /// database holds already is the one every instance serves).
+  Future<void> _migrate() async {
+    if (_migrated) return;
+    _migrated = true;
+    final file = File(p.join(directory, 'logs', client, '$realm.json'));
+    if (!file.existsSync()) return;
+    final json = jsonDecode(file.readAsStringSync());
+    final leaves = [
+      for (final l in (json is Map ? json['leaves'] as List? : null) ?? [])
+        '$l',
+    ];
+    if (await database.headLogSize(key) == 0) {
+      for (final leaf in leaves) {
+        await database.appendHeadLeaf(key, leaf);
+      }
+    } else if (leaves.isNotEmpty) {
+      tomLog.warn(
+        'store: the head log of $key is in the database already; '
+        '${file.path} (${leaves.length} leaves) kept as .migrated only',
+      );
+    }
+    file.renameSync('${file.path}.migrated');
+  }
 
   /// The index of the leaf [leaf] (hex), or null.
   int? indexOf(String leaf) => _index[leaf];
 
   /// Appends the leaf [leaf] (hex) unless it is in the log; whether it was
-  /// added.
-  bool append(String leaf) {
+  /// added. The log is read again after it, so [size] counts every
+  /// instance's appends up to this one.
+  Future<bool> append(String leaf) async {
+    await sync();
     if (_index.containsKey(leaf)) return false;
-    _index[leaf] = _leaves.length;
-    _leaves.add(tomSecretsHexBytes(leaf));
-    _sth = null;
-    _file.parent.createSync(recursive: true);
-    final temp = File('${_file.path}.tmp')
-      ..writeAsStringSync(
-        jsonEncode({
-          'version': 1,
-          'leaves': [for (final l in _leaves) _hex(l)],
-        }),
-        flush: true,
-      );
-    temp.renameSync(_file.path);
-    return true;
+    final added = await database.appendHeadLeaf(key, leaf);
+    await sync();
+    return added;
   }
 
   /// The root of the tree of the first [size] leaves (hex).
   String rootAt(int size) =>
       _hex(tomSecretsMerkleRoot(_leaves.sublist(0, size)));
 
-  /// The signed tree head of the log as it is, signed by [identity] for the
-  /// server [server] at [now] (made again after an append).
+  /// The signed tree head of the log as it is now, signed by [identity] for
+  /// the server [server] at [now]: signed again when the log grew (at any
+  /// instance) and at least every minute. Every instance signs the same
+  /// size and root for the same leaves.
   Future<Map<String, Object?>> treeHead(
     TomSecretsCompositeKey identity,
     String server,
     DateTime now,
   ) async {
+    await sync();
     final held = _sth;
-    // A fresh tree head after every append, and at least every minute: a
-    // device sees how recent the log it checks against is.
     if (held != null &&
+        held['size'] == size &&
         now.difference(DateTime.parse('${held['time']}')) < treeHeadInterval) {
       return held;
     }

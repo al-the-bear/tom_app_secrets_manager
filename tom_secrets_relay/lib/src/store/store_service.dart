@@ -615,6 +615,36 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
     'threshold': keys.ownerSet.threshold,
   };
 
+  /// **[D]** [realm]'s head log and audit as a backup exports them, from
+  /// the database.
+  @override
+  Future<Map<String, Uint8List>> realmLogs(TomSecretsRealmRecord realm) async {
+    final log = _log(realm);
+    await log.sync();
+    final chain = realmAudit(realm.client, realm.id);
+    final records = <Map<String, Object?>>[];
+    for (var from = 0; ; ) {
+      final batch = await chain.since(from);
+      if (batch.isEmpty) break;
+      records.addAll(batch);
+      from = batch.last['seq']! as int;
+    }
+    final state = await tenancy.database.realmAuditState(chain.key);
+    final leaves = await tenancy.database.headLeaves(log.key);
+    return {
+      if (leaves.isNotEmpty)
+        'leaves.json': Uint8List.fromList(
+          utf8.encode(jsonEncode({'version': 1, 'leaves': leaves})),
+        ),
+      if (records.isNotEmpty)
+        'audit.jsonl': Uint8List.fromList(
+          utf8.encode(records.map((r) => '${jsonEncode(r)}\n').join()),
+        ),
+      if (state.isNotEmpty)
+        'audit.state.json': Uint8List.fromList(utf8.encode(jsonEncode(state))),
+    };
+  }
+
   /// **[D]** The storage of [realm] (a backup reads and restores it).
   @override
   TomSecretsRealmStorage storageOf(TomSecretsRealmRecord realm) =>
@@ -1515,7 +1545,12 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
 
   TomSecretsRealmHeadLog _log(TomSecretsRealmRecord realm) => _logs.putIfAbsent(
     '${realm.client}/${realm.id}',
-    () => TomSecretsRealmHeadLog.open(directory, realm.client, realm.id),
+    () => TomSecretsRealmHeadLog(
+      tenancy.database,
+      directory,
+      realm.client,
+      realm.id,
+    ),
   );
 
   Future<Map<String, Object?>> _treeHead(TomSecretsRealmRecord realm) =>
@@ -1530,7 +1565,7 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
     required String actor,
     required String vault,
   }) async {
-    if (!_log(realm).append(leaf)) return;
+    if (!await _log(realm).append(leaf)) return;
     await audit.record(
       target: TomSecretsAuditTargets.headLog,
       key: '${realm.client}/${realm.id}',
@@ -1551,6 +1586,8 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
     Map<String, Object?> body,
   ) async {
     final log = _log(realm);
+    // The log as every instance appended to it.
+    await log.sync();
     final to = body['to'] is int ? body['to']! as int : log.size;
     final from = body['from'] is int ? body['from']! as int : 0;
     if (to < 0 || to > log.size || from < 0 || from > to) {
@@ -3131,6 +3168,8 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
           ),
         ),
       ]) {
+        // Written as an older server kept them: the head log and the audit
+        // take them into the database at their first use.
         final bytes = export.logOf(realm.client, realm.id, name);
         if (bytes == null) continue;
         File(file)
@@ -4123,6 +4162,24 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
           'blob': ?note['b'],
           'seen': ?note['s'],
         };
+      case 'audit':
+        // Records another instance appended to the realm's one chain, read
+        // back from the database with the chain's head as it is now.
+        final first = note['q'];
+        final count = note['n'];
+        if (first is! int || count is! int || count < 1) return null;
+        final chain = realmAudit(client, realm);
+        final records = await chain.since(
+          first - 1,
+          limit: count.clamp(1, TomSecretsRealmAudit.maxBatch),
+        );
+        if (records.isEmpty) return null;
+        return {
+          'kind': 'audit',
+          ...where,
+          'records': records,
+          'auditHead': await chain.head(keys.identity, server, _now),
+        };
     }
     return null;
   }
@@ -4133,7 +4190,7 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
   TomSecretsRealmAudit realmAudit(String client, String realm) =>
       _realmAudits.putIfAbsent(
         '$client/$realm',
-        () => TomSecretsRealmAudit(directory, client, realm),
+        () => TomSecretsRealmAudit(tenancy.database, directory, client, realm),
       );
 
   /// The client admins of [client], as the audit names them.
@@ -4153,7 +4210,7 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
     bool trail = true,
   }) async {
     final chain = realmAudit(client, realm);
-    final record = chain.append(fields, _now);
+    final record = await chain.append(fields, _now);
     if (trail) {
       final actor = fields['device'] == null
           ? null
@@ -4338,7 +4395,7 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
     final chain = realmAudit(realm.client, realm.id);
     return {
       'op': 'store.auditRecords',
-      'records': chain.since(from),
+      'records': await chain.since(from),
       'auditHead': await chain.head(keys.identity, server, _now),
     };
   }
@@ -4370,7 +4427,7 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
     }
     final upTo = body['upTo'];
     if (upTo is! int || upTo < 0) throw _malformed('upTo', 'a record\'s seq');
-    realmAudit(realm.client, realm.id).acknowledge(
+    await realmAudit(realm.client, realm.id).acknowledge(
       '${s.device}/${s.keyId}',
       upTo,
       _adminActors(realm.client),
@@ -4389,6 +4446,10 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
     final realm = tenancy.realm(s.client, s.realm)!;
     final actor = '${s.device}/${s.keyId}';
     final chain = s.admin ? realmAudit(s.client, s.realm) : null;
+    // The one chain every instance appends to: where it stands and how far
+    // this device holds it.
+    final auditSeq = await chain?.seq();
+    final acknowledged = await chain?.acknowledged(actor);
     await push.serve(
       socket: socket,
       client: s.client,
@@ -4418,15 +4479,14 @@ final class TomSecretsStoreService implements TomSecretsBackupSource {
         'pingSeconds': pushPingEvery.inSeconds,
         'expires': s.expires.toIso8601String(),
         if (chain != null)
-          'audit': {
-            'seq': chain.seq,
-            'acknowledged': chain.acknowledged(actor),
-          },
+          'audit': {'seq': auditSeq, 'acknowledged': acknowledged},
       },
       backlog: chain == null
           ? null
           : () async {
-              final records = chain.since(chain.acknowledged(actor));
+              final records = await chain.since(
+                await chain.acknowledged(actor),
+              );
               if (records.isEmpty) return null;
               return {
                 'op': 'store.push',

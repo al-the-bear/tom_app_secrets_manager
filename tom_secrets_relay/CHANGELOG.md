@@ -30,6 +30,26 @@
   (members as cattle), say `TSM_STATE_EPHEMERAL=1` for the node image's
   `tsm doctor --state`.
 
+## 0.29.0
+
+- **[D]** A realm's head log and audit chain are kept in the store's
+  database, so several instances serving one realm keep one log and one
+  chain (protocol.md 6.17, 6.21, 6.24): `tsm_head_leaf` (each leaf once, at
+  the index the log's size gave; an index another instance took first is
+  chosen again), `tsm_realm_audit` and `tsm_realm_audit_state` (records
+  appended in order across instances, the acknowledgements and the base
+  under the lock `tsm-realm-audit`), migration
+  `[3]-create_shared_logs.sql` with its PostgreSQL and SQLite forms. Every
+  instance signs the same tree head size and root and the same audit head.
+  An instance's audit records reach the client admins subscribed to the
+  others by a note on the bus (`q` the first record's `seq`, `n` how many),
+  read back from the database. An older server's `logs/<client>/<realm>.json`
+  and `realm-audit/<client>/<realm>.*` are taken in at the realm's first
+  use and kept as `.migrated`; the backup export reads the database (its
+  format unchanged), a restore's files are taken in the same way.
+- `TomSecretsRealmHeadLog` and `TomSecretsRealmAudit` are exported; their
+  reads and appends are asynchronous.
+
 ## 0.28.0
 
 - **[D]** The owner proposals waiting for more owner-key signatures (K3,

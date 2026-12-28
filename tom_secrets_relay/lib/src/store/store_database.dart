@@ -580,6 +580,186 @@ final class TomSecretsStoreDatabase {
     return DateTime.parse(hasZone ? s : '${s}Z').toUtc().toIso8601String();
   }
 
+  // --- head logs and realm audits (protocol.md 6.17, 6.21) ----------------
+
+  /// How often an append is tried again when another instance took the
+  /// index it chose.
+  static const int _appendAttempts = 200;
+
+  Future<int> _count(String sql, Map<String, Object?> params) async {
+    final r = await datasource.executeResult(sql, params);
+    return int.parse(r.rows.single.text('n') ?? '0');
+  }
+
+  /// The leaves (hex) of the head log [key] (`<client>/<realm>`) from the
+  /// index [from] on, in order.
+  Future<List<String>> headLeaves(String key, {int from = 0}) async {
+    final r = await datasource.executeResult(
+      'SELECT leaf FROM tsm_head_leaf WHERE log_key = :key AND seq >= :from '
+      'ORDER BY seq',
+      {'key': key, 'from': from},
+    );
+    return [for (final row in r.rows) row.text('leaf')!];
+  }
+
+  /// The number of leaves of the head log [key].
+  Future<int> headLogSize(String key) => _count(
+    'SELECT COUNT(*) AS n FROM tsm_head_leaf WHERE log_key = :key',
+    {'key': key},
+  );
+
+  /// Appends [leaf] (hex) to the head log [key] unless it holds it; whether
+  /// it was added. Every instance appends to the same log: the index taken
+  /// is the log's size, and an index another instance took first is
+  /// refused by the table's key and chosen again.
+  Future<bool> appendHeadLeaf(String key, String leaf) async {
+    for (var attempt = 0; attempt < _appendAttempts; attempt++) {
+      final held = await _count(
+        'SELECT COUNT(*) AS n FROM tsm_head_leaf '
+        'WHERE log_key = :key AND leaf = :leaf',
+        {'key': key, 'leaf': leaf},
+      );
+      if (held > 0) return false;
+      final seq = await headLogSize(key);
+      final added = await datasource.executeCommand(
+        _sql.insertInto('tsm_head_leaf', {
+          'log_key': ':key',
+          'seq': ':seq',
+          'leaf': ':leaf',
+        }, ignoreConflict: true),
+        {'key': key, 'seq': seq, 'leaf': leaf},
+      );
+      if (added > BigInt.zero) return true;
+    }
+    throw TomSecretsStoreDatabaseException(
+      'the head log $key was not appended to: other appends kept taking '
+      'its next index',
+    );
+  }
+
+  /// The state of the realm audit [key] (`<client>/<realm>`): `acks`
+  /// (device to the `seq` it acknowledged) and `base` (`seq`, `hash` the
+  /// dropped records leave behind); `{}` before any.
+  Future<Map<String, Object?>> realmAuditState(String key) async {
+    final r = await datasource.executeResult(
+      'SELECT state FROM tsm_realm_audit_state WHERE log_key = :key',
+      {'key': key},
+    );
+    return r.rows.isEmpty ? {} : _json(r.rows.single.text('state'));
+  }
+
+  /// Keeps [state] as the realm audit [key]'s.
+  Future<void> putRealmAuditState(String key, Map<String, Object?> state) =>
+      datasource.executeCommand(
+        _sql.upsert(
+          'tsm_realm_audit_state',
+          {'log_key': ':key', 'state': ':state'},
+          conflictKey: const ['log_key'],
+          updateColumns: const ['state'],
+        ),
+        {'key': key, 'state': jsonEncode(state)},
+      );
+
+  /// The last record of the realm audit [key], or null.
+  Future<Map<String, Object?>?> realmAuditLast(String key) async {
+    final r = await datasource.executeResult(
+      'SELECT record FROM tsm_realm_audit WHERE log_key = :key '
+      'ORDER BY seq DESC LIMIT 1',
+      {'key': key},
+    );
+    return r.rows.isEmpty ? null : _json(r.rows.single.text('record'));
+  }
+
+  /// Appends the record [make] answers for the chain's tail (the last
+  /// record's `seq` and `hash`, else the base's, else 0 and [genesis]) to
+  /// the realm audit [key]; answers it. Every instance appends to the same
+  /// chain: a `seq` another instance took first is refused by the table's
+  /// key, and the record is made again on the new tail.
+  Future<Map<String, Object?>> appendRealmAudit(
+    String key,
+    String genesis,
+    Map<String, Object?> Function(int seq, String prev) make,
+  ) async {
+    for (var attempt = 0; attempt < _appendAttempts; attempt++) {
+      final last = await realmAuditLast(key);
+      int seq;
+      String prev;
+      if (last != null) {
+        seq = last['seq']! as int;
+        prev = '${last['hash']}';
+      } else {
+        final base = (await realmAuditState(key))['base'];
+        seq = base is Map ? (base['seq'] as int? ?? 0) : 0;
+        prev = base is Map ? '${base['hash'] ?? genesis}' : genesis;
+      }
+      final record = make(seq + 1, prev);
+      final added = await datasource.executeCommand(
+        _sql.insertInto('tsm_realm_audit', {
+          'log_key': ':key',
+          'seq': ':seq',
+          'record': ':record',
+          'at': ':at',
+        }, ignoreConflict: true),
+        {
+          'key': key,
+          'seq': seq + 1,
+          'record': jsonEncode(record),
+          'at': '${record['at']}',
+        },
+      );
+      if (added > BigInt.zero) return record;
+    }
+    throw TomSecretsStoreDatabaseException(
+      'the realm audit $key was not appended to: other appends kept taking '
+      'its next record',
+    );
+  }
+
+  /// The records of the realm audit [key] after [from], at most [limit], in
+  /// order.
+  Future<List<Map<String, Object?>>> realmAuditSince(
+    String key,
+    int from, {
+    required int limit,
+  }) async {
+    final r = await datasource.executeResult(
+      'SELECT record FROM tsm_realm_audit WHERE log_key = :key AND seq > :from '
+      'ORDER BY seq LIMIT ${limit.clamp(1, 100000)}',
+      {'key': key, 'from': from},
+    );
+    return [for (final row in r.rows) _json(row.text('record'))];
+  }
+
+  /// The `seq` and `at` of the records of the realm audit [key] up to
+  /// [upTo], in order.
+  Future<List<({int seq, String at})>> realmAuditTimes(
+    String key,
+    int upTo,
+  ) async {
+    final r = await datasource.executeResult(
+      'SELECT seq, at FROM tsm_realm_audit WHERE log_key = :key '
+      'AND seq <= :upTo ORDER BY seq',
+      {'key': key, 'upTo': upTo},
+    );
+    return [
+      for (final row in r.rows)
+        (seq: int.parse(row.text('seq')!), at: row.text('at') ?? ''),
+    ];
+  }
+
+  /// Deletes the records of the realm audit [key] up to [upTo].
+  Future<void> dropRealmAudit(String key, int upTo) =>
+      datasource.executeCommand(
+        'DELETE FROM tsm_realm_audit WHERE log_key = :key AND seq <= :upTo',
+        {'key': key, 'upTo': upTo},
+      );
+
+  /// Runs [body] holding the realm audits' lock across every instance: an
+  /// acknowledgement (and the drop it may allow) changes a realm audit's
+  /// state alone.
+  Future<T> lockedRealmAudit<T>(Future<T> Function() body) =>
+      datasource.withSessionLock('tsm-realm-audit', body);
+
   // --- sealed secrets ------------------------------------------------------
 
   /// The sealed entry of [handle], or null.

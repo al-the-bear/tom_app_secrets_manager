@@ -1029,6 +1029,223 @@ void main() {
       );
 
       test(
+        'two instances serving one realm keep one head log and one audit '
+        'chain: tree heads agree and stay consistent across them, a '
+        'rewritten log is still found, a fetch at one reaches a client '
+        'admin subscribed at the other',
+        skip: testsOnPostgres
+            ? null
+            : 'TSM_POSTGRES_HOST is not set (tom_secrets_build/ci.sh :object)',
+        () async {
+          final dir = await _storageWithKeys(_accessKey, _secretKey);
+          final one = await _Instance.process(dir, _versioned);
+          final two = await _Instance.process(dir, _versioned);
+          final client = _unique('acme');
+          try {
+            final identity = base64.decode(
+              (RelayHarness.json((await one.relay.send('GET', '/v1/identity'))
+                          .body)!
+                      as Map)['identity']!
+                  as String,
+            );
+            final admin = await _key(1);
+            await one.client(client, admin);
+            // Two device views: the client admin signed in at each instance.
+            final s1 = await one.open(admin, 'admin', client, 'main');
+            final s2 = await two.open(admin, 'admin', client, 'main');
+            Future<Map<String, Object?>> sth(_Instance at, String s) async {
+              final r = await at.post('/v1/store/ops', {
+                'op': 'store.head',
+                'client': client,
+                'realm': 'main',
+              }, session: s);
+              expect(r.json['op'], 'store.heads', reason: '$r');
+              final head = (r.json['sth']! as Map).cast<String, Object?>();
+              expect(
+                await tomSecretsTreeHeadSignedBy(
+                  head,
+                  identity,
+                  client: client,
+                  realm: 'main',
+                ),
+                isTrue,
+              );
+              return head;
+            }
+
+            Future<bool> consistent(
+              _Instance at,
+              String s,
+              Map<String, Object?> older,
+              Map<String, Object?> newer,
+            ) async {
+              final from = older['size']! as int;
+              final to = newer['size']! as int;
+              if (from == to) return older['root'] == newer['root'];
+              if (from == 0) return true;
+              final proof = await at.post('/v1/store/ops', {
+                'op': 'store.log.proof',
+                'client': client,
+                'realm': 'main',
+                'from': from,
+                'to': to,
+              }, session: s);
+              return tomSecretsVerifyConsistency(
+                from,
+                to,
+                tomSecretsHexBytes('${older['root']}'),
+                tomSecretsHexBytes('${newer['root']}'),
+                [
+                  for (final n in proof.json['consistency']! as List)
+                    tomSecretsHexBytes('$n'),
+                ],
+              );
+            }
+
+            // Writes alternately through each instance; after each, both
+            // devices' tree heads are the same log, each consistent with
+            // what the other device saw before: no split view.
+            var previous = '';
+            var seenOne = await sth(one, s1);
+            var seenTwo = await sth(two, s2);
+            for (var version = 1; version <= 6; version++) {
+              final bytes = utf8.encode('demo vault v$version');
+              final w = await one.write(
+                admin,
+                'admin',
+                version.isOdd ? s1 : s2,
+                client,
+                'main',
+                'primary.kdbx',
+                version,
+                bytes,
+                previousBlob: previous,
+                through: version.isOdd ? one : two,
+              );
+              expect(w.json['op'], 'store.written', reason: '$w');
+              previous = tomSecretsBlobId(bytes);
+              final a = await sth(one, s1);
+              final b = await sth(two, s2);
+              expect(a['size'], b['size'], reason: 'version $version');
+              expect(a['root'], b['root'], reason: 'version $version');
+              expect(await consistent(two, s2, seenOne, b), isTrue);
+              expect(await consistent(one, s1, seenTwo, a), isTrue);
+              seenOne = a;
+              seenTwo = b;
+            }
+            expect(seenOne['size'], greaterThanOrEqualTo(6));
+
+            // A fetch through one instance reaches the client admin
+            // subscribed at the other, on the one chain (records of other
+            // instances may come out of order: the device sorts them and
+            // reads a gap from the server).
+            final push = await PushClient.connect(
+              Uri.parse('ws://127.0.0.1:${two.relay.port}/v1/store/subscribe'),
+              s2,
+            );
+            try {
+              await push.next((e) => e['op'] == 'store.subscribed');
+              final blob = tomSecretsBlobId(utf8.encode('demo vault v6'));
+              expect(await one.fetch(s1, client, 'main', blob), isNotNull);
+              final event = await push.next(
+                (e) =>
+                    e['kind'] == 'audit' &&
+                    (e['records']! as List).any(
+                      (r) =>
+                          (r as Map)['event'] ==
+                              TomSecretsStoreAuditEvents.fetched &&
+                          r['vault'] == 'primary.kdbx' &&
+                          r['version'] == '6',
+                    ),
+                timeout: const Duration(seconds: 8),
+              );
+              final head = (event['auditHead']! as Map).cast<String, Object?>();
+              expect(
+                await tomSecretsStoreAuditHeadSignedBy(
+                  head,
+                  identity,
+                  client: client,
+                  realm: 'main',
+                ),
+                isTrue,
+              );
+            } finally {
+              await push.close();
+            }
+            // The whole chain, read at either instance, is one and verifies.
+            final atOne = await one.post('/v1/store/ops', {
+              'op': 'store.audit',
+              'client': client,
+              'realm': 'main',
+              'from': 0,
+            }, session: s1);
+            final atTwo = await two.post('/v1/store/ops', {
+              'op': 'store.audit',
+              'client': client,
+              'realm': 'main',
+              'from': 0,
+            }, session: s2);
+            final records = (atTwo.json['records']! as List)
+                .cast<Map>()
+                .map((r) => r.cast<String, Object?>())
+                .toList();
+            expect(
+              (atOne.json['records']! as List).length,
+              greaterThanOrEqualTo(records.length),
+            );
+            final check = await tomSecretsCheckStoreAudit(
+              records: records,
+              head: (atTwo.json['auditHead']! as Map).cast<String, Object?>(),
+              identity: identity,
+              client: client,
+              realm: 'main',
+            );
+            expect(check.isValid, isTrue, reason: '$check');
+            expect(
+              records.map((r) => r['event']).toSet(),
+              containsAll([
+                TomSecretsStoreAuditEvents.written,
+                TomSecretsStoreAuditEvents.fetched,
+              ]),
+            );
+
+            // A log rewritten behind the devices' backs: the first leaf of
+            // the shared log replaced. Both instances then sign a tree of
+            // the same size with another root, which a device that holds
+            // the earlier head finds (a fork).
+            final settings = _databaseOf(dir);
+            final store = p.join(dir.path, 'store');
+            final db = await TomSecretsStoreDatabase.open(settings, store);
+            try {
+              await db.datasource.executeCommand(
+                'UPDATE tsm_head_leaf SET leaf = :leaf '
+                'WHERE log_key = :key AND seq = 0',
+                {'leaf': 'ab' * 32, 'key': '$client/main'},
+              );
+            } finally {
+              await db.close();
+            }
+            // A third instance reads the log as the database holds it.
+            final three = await _Instance.process(dir, _versioned);
+            try {
+              final s3 = await three.open(admin, 'admin', client, 'main');
+              final forked = await sth(three, s3);
+              expect(forked['size'], seenOne['size']);
+              expect(forked['root'], isNot(seenOne['root']));
+              expect(await consistent(three, s3, seenOne, forked), isFalse);
+            } finally {
+              await three.relay.stop(keepStorage: true);
+            }
+          } finally {
+            await two.relay.stop(keepStorage: true);
+            await one.relay.stop();
+            await _direct(_versioned).deletePrefix('clients/$client');
+          }
+        },
+        timeout: const Timeout(Duration(minutes: 8)),
+      );
+
+      test(
         'the owner proposals (K3) are the database\'s: a proposal made at '
         'one instance is listed and cosigned at the other, and the same '
         'cosignature at both instances at once applies it once',

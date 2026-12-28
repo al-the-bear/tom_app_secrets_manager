@@ -704,7 +704,7 @@ trail ([The audit trail](#the-audit-trail)). Redemptions are limited per address
 | Path | Holds |
 | --- | --- |
 | `keys/` | the identity and owner keys |
-| `store.sqlite` | the store's database when `database:` names none ([The store's database](#the-stores-database)): the clients, realms, device lists and invitations, the used nonces and the secret store |
+| `store.sqlite` | the store's database when `database:` names none ([The store's database](#the-stores-database)): the clients, realms, device lists and invitations, the used nonces, the secret store, the owner proposals, and the realms' head logs and audit chains |
 | `migrations/` | the database's migration tree, written by the server at each start |
 | `tenancy.json.migrated`, `secrets.json.migrated` | an older server's files, taken into the database at the first start; delete them once the server runs |
 | `audit-anchors/` | the anchors of the audit trail's hash chain, signed with the identity key ([The audit trail](#the-audit-trail)) |
@@ -712,8 +712,7 @@ trail ([The audit trail](#the-audit-trail)). Redemptions are limited per address
 | `clients/<client>/realms/<realm>/` | a `local` realm: `blobs/<sha256>` and `index/<vault>.json`, the last `store.keepVersions` versions |
 | `uploads/` | files uploaded for a write not yet made (not an `object` realm's: those go into its bucket), removed after an hour |
 | `removed/` | `local` realms removed without `purge`, kept for you to delete |
-| `logs/<client>/<realm>.json` | each realm's head log: the leaf hashes of the write records and device-signed heads it accepted, append-only |
-| `realm-audit/<client>/<realm>.jsonl` | each realm's audit chain and its state (`.state.json`) |
+| `logs/<client>/<realm>.json.migrated`, `realm-audit/<client>/<realm>.*.migrated` | an older server's head logs and realm audits, taken into the database at a realm's first use; delete them once the server runs |
 
 The backup exports go into `store.backupDirectory` (default `backups`
 beside the store's folder, `<relay.storage>/backups`): a folder the server
@@ -879,15 +878,16 @@ tom_secrets_relay audit list [--target invitation|owner|head_log|blob|realm]
 
 Besides the owner's trail, each realm has an audit of its own for the
 client's admins (protocol.md 6.17): the same head reads, fetches, writes,
-removals, list changes and refusals, as a hash chain in
-`realm-audit/<client>/<realm>.jsonl` in the store's directory, its head
-signed with the identity key. The client admins' devices receive it as it
-happens and acknowledge it (`realm-audit/<client>/<realm>.state.json`
-keeps how far each did); a record is dropped once every client admin
-acknowledged it and it is 30 days old. Each instance keeps its own chain
-of a realm, as it keeps its own head log: with several instances, a client
-admin's device receives the chain of the instance it is subscribed to, and
-the owner reads them all (`tom_secrets_relay audit list`).
+removals, list changes and refusals, as a hash chain in the store's
+database (`tsm_realm_audit`), its head signed with the identity key. The
+client admins' devices receive it as it happens and acknowledge it
+(`tsm_realm_audit_state` keeps how far each did); a record is dropped once
+every client admin acknowledged it and it is 30 days old. Several instances
+append to the one chain of a realm, in order, and each tells the others of
+its records over the database (as the other push events): a client admin's
+device subscribed to any instance receives every instance's records.
+Records of other instances may come out of order; the device sorts them
+and reads a gap from the server.
 
 Devices subscribe to their realm while unlocked: `GET /v1/store/subscribe`
 is a WebSocket (behind a reverse proxy, let it upgrade: Apache needs
@@ -1238,11 +1238,13 @@ Devices check it at every fetch and compare what they saw over their
 approval links. A server that shows two devices different heads of one
 vault, or rewrites its log, is found: the devices stop writing the vault
 (`split_view`) until their user keeps one head. Nothing is to configure;
-the log is kept in `logs/<client>/<realm>.json` under the storage
-directory and goes into its backups with the rest. Do not edit or prune
-it: a log that lost or changed a leaf no longer proves consistency with
-the tree heads devices verified, and every device of the realm stops
-writing.
+the log is kept in the store's database (`tsm_head_leaf`), one log per
+realm that every instance appends to and signs the same tree head of, and
+goes into the backups with the rest (an older server's
+`logs/<client>/<realm>.json` is taken in at the realm's first use). Do not
+edit or prune it: a log that lost or changed a leaf no longer proves
+consistency with the tree heads devices verified, and every device of the
+realm stops writing.
 
 ## Vaults in object storage
 
@@ -1431,12 +1433,12 @@ files, or the same keys wrapped by one KMS). Then:
   two instances neither lose a signature nor apply the request twice.
 
 Serve `object` and `github` realms this way; a `local` or `path` realm
-lives in one instance's directory and belongs to one instance. The head
-log (above) is still kept per instance: two instances serving the devices
-of one realm keep two logs, which the devices take for a forked server and
-stop writing (`split_view`). Until the log moves into the shared database,
-let one instance serve each realm. Each instance keeps its own hash chain
-in the audit trail, which `audit list` reads across all of them.
+lives in one instance's directory and belongs to one instance. A realm's
+head log and its audit chain are the database's, so any number of
+instances serve one realm: they append to one log and sign the same tree
+heads, and append to one audit chain. Each instance keeps its own hash
+chain in the owner's audit trail, which `audit list` reads across all of
+them.
 
 What the cloud provider sees is in the security model's
 [Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).

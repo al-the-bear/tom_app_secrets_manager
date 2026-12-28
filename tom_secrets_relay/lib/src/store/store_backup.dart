@@ -121,8 +121,15 @@ abstract interface class TomSecretsBackupSource {
   /// The storage of [realm].
   TomSecretsRealmStorage storageOf(TomSecretsRealmRecord realm);
 
-  /// The store's directory (the head logs and realm audits live there).
+  /// The store's directory.
   String get directory;
+
+  /// **[D]** [realm]'s head log and audit as the export holds them, by file
+  /// name: `leaves.json` (`{version, leaves}`), `audit.jsonl` (one record a
+  /// line) and `audit.state.json` (`acks`, `base`); a part the realm has
+  /// none of is left out. Read from the store's database, every instance's
+  /// one log and chain.
+  Future<Map<String, Uint8List>> realmLogs(TomSecretsRealmRecord realm);
 }
 
 /// A backup export written.
@@ -237,21 +244,15 @@ Future<List<({String path, Uint8List bytes})>> tomSecretsBackupMembers(
           }
         }
       }
-      // The head log and the realm's audit: read in one piece each (their
-      // appends are synchronous, so a read never sees half a line).
-      final logFile = File(
-        p.join(source.directory, 'logs', client.id, '${realm.id}.json'),
-      );
-      if (logFile.existsSync()) {
-        add('$r/log/leaves.json', logFile.readAsBytesSync());
-      }
-      final audit = p.join(source.directory, 'realm-audit', client.id);
-      for (final (file, name) in [
-        ('${realm.id}.jsonl', 'audit.jsonl'),
-        ('${realm.id}.state.json', 'audit.state.json'),
+      // The head log and the realm's audit, from the database.
+      final logs = await source.realmLogs(realm);
+      for (final name in const [
+        'leaves.json',
+        'audit.jsonl',
+        'audit.state.json',
       ]) {
-        final f = File(p.join(audit, file));
-        if (f.existsSync()) add('$r/log/$name', f.readAsBytesSync());
+        final bytes = logs[name];
+        if (bytes != null) add('$r/log/$name', bytes);
       }
     }
   }

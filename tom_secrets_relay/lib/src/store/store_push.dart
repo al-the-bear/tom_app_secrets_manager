@@ -7,8 +7,9 @@
 /// - [TomSecretsRealmAudit]: every head read, blob fetched, write, removal,
 ///   device-list change and refusal of a realm, with the device, the vault,
 ///   the version, the time and the source address (never a blob), as a hash
-///   chain in `realm-audit/<client>/<realm>.jsonl` whose head the identity
-///   key signs; kept until every client admin's device acknowledged it.
+///   chain in the store's database whose head the identity key signs, one
+///   chain for every instance; kept until every client admin's device
+///   acknowledged it.
 /// - [TomSecretsStorePush]: the devices' subscriptions
 ///   (`GET /v1/store/subscribe`, a WebSocket): new heads of the vaults each
 ///   may read, new device lists, the revocation of the device itself (its
@@ -26,6 +27,7 @@ import 'package:tom_core_server/tom_core_server.dart';
 import 'package:tom_secrets_age/tom_secrets_age.dart';
 
 import 'server_keys.dart';
+import 'store_database.dart';
 
 /// The close code of a subscription whose device was revoked or whose
 /// session ended: subscribe again after a new sign-in, or not at all.
@@ -36,10 +38,18 @@ const int tomSecretsSubscriptionRevoked = 4401;
 /// devices subscribe again once it answers.
 const int tomSecretsSubscriptionStopping = 1000;
 
-/// A realm's audit chain.
+/// A realm's audit chain, kept in the store's database
+/// (`tsm_realm_audit`, its acknowledgements and base in
+/// `tsm_realm_audit_state`), so every instance of the server appends to the
+/// same chain and signs the same head.
 final class TomSecretsRealmAudit {
-  /// The chain of [client]/[realm] kept under [directory].
-  TomSecretsRealmAudit(this.directory, this.client, this.realm);
+  /// The chain of [client]/[realm] in [database]; an older server's files
+  /// of it under [directory] (`realm-audit/<client>/<realm>.jsonl` and
+  /// `.state.json`) are taken in at its first use.
+  TomSecretsRealmAudit(this.database, this.directory, this.client, this.realm);
+
+  /// The store's database.
+  final TomSecretsStoreDatabase database;
 
   /// The store's directory.
   final String directory;
@@ -56,154 +66,157 @@ final class TomSecretsRealmAudit {
   /// The most records a batch carries.
   static const int maxBatch = 500;
 
-  String get _base => p.join(directory, 'realm-audit', client, realm);
-  File get _records => File('$_base.jsonl');
-  File get _state => File('$_base.state.json');
+  /// The chain's key in the database: `<client>/<realm>`.
+  String get key => '$client/$realm';
 
-  int? _seq;
-  String? _hash;
-  Map<String, Object?>? _stateJson;
+  bool _migrated = false;
 
-  Map<String, Object?> get _stateOf {
-    final held = _stateJson;
-    if (held != null) return held;
-    Map<String, Object?> read = {};
-    try {
-      if (_state.existsSync()) {
-        read = (jsonDecode(_state.readAsStringSync()) as Map)
-            .cast<String, Object?>();
+  /// An older server's files of the chain taken in once: into an empty
+  /// chain its records and state; the files kept as `.migrated` either way.
+  Future<void> _migrate() async {
+    if (_migrated) return;
+    _migrated = true;
+    final base = p.join(directory, 'realm-audit', client, realm);
+    final records = File('$base.jsonl');
+    final state = File('$base.state.json');
+    if (!records.existsSync() && !state.existsSync()) return;
+    final empty =
+        await database.realmAuditLast(key) == null &&
+        (await database.realmAuditState(key)).isEmpty;
+    if (empty) {
+      if (state.existsSync()) {
+        await database.putRealmAuditState(
+          key,
+          (jsonDecode(state.readAsStringSync()) as Map).cast<String, Object?>(),
+        );
       }
-    } on Object {
-      read = {};
-    }
-    return _stateJson = read;
-  }
-
-  void _saveState() {
-    _state.parent.createSync(recursive: true);
-    final temp = File('${_state.path}.tmp')
-      ..writeAsStringSync(jsonEncode(_stateOf), flush: true);
-    temp.renameSync(_state.path);
-  }
-
-  void _loadTail() {
-    if (_seq != null) return;
-    final base = _stateOf['base'];
-    var seq = base is Map ? (base['seq'] as int? ?? 0) : 0;
-    var hash = base is Map
-        ? '${base['hash'] ?? tomSecretsStoreAuditGenesis}'
-        : tomSecretsStoreAuditGenesis;
-    if (_records.existsSync()) {
-      for (final line in _records.readAsLinesSync()) {
-        if (line.isEmpty) continue;
-        final r = (jsonDecode(line) as Map).cast<String, Object?>();
-        seq = r['seq']! as int;
-        hash = '${r['hash']}';
+      if (records.existsSync()) {
+        for (final line in records.readAsLinesSync()) {
+          if (line.isEmpty) continue;
+          final r = (jsonDecode(line) as Map).cast<String, Object?>();
+          await database.appendRealmAudit(
+            key,
+            tomSecretsStoreAuditGenesis,
+            (seq, prev) => r,
+          );
+        }
       }
+    } else {
+      tomLog.warn(
+        'store: the audit of $key is in the database already; $base.* kept '
+        'as .migrated only',
+      );
     }
-    _seq = seq;
-    _hash = hash;
+    for (final f in [records, state]) {
+      if (f.existsSync()) f.renameSync('${f.path}.migrated');
+    }
   }
 
   /// Appends a record of [fields] (its `event` and what it says) at [now];
-  /// answers it with its `seq`, `prev` and `hash`. Written at once, without
-  /// an await, so records of one process never interleave.
-  Map<String, Object?> append(Map<String, Object?> fields, DateTime now) {
-    _loadTail();
-    final record = <String, Object?>{
-      'seq': _seq! + 1,
-      'prev': _hash,
-      'at': now.toUtc().toIso8601String(),
-      for (final e in fields.entries)
-        if (e.value != null) e.key: e.value,
-    };
-    record['hash'] = tomSecretsStoreAuditHash(record);
-    _records.parent.createSync(recursive: true);
-    _records.writeAsStringSync(
-      '${jsonEncode(record)}\n',
-      mode: FileMode.append,
-      flush: true,
+  /// answers it with its `seq`, `prev` and `hash`. Every instance appends to
+  /// the one chain, in order.
+  Future<Map<String, Object?>> append(
+    Map<String, Object?> fields,
+    DateTime now,
+  ) async {
+    await _migrate();
+    return database.appendRealmAudit(key, tomSecretsStoreAuditGenesis, (
+      seq,
+      prev,
+    ) {
+      final record = <String, Object?>{
+        'seq': seq,
+        'prev': prev,
+        'at': now.toUtc().toIso8601String(),
+        for (final e in fields.entries)
+          if (e.value != null) e.key: e.value,
+      };
+      record['hash'] = tomSecretsStoreAuditHash(record);
+      return record;
+    });
+  }
+
+  /// The chain's tail: the last record's `seq` and `hash`, else the base's,
+  /// else 0 and the genesis.
+  Future<({int seq, String hash})> _tail() async {
+    await _migrate();
+    final last = await database.realmAuditLast(key);
+    if (last != null) {
+      return (seq: last['seq']! as int, hash: '${last['hash']}');
+    }
+    final base = (await database.realmAuditState(key))['base'];
+    return (
+      seq: base is Map ? (base['seq'] as int? ?? 0) : 0,
+      hash: base is Map
+          ? '${base['hash'] ?? tomSecretsStoreAuditGenesis}'
+          : tomSecretsStoreAuditGenesis,
     );
-    _seq = record['seq']! as int;
-    _hash = '${record['hash']}';
-    return record;
   }
 
   /// The last record's `seq` (0 before any).
-  int get seq {
-    _loadTail();
-    return _seq!;
-  }
+  Future<int> seq() async => (await _tail()).seq;
 
   /// The records after [from], at most [limit].
-  List<Map<String, Object?>> since(int from, {int limit = maxBatch}) {
-    if (!_records.existsSync()) return const [];
-    final out = <Map<String, Object?>>[];
-    for (final line in _records.readAsLinesSync()) {
-      if (line.isEmpty) continue;
-      final r = (jsonDecode(line) as Map).cast<String, Object?>();
-      if ((r['seq']! as int) <= from) continue;
-      out.add(r);
-      if (out.length >= limit) break;
-    }
-    return out;
+  Future<List<Map<String, Object?>>> since(
+    int from, {
+    int limit = maxBatch,
+  }) async {
+    await _migrate();
+    return database.realmAuditSince(key, from, limit: limit);
   }
 
   /// The `seq` [device] acknowledged (0 before any).
-  int acknowledged(String device) {
-    final acks = _stateOf['acks'];
+  Future<int> acknowledged(String device) async {
+    await _migrate();
+    final acks = (await database.realmAuditState(key))['acks'];
     return acks is Map ? (acks[device] as int? ?? 0) : 0;
   }
 
   /// Records that [device] (a client admin's `<device>/<keyId>`) holds the
   /// records up to [upTo], and drops the records every one of [admins]
-  /// acknowledged that are older than [keepAcknowledged].
-  void acknowledge(
+  /// acknowledged that are older than [keepAcknowledged]; under the realm
+  /// audits' lock across every instance.
+  Future<void> acknowledge(
     String device,
     int upTo,
     Iterable<String> admins,
     DateTime now,
-  ) {
-    _loadTail();
-    final state = _stateOf;
-    final acks = (state['acks'] as Map? ?? {}).cast<String, Object?>();
-    final at = upTo.clamp(0, _seq!);
-    if ((acks[device] as int? ?? 0) < at) acks[device] = at;
-    state['acks'] = acks;
-    _saveState();
-    final all = admins.toList();
-    if (all.isEmpty) return;
-    var floor = _seq!;
-    for (final a in all) {
-      final v = acks[a] as int? ?? 0;
-      if (v < floor) floor = v;
-    }
-    _prune(floor, now.toUtc().subtract(keepAcknowledged));
-  }
-
-  void _prune(int upTo, DateTime before) {
-    if (!_records.existsSync()) return;
-    final keep = <String>[];
-    Map<String, Object?>? lastDropped;
-    for (final line in _records.readAsLinesSync()) {
-      if (line.isEmpty) continue;
-      final r = (jsonDecode(line) as Map).cast<String, Object?>();
-      final at = DateTime.tryParse('${r['at']}');
-      if (keep.isEmpty &&
-          (r['seq']! as int) <= upTo &&
-          at != null &&
-          at.isBefore(before)) {
-        lastDropped = r;
-        continue;
+  ) async {
+    final tail = await _tail();
+    await database.lockedRealmAudit(() async {
+      final state = await database.realmAuditState(key);
+      final acks = (state['acks'] as Map? ?? {}).cast<String, Object?>();
+      final at = upTo.clamp(0, tail.seq);
+      if ((acks[device] as int? ?? 0) < at) acks[device] = at;
+      state['acks'] = acks;
+      final all = admins.toList();
+      if (all.isNotEmpty) {
+        var floor = tail.seq;
+        for (final a in all) {
+          final v = acks[a] as int? ?? 0;
+          if (v < floor) floor = v;
+        }
+        final before = now.toUtc().subtract(keepAcknowledged);
+        int? dropTo;
+        for (final r in await database.realmAuditTimes(key, floor)) {
+          final made = DateTime.tryParse(r.at);
+          if (made == null || !made.isBefore(before)) break;
+          dropTo = r.seq;
+        }
+        if (dropTo != null) {
+          final last = (await database.realmAuditSince(
+            key,
+            dropTo - 1,
+            limit: 1,
+          )).single;
+          state['base'] = {'seq': last['seq'], 'hash': last['hash']};
+          await database.putRealmAuditState(key, state);
+          await database.dropRealmAudit(key, dropTo);
+          return;
+        }
       }
-      keep.add(line);
-    }
-    if (lastDropped == null) return;
-    _stateOf['base'] = {'seq': lastDropped['seq'], 'hash': lastDropped['hash']};
-    _saveState();
-    final temp = File('${_records.path}.tmp')
-      ..writeAsStringSync(keep.map((l) => '$l\n').join(), flush: true);
-    temp.renameSync(_records.path);
+      await database.putRealmAuditState(key, state);
+    });
   }
 
   /// The chain's head signed with [identity] (the server's [server]).
@@ -212,7 +225,7 @@ final class TomSecretsRealmAudit {
     String server,
     DateTime now,
   ) async {
-    _loadTail();
+    final tail = await _tail();
     final time = now.toUtc().toIso8601String().replaceFirst(
       RegExp(r'\.\d+'),
       '',
@@ -222,8 +235,8 @@ final class TomSecretsRealmAudit {
         server: server,
         client: client,
         realm: realm,
-        seq: _seq!,
-        hash: _hash!,
+        seq: tail.seq,
+        hash: tail.hash,
         time: time,
       ),
       tomSecretsStoreAuditHeadContext,
@@ -232,8 +245,8 @@ final class TomSecretsRealmAudit {
       'server': server,
       'client': client,
       'realm': realm,
-      'seq': _seq,
-      'hash': _hash,
+      'seq': tail.seq,
+      'hash': tail.hash,
       'time': time,
       'signature': base64.encode(signature),
     };
@@ -436,7 +449,8 @@ final class TomSecretsStorePush {
 
   /// Makes an event another instance published again from its note
   /// (`k` kind, `c` client, `r` realm, `v` vault, `a` alert, `b` blob, `s`
-  /// seen), from the storage the instances share; null drops it.
+  /// seen, `q` / `n` an audit event's first record and count), from the
+  /// storage the instances share; null drops it.
   Future<Map<String, Object?>?> Function(Map<String, Object?> note)? expand;
 
   /// The longest note the bus carries (the invalidation table's key).
@@ -444,12 +458,14 @@ final class TomSecretsStorePush {
 
   /// Tells this instance's subscribers of [event] (`kind`, `client`,
   /// `realm` and what it says) and the other instances, by a note on the
-  /// cluster bus. The realm's audit stays with this instance's chain:
-  /// another instance's subscribers hear of its own records only.
+  /// cluster bus. An audit event's note names its first record's `seq`
+  /// (`q`) and how many it carries (`n`): the chain is the database's, so
+  /// every instance reads the same records again from it.
   Future<void> raise(Map<String, Object?> event) async {
     unawaited(_deliverAsync({'op': 'store.push', ...event}));
-    if (event['kind'] == 'audit') return;
     final head = event['head'];
+    final records = event['records'];
+    final audit = event['kind'] == 'audit' && records is List ? records : null;
     final note = jsonEncode({
       'k': event['kind'],
       'c': event['client'],
@@ -458,6 +474,10 @@ final class TomSecretsStorePush {
       'a': ?event['alert'],
       'b': ?event['blob'],
       's': ?event['seen'],
+      if (audit != null && audit.isNotEmpty) ...{
+        'q': (audit.first as Map)['seq'],
+        'n': audit.length,
+      },
     });
     if (note.length > maxNote) {
       tomLog.warn('store: a push event reached this instance only (too long)');
