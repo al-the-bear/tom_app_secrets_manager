@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- The admin-breach warning of a server at `confidential` (a confidential
+  VM) is the reduced one, and its line names the released slot key.
 - The admin-breach warning of a server at `measured` (a Nitro enclave) is
   the reduced one, and its line names the measured key release.
 - The entry editor's save keeps what another part of the app changed in

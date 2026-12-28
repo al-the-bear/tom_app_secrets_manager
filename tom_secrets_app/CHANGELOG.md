@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.102
+
+- **[D]** A server on a confidential VM (AMD SEV-SNP, Intel TDX): its
+  line on the Pairing screen reads "identity protection: confidential ·
+  slot key released only to its attested launch measurement", and its
+  admin-breach warning is the reduced one (root inside the VM reads what
+  the service holds while it runs; nothing is kept at rest), acknowledged
+  at the level `confidential` and asked again if the level drops
+  (tom_secrets_client 0.4.15).
+
 ## 0.1.101
 
 - **[D]** A server in a Nitro enclave: its line on the Pairing screen

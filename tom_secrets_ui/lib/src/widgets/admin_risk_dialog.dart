@@ -83,7 +83,11 @@ class _TomSecretsAdminRiskDialogState
             children: [
               TomText(
                 tomId: 'adminRisk.introText',
-                params: {'host': w.host, 'measured': w.measured},
+                params: {
+                  'host': w.host,
+                  'measured': w.measured,
+                  'confidential': w.confidential,
+                },
               ),
               SizedBox(height: TomSecretsSpacing.xs),
               if (w.vaults.isEmpty)
@@ -104,14 +108,20 @@ class _TomSecretsAdminRiskDialogState
               SizedBox(height: TomSecretsSpacing.s),
               TomText(
                 tomId: 'adminRisk.safeText',
-                params: {'measured': w.measured},
+                params: {
+                  'measured': w.measured,
+                  'confidential': w.confidential,
+                },
               ),
               SizedBox(height: TomSecretsSpacing.xs),
               TomText(tomId: 'adminRisk.helpsText'),
               SizedBox(height: TomSecretsSpacing.xs),
               TomText(
                 tomId: 'adminRisk.measuredText',
-                params: {'measured': w.measured},
+                params: {
+                  'measured': w.measured,
+                  'confidential': w.confidential,
+                },
               ),
               if (w.strong) ...[
                 SizedBox(height: TomSecretsSpacing.s),
@@ -134,7 +144,11 @@ class _TomSecretsAdminRiskDialogState
               SizedBox(height: TomSecretsSpacing.s),
               TomCheckboxListTile(
                 tomId: 'adminRisk.acceptCheckbox',
-                params: {'host': w.host, 'measured': w.measured},
+                params: {
+                  'host': w.host,
+                  'measured': w.measured,
+                  'confidential': w.confidential,
+                },
                 key: const Key('tsm-admin-risk-accept'),
                 value: _accepted,
                 onChanged: (on) => setState(() => _accepted = on ?? false),

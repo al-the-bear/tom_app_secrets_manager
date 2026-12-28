@@ -1729,6 +1729,52 @@ void main() {
     expect(line().data, contains('only the user\'s account protects'));
   });
 
+  testWidgets('a server on a confidential VM: its line names the release to '
+      'its launch measurement, the warning says root inside the VM reads its '
+      'vaults and the hypervisor gets no key; acknowledged at confidential '
+      '(protocol.md 6.11)', (tester) async {
+    service.pairedDevices.add(
+      TomSecretsDeviceRecord(
+        device: 'cvm',
+        paired: DateTime.utc(2026, 12),
+        serverMode: true,
+        identityProtection: 'confidential',
+      ),
+    );
+    service.serverVaults['cvm'] = ['team'];
+    service.serverKeysVersions['cvm'] = 1;
+    await pairingScreen(tester);
+    Text line() => tester.widget<Text>(
+      inner<Text>(find.byKey(const Key('tsm-paired-admin-risk-cvm'))),
+    );
+    expect(line().data, contains('identity protection: confidential'));
+    expect(
+      line().data,
+      contains('slot key released only to its attested launch measurement'),
+    );
+    await tester.tap(find.byKey(const Key('tsm-paired-security-cvm')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-security-profile-production')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-security-profile-go')));
+    await tester.pumpAndSettle();
+    await until(tester, find.byKey(const Key('tsm-admin-risk')));
+    expect(
+      find.textContaining('inside cvm\'s confidential VM'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('hypervisor'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-admin-risk-accept')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-admin-risk-continue')));
+    await tester.pumpAndSettle();
+    await wait(tester, 3);
+    expect(
+      (service.adminRisks.single['adminRisk']! as Map)['level'],
+      'confidential',
+    );
+  });
+
   testWidgets('a server in a Nitro enclave: its line names the measured '
       'release, the reduced warning names the values its grants give, '
       'acknowledged at the level measured (protocol.md 6.11)', (tester) async {
