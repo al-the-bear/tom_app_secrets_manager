@@ -50,6 +50,7 @@ const List<String> secretsCiStages = [
   'helm',
   'node-image',
   'node-kind',
+  'enclave',
   'signing',
 ];
 
@@ -75,6 +76,7 @@ const Set<String> secretsCiStagesNotInAll = {
   'helm',
   'node-image',
   'node-kind',
+  'enclave',
   'signing',
 };
 
@@ -334,6 +336,18 @@ const Map<String, String> secretsCiStageDescriptions = {
       'ephemeral without a bootstrap ends at once), then tsm doctor --image '
       'finds nothing '
       'baked in; needs a running Docker',
+  'enclave':
+      'the Nitro enclave image (not part of :all; tool/enclave_image.sh): '
+      'tom-secrets-enclave built twice without the cache from the '
+      'checked-out tom_secrets_service and each turned into an EIF with '
+      'nitro-cli in a container (no Nitro host needed), signed with the '
+      'enclave signing key (TSM_ENCLAVE_SIGNING, default ~/.tom/enclave; '
+      'tool/enclave_signing_key.sh makes it); fails unless both builds '
+      'have the same PCR0 to PCR2 and PCR8; writes '
+      'release/enclave-<version>/tom-secrets-enclave-<version>-<arch>.eif, '
+      'enclave.pcrs.json and SHA256SUMS, checked with nitro-cli '
+      'describe-eif (the measurements, a valid signature); the EIF is of '
+      'this machine\'s architecture; needs a running Docker',
   'node-kind':
       'the node service end to end (not part of :all; '
       'tool/node_kind_check.sh): the image :node-image builds and a variant '
@@ -985,6 +999,8 @@ class SecretsCiStages {
         await _nodeImage(run);
       case 'node-kind':
         await _nodeKind(run);
+      case 'enclave':
+        await _enclaveImage(run);
       case 'signing':
         await _signing(run);
       default:
@@ -1396,6 +1412,22 @@ extension on SecretsCiStages {
         workingDirectory: check.workingDirectory,
         environment: {...check.environment, 'TMPDIR': scratch},
       ),
+    ]);
+  }
+
+  /// The Nitro enclave image (security.md, Measured key release): built
+  /// twice, reproducible, its EIF and measurements beside the release.
+  Future<void> _enclaveImage(CiRun run) async {
+    const stage = 'enclave';
+    final version = _nodeImageVersion;
+    await run.step(stage, 'image', 'enclave.image.log', [
+      CiCommand('bash', [
+        p.join(workspace.buildPackageDir, 'tool', 'enclave_image.sh'),
+        workspace.managerRoot,
+        p.join(workspace.buildPackageDir, '.dart_tool', 'enclave', 'context'),
+        p.join(workspace.buildPackageDir, 'release', 'enclave-$version'),
+        version,
+      ], workingDirectory: workspace.buildPackageDir),
     ]);
   }
 

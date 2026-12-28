@@ -163,6 +163,8 @@ Log and step names are paths relative to the folder that holds all three.
   Kubernetes, for amd64 and arm64, checked, below.
 - `:node-kind`: not part of `:all`: the node service end to end in a kind
   cluster, below.
+- `:enclave`: not part of `:all`: the Nitro enclave image, built twice and
+  checked to be reproducible, its EIF and measurements, below.
 - `:system`: not part of `:all`: the Linux system install and the install
   for one user checked in a container, below.
 - `:credential`: not part of `:all`: the unattended start from a sealed
@@ -1097,12 +1099,41 @@ same context for amd64 and arm64 with buildx, pushes `<version>` and
 `:node-image` and `:node-kind` are green, then pin the digest in the chart
 (`nodeService.image.digest`).
 
+## The enclave image
+
+`./ci.sh :enclave` builds the image of a server whose keys live in a Nitro
+enclave (`tool/enclave_image.sh`, `enclave/Dockerfile`): the secrets service
+from the checked-out `tom_secrets_service`, compiled with `dart build cli`
+and started in its enclave mode, on Debian slim; the base images are
+pinned by digest and every file of the image carries the time 0. It is
+built twice without the cache, and each image turned into an EIF by
+nitro-cli in an Amazon Linux container (`enclave/Dockerfile.nitro-cli`,
+reading the image through the Docker socket), signed with the enclave
+signing key. The stage fails unless both builds have the same PCR0, PCR1,
+PCR2 and PCR8, then writes into `release/enclave-<version>/`:
+
+- `tom-secrets-enclave-<version>-<arch>.eif`, of this machine's
+  architecture (`arm64` for Graviton instances, `x86_64` for the others);
+- `enclave.pcrs.json`: `version`, `arch`, `eif`, `eifSha256`,
+  `hashAlgorithm` and the `pcrs` (`"0"`, `"1"`, `"2"`, `"8"`, hex), what a
+  release statement carries (`tsm release sign --enclave-pcrs`) and a KMS
+  key policy releases to (`tsm server enclave-policy`);
+- `SHA256SUMS` over both.
+
+`nitro-cli describe-eif` checks the written EIF (the same measurements, a
+valid signature). The signing key is made once with
+`tool/enclave_signing_key.sh` (an ECDSA P-384 key and a self-signed
+certificate in `~/.tom/enclave`, or `$TSM_ENCLAVE_SIGNING`); PCR8 is its
+certificate's hash, so a new key changes it.
+
 ## Configuration
 
 - `tom_secrets_build/repositories.yaml`: where the two other repositories
   are (above).
 - `FLUTTER_ROOT`: the Flutter SDK to use, instead of `flutter` on `PATH`.
 - `TSM_ANDROID_SIGNING`: the Android signing properties file of `:mobile`.
+- `TSM_ENCLAVE_SIGNING`: the folder of the enclave signing key of
+  `:enclave` (`key.pem`, `cert.pem`; default `~/.tom/enclave`).
 - `TSM_WINDOWS_SIGNING`: the Windows signing properties file of `:release`
   on Windows (the MSIX package) and `:signing`: `certificateFile`,
   `certificatePassword`, `publisher`, optionally `timestampServer`.
