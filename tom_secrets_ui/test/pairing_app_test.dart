@@ -332,7 +332,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.serverTokens.single.check, isTrue);
     await tester.tap(find.byKey(const Key('tsm-pair-confirm')));
+    await until(tester, find.byKey(const Key('tsm-admin-risk')));
+    expect(
+      find.textContaining(
+        'Anyone who gains root or administrator rights on srv1 can read',
+      ),
+      findsOneWidget,
+    );
+    // The admin-breach warning (protocol.md 6.11): Continue only once the
+    // checkbox is ticked.
+    await until(tester, find.byKey(const Key('tsm-admin-risk')));
+    expect(
+      tester
+          .widget<FilledButton>(
+            inner<FilledButton>(
+              find.byKey(const Key('tsm-admin-risk-continue')),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.byKey(const Key('tsm-admin-risk-accept')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-admin-risk-continue')));
+    await tester.pumpAndSettle();
     await until(tester, find.textContaining('srv1 is paired as a server'));
+    expect(service.adminRisks.single['host'], 'srv1');
+    expect(
+      (service.adminRisks.single['adminRisk']! as Map)['acknowledged'],
+      isTrue,
+    );
 
     late TomSecretsPairingReceived got;
     await tester.runAsync(() async => got = await received);
@@ -1111,9 +1140,43 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-server-vault-team')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('tsm-server-vaults-save')));
+    await tester.pumpAndSettle();
+    // Not acknowledged for ops (protocol.md 6.11): the warning names it.
+    expect(find.byKey(const Key('tsm-admin-risk-vault-ops')), findsOneWidget);
+    // The admin-breach warning (protocol.md 6.11): Continue only once the
+    // checkbox is ticked.
+    await until(tester, find.byKey(const Key('tsm-admin-risk')));
+    expect(
+      tester
+          .widget<FilledButton>(
+            inner<FilledButton>(
+              find.byKey(const Key('tsm-admin-risk-continue')),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.byKey(const Key('tsm-admin-risk-accept')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-admin-risk-continue')));
+    await tester.pumpAndSettle();
     await wait(tester, 3);
     expect(service.serverVaults['srv'], ['ops']);
     expect(find.textContaining('server mode, serves: ops'), findsOneWidget);
+    expect(
+      (service.adminRisks.single['adminRisk']! as Map)['vaults'],
+      ['ops'],
+    );
+    // Fewer vaults: covered, not asked again.
+    await tester.tap(find.byKey(const Key('tsm-paired-vaults-srv')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-server-vault-ops')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-server-vaults-save')));
+    await wait(tester, 3);
+    expect(find.byKey(const Key('tsm-admin-risk')), findsNothing);
+    expect(service.serverVaults['srv'], isEmpty);
+    expect(service.adminRisks, hasLength(1));
   });
 
   testWidgets('a device paired before server mode: Make it a server… '
@@ -1154,6 +1217,36 @@ void main() {
     await tester.tap(find.byKey(const Key('tsm-make-server-vault-team')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('tsm-make-server-go')));
+    await tester.pumpAndSettle();
+    // The admin-breach warning (protocol.md 6.11): Cancel makes nothing.
+    expect(find.byKey(const Key('tsm-admin-risk-vault-team')), findsOneWidget);
+    expect(find.textContaining('has not reported how its service'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-admin-risk-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tsm-control-location')), findsNothing);
+    expect(service.serverVaults['srv'], isNull);
+    await tester.tap(find.byKey(const Key('tsm-paired-make-server-srv')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-make-server-vault-team')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-make-server-go')));
+    await tester.pumpAndSettle();
+    // The admin-breach warning (protocol.md 6.11): Continue only once the
+    // checkbox is ticked.
+    await until(tester, find.byKey(const Key('tsm-admin-risk')));
+    expect(
+      tester
+          .widget<FilledButton>(
+            inner<FilledButton>(
+              find.byKey(const Key('tsm-admin-risk-continue')),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.byKey(const Key('tsm-admin-risk-accept')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-admin-risk-continue')));
     await tester.pumpAndSettle();
     // Its control location: no vault repository on GitHub, so another one,
     // with the token the approvers keep for it (protocol.md 6.14).
@@ -1563,6 +1656,77 @@ void main() {
     await wait(tester, 3);
     expect(service.profiles['build1'], 'production');
     expect(find.byKey(const Key('tsm-paired-profile-build1')), findsNothing);
+  });
+
+  testWidgets('a server\'s security profile shows the admin-breach warning '
+      'first, stronger for a weak identity key; its line names the level '
+      'and flags it (protocol.md 6.11)', (tester) async {
+    service.pairedDevices.add(
+      TomSecretsDeviceRecord(
+        device: 'srv',
+        paired: DateTime.utc(2026, 12),
+        serverMode: true,
+        identityProtection: 'user',
+      ),
+    );
+    service.serverVaults['srv'] = ['team'];
+    service.serverKeysVersions['srv'] = 1;
+    await pairingScreen(tester);
+    Text line() => tester.widget<Text>(
+      inner<Text>(find.byKey(const Key('tsm-paired-admin-risk-srv'))),
+    );
+    expect(line().data, contains('identity protection: user'));
+    expect(line().data, contains('only the user\'s account protects'));
+    expect(line().data, contains('admin risk not acknowledged'));
+    expect(line().style?.fontWeight, FontWeight.w600);
+    await tester.tap(find.byKey(const Key('tsm-paired-security-srv')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-security-profile-production')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-security-profile-go')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tsm-admin-risk-vault-team')), findsOneWidget);
+    expect(find.byKey(const Key('tsm-admin-risk-strong')), findsOneWidget);
+    expect(
+      find.byKey(const Key('tsm-admin-risk-identity_user')),
+      findsOneWidget,
+    );
+    // Cancelled: no profile set, nothing recorded.
+    await tester.tap(find.byKey(const Key('tsm-admin-risk-cancel')));
+    await tester.pumpAndSettle();
+    expect(service.adminRisks, isEmpty);
+    await tester.tap(find.byKey(const Key('tsm-paired-security-srv')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-security-profile-production')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tsm-security-profile-go')));
+    await tester.pumpAndSettle();
+    // The admin-breach warning (protocol.md 6.11): Continue only once the
+    // checkbox is ticked.
+    await until(tester, find.byKey(const Key('tsm-admin-risk')));
+    expect(
+      tester
+          .widget<FilledButton>(
+            inner<FilledButton>(
+              find.byKey(const Key('tsm-admin-risk-continue')),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.byKey(const Key('tsm-admin-risk-accept')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-admin-risk-continue')));
+    await tester.pumpAndSettle();
+    await wait(tester, 3);
+    final ack = service.adminRisks.single['adminRisk']! as Map;
+    expect(ack['level'], 'user');
+    expect(ack['warning'], 'strong');
+    expect(ack['vaults'], ['team']);
+    // Acknowledged: no longer "not acknowledged", still flagged for its
+    // weak key.
+    expect(line().data, isNot(contains('admin risk not acknowledged')));
+    expect(line().data, contains('only the user\'s account protects'));
   });
 
   group('the device list follows the primary (tsm_next23)', () {

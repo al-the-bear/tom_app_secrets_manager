@@ -2456,6 +2456,25 @@ no key in the pairing, only where its key file is; this device then keeps
 it as a server and writes its key file with the vaults ticked. Its line
 then reads "server mode, serves: …".
 
+**What root on a server reads.** Before a server gets vaults the app
+shows the admin-breach warning: anyone who gains root or administrator
+rights on it can read every secret in the vaults it serves (named); the
+primary vault, other servers' vaults and the approver keys stay safe;
+per-server vaults, short-lived derived credentials, the lag and
+unusual-use alerts, "This device was compromised" and rotation limit the
+damage. It is stronger, in red, when the setup weakens it further: the
+server's identity key behind its user's account only, an ad-hoc signed
+macOS service, core dumps, attaching or unencrypted swap. Tick "I
+understand: root or an administrator of *name* reads these vaults" and
+choose "Continue"; Cancel changes nothing. It comes at "Pair *name*" for a
+server, "Make it a server…", "Security profile…" on a server's line, and
+"Change…" when you give a server vaults it was not acknowledged for. The
+acknowledgement is kept in the server's device record. Each server's line
+reads "identity protection: *level*" (`system`, `tpm`, `signature`,
+`user`, `file`, or not reported yet), in red when its warning is not
+acknowledged or only its user's account protects its identity key
+(`user`, `file`): a production server refuses to start that way.
+
 **A server's control location.** A server's key file, waiting requests
 and audit go to a control location of their own, never the primary
 vault's repository, so the server's token never reaches the primary. The

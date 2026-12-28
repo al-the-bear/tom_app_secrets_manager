@@ -17,7 +17,12 @@ import 'package:provider/provider.dart';
 import 'package:tom_core_kernel/tom_core_kernel.dart' show ScopeCapture;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart'
-    show TomSecretsAdminException, tomSecretsIdentityWords;
+    show
+        TomSecretsAdminException,
+        TomSecretsAdminRiskWarning,
+        TomSecretsIdentityProtection,
+        tomSecretsAdminRiskRaised,
+        tomSecretsIdentityWords;
 import 'package:tom_secrets_core/tom_secrets_core.dart';
 
 import '../ports/desktop_ports.dart';
@@ -29,6 +34,7 @@ import '../state/service_connection.dart';
 import '../state/session_state.dart';
 import '../state/text_ref.dart';
 import '../state/server_token.dart';
+import '../widgets/admin_risk_dialog.dart';
 import '../widgets/control_location_dialog.dart';
 import 'server_groups_section.dart';
 import 'server_token_dialog.dart';
@@ -661,7 +667,10 @@ class _PairingState extends TomState<TomSecretsPairingView> {
                           (m.serverTokenRepositories.isNotEmpty &&
                               m.serverToken == null))
                   ? null
-                  : _actions.trigger('pairing.choosing.pairButton', m.confirm),
+                  : _actions.trigger(
+                      'pairing.choosing.pairButton',
+                      () => unawaited(_confirmPairing()),
+                    ),
             ),
             SizedBox(width: TomSecretsSpacing.s),
             TomTextButton(
@@ -796,6 +805,12 @@ class _PairingState extends TomState<TomSecretsPairingView> {
                       ),
                       key: Key('tsm-paired-replaced-${d.device}'),
                     ),
+                  // A server's identity protection and whether its
+                  // admin-breach warning is acknowledged (protocol.md 6.11):
+                  // flagged when not, or when only the user's account
+                  // protects its key.
+                  if (d.serverMode && !d.isRevoked)
+                    _adminRiskLine(context, d),
                   // What the server lacks (tsm_vuln28): warnings only.
                   if (_model.hardeningWarnings[d.device] case final warnings?)
                     Text(
@@ -1055,6 +1070,32 @@ class _PairingState extends TomState<TomSecretsPairingView> {
 
   /// A device's page of grants (protocol.md 7.3): the Grants view of its
   /// host alone.
+  /// The server [d]'s identity protection, red with its reason when its
+  /// admin-breach warning is not acknowledged or only the user's account
+  /// protects its key.
+  Widget _adminRiskLine(BuildContext context, TomSecretsDeviceRecord d) {
+    final level = TomSecretsIdentityProtection.of(d.identityProtection);
+    final weak = level?.weak ?? false;
+    final ack = d.adminRisk;
+    final reason = tomSecretsAdminRiskRaised(
+      ack,
+      vaults: [for (final v in ack?['vaults'] as List? ?? const []) '$v'],
+      protection: level ?? TomSecretsIdentityProtection.system,
+    );
+    final flagged = weak || reason != null;
+    return TomText(
+      tomId: 'adminRisk.serverText',
+      key: Key('tsm-paired-admin-risk-${d.device}'),
+      params: {'level': level?.id, 'weak': weak, 'reason': reason},
+      style: flagged
+          ? TextStyle(
+              color: Theme.of(context).colorScheme.error,
+              fontWeight: FontWeight.w600,
+            )
+          : null,
+    );
+  }
+
   Future<void> _grants(TomSecretsDeviceRecord d) => TomDialogs.showDialog<void>(
     context: context,
     builder: (context) => Dialog.fullscreen(
@@ -1142,12 +1183,78 @@ class _PairingState extends TomState<TomSecretsPairingView> {
         );
       },
     );
-    if (names == null) return;
+    if (names == null || !mounted) return;
+    // More vaults than acknowledged (protocol.md 6.11): asked again.
+    Map<String, Object?>? ack;
+    if (_adminRiskRaised(d, names) != null) {
+      ack = await _adminRisk(d, names);
+      if (ack == null) return;
+    }
     try {
       await _model.setServerVaults(d.device, names);
+      if (ack != null) await _model.acknowledgeAdminRisk(d.device, ack);
     } on TomSecretsAdminException catch (e) {
       _say(error: tomSecretsDescribeAdminError(e));
     }
+  }
+
+  /// The admin-breach warning for the server [d] serving [vaults], its
+  /// level as its record says; answers the acknowledgement, or null.
+  Future<Map<String, Object?>?> _adminRisk(
+    TomSecretsDeviceRecord d,
+    List<String> vaults,
+  ) {
+    final level = TomSecretsIdentityProtection.of(d.identityProtection);
+    return tomSecretsAcknowledgeAdminRisk(
+      context,
+      warning: TomSecretsAdminRiskWarning(
+        host: d.device,
+        vaults: vaults,
+        protection: level ?? TomSecretsIdentityProtection.system,
+        hardening: _model.hardeningWarnings[d.device] ?? const [],
+      ),
+      levelKnown: level != null,
+      by: _acknowledgedBy(),
+    );
+  }
+
+  /// Why the server [d]'s acknowledgement does not cover [vaults] at its
+  /// reported level, or null.
+  String? _adminRiskRaised(TomSecretsDeviceRecord d, List<String> vaults) =>
+      tomSecretsAdminRiskRaised(
+        d.adminRisk,
+        vaults: vaults,
+        protection:
+            TomSecretsIdentityProtection.of(d.identityProtection) ??
+            TomSecretsIdentityProtection.system,
+      );
+
+  /// Who acknowledges: this device.
+  String _acknowledgedBy() =>
+      '${context.read<TomSecretsServiceConnection>().report['host'] ?? 'this device'}';
+
+  /// "Pair" for a server ("This is a server"): what root on it reads,
+  /// acknowledged before the pairing goes on (protocol.md 6.11).
+  Future<void> _confirmPairing() async {
+    final m = _model;
+    if (m.receiverIsServer) {
+      final ack = await tomSecretsAcknowledgeAdminRisk(
+        context,
+        warning: TomSecretsAdminRiskWarning(
+          host: m.receiver ?? '',
+          vaults: [
+            for (final c in m.choices)
+              if (c.chosen && !c.vault.primary) c.vault.name,
+          ],
+          protection: TomSecretsIdentityProtection.system,
+        ),
+        levelKnown: false,
+        by: _acknowledgedBy(),
+      );
+      if (ack == null) return;
+      m.serverAdminRisk = ack;
+    }
+    m.confirm();
   }
 
   /// "Make it a server…" on a device paired before server mode, which holds
@@ -1226,6 +1333,9 @@ class _PairingState extends TomState<TomSecretsPairingView> {
       },
     );
     if (names == null || !mounted) return;
+    // What root on it reads (protocol.md 6.11), acknowledged first.
+    final ack = await _adminRisk(d, names);
+    if (ack == null || !mounted) return;
     // Its control location (protocol.md 6.14), never beside the primary.
     final control = await showTomSecretsControlLocationDialog(
       context,
@@ -1238,6 +1348,7 @@ class _PairingState extends TomState<TomSecretsPairingView> {
     if (control == null) return;
     try {
       await _model.makeServer(d.device, names, control: control);
+      await _model.acknowledgeAdminRisk(d.device, ack);
     } on TomSecretsAdminException catch (e) {
       _say(error: tomSecretsDescribeAdminError(e));
       return;
@@ -1567,13 +1678,25 @@ class _PairingState extends TomState<TomSecretsPairingView> {
             profile: _model.profileOf(d.device),
           ),
         );
-    if (answer == null) return;
+    if (answer == null || !mounted) return;
+    // A server (protocol.md 6.11): what root on it reads, acknowledged
+    // with the profile it gets.
+    Map<String, Object?>? ack;
+    if (d.serverMode && !d.isRevoked) {
+      ack = await _adminRisk(
+        d,
+        _model.serversVaults[d.device]?.served ??
+            [for (final v in d.adminRisk?['vaults'] as List? ?? const []) '$v'],
+      );
+      if (ack == null) return;
+    }
     try {
       await _model.setProfile(
         d.device,
         answer.profile,
         password: answer.profile == 'production' ? null : answer.password,
       );
+      if (ack != null) await _model.acknowledgeAdminRisk(d.device, ack);
     } on TomSecretsAdminException catch (e) {
       _say(error: tomSecretsDescribeAdminError(e));
     }

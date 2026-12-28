@@ -240,6 +240,9 @@ final class FakeService implements TomSecretsAdminChannel {
   /// protocol.md 9.7), by host.
   final Map<String, Map<String, Object?>> hostStates = {};
 
+  /// The `host.adminRisk` requests received (protocol.md 6.11).
+  final List<Map<String, Object?>> adminRisks = [];
+
   /// The records `audit.host.query` answers, by host.
   final Map<String, List<Map<String, Object?>>> hostAudit = {};
 
@@ -1174,6 +1177,19 @@ final class FakeService implements TomSecretsAdminChannel {
           }
         }
         return {'op': 'grantsUpdated', 'updated': updated, 'refused': refused};
+      // The admin-breach warning acknowledged (protocol.md 6.11).
+      case 'host.adminRisk':
+        _unlocked();
+        final host = '${args['host']}';
+        final at = pairedDevices.indexWhere((d) => d.device == host);
+        if (at < 0) {
+          throw TomSecretsAdminException('not_found', 'no paired device');
+        }
+        adminRisks.add(args);
+        pairedDevices[at] = pairedDevices[at].copy(
+          adminRisk: (args['adminRisk']! as Map).cast<String, Object?>(),
+        );
+        return {'op': 'ok', 'changed': true};
       case 'host.serverMode':
         _unlocked();
         final host = '${args['host']}';

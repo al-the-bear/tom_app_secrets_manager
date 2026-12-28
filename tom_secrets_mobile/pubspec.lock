@@ -989,10 +989,10 @@ packages:
     dependency: transitive
     description:
       name: tom_local_service
-      sha256: d2235f061f642fcdbde15041838ad3131fd01ac0648bdcece77efc5516504b8b
+      sha256: e31c254bb4db762f9f3f2e1815f561e22edff2e66a8585d613e2104253b9792d
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.1"
+    version: "0.2.0"
   tom_pqc:
     dependency: "direct main"
     description:
@@ -1029,18 +1029,18 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: e2ec2bbe4f0b59f40e1cc9573b74d87e13ace2c0474a2fcc7071d97360b382eb
+      sha256: "8643f552ad7907314a9618aecffc39722ac991b70265d9ac10c06cee90d48544"
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.6"
+    version: "0.4.9"
   tom_secrets_core:
     dependency: "direct main"
     description:
       name: tom_secrets_core
-      sha256: "213090403f2ac538c59bd0c3f82e6b0507c49816ccb18d272562cd6a09841fe5"
+      sha256: "0c2283d653c98cb4548921ac95ffdcd2ce9879ad183abf4fd56838a8e081ef76"
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.19"
+    version: "0.6.20"
   tom_secrets_service:
     dependency: "direct main"
     description:

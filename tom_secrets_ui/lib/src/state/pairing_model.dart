@@ -616,6 +616,20 @@ class TomSecretsPairingModel extends ChangeNotifier {
     return '${answer['hostKeys']}';
   }
 
+  /// Records the acknowledgement [ack] of the server [host]'s admin-breach
+  /// warning in its device record (`host.adminRisk`, protocol.md 6.11).
+  Future<void> acknowledgeAdminRisk(
+    String host,
+    Map<String, Object?> ack,
+  ) async {
+    await _request('host.adminRisk', {'host': host, 'adminRisk': ack});
+    await loadDevices();
+  }
+
+  /// The acknowledgement of the admin-breach warning given for the server
+  /// being paired ("This is a server"), recorded once it paired.
+  Map<String, Object?>? serverAdminRisk;
+
   /// Moves the server [host]'s control files to [choice]
   /// (`host.control.move`, protocol.md 6.14): the key file written there,
   /// the old one left as a pointer the server follows, deleted once it
@@ -1085,6 +1099,17 @@ class TomSecretsPairingModel extends ChangeNotifier {
         if (tomSecretsPairingLink(_identity!, keys) case final link?)
           'link': {'relay': link.relay, 'linkId': link.linkId},
     });
+    // A server: the admin-breach warning acknowledged before the pairing
+    // goes into its record (protocol.md 6.11).
+    if (given.receiverServer) {
+      if (serverAdminRisk case final ack?) {
+        await _request('host.adminRisk', {
+          'host': given.receiver,
+          'adminRisk': ack,
+        });
+      }
+      serverAdminRisk = null;
+    }
     if (given.receiverServer && _serverGroup != null) {
       // The service added it to the group key file with pair.record.
       _stage = TomSecretsPairingStage.paired;

@@ -701,6 +701,11 @@ void main() {
     );
     await tester.pump();
     await tester.tap(find.byKey(const Key('tsm-pair-confirm')));
+    // The admin-breach warning (protocol.md 6.11), acknowledged.
+    await until(tester, find.byKey(const Key('tsm-admin-risk')));
+    await tester.tap(find.byKey(const Key('tsm-admin-risk-accept')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-admin-risk-continue')));
     await until(
       tester,
       find.textContaining('web-api-1 is paired as a member of the server'),
