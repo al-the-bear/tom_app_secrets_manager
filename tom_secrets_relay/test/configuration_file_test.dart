@@ -122,4 +122,71 @@ keys:
     expect(configuration.relaySettings.mode, TomSecretsRelayMode.token);
     expect(configuration.noSsl, isTrue);
   });
+  test('every configuration file of the guide and the deployment kits has '
+      'no setting the strict configuration refuses', () {
+    final files = <String, Map<String, dynamic>>{
+      for (final path in const [
+        'relay.example.yaml',
+        'deploy/compose/relay.yaml',
+        'deploy/compose/server.yaml',
+        'deploy/compose/server.object.yaml',
+      ])
+        path: _map(TomYaml.loadYamlFile(path)),
+    };
+    // The guides' YAML blocks that are a configuration (a top-level key the
+    // relay or the server reads); the others are compose, Helm or Kubernetes
+    // files.
+    final fence = RegExp(r'^```yaml\n(.*?)^```', multiLine: true, dotAll: true);
+    final dir = Directory.systemTemp.createTempSync('relay_guide');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    for (final doc in const ['doc/user_guide.md', 'doc/deployment.md']) {
+      var n = 0;
+      for (final m in fence.allMatches(File(doc).readAsStringSync())) {
+        n++;
+        final Object? yaml;
+        try {
+          final block = File('${dir.path}/block.yaml')
+            ..writeAsStringSync(m.group(1)!);
+          yaml = TomYaml.loadYamlFile(block.path);
+        } on Object {
+          continue;
+        }
+        if (yaml is! Map) continue;
+        final keys = yaml.keys.map((k) => '$k').toSet();
+        if (keys.intersection(_configurationKeys).isEmpty) continue;
+        files['$doc block $n'] = _map(yaml);
+      }
+    }
+    expect(files.length, greaterThan(4), reason: 'the guides have blocks');
+    for (final MapEntry(key: name, value: values) in files.entries) {
+      tomSecretsRelayInstallConfiguration(values);
+      final configuration = TomSecretsRelayServerConfiguration(const []);
+      expect(
+        configuration.unknownSettings(
+          configurationFile: TomServerConfigResourceProvider.getServerConfig()
+              .resources
+              .cast<String, dynamic>(),
+          commandLine: const ['config=relay.yaml'],
+        ),
+        isEmpty,
+        reason: name,
+      );
+    }
+    tomSecretsRelayInstallConfiguration({});
+  });
 }
+
+/// The top-level keys of a relay configuration file.
+const Set<String> _configurationKeys = {
+  'relay',
+  'store',
+  'owner',
+  'keys',
+  'database',
+  'storage',
+  'tunnel',
+  'port',
+};
+
+Map<String, dynamic> _map(Object? yaml) =>
+    jsonDecode(jsonEncode(yaml)) as Map<String, dynamic>;
