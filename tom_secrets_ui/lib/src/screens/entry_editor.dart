@@ -37,7 +37,9 @@ import '../widgets/save_progress.dart';
 import '../widgets/style.dart';
 import '../widgets/totp_view.dart';
 import '../widgets/waiting_save.dart';
+import '../state/env_profile_draft.dart';
 import 'attachment_viewer.dart';
+import 'env_profile_section.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'overlay_editor.dart' show tomSecretsShowOverlayEditor;
 import 'share_dialogs.dart' show tomSecretsShowShareDialog;
@@ -204,6 +206,11 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
   // empty: the vault's.
   final _maxAge = TextEditingController();
 
+  /// **[D]** The environment profile an `env-profile` entry defines
+  /// (protocol.md 5.9), and the text [_save] made of it for [_apply].
+  TomSecretsEnvProfileDraft _profile = TomSecretsEnvProfileDraft();
+  String? _profileText;
+
   TomSecretsSession get _session => context.read<TomSecretsSession>();
 
   @override
@@ -308,6 +315,9 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
     _serveSource = TomSecretsDerivationSource.allowsServingSource(entry);
     _deriveStatus = null;
     _maxAge.text = text(tomSecretsMaxAgeField);
+    _profile.dispose();
+    _profile = TomSecretsEnvProfileDraft.fromText(text(tomSecretsProfileField));
+    _profileText = null;
     _base = _fieldsOf(entry);
     _dirty = false;
     _keyError = null;
@@ -536,6 +546,20 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
       _otpError = otpError;
     });
     if (keyError != null || otpError != null) return;
+    if (_type == TomSecretsEntryType.envProfile) {
+      // The profile's rows checked, then written through core, which
+      // refuses what does not read (protocol.md 5.9).
+      try {
+        _profileText = _profile.toText();
+      } on TomSecretsResolveException catch (e) {
+        setState(() => _profile.unreadable = e.message);
+        return;
+      }
+      if (_profileText == null) {
+        setState(() {});
+        return;
+      }
+    }
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
@@ -609,6 +633,9 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
         entry.setString(tomSecretsMaxAgeField, PlainValue('$days'));
       } else {
         entry.removeString(tomSecretsMaxAgeField);
+      }
+      if (_type == TomSecretsEntryType.envProfile && _profileText != null) {
+        entry.setString(tomSecretsProfileField, PlainValue(_profileText!));
       }
       if (_type == TomSecretsEntryType.login) {
         entry.removeString(TomSecretsEntryFields.type);
@@ -720,6 +747,7 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
   @override
   void dispose() {
     _maxAge.dispose();
+    _profile.dispose();
     for (final c in _derive.values) {
       c.dispose();
     }
@@ -1583,31 +1611,36 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
                 BuildContext context,
                 BoxConstraints constraints,
               ) {
-                final type = TomDropdownButton<TomSecretsEntryType>(
-                  tomId: 'entry.header.typeSelect',
-                  key: const Key('tsm-entry-type'),
-                  value: _type,
-                  items: [
-                    for (final t in const [
-                      TomSecretsEntryType.login,
-                      TomSecretsEntryType.apiToken,
-                      TomSecretsEntryType.note,
-                      TomSecretsEntryType.sshKey,
-                      TomSecretsEntryType.certificate,
-                      TomSecretsEntryType.pgpKey,
-                    ])
-                      TomDropdownMenuItem(
-                        value: t,
-                        child: TomText(tomId: tomSecretsTypeNameId(t)),
-                      ),
-                  ],
-                  onChanged: readOnly != null
-                      ? null
-                      : (t) => setState(() {
-                          _type = t ?? _type;
-                          _dirty = true;
-                        }),
-                );
+                // Under the title the type takes the pane's width, a long
+                // type name cut there rather than overflowing (tsm_ux6).
+                Widget typeSelect({required bool expanded}) =>
+                    TomDropdownButton<TomSecretsEntryType>(
+                      tomId: 'entry.header.typeSelect',
+                      key: const Key('tsm-entry-type'),
+                      isExpanded: expanded,
+                      value: _type,
+                      items: [
+                        for (final t in const [
+                          TomSecretsEntryType.login,
+                          TomSecretsEntryType.apiToken,
+                          TomSecretsEntryType.note,
+                          TomSecretsEntryType.sshKey,
+                          TomSecretsEntryType.certificate,
+                          TomSecretsEntryType.pgpKey,
+                          TomSecretsEntryType.envProfile,
+                        ])
+                          TomDropdownMenuItem(
+                            value: t,
+                            child: TomText(tomId: tomSecretsTypeNameId(t)),
+                          ),
+                      ],
+                      onChanged: readOnly != null
+                          ? null
+                          : (t) => setState(() {
+                              _type = t ?? _type;
+                              _dirty = true;
+                            }),
+                    );
                 final title = Row(
                   children: [
                     TomSecretsTypeAvatar(_type, size: 40),
@@ -1641,14 +1674,14 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: TomSecretsSpacing.s,
-                    children: [title, type],
+                    children: [title, typeSelect(expanded: true)],
                   );
                 }
                 return Row(
                   children: [
                     Expanded(child: title),
                     SizedBox(width: TomSecretsSpacing.m),
-                    type,
+                    typeSelect(expanded: false),
                   ],
                 );
               }),
@@ -1661,6 +1694,14 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
               entryRef: widget.ref,
               readOnly: readOnly != null,
               onWritten: _takeTypedKey,
+            ),
+          if (_type == TomSecretsEntryType.envProfile)
+            TomSecretsEnvProfileSection(
+              entryRef: widget.ref,
+              draft: _profile,
+              readOnly: readOnly != null,
+              unsaved: _dirty,
+              onEdited: () => setState(() => _dirty = true),
             ),
           if (_type == TomSecretsEntryType.pgpKey)
             TomSecretsPgpKeySection(

@@ -2,6 +2,19 @@
 
 ## 0.1.0
 
+- The entry editor's type "Environment profile" edits the profile through
+  its own fields: the variables (name, a reference picked from the open
+  vaults, delivery env / file / pipe or the device's choice) with the note
+  why `env` is for non-sensitive values, the dimensions (required, allowed
+  values, default), the includes and the description; written through
+  core's `TomSecretsEnvProfile`, a bad row marked at its field. "New
+  environment profile" in the New entry menu. **Check** resolves the saved
+  profile under chosen dimension values with core's resolver and shows
+  each variable's delivery, reference, winning overlay and include, never
+  a value, or what would fail. A `tsm-env` grant reads "tsm env *profile*
+  (*dimensions*) in *folder*: *command*"; the approval prompt names the
+  profile, its dimensions and its variables. Under a narrow pane the
+  entry's type list takes the pane's width.
 - The entry type "Environment profile" (`env-profile`) has its label,
   colour and icon; Clients › Grants groups a `tsm-env` grant as the run it
   is, its arguments naming the profile.

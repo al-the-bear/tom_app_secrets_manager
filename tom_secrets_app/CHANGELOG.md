@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.104
+
+- **[D]** Environment profiles are created and edited through the entry
+  editor's own fields (variables, dimensions, includes, description) and
+  checked with Check; their grants and approval prompts name the profile.
+
 ## 0.1.103
 
 - **[D]** Entries of type "Environment profile" (`env-profile`, run by

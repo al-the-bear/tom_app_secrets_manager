@@ -1424,6 +1424,22 @@ final class TomSecretsApprovalPrompt {
   /// The program `tsm run` starts with the values (its real path), or null.
   String? get command => identity['command'] as String?;
 
+  /// **[D]** The environment profile `tsm env` runs [command] with
+  /// (protocol.md 5.9): its reference and dimensions as the service checked
+  /// them, or null. Its variables are the references asked for.
+  ({String ref, Map<String, String> dims})? get envProfile =>
+      switch (identity['profile']) {
+        {'ref': final String ref} && final Map p => (
+          ref: ref,
+          dims: {
+            for (final MapEntry(:key, :value)
+                in ((p['dims'] as Map?) ?? const {}).entries)
+              '$key': '$value',
+          },
+        ),
+        _ => null,
+      };
+
   /// Who asks, in one line: the script with its interpreter, or the
   /// executable (paths, shown as they are), or an unknown program.
   TomSecretsTextRef get who => script != null

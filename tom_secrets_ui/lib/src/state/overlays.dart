@@ -204,6 +204,11 @@ final class TomSecretsResolutionModel {
     ),
   );
 
+  /// **[D]** The machine of a request that names no dimension: every
+  /// dimension at its configured default, else `default` (an environment
+  /// profile's check, which names its dimensions beside the reference).
+  TomSecretsMachine get defaultMachine => _machine(const {});
+
   /// The machine of a request that names [values]: every other dimension
   /// takes its configured default, else `default`.
   TomSecretsMachine _machine(Map<String, String> values) {

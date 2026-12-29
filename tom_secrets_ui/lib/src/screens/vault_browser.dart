@@ -1409,6 +1409,9 @@ String _newEntryMenuItemId(TomSecretsEntryType type) => switch (type) {
   ),
   TomSecretsEntryType.note => tomSecretsId('vaults.list.newNoteMenuItem'),
   TomSecretsEntryType.sshKey => tomSecretsId('vaults.list.newSshKeyMenuItem'),
+  TomSecretsEntryType.envProfile => tomSecretsId(
+    'vaults.list.newEnvProfileMenuItem',
+  ),
   _ => tomSecretsId('vaults.list.newLoginMenuItem'),
 };
 
@@ -1452,6 +1455,7 @@ class _EntryList extends TomStatelessWidget {
                           TomSecretsEntryType.apiToken,
                           TomSecretsEntryType.note,
                           TomSecretsEntryType.sshKey,
+                          TomSecretsEntryType.envProfile,
                         ])
                           TomPopupMenuItem(
                             tomId: _newEntryMenuItemId(t),

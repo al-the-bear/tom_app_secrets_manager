@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- **[D]** Environment profiles are created and edited through the entry
+  editor's own fields and checked with Check.
 - On service 0.112.0 and core 0.6.18.
 - **[D]** Invitations of a tsm server redeemed on the phone (protocol.md
   6.19): `invite.server` and `invite.redeem` answered by the realms'

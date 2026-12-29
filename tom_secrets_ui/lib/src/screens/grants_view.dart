@@ -931,9 +931,12 @@ class _GrantsState extends TomState<TomSecretsGrantsView> {
         params: {
           'host': g.host,
           'kind': info.kind.label,
-          'subject': _grouping != TomSecretsGrantGrouping.program
-              ? g.subject
-              : null,
+          'subject': _grouping == TomSecretsGrantGrouping.program
+              ? null
+              // [D] A profile grant reads as its profile, not its digest.
+              : g.subjectKind == 'tsm-env'
+              ? tomSecretsText(g.groupText)
+              : g.subject,
           'token': g.subjectKind == 'exe-token',
           'confirmed': g.decision == 'confirm',
           'lastUsed': g.lastUsed == null

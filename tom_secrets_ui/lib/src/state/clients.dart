@@ -133,6 +133,30 @@ final class TomSecretsGrant {
     );
   }
 
+  /// **[D]** A profile grant's group: the profile and its dimensions, the
+  /// folder and the command (after the digest,
+  /// `<tsm> => <folder> => <command> => <arguments>`).
+  TomSecretsTextRef _tsmEnvGroup(String rest) {
+    final parts = rest.split(' => ');
+    if (parts.length < 4) return _subjectGroup;
+    final profile = tomSecretsProfileOfArguments(
+      parts.sublist(3).join(' => '),
+    );
+    if (profile == null) return _tsmRunGroup(rest);
+    final dims = profile.dimensions.entries
+        .map((e) => '${e.key}=${e.value}')
+        .join(', ');
+    return tomSecretsRef(
+      'grantGroups.tsmEnvMessage',
+      params: {
+        'profile': profile.profile,
+        'dimensions': dims.isEmpty ? null : dims,
+        'folder': parts[1],
+        'command': parts[2],
+      },
+    );
+  }
+
   /// The group of a subject no other group fits: the subject as written.
   TomSecretsTextRef get _subjectGroup =>
       tomSecretsRef('grantGroups.subjectMessage', params: {'subject': subject});
@@ -182,9 +206,9 @@ final class TomSecretsGrant {
       ),
       'tsm-get' => _tsmGetGroup(rest),
       'tsm-run' => _tsmRunGroup(rest),
-      // `tsm-env <digest> <tsm> => …`: grouped as the run it is; its
-      // arguments name the profile and its dimensions.
-      'tsm-env' when rest.contains(' ') => _tsmRunGroup(
+      // [D] `tsm-env <digest> <tsm> => …` (protocol.md 7.3): a profile
+      // grant, named by the profile and its dimensions its arguments give.
+      'tsm-env' when rest.contains(' ') => _tsmEnvGroup(
         rest.substring(rest.indexOf(' ') + 1),
       ),
       _ => _subjectGroup,
@@ -1104,4 +1128,58 @@ final class TomSecretsReleaseKeyList {
 
   /// The statements the hosts took.
   final List<TomSecretsReleaseRow> taken;
+}
+
+final RegExp _profileShortForm = RegExp(
+  r'^(.+)@([A-Za-z_][A-Za-z0-9_.-]*=[^,=]*(?:,[A-Za-z_][A-Za-z0-9_.-]*=[^,=]*)*)$',
+);
+
+/// **[D]** The environment profile and its dimensions a `tsm env` (or `tsm
+/// run --profile`, `tsm run --env-file env://…`) command line names, as its
+/// arguments read (`env fleet/Profiles/Web@env=prod --dim region=eu -- x`),
+/// or null when it names none. A `--dim` wins over the short form, as in
+/// `tsm`.
+({String profile, Map<String, String> dimensions})? tomSecretsProfileOfArguments(
+  String arguments,
+) {
+  final words = arguments.split(' ');
+  final cut = words.indexOf('--');
+  final own = cut < 0 ? words : words.sublist(0, cut);
+  String? spec;
+  final dims = <String, String>{};
+  for (var i = 0; i < own.length; i++) {
+    final w = own[i];
+    final next = i + 1 < own.length ? own[i + 1] : null;
+    if (i == 1 && own.first == 'env' && !w.startsWith('-')) spec = w;
+    if (w == '--profile' && next != null) spec = next;
+    if (w == '--env-file' && next != null && next.startsWith('env://')) {
+      final rest = next.substring('env://'.length);
+      final q = rest.indexOf('?');
+      spec = Uri.decodeComponent(q < 0 ? rest : rest.substring(0, q));
+      if (q >= 0) {
+        for (final part in rest.substring(q + 1).split('&')) {
+          final eq = part.indexOf('=');
+          if (eq > 0) {
+            dims[Uri.decodeQueryComponent(part.substring(0, eq))] =
+                Uri.decodeQueryComponent(part.substring(eq + 1));
+          }
+        }
+      }
+    }
+    if (w == '--dim' && next != null && next.contains('=')) {
+      final eq = next.indexOf('=');
+      dims[next.substring(0, eq)] = next.substring(eq + 1);
+    }
+  }
+  if (spec == null) return null;
+  var profile = spec;
+  final short = <String, String>{};
+  if (_profileShortForm.firstMatch(spec) case final m?) {
+    profile = m.group(1)!;
+    for (final d in m.group(2)!.split(',')) {
+      final eq = d.indexOf('=');
+      short[d.substring(0, eq)] = d.substring(eq + 1);
+    }
+  }
+  return (profile: profile, dimensions: {...short, ...dims});
 }

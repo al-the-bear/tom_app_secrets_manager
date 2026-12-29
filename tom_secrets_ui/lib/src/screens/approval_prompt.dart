@@ -397,6 +397,18 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                     tomSecretsId('approval.lines.startsText'),
                     prompt.command,
                   ),
+                  if (prompt.envProfile case final profile?) ...[
+                    line(
+                      tomSecretsId('approval.lines.profileText'),
+                      profile.ref,
+                    ),
+                    line(
+                      tomSecretsId('approval.lines.dimensionsText'),
+                      profile.dims.entries
+                          .map((e) => '${e.key}=${e.value}')
+                          .join(', '),
+                    ),
+                  ],
                   line(
                     tomSecretsId('approval.lines.startedByText'),
                     prompt.parentExe,
@@ -590,6 +602,14 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                   ),
                   icon: Icons.key_rounded,
                   children: [
+                    // [D] A profile's variables are the references asked
+                    // for (protocol.md 5.9).
+                    if (prompt.envProfile case final profile?)
+                      TomText(
+                        tomId: 'approval.secrets.profileVariablesText',
+                        key: const Key('tsm-approval-profile-variables'),
+                        params: {'profile': profile.ref},
+                      ),
                     for (final ref in prompt.refs)
                       line(tomSecretsId('approval.lines.referenceText'), ref),
                     for (final r in prompt.resolved)

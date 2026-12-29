@@ -72,6 +72,7 @@ export 'src/state/auto_type.dart';
 export 'src/state/all_realms.dart';
 export 'src/state/autofill.dart';
 export 'src/state/clients.dart';
+export 'src/state/env_profile_draft.dart';
 export 'src/state/conflicts.dart';
 export 'src/state/emergency_sheet.dart';
 export 'src/state/demo_vault.dart';

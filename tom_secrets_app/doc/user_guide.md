@@ -1144,8 +1144,9 @@ nothing changes.
 ### The entry editor
 
 An entry is a "Login", an "API token", a "Secure note", an "SSH key", a
-"Certificate" or a "PGP key"; the type list at the top of the editor
-changes it. The editor holds:
+"Certificate", a "PGP key" or an "Environment profile" (see
+[Environment profiles](#environment-profiles)); the type list at the top
+of the editor changes it. The editor holds:
 
 - "Title", then the section "Sign-in" ("User name", "Password"); "Token"
   for an API token, "Secret" for a secure note, "Passphrase" for a key or
@@ -1496,6 +1497,51 @@ A file the configuration names that the primary lists no keys for shows
 "no keys"; click it to create it as a system vault in its environment. "New
 vault…" creates another (see [A new vault](#a-new-vault)).
 
+### Environment profiles
+
+An entry of the type **"Environment profile"** names the environment
+variables a command gets, each read from a secret, so one command gives a
+program everything it needs: `tsm env <profile> -- <command>`. Create one
+with "New environment profile" in the vault browser's "New entry" menu, or
+change an entry's type. The editor's section "Environment profile" holds:
+
+- "Description": what the profile is for;
+- "Variables": one row each, "Variable" (an environment variable name),
+  "Reference" (the secret it is read from; the field suggests the entries
+  of the open vaults) and how it reaches the command: "Environment (env)",
+  "File (file)", "Pipe (pipe)" or "As the device decides" (a production
+  device delivers a system vault's secret by pipe on Linux and macOS, else
+  in the environment);
+- "Dimensions": the qualifiers a run gives (`host`, `env`, ...), each with
+  its "Allowed values" (separated by commas; empty: any), a "Default" and
+  "Required" (a run must give it, or the default does);
+- "Includes": other profiles whose variables come first; a variable named
+  again here replaces theirs.
+
+The red note says why the delivery matters: a value in the environment is
+readable by your other programs while the command runs, and every child
+inherits it; deliver sensitive values as a file or a pipe. A row that does
+not read (a bad name, a name used twice, no reference, a default that is
+not an allowed value) is marked at its field and nothing is saved. The
+profile's overlays (see [The overlay editor](#the-overlay-editor)) are the
+profile per dimension, for example another reference under `env:prod`.
+
+**"Check"** resolves the saved profile under the values you type for its
+dimensions, as `tsm env` would, and reads no value: each variable with its
+delivery, its reference, the overlay that won (`@env:prod`) and the
+included profile it comes from, or what would fail (a required dimension
+not given, a value not allowed, includes in a cycle, a variable defined
+twice, a reference that does not resolve). Save first: Check reads the
+profile as it is saved.
+
+A run with a profile is approved once for the whole profile: the prompt
+names the profile, its dimensions and its variables (see [The
+prompt](#the-prompt)). "Always" grants it for that profile as it is now,
+in that folder, for that command; a changed profile asks again. Clients ›
+Grants lists such a grant as "tsm env *profile* (*dimensions*) in
+*folder*: *command*", under the kind "tsm env". `tsm env --check` lists
+the same plan on the command line.
+
 ## Approvals
 
 ### The prompt
@@ -1546,6 +1592,11 @@ cannot be read and the chain begins with "(not readable)"; run inside
 is expected when it is started another way; Clients › Grants shows each
 grant under its chain ("tsm get: (not readable) → /home/demo/bot.py → tsm
 get").
+
+When `tsm env` runs an environment profile, the prompt also names the
+**"Profile"** and its **"Dimensions"**, and lists the variables of the
+profile among the secrets; a lasting answer holds for that profile as it
+is now.
 
 When `tsm` could not name the program, only "Once" and "Never" are
 offered, and the prompt says why: over SSH (`ssh bigbeast tsm get …`),
@@ -1828,8 +1879,9 @@ ends. Over time many accumulate; this is where you find and take them back.
   **"Device"** (one or several), **"Label"** (the labels you gave your
   devices), **"Address range…"** (the devices with an address in a range
   such as `10.8.0.0/24`: a data centre, the VPN; each device writes its
-  own addresses at every sync), **"Kind"** (tsm run, tsm get, Helper,
-  Browser, Program, Script, Folder, Interpreter, Client token, ssh-agent),
+  own addresses at every sync), **"Kind"** (tsm run, tsm env, tsm get,
+  Helper, Browser, Program, Script, Folder, Interpreter, Client token,
+  ssh-agent),
   **"Decision"**, **"Store"**, **"Program…"** (a path or the start of one),
   **"Unused for 6 months"**, **"Never used"**, **"Ending within 30
   days"**, **"Pinned"** and **"Pin no longer matches"** (the program
