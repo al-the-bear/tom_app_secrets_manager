@@ -365,7 +365,12 @@ Future<List<String>> secretsBuildDebs(
   if (Directory(inputs.notices).existsSync()) {
     await _copyTree(inputs.notices, p.join(serviceDoc, 'licenses'));
   }
-  for (final name in ['tsm', 'git-credential-tsm', 'docker-credential-tsm']) {
+  for (final name in [
+    'tsm',
+    'git-credential-tsm',
+    'docker-credential-tsm',
+    'office-credential-tsm',
+  ]) {
     _link(
       p.join(service, 'usr/bin', name),
       '../lib/tom-secrets-manager/tsm/bin/tsm',
@@ -376,7 +381,11 @@ Future<List<String>> secretsBuildDebs(
     secretsDebUserUnit,
   );
   await _docs(service, secretsDebServicePackage, inputs, manPage: 'tsm');
-  for (final helper in ['git-credential-tsm', 'docker-credential-tsm']) {
+  for (final helper in [
+    'git-credential-tsm',
+    'docker-credential-tsm',
+    'office-credential-tsm',
+  ]) {
     // tsm under another name: its manual page is tsm's.
     _gzip(
       p.join(service, 'usr/share/man/man1', '$helper.1.gz'),

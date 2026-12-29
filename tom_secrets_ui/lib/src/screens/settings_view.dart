@@ -1640,6 +1640,10 @@ class _SettingsState extends TomState<TomSecretsSettingsView> {
                   ),
           ),
         ),
+        row(
+          TomSecretsIntegration.office,
+          tomSecretsId('settings.integrations.officeSwitch'),
+        ),
         TomText(
           tomId: 'settings.integrations.kubectlText',
           key: const Key('tsm-integration-kubectl'),

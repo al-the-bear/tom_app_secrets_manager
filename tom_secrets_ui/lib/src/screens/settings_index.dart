@@ -411,6 +411,12 @@ final List<TomSecretsSettingRef> tomSecretsDesktopSettingsIndex = [
     _integrations,
   ),
   TomSecretsSettingRef(
+    'integration-office',
+    tomSecretsId('settingsIndex.integrationOfficeTitleMessage'),
+    tomSecretsId('settingsIndex.integrationOfficeKeywordsMessage'),
+    _integrations,
+  ),
+  TomSecretsSettingRef(
     'browser-development-extension',
     tomSecretsId('settingsIndex.browserDevelopmentExtensionTitleMessage'),
     tomSecretsId('settingsIndex.browserDevelopmentExtensionKeywordsMessage'),

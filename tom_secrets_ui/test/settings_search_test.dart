@@ -409,7 +409,7 @@ Widget b() => TomAlertDialog(
   test('the index resolved in English reads as it did before its texts '
       'moved to resources', () {
     final entries = inPackage(tomSecretsDesktopSettingsEntries);
-    expect(entries, hasLength(58));
+    expect(entries, hasLength(59));
     expect(
       entries.map((e) => e.id),
       tomSecretsDesktopSettingsIndex.map((r) => r.id),
@@ -442,6 +442,7 @@ Widget b() => TomAlertDialog(
       'integration-docker-registries',
       'integration-docker-add',
       'integration-docker-every',
+      'integration-office',
       'browser-development-extension',
       'browsers',
     ]);

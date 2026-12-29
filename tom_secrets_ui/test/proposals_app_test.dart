@@ -188,6 +188,67 @@ void main() {
     expect(find.byKey(const Key('tsm-proposals-none')), findsOneWidget);
   });
 
+  testWidgets('[D] a file\'s password shows the file\'s name; it updates '
+      'the login of that name, which then names the file; a password to '
+      'modify saved as a new login names the file and its field', (
+    tester,
+  ) async {
+    final key = 'tom-file:sha256:${'a' * 64}';
+    await unlocked(tester);
+    service.emit({
+      'op': 'proposal',
+      'fileKey': key,
+      'title': 'Main',
+      'userName': '',
+      'password': 'demo-file-pw',
+    });
+    await wait(tester);
+    await tester.tap(find.text('Proposals'));
+    await wait(tester);
+    expect(find.text('Main'), findsWidgets);
+    expect(find.text('File: Main'), findsOneWidget);
+    expect(find.textContaining('Page:'), findsNothing);
+    expect(find.textContaining('User name:'), findsNothing);
+    expect(find.text('Main · adds this file'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-proposal-update-primary-Main')));
+    await wait(tester, 5);
+    final main = byTitle(await stored(tester, 'primary'), 'Main');
+    expect(main.getString(KdbxKeyCommon.PASSWORD)?.getText(), 'demo-file-pw');
+    expect(tomSecretsEntryUrls(main), contains(key));
+    expect(main.getString(KdbxKeyCommon.URL)?.getText(), 'https://db.example');
+
+    service.emit({
+      'op': 'proposal',
+      'fileKey': key,
+      'title': 'report.docx',
+      'password': 'demo-modify-pw',
+      'toModify': true,
+    });
+    await wait(tester);
+    expect(
+      find.text('File: report.docx — the password to modify it'),
+      findsOneWidget,
+    );
+    // The login naming the file is offered; save a new one instead.
+    expect(
+      find.byKey(const Key('tsm-proposal-update-primary-Main')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tsm-proposal-vault')));
+    await wait(tester, 1);
+    await tester.tap(find.text('team').last);
+    await wait(tester, 1);
+    await tester.tap(find.byKey(const Key('tsm-proposal-save')));
+    await wait(tester, 5);
+    final report = byTitle(await stored(tester, 'team'), 'report.docx');
+    expect(report.getString(KdbxKeyCommon.URL)?.getText(), key);
+    expect(
+      report.getString(KdbxKey('OfficeModifyPassword'))?.getText(),
+      'demo-modify-pw',
+    );
+    expect(report.getString(KdbxKeyCommon.PASSWORD)?.getText() ?? '', '');
+  });
+
   group('texts and grades (tsm_i18n6)', () {
     void propose() => service.emit({
       'op': 'proposal',
@@ -228,9 +289,8 @@ void main() {
         findsWidgets,
       );
       var ran = false;
-      inPackage(
-        TomSecretsActions.new,
-      ).trigger('proposals.proposal.dropButton', () => ran = true)();
+      inPackage(TomSecretsActions.new)
+          .trigger('proposals.proposal.dropButton', () => ran = true)();
       expect(ran, isFalse);
       expect(find.byKey(const Key('tsm-proposals-none')), findsNothing);
     });

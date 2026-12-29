@@ -427,8 +427,9 @@ the `al-the-bear/tom_binaries` repository on GitHub, tag
 assembled (`release/<version>/stage-<platform>/`) into two packages for the
 host's architecture (`amd64` or `arm64`), in `release/<version>/deb/`:
 
-- `tom-secrets-service`: `tsm` (also as `git-credential-tsm` and
-  `docker-credential-tsm` in `/usr/bin`), the service and the browser host
+- `tom-secrets-service`: `tsm` (also as `git-credential-tsm`,
+  `docker-credential-tsm` and `office-credential-tsm` in `/usr/bin`), the
+  service and the browser host
   in `/usr/lib/tom-secrets-manager/tsm/bin`, and the systemd user unit
   `tom-secrets-manager.service` (`tsm start` and `tsm stop`), which the
   package does not enable; the system install stays `sudo tsm install

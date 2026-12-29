@@ -3180,19 +3180,26 @@ entry's history. **Conflicts** lists the entries with fields to settle.
 ![The Proposals screen](images/proposals-list-light.png)
 
 **Proposals** in the rail (its badge counts them) lists the logins the
-browser extension offered to save ("Save" in its bar) and the credentials
-git saw work, which the vaults do not hold yet or hold with another
-password. Each shows the site, the user name, the page and when it came;
-the password stays masked. For each:
+browser extension offered to save ("Save" in its bar), the credentials
+git saw work, and the passwords an office application (Webwork, the office
+editor) saw open a protected file, which the vaults do not hold yet or hold
+with another password. Each shows the site, the user name, the page and when
+it came (a file's: the file's name, and whether it is the password to modify
+it); the password stays masked. For each:
 
 - **"Update the password"** of a login of that site and user name: the new
   password is written, the old one goes to the entry's history (Restore in
   the editor brings it back). A login that holds this password already is
-  named, with nothing to update.
+  named, with nothing to update. A file's password updates the login that
+  names the file, or the login with the file's name as its title ("adds
+  this file"), which then names the file too, so the office application
+  finds it from then on.
 - **"Save as a new login"**: a login with the title (the page's title or
   the site, editable), the user name, the password and the site's address,
   in the vault chosen (a personal or shared vault this device may write;
-  the vault of a login of that site is preset).
+  the vault of a login of that site is preset). A file's login gets the
+file's name as its title and names the file by its key; a password to modify
+goes into its field `OfficeModifyPassword`.
 - **"Drop"**: forgotten.
 
 The list starts with the **passkeys waiting for their vault**: a passkey
@@ -3206,7 +3213,8 @@ password" for a login you have, or "Save as a new login" with its vault.
 
 Nothing is written until you choose. Proposals live only in the app's
 memory: locking forgets them. While the window is closed, a notification
-"Save a login?" names the site and the user, never the password.
+"Save a login?" names the site and the user (or the file), never the
+password.
 
 ## Health
 
@@ -3560,7 +3568,9 @@ Manager for credentials" (`credential.helper tsm` in `~/.gitconfig`, and
 Tom Secrets Manager" (a profile and the reference of its key entry, "Add";
 each profile listed with its reference and a button to remove it) and
 "Docker asks Tom Secrets Manager for registry logins" (a registry, "Add",
-"For every registry"; `docker-credential-tsm` beside `tsm`). Each is a block
+"For every registry"; `docker-credential-tsm` beside `tsm`) and "Office
+applications ask Tom Secrets Manager for file passwords"
+(`office-credential-tsm` beside `tsm`, no file). Each is a block
 between `# >>> tom secrets >>>` and `# <<< tom secrets <<<` (Docker's JSON
 has no comments: there the app's own entries are its block); switching off
 removes it, and nothing outside it changes. What is not right is said, for

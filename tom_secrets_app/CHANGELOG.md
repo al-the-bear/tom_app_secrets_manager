@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.106
+
+- **[D]** A file's password an office application proposes shows under
+  Proposals with the file's name (and whether it is the password to modify
+  it); "Update the password" updates the login naming the file or the one
+  titled with its name, which then names the file too; a new login names
+  the file by its key. Settings › Integrations › "Office applications ask
+  Tom Secrets Manager for file passwords" links `office-credential-tsm`
+  (service 0.136.0, client 0.4.17).
+
 ## 0.1.105
 
 - **[D]** Removing a member of a shared vault on a tsm server (or rotating

@@ -1052,12 +1052,11 @@ class TomSecretsServiceConnection extends ChangeNotifier {
       case 'proposal':
         final proposal = TomSecretsProposal.fromEvent(event, _nextProposal++);
         if (proposal != null) {
-          // A login proposed again (the same page and user) replaces the
-          // earlier one: the newest password is the one that worked.
+          // A login proposed again (the same page and user, or the same
+          // file) replaces the earlier one: the newest password is the one
+          // that worked.
           _proposals
-            ..removeWhere(
-              (p) => p.site == proposal.site && p.userName == proposal.userName,
-            )
+            ..removeWhere((p) => p.replaces == proposal.replaces)
             ..add(proposal);
         }
         notifyListeners();

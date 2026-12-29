@@ -540,10 +540,15 @@ final class TomSecretsHostBridge {
       if (proposal == null) return;
       await notifier.notify(
         title: texts.text('notifications.proposalTitleMessage.text'),
-        body: texts.text(
-          'notifications.proposalMessage.text',
-          params: {'site': proposal.site, 'userName': proposal.userName},
-        ),
+        body: proposal.isFile
+            ? texts.text(
+                'notifications.fileProposalMessage.text',
+                params: {'name': proposal.site},
+              )
+            : texts.text(
+                'notifications.proposalMessage.text',
+                params: {'site': proposal.site, 'userName': proposal.userName},
+              ),
         onClick: window == null ? null : () => unawaited(window.show()),
       );
       return;

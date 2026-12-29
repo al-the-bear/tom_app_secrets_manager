@@ -3,10 +3,13 @@
 
 /// The Proposals screen (part-app, Screens › Proposals; BP-28, DP-43,
 /// DP-52): the logins the browser extension saw submitted and git's
-/// credential helper saw work, which the vaults do not hold yet (or hold
+/// credential helper saw work, and **[D]** the passwords an office
+/// application saw open a file, which the vaults do not hold yet (or hold
 /// with another password). Per proposal: update the existing login of that
-/// site and user (its old password goes to the history), save it as a new
-/// login in a vault chosen here, or drop it. Proposals live in memory
+/// site and user (its old password goes to the history; a file's password:
+/// the login naming the file, or the one titled with the file's name, which
+/// then names it too), save it as a new login in a vault chosen here, or
+/// drop it. Proposals live in memory
 /// only; the lock forgets them.
 library;
 
@@ -237,7 +240,12 @@ class _ProposalCardState extends TomState<_ProposalCard> {
           children: [
             Row(
               children: [
-                const Icon(Icons.language_rounded, size: 20),
+                Icon(
+                  p.isFile
+                      ? Icons.description_outlined
+                      : Icons.language_rounded,
+                  size: 20,
+                ),
                 SizedBox(width: TomSecretsSpacing.s),
                 Expanded(
                   child: Text(
@@ -253,15 +261,24 @@ class _ProposalCardState extends TomState<_ProposalCard> {
               ],
             ),
             SizedBox(height: TomSecretsSpacing.xs),
-            TomSelectableText(
-              tomId: 'proposals.proposal.userNameText',
-              params: {'userName': p.userName},
-            ),
-            TomSelectableText(
-              tomId: 'proposals.proposal.pageText',
-              params: {'url': p.url},
-              style: theme.textTheme.bodySmall,
-            ),
+            if (!p.isFile || p.userName.isNotEmpty)
+              TomSelectableText(
+                tomId: 'proposals.proposal.userNameText',
+                params: {'userName': p.userName},
+              ),
+            if (p.isFile)
+              TomSelectableText(
+                tomId: 'proposals.proposal.fileText',
+                key: const Key('tsm-proposal-file'),
+                params: {'name': p.site, 'toModify': p.toModify},
+                style: theme.textTheme.bodySmall,
+              )
+            else
+              TomSelectableText(
+                tomId: 'proposals.proposal.pageText',
+                params: {'url': p.url},
+                style: theme.textTheme.bodySmall,
+              ),
             TomText(
               tomId: 'proposals.proposal.passwordText',
               params: {'masked': '•' * p.password.length.clamp(4, 16)},
@@ -293,10 +310,19 @@ class _ProposalCardState extends TomState<_ProposalCard> {
                     ),
                     SizedBox(width: TomSecretsSpacing.s),
                     Expanded(
-                      child: TomText(
-                        tomId: 'proposals.proposal.matchText',
-                        params: {'title': m.title, 'url': m.matchedUrl},
-                      ),
+                      child: m.matchedUrl.isEmpty
+                          // A file's password for the login of that name.
+                          ? TomText(
+                              tomId: 'proposals.proposal.fileMatchText',
+                              params: {'title': m.title},
+                            )
+                          : TomText(
+                              tomId: 'proposals.proposal.matchText',
+                              params: {
+                                'title': m.title,
+                                'url': p.isFile ? p.site : m.matchedUrl,
+                              },
+                            ),
                     ),
                     TomFilledButton(
                       tomId: 'proposals.proposal.updateButton',
