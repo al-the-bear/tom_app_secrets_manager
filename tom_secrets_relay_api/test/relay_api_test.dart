@@ -45,6 +45,8 @@ void main() {
       'GET /store/blobs/{client}/{realm}/{blob}',
       'POST /enroll',
       'POST /keys',
+      'POST /confidential/challenge',
+      'POST /confidential/release',
       'POST /enroll/status',
       'POST /owner',
       'GET /server-key',
