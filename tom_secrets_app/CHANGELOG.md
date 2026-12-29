@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.105
+
+- **[D]** Removing a member of a shared vault on a tsm server (or rotating
+  its keys) replaces the vault's key on the server: the removed member's
+  old key is refused for the vault and the files beside it (service
+  0.135.0, core 0.6.30).
+
 ## 0.1.104
 
 - **[D]** Environment profiles are created and edited through the entry

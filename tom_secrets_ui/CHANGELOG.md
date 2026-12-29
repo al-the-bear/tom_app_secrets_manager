@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- Removing a member of a shared vault on a tsm server, or rotating its
+  keys, lists the vault's new key there in the primary (core 0.6.30), which
+  replaces the old one as the vault is saved; a member whose old key the
+  server refuses takes the new one up from the recipients file.
 - The entry editor's type "Environment profile" edits the profile through
   its own fields: the variables (name, a reference picked from the open
   vaults, delivery env / file / pipe or the device's choice) with the note

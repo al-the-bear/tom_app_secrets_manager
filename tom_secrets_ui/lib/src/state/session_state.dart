@@ -3571,10 +3571,11 @@ class TomSecretsSession extends ChangeNotifier {
         githubToken: listed.githubToken,
         githubTokenExpires: listed.githubTokenExpires,
         expires: tomSecretsAddMonths(at, device.vaultKeyAgeMonths),
-        // A vault on a tsm server keeps its own key there.
-        serverIdentity: listed.serverIdentity,
-        realmDevice: listed.realmDevice,
-        realmKey: listed.realmKey,
+        // A vault on a tsm server: its new key there, which replaces the old
+        // one in the vault's device list as it is saved.
+        serverIdentity: next.server?.identity ?? listed.serverIdentity,
+        realmDevice: next.server?.device ?? listed.realmDevice,
+        realmKey: next.server?.seeds ?? listed.realmKey,
       ),
     );
     await save(primary.store);
@@ -3967,6 +3968,11 @@ class TomSecretsSession extends ChangeNotifier {
     final stuck = [
       for (final v in list.list())
         if (connection.stores[v.name]?.state == 'needs_unlock' ||
+            // A shared vault on a tsm server whose key there another member
+            // replaced: the server refuses the old one.
+            (v.realmDevice?.startsWith(tomSecretsSharedRealmDevicePrefix) ==
+                    true &&
+                connection.stores[v.name]?.state == 'token_expired') ||
             _failures.any((f) => f.store == v.name))
           v,
     ];
@@ -3982,7 +3988,9 @@ class TomSecretsSession extends ChangeNotifier {
         final same =
             listed.keyFile != null &&
             listEquals(listed.keyFile, read.keys.keyFile) &&
-            listed.outerKey == read.keys.repositoryKey;
+            listed.outerKey == read.keys.repositoryKey &&
+            (read.keys.server == null ||
+                read.keys.server!.device == listed.realmDevice);
         if (same) continue;
         list.put(
           TomSecretsVaultKeys(

@@ -176,6 +176,20 @@ void main() {
     ).byName('crew')!;
     expect(listed.realmDevice, shared['device']);
     expect(listed.serverIdentity, _serverKey);
+
+    // Bob removed: a new key of its own on the server in the primary and
+    // the recipients file, which replaces the old one as the vault is saved.
+    await tester.runAsync(
+      () => session.removeSharedVaultMember('crew', bob.recipient),
+    );
+    await wait(tester, 5);
+    final after = TomSecretsPrimaryVaults(
+      session.vaults.first.file,
+    ).byName('crew')!;
+    expect(after.realmDevice, startsWith(tomSecretsSharedRealmDevicePrefix));
+    expect(after.realmDevice, isNot(shared['device']));
+    expect(after.realmKey, isNot(shared['seeds']));
+    expect(after.serverIdentity, _serverKey);
   });
 
   testWidgets('another person\'s shared vault on a tsm server is joined '
