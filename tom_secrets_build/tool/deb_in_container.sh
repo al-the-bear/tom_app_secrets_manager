@@ -16,8 +16,10 @@
 #
 # The other two repositories: TSM_MANAGER_REPO and TSM_CLIENTS_REPO, else
 # beside this repository under their GitHub names, else as the workspace
-# lays them out. Prints the packages built; exits non-zero when :release or
-# :deb is red (its summary line says which step).
+# lays them out. The apps' resource files are checked first, on this host
+# (buildkit :tom-resources --check; a stale one stops it before the
+# container). Prints the packages built; exits non-zero when the resources
+# check, :release or :deb is red (its summary line says which step).
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 build=$(cd "$here/.." && pwd)
@@ -46,6 +48,21 @@ done
 [ -n "$manager" ] && [ -n "$clients" ] \
   || { echo "the tom_secrets_manager and tom_secrets_clients clones are not found (TSM_MANAGER_REPO, TSM_CLIENTS_REPO)" >&2; exit 2; }
 
+# The apps' resource files are checked here, in the trees the container
+# builds from: the container has no resourcekit, and the packages carry the
+# committed files. A stale one stops the build (assemble and commit it with
+# buildkit :tom-resources in the app first).
+resources=0
+for a in tom_secrets_app tom_secrets_mobile; do
+  echo "== resources: buildkit :tom-resources --check in $a"
+  (cd "$app/$a" && buildkit :tom-resources --check) || resources=1
+done
+if [ "$resources" != 0 ]; then
+  echo "RED: resources: a committed resource file is stale; run buildkit :tom-resources in the app and commit it" >&2
+  exit 1
+fi
+echo "[resources] … green"
+
 image=tom-secrets-deb-build:$arch
 # The base image pulled for the architecture named (a tag shared between
 # architectures would otherwise hold whichever was pulled last).
@@ -72,7 +89,8 @@ copy "$clients" tom_secrets_clients
 docker exec "$container" sh -c 'for r in /src/*; do git -C "$r" init -q; done'
 
 status=0
-docker exec -e TSM_DEB_REVISION="$revision" -w /src/tom_app_secrets_manager/tom_secrets_build \
+docker exec -e TSM_DEB_REVISION="$revision" -e TSM_RESOURCES_CHECKED=1 \
+  -w /src/tom_app_secrets_manager/tom_secrets_build \
   "$container" ./ci.sh :release :deb || status=$?
 docker exec "$container" sh -c "tar -C /src/tom_app_secrets_manager/tom_secrets_build/release/$version/deb -cf - ." \
   | tar -C "$out" -xf - || true

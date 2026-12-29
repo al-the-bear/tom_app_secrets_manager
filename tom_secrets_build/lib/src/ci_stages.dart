@@ -1799,15 +1799,31 @@ CiCommand _tomResources(CiRun run, String app, {bool check = false}) {
   );
 }
 
+/// Set to `1` (tool/deb_in_container.sh does): the resource files were
+/// checked as current (`buildkit :tom-resources --check`) before this run,
+/// in the working trees it builds from, so a release stage leaves them as
+/// committed and skips its resources step. The build container has no
+/// resourcekit, the tool that assembles them.
+const String secretsResourcesCheckedVariable = 'TSM_RESOURCES_CHECKED';
+
 extension on SecretsCiStages {
-  /// Assembles [app]'s resource files before [stage] builds it.
-  Future<void> _assemble(CiRun run, String stage, String app) => run.step(
-    stage,
-    'resources',
-    '$stage.resources.log',
-    [_tomResources(run, app)],
-    needsFlutter: true,
-  );
+  /// Assembles [app]'s resource files before [stage] builds it, unless
+  /// [secretsResourcesCheckedVariable] says they were checked already.
+  Future<void> _assemble(CiRun run, String stage, String app) async {
+    if (Platform.environment[secretsResourcesCheckedVariable] == '1') {
+      run.skip(
+        stage,
+        'resources',
+        '$stage.resources.log',
+        'checked as current before the build '
+            '($secretsResourcesCheckedVariable=1)',
+      );
+      return;
+    }
+    await run.step(stage, 'resources', '$stage.resources.log', [
+      _tomResources(run, app),
+    ], needsFlutter: true);
+  }
 
   /// The Debian packages of the Linux release `:release` assembled, and
   /// lintian over them when it is installed.

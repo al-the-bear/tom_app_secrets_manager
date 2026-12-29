@@ -450,7 +450,13 @@ must find no error and no warning; the overrides the packages carry
 `:release :deb` in a throwaway Ubuntu 24.04 container built from
 `linux/Dockerfile.deb` (Flutter, Node.js, the build libraries, dpkg-dev,
 lintian, patchelf), from copies of the three working trees, and copies the
-packages back. The architecture not the host's runs emulated (amd64 on
+packages back. The packages carry the committed resource files: the
+container has no resourcekit, the tool that assembles them, so the script
+first checks them on the host (`buildkit :tom-resources --check` in the
+app and the mobile app) and stops, red, when one is stale; assemble and
+commit them (`buildkit :tom-resources` in the app) first. In the container
+the release stages then skip their `resources` step
+(`TSM_RESOURCES_CHECKED=1`). The architecture not the host's runs emulated (amd64 on
 Apple silicon through Docker Desktop, about 25 minutes). Under emulation
 the release's smoke run is red: the service identifies a program by
 `/proc/<pid>/exe`, which there names the emulator (`qemu-x86_64`), so it
@@ -1141,6 +1147,10 @@ certificate's hash, so a new key changes it.
   Connect API key of `:ios-store` (its id, its issuer id, its
   `AuthKey_<key id>.p8` file outside the repositories).
 - `TSM_DEB_REVISION`: the Debian revision of `:deb` (default `1`).
+- `TSM_RESOURCES_CHECKED`: `1` says the apps' resource files were checked
+  as current before the run, so the release stages leave them as committed
+  and skip their `resources` step; `tool/deb_in_container.sh` sets it in
+  the container after its own check.
 - `TSM_APT_GNUPGHOME`, `TSM_APT_KEY`: the APT repository key's folder and
   fingerprint (`tool/apt_publish.sh`).
 - `TSM_MANAGER_REPO`, `TSM_CLIENTS_REPO`: the two other repositories for

@@ -18,7 +18,7 @@ RUN arch=$(dpkg --print-architecture | sed 's/amd64/x64/') \
     && curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${arch}.tar.xz" \
       | tar -xJ -C /opt \
     && ln -s /opt/node-v${NODE_VERSION}-linux-${arch}/bin/* /usr/local/bin/
-ARG FLUTTER_VERSION=3.47.9
+ARG FLUTTER_VERSION=3.50.3
 RUN git clone --depth 1 -b "${FLUTTER_VERSION}" https://github.com/flutter/flutter /opt/flutter \
     && /opt/flutter/bin/flutter config --no-analytics --enable-linux-desktop >/dev/null \
     && /opt/flutter/bin/flutter precache --linux >/dev/null
