@@ -306,8 +306,8 @@ the Windows passkey plugin, `tsm`, and this package's own) are checked by
 browser both render with at `npm ci`.
 
 - `tool/check_docs.mjs <folders or files>` (`:docs`): every diagram's Mermaid
-  source (in its `<!-- diagram <n>-<slug>` comment) and every other
-  ```` ```mermaid ```` block renders; every diagram's exported SVG and PNG are
+  source (in its `<!-- diagram <n>-<slug>` comment) and every other code
+  block fenced as `mermaid` renders; every diagram's exported SVG and PNG are
   there and current (the SVG's `data-tsm-source` is its source's hash); every
   relative link resolves; no line is over 80 characters (tables, code,
   comments and lines holding only an image or a link excepted).
