@@ -1009,6 +1009,7 @@ Options `host=` (`0.0.0.0` in a container), `port=` (the service) and
 | `POST /control/delete` | delete it (`key_deleted`, a tombstone) |
 | `POST /control/rotate` | a new current version, as the tenant |
 | `POST /control/revoke-grant`, `/control/grant` | revoke the principal's grant (`not_authorized`) and give it again |
+| `POST /control/grant-import` | body `{"key": "keys/uam/<name>"}` (or `?key=`): grant the principal `encrypt`, `decrypt`, `read`, `rotate` and `import` at another path of the harness vault, where no key need exist, so a test imports a key there (`key.importKey` on `keys/uam`, `key.import`, `key.confirm`); another path is refused (`invalid_input`) |
 | `POST /control/cut`, `/control/restore` | close the service's port (an unreachable service) and open it again |
 
 The harness is an open relay without TLS holding demo data; it stops on

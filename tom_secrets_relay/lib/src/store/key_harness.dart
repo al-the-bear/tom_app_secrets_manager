@@ -14,7 +14,10 @@
 /// - **The controls:** on the control port, `GET /state`, `POST /token`
 ///   (`{subject?, audience?, lifetimeSeconds?}`), `POST /control/<action>`
 ///   for `disable`, `enable`, `delete`, `rotate`, `revoke-grant`, `grant`,
-///   `cut`, `restore`; the issuer at `/issuer`.
+///   `cut`, `restore`, and `grant-import` (`{"key": "keys/uam/<name>"}` or
+///   `?key=`: the principal granted the key operations and `import` at
+///   another path of the harness vault, for a key it imports there); the
+///   issuer at `/issuer`.
 ///
 /// Demo data only; never for real keys (an open relay without TLS).
 library;
@@ -395,9 +398,13 @@ final class TomSecretsKeyHarness {
   }
 
   /// One of the control actions: `disable`, `enable`, `delete`, `rotate`,
-  /// `revoke-grant`, `grant`, `cut`, `restore`. Answers what the tenant's
-  /// request answered.
-  Future<Map<String, Object?>> control(String action) async {
+  /// `revoke-grant`, `grant`, `cut`, `restore` on the harness key, and
+  /// `grant-import`, which grants the principal [TomSecretsKeyHarnessNames.ops]
+  /// (with `import`) at [path], a path `keys/uam/<name>` of the harness
+  /// vault, where the principal may then import a key. Answers what the
+  /// tenant's request answered.
+  Future<Map<String, Object?>> control(String action, {String? path}) async {
+    if (action == 'grant-import') return grantImport(path);
     const key = TomSecretsKeyHarnessNames.path;
     return switch (action) {
       'disable' => tenant({'op': 'key.disable', 'key': key}),
@@ -418,6 +425,33 @@ final class TomSecretsKeyHarness {
         'message': 'no control $action',
       }),
     };
+  }
+
+  /// The principal granted [TomSecretsKeyHarnessNames.ops] at [key], a
+  /// path `keys/uam/<name>` of the harness vault (no key need exist there:
+  /// the principal imports one). Any other path is refused (`invalid_input`).
+  Future<Map<String, Object?>> grantImport(String? key) async {
+    const vault =
+        '${TomSecretsKeyHarnessNames.realm}/${TomSecretsKeyHarnessNames.vault}/';
+    final name = key != null && key.startsWith(vault)
+        ? key.substring(vault.length)
+        : null;
+    if (name == null ||
+        name.isEmpty ||
+        name.contains('/') ||
+        !RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(name)) {
+      return {
+        'op': 'error',
+        'kind': 'invalid_input',
+        'message': 'grant-import takes a key path $vault<name>, not $key',
+      };
+    }
+    return tenant({
+      'op': 'key.grant.set',
+      'key': key,
+      'principal': TomSecretsKeyHarnessNames.principal,
+      'ops': TomSecretsKeyHarnessNames.ops,
+    });
   }
 
   static String _b64u(BigInt v) {
@@ -471,7 +505,14 @@ final class TomSecretsKeyHarness {
           ),
         };
       } else if (r.method == 'POST' && path.startsWith('/control/')) {
-        answer = await control(path.substring('/control/'.length));
+        final text = await utf8.decoder.bind(r).join();
+        final body = text.trim().isEmpty ? null : jsonDecode(text);
+        answer = await control(
+          path.substring('/control/'.length),
+          path:
+              (body is Map ? body['key'] as String? : null) ??
+              r.uri.queryParameters['key'],
+        );
         if (answer is Map && answer['op'] == 'error') status = 400;
       } else {
         status = 404;

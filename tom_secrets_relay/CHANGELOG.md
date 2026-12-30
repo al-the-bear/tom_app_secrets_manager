@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **[D]** The key harness's control `POST /control/grant-import`
+  (`{"key": "keys/uam/<name>"}` or `?key=`): the principal granted the key
+  operations and `import` at another path of the harness vault, so a test
+  outside the relay imports a key there; `TomSecretsKeyHarness.grantImport`.
+
 - **[D]** The key service's path `/v1/keys` is claimed
   (`TomEndpointCredentials`): a principal's OIDC token in
   `Authorization: Bearer` is verified by the key service alone; the server
