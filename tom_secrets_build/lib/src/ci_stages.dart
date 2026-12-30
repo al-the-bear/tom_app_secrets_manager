@@ -158,7 +158,12 @@ const Map<String, String> secretsCiStageDescriptions = {
       '(@mermaid-js/mermaid-cli), its exported SVG and PNG are there and '
       'current, every relative link resolves, no line is over 80 characters; '
       'the Medium articles of the overview, the password manager and the '
-      'server secrets current (tool/export_article.mjs --check); and the configuration reference (tool/check_configuration.mjs): every '
+      'server secrets current (tool/export_article.mjs --check); the scenario '
+      'documentation (tool/scenarios.dart --check: every scenario of the '
+      'catalogue documented once in its family document, its generated '
+      'parts current, the index listing every family, every scenario '
+      'reached by the questions); and the configuration reference '
+      '(tool/check_configuration.mjs): every '
       'environment variable and setting key the three repositories read is in '
       'tom_secrets_manager/doc/configuration.md',
   'release':
@@ -955,6 +960,11 @@ class SecretsCiStages {
             '--check',
             p.join(workspace.managerRoot, 'doc'),
           ], workingDirectory: workspace.buildPackageDir),
+          run.tool(_buildPackage, [
+            'run',
+            p.join('tool', 'scenarios.dart'),
+            '--check',
+          ]),
           CiCommand('node', [
             p.join('tool', 'check_configuration.mjs'),
             secretsConfigurationReference(workspace),

@@ -31,6 +31,7 @@ package's tests, shown as `curl -i` against `https://relay.example.org`.
 - [Releasing a confidential VM's slot key](#releasing-a-confidential-vms-slot-key)
 - [GitHub realms, adoption and migration](#github-realms-adoption-and-migration)
 - [Behind a firewall: the tunnel and offline admission](#behind-a-firewall-the-tunnel-and-offline-admission)
+- [The head log](#the-head-log)
 - [Vaults in object storage](#vaults-in-object-storage)
 - [Who holds the owner key](#who-holds-the-owner-key)
 - [Choosing a setup](#choosing-a-setup)
@@ -592,9 +593,15 @@ endpoints name the role they need; a credential that does not hold is
 refused with the protocol's error before anything else runs. The pairing,
 link and tunnel WebSockets, a nameplate, a proof's challenge, the identity
 and server keys and the store's challenge and sign-in are public by design.
+A host the client's admins list with its slot key only (a server-mode
+host's reading access) opens a read-only session by that key: the server
+answers its session token sealed to the slot key, and refuses every write
+of that session.
 
 **Clients and policies.** Owner requests are signed with the owner key on
-the server's host and sent to the running server:
+the server's host and sent to the running server (or, with `key=<file>`
+and `server=<url>`, from wherever the key is; `owner.loopbackOnly: true`
+takes them only from the server's loopback address):
 
 ```text
 tom_secrets_relay clients create acme name="Acme Demo" maxRealms=3 \
@@ -602,7 +609,7 @@ tom_secrets_relay clients create acme name="Acme Demo" maxRealms=3 \
     adminDevice=mbp adminKey=mbp-approver.json
 tom_secrets_relay clients list
 tom_secrets_relay clients policy acme maxRealms=5 storageKinds=local
-tom_secrets_relay clients suspend acme        # "off" ends it
+tom_secrets_relay clients suspend acme        # "off" resumes it
 tom_secrets_relay clients remove acme         # "purge" deletes its realms
 tom_secrets_relay realms list [acme]
 tom_secrets_relay realms map-path acme legacy /srv/nas/acme
@@ -618,7 +625,8 @@ client's first admin device comes by an **invitation** (below), or is
 named when the client is created (`adminDevice`, and `adminKey`: the
 device's approver public key as `{ed25519, mlDsa65}` JSON), for a setup
 without invitations. The client's admins then create
-their realms (`local` or `github`, within the policy) and sign the device
+their realms (`local`, `github` or `object`, within the policy; a `path`
+realm is one you map) and sign the device
 lists themselves; you never hold a realm's key or master password, and
 you see ids, names, sizes and times only.
 
@@ -728,7 +736,7 @@ out as a `local` realm's. Every path is made by the server from ids it
 checked, so two clients never share a directory.
 
 **Backups.** `tom_secrets_relay backup` (the owner request
-`owner.backup.run`, protocol.md 6.25) writes an export of the store now:
+`owner.backup.run`, protocol.md 6.25) writes an export of the store at once:
 one tar archive `tsm-backup-<yyyymmdd>T<hhmmss>Z.tar` in the backup folder,
 its newest `store.backupKeep` (7) kept. The server holds its writes back
 for the moment of the snapshot (a write that comes meanwhile waits and
@@ -1616,14 +1624,12 @@ records the version that wrapped it, so a rotated key still opens it.
 
 ## Choosing a setup
 
-This section is about the relay grown into a **tsm server** that keeps
-vaults for clients. Its store and administration are built (the store
-section above), and so are invitations and the reach modes R3 (the
-outbound tunnel) and R5 (offline admission), described in the next
-section, the `object` storage and the owner-key options K3 and K4
-(above), the head log (above), R4 (a third-party tunnel, in "Behind a
-firewall") and the backups (above). The protocol document's sections 6.16
-to 6.26 describe them, and the security model compares the options in
+This section is about the relay as a **tsm server** that keeps vaults for
+clients: the store and its administration, invitations, the reach modes
+R1 to R5 ("Behind a firewall"), the storage kinds, the backups and the
+owner-key options K1 to K4, each described above. The protocol
+document's sections 6.16 to 6.26 specify them, and the security model
+compares the options in
 [Deployment setups compared](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/security.md#deployment-setups-compared).
 The kit for each setup is in
 [Deploying the tsm server](deployment.md#which-kit-for-which-setup).

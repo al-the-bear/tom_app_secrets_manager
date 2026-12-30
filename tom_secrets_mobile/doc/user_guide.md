@@ -3,10 +3,11 @@
 This guide is for the person who uses the Tom Secrets Manager on an iPhone,
 an iPad or an Android phone or tablet: to look up and copy logins, edit
 entries and generate passwords, with the vaults the desktop app keeps on
-GitHub. It goes task by task; the labels in quotes are the ones the app
-shows. Most pictures show an Android phone with demo vaults; an iPhone
-looks the same, with Face ID in place of the fingerprint. The Face ID and
-reinstall pictures show an iPhone, the tablet pictures a tablet.
+GitHub or a tsm server. It goes task by task; the labels in quotes are the
+ones the app shows. Most pictures show an Android phone with demo vaults;
+an iPhone looks the same, with Face ID in place of the fingerprint. The
+Face ID and reinstall pictures show an iPhone, the tablet pictures a
+tablet.
 
 ## Contents
 
@@ -314,7 +315,8 @@ admins on a tsm server (paired into a realm of that client with "Also a
 client admin" on the desktop), "Add a realm" also offers "On *server*
 (*client*)": the client's policy is shown first ("1 of 3 realms used"),
 then the realm's name, where it lives (on the server, or in a GitHub
-repository with its token) and its master password; the realm is made
+repository with its token; **Make a token on GitHub…** as above) and its
+master password; the realm is made
 there with an empty primary and added to the phone, unlocked, and its
 emergency sheet offered. A refusal of the server (its policy reached) is
 shown with its words, and nothing is added.
@@ -465,6 +467,18 @@ copy is removed when you close the share sheet (iOS) or at the next share
 shown).
 
 ![Attachments](images/entry-attachments-light.png)
+
+**Environment profiles.** An entry of the type "Environment profile" holds
+what `tsm env` runs a command with on a desktop or server: its variables
+(name, a reference picked from the open vaults, and the delivery:
+environment, file, pipe or "As the device decides"), its dimensions
+(allowed values, default, required), the profiles it includes and a
+description. The phone shows and edits these fields like the desktop; a
+row that does not read is marked at its field. **Check** resolves the
+saved profile under the dimension values you choose and shows each
+variable's delivery and reference, never a value. On a phone the **+**
+makes a login; in the three-pane layout its menu also offers "New
+environment profile".
 
 **A change not written yet.** Without a connection a save is kept in the
 app's memory: the editor says "Saved on this device; GitHub cannot be
@@ -811,6 +825,13 @@ while this phone did not take them.
   (written back over it, when the phone holds a newer one) or take the
   older file. If you did not restore it, check who can write the
   repository and renew its tokens.
+- **"The server showed devices different versions: nothing is written"**:
+  a vault on a tsm server whose head log does not agree with what the phone
+  verified before (the phone checks the server's log; it has no approval
+  link to compare with your desktops). Nothing is written to that vault and
+  its last verified copy is shown. In the three-pane layout the vault's
+  menu offers "The versions the server showed…" to keep one; otherwise
+  settle it on a desktop.
 - **"No connection: the vaults are only on GitHub"**: connect to the
   internet; the phone has no copy to open, and the unlock is tried again by
   itself.

@@ -75,8 +75,8 @@ const Set<String> _userAccountLevels = {'user', 'file'};
 
 /// The problems of `operations.md` ([markdown]) against [catalogue]: under
 /// its `## Updating`, every scenario has a `### <its name>` section holding
-/// each part of its `updating` as the catalogue words it (whitespace and
-/// code-span backticks aside).
+/// each part of its `updating` as the catalogue words it (whitespace,
+/// code-span backticks and `<`, `>` written as entities aside).
 List<String> secretsScenarioOperationsProblems(
   Object? catalogue,
   String markdown,
@@ -87,8 +87,12 @@ List<String> secretsScenarioOperationsProblems(
   final rest = markdown.substring(start.end);
   final end = RegExp(r'^## ', multiLine: true).firstMatch(rest);
   final updating = end == null ? rest : rest.substring(0, end.start);
-  String plain(String text) =>
-      text.replaceAll('`', '').replaceAll(RegExp(r'\s+'), ' ').trim();
+  String plain(String text) => text
+      .replaceAll('`', '')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
   final problems = <String>[];
   for (final s in (catalogue['scenarios'] as List? ?? const []).cast<Map>()) {
     final name = '${s['name']}';

@@ -44,10 +44,11 @@ the clouds.
 ## The image
 
 `ghcr.io/al-the-bear/tom-secrets-server:<version>`, for `linux/amd64` and
-`linux/arm64`: the server compiled ahead of time on `scratch` with the C
-library it needs, about 26 MB, running as uid 65532 with no shell. It
-reads its configuration from `/config/relay.yaml` unless the command names
-another (`config=<file>`), keeps its storage in `/data` and writes backups
+`linux/arm64`: the server compiled ahead of time and `tom_pqc`'s native
+library on `scratch`, with the C library both need, about 26 MB,
+running as uid 65532 with no shell. It reads its configuration from
+`/config/relay.yaml` unless the command names another (`config=<file>`),
+keeps its storage in `/data` and writes backups
 to `/backups`; both belong to uid 65532. Its health check is its own
 `health` mode.
 
@@ -56,13 +57,13 @@ cosign and the publisher's public key (`cosign.pub`, published with the
 release):
 
 ```text
-cosign verify --key cosign.pub ghcr.io/al-the-bear/tom-secrets-server:0.23.0
+cosign verify --key cosign.pub ghcr.io/al-the-bear/tom-secrets-server:0.29.0
 cosign verify-attestation --key cosign.pub --type spdxjson \
-    ghcr.io/al-the-bear/tom-secrets-server:0.23.0
+    ghcr.io/al-the-bear/tom-secrets-server:0.29.0
 ```
 
 The SBOM lists the Dart packages the server is compiled from (its locked
-closure); the image holds nothing else but that C library. To build the
+closure); the image holds nothing else but the C library. To build the
 image yourself from the repository's root:
 `docker build -f tom_secrets_relay/Dockerfile -t tom-secrets-server .`
 (`tom_secrets_build/ci.sh :relay` does that, writes the SBOM and runs
@@ -225,7 +226,7 @@ first start and keep a copy in your vault:
 mkdir tsm-keys
 printf 'store: {enabled: true}\nstorage: {keysDirectory: /keys}\n' > keys.yaml
 docker run --rm -u "$(id -u)" -v "$PWD/tsm-keys:/keys" -v "$PWD/keys.yaml:/k.yaml:ro" \
-    ghcr.io/al-the-bear/tom-secrets-server:0.23.0 owner show config=/k.yaml
+    ghcr.io/al-the-bear/tom-secrets-server:0.29.0 owner show config=/k.yaml
 kubectl -n tsm create secret generic tsm-keys --from-file=tsm-keys/
 ```
 
@@ -381,7 +382,11 @@ added, removed or declared compromised on its own. A machine joins by
 **enrollment** and always makes its own keys; nothing of it is in the
 image.
 
-**An isolated machine** (reached only by SSH, no route to the
+**A machine you reach over SSH** (E1): pair it from the approver's
+Pairing screen with the group chosen, the machine running
+`tsm pair --server --group web-api <host:port> <code>`.
+
+**An isolated machine** (E2: reached only by SSH, no route to the
 repositories), step by step:
 
 1. On an approver (a desktop with command-line approvals on), once per
@@ -472,6 +477,14 @@ on GKE, and the cluster's OIDC issuer on AKS (enable it with
 A policy trusts whoever controls what its rule names (security.md, *Server
 groups and enrolling isolated machines*): name the narrowest role, service
 account or namespace, and keep `--max` near the group's size.
+
+**The group's security profile** applies to every member (a member's own
+profile first): `tsm groups profile web-api production` (or
+`dev-server`, `dev-workstation`; the app's Server groups › "Security
+profile…"); vaults the profile may not serve leave the group. A member
+may read the repositories with a fine-grained token
+of its own (`tsm groups member-token`), and the group's key file moves
+with `tsm groups move` without the members enrolling again.
 
 The step-by-step guides are the `tsm` guide's *Server groups and
 enrollment* and the service guide's *Server mode*; security.md compares

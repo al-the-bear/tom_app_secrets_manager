@@ -1027,7 +1027,9 @@ The vault's menu has "New group", "Confirm every SSH signature" (see
 [The ssh-agent](#the-ssh-agent)), "Export…", "Remove the vault…" (every
 vault but the primary; below), "Show the app's own groups" (below), and
 "The rewritten branch…" while its branch on GitHub was rewritten, "The
-older file…" while an older file of it was put back (below); a group's
+older file…" while an older file of it was put back, "The versions the
+server showed…" while a tsm server showed devices different versions
+(below); a group's
 menu "New group in it", "Rename",
 "Move…", "Export…" and "Delete…"; the recycle bin's menu "Empty the
 recycle bin…".
@@ -2648,10 +2650,10 @@ Contents write: a token for a repository that holds no vault is kept in
 the primary vault, so each of your devices writes the control files
 there. "Folder in it" puts them in a folder of the repository.
 
-**A read-only server.** A server paired or made from now on is
-read-only: it writes to no repository, so the token it holds only needs to
-read, and a save on it is refused (edit its vaults here). Its line says
-"read-only" with the relays it sends through. **"Read-only…"** on its line
+**A read-only server.** A server is read-only by default: it writes to
+no repository, so the token it holds only needs to read, and a save on it
+is refused (edit its vaults here). Its line says "read-only" with the
+relays it sends through. **"Read-only…"** on its line
 switches it and ticks those relays: the relay servers of Sharing › Relays
 this device keeps an instance token for. A read-only server sends its
 waiting requests and audit over the approval link while this device is
@@ -2681,8 +2683,8 @@ token…"** on the server's line and the Keys screen's reminder renew it. The
 server's line names the token and its expiry; revoking the server, or
 declaring it compromised, names the token to delete on GitHub.
 
-**Moving a server's control files.** A server paired before control
-locations keeps its files beside the primary; its line says "control files
+**Moving a server's control files.** A server whose control files lie
+beside the primary has a line that says "control files
 beside the primary (L0): move them". **"Control location…"** on its line
 opens the same dialog and moves them: this device writes its key file at
 the new place and leaves the old one pointing there, the server follows
@@ -2946,6 +2948,8 @@ For the server chosen, the screen shows:
   more owner signature until …";
 - **Realms**, per client, with their storage, vaults, bytes and last
   write;
+- **the last backup** the server wrote (its time and file), or "No backup
+  yet" with the command that writes one on the server's host;
 - **Invitations** with their state, "Revoke" on an open one, and "New
   invitation…" (inviting from the app): the client, where its first realm
   lives (or the person's choice), how many days it is valid, a note, the
@@ -4068,6 +4072,29 @@ version found and the version this machine knew:
 If you did not restore the vault, check who can write its repository and
 renew its tokens. Grants of programs end after a year unless used, and a
 grant you revoked stays revoked on this machine whatever the vault says.
+
+### "The server showed devices different versions"
+
+Every version a device takes or writes of a vault on a tsm server is
+signed, and the server keeps a log of them whose state it signs. Your
+devices compare what they were shown, over the approval link and through
+the server's log. When the server showed two devices different versions,
+or its log does not agree with what a device verified before, someone who
+runs or controls the server may be hiding one device's changes from
+another. The vault's row and Status say so, a notification says it once,
+and this device writes nothing to that vault (or to every vault of the
+realm, when the log itself disagrees) and keeps serving the copy it
+verified last. The vault's menu "The versions the server showed…", or
+"Choose a version…" on the Status screen, shows what each device was
+shown:
+
+- **"Keep this one"**: write that version over every other as a new
+  version; the other versions' changes are not merged in;
+- **"Keep this device's copy"**: the same with the copy this device holds,
+  the usual choice unless another device has the changes you need;
+- **"Later"**: decide another time.
+
+Writes go on once a version is kept.
 
 ### "Wrong master password or key file"
 
