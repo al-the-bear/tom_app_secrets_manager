@@ -26,11 +26,11 @@ dependencies:
     path: ../tom_secrets_relay_api
   # [D] The object storage's credentials: the AWS role a server runs under;
   # the Google metadata server's token (K4).
-  tom_core_cloud_credentials: ^1.4.0
+  tom_core_cloud_credentials: ^1.5.0
   # [D] K4: the key files wrapped by AWS KMS, Google Cloud KMS or Azure Key
   # Vault (their key-encryption keys).
   tom_core_secrets: ^1.0.0
-  tom_core_secrets_providers: ^1.1.0
+  tom_core_secrets_providers: ^1.6.0
   http: ^1.6.0
   tom_core_kernel: ^1.20.0
   tom_reflection: ^1.2.0

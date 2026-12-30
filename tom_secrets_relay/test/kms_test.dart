@@ -55,6 +55,15 @@ final class _FakeCloud {
   /// How many unwraps were made.
   int unwraps = 0;
 
+  /// The token requests Entra ID's token endpoint answered (AKS workload
+  /// identity): each request's form fields.
+  final List<Map<String, String>> workloadRequests = [];
+
+  /// The federated token the token endpoint accepts as the client
+  /// assertion, and the client it accepts it for.
+  static const federatedToken = 'demo-projected-service-account-token';
+  static const podClientId = 'pod-identity-client-id';
+
   String get base => 'http://127.0.0.1:${server.port}';
 
   String get kms => switch (provider) {
@@ -99,6 +108,28 @@ final class _FakeCloud {
   Future<void> _handle(HttpRequest request) async {
     final r = request.response..headers.contentType = ContentType.json;
     final text = await utf8.decodeStream(request);
+    if (request.uri.path == '/demo-tenant/oauth2/v2.0/token') {
+      // Entra ID's token endpoint: the federated token as a JWT-bearer
+      // client assertion, for the pod's own identity.
+      final form = Uri.splitQueryString(text);
+      workloadRequests.add(form);
+      final ok =
+          form['grant_type'] == 'client_credentials' &&
+          form['client_id'] == podClientId &&
+          form['client_assertion_type'] ==
+              'urn:ietf:params:oauth:client-assertion-type:jwt-bearer' &&
+          form['client_assertion'] == federatedToken;
+      r.statusCode = ok ? 200 : 401;
+      r.write(
+        jsonEncode(
+          ok
+              ? {'access_token': allowed, 'expires_in': 3600}
+              : {'error': 'invalid_client'},
+        ),
+      );
+      await r.close();
+      return;
+    }
     final body = text.isEmpty ? const {} : jsonDecode(text) as Map;
     void deny(int status, Map<String, Object?> json) {
       r.statusCode = status;
@@ -289,6 +320,70 @@ void main() {
       });
     });
   }
+
+  group('azure: AKS workload identity', () {
+    late _FakeCloud cloud;
+    late Directory tokens;
+    setUp(() async {
+      cloud = await _FakeCloud.start('azure');
+      tokens = await Directory.systemTemp.createTemp('tsm_relay_wi_');
+    });
+    tearDown(() async {
+      await cloud.close();
+      await tokens.delete(recursive: true);
+    });
+
+    test('the key is wrapped with the pod\'s own identity, not the node '
+        'pool\'s', () async {
+      final token = File(p.join(tokens.path, 'azure-identity-token'))
+        ..writeAsStringSync(_FakeCloud.federatedToken);
+      // The node pool's managed identity answers too, but may not use the
+      // key: only the pod's identity may.
+      cloud.identity = 'node-pool';
+      final environment = {
+        ...cloud.environment('node-pool'),
+        'AZURE_FEDERATED_TOKEN_FILE': token.path,
+        'AZURE_CLIENT_ID': _FakeCloud.podClientId,
+        'AZURE_TENANT_ID': 'demo-tenant',
+        'AZURE_AUTHORITY_HOST': '${cloud.base}/',
+      };
+      final relay = await RelayHarness.start(
+        _relay,
+        store: TomSecretsStoreConfig(enabled: true, kms: cloud.config),
+        environment: environment,
+      );
+      final id = await fingerprint(relay);
+      await relay.stop(keepStorage: true);
+      expect(cloud.workloadRequests, isNotEmpty);
+      expect(
+        cloud.workloadRequests.first['scope'],
+        'https://vault.azure.net/.default',
+      );
+
+      final again = await RelayHarness.start(
+        _relay,
+        storage: relay.storage,
+        store: TomSecretsStoreConfig(enabled: true, kms: cloud.config),
+        environment: environment,
+      );
+      expect(await fingerprint(again), id);
+      expect(cloud.unwraps, greaterThanOrEqualTo(1));
+      await again.stop(keepStorage: true);
+
+      // Without the workload identity's variables the node pool's identity
+      // is used, which the key refuses.
+      await expectLater(
+        RelayHarness.start(
+          _relay,
+          storage: relay.storage,
+          store: TomSecretsStoreConfig(enabled: true, kms: cloud.config),
+          environment: cloud.environment('node-pool'),
+        ),
+        throwsA(isA<TomSecretsKeyWrapException>()),
+      );
+      await relay.storage.delete(recursive: true);
+    });
+  });
 
   group('keys wrap', () {
     late _FakeCloud cloud;

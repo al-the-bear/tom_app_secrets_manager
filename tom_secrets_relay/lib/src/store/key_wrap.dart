@@ -34,8 +34,8 @@ import 'package:tom_core_secrets_providers/aws.dart'
 import 'package:tom_core_secrets_providers/azure.dart'
     show
         TomAzureKeyVaultKeyEncryptionKey,
-        TomAzureKeyVaultSecretsProvider,
-        TomAzureManagedIdentityCredential;
+        TomAzureCredential,
+        TomAzureKeyVaultSecretsProvider;
 import 'package:tom_core_secrets_providers/gcp.dart'
     show TomGcpKmsKeyEncryptionKey;
 
@@ -163,7 +163,10 @@ final class TomSecretsKmsConfig {
   /// [environment] describes: AWS the static `AWS_ACCESS_KEY_ID` /
   /// `AWS_SECRET_ACCESS_KEY` when set, else the role it runs under; Google
   /// Cloud the workload's service account from the metadata server; Azure
-  /// the managed identity.
+  /// the pod's own identity under AKS workload identity
+  /// (`AZURE_FEDERATED_TOKEN_FILE`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`),
+  /// else the managed identity (the user-assigned one `AZURE_CLIENT_ID`
+  /// names, else the host's).
   TomKeyEncryptionKey keyEncryptionKey(Map<String, String> environment) {
     switch (provider) {
       case TomSecretsKmsProvider.aws:
@@ -201,9 +204,7 @@ final class TomSecretsKmsConfig {
           id: 'tsm-server',
           provider: TomAzureKeyVaultSecretsProvider(
             vaultUri: uri.replace(path: '/'),
-            credential: TomAzureManagedIdentityCredential(
-              environment: environment,
-            ),
+            credential: TomAzureCredential.fromEnvironment(environment),
           ),
           keyName: segments[1],
           keyVersion: segments.length > 2 ? segments[2] : null,

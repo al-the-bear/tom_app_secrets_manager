@@ -294,11 +294,30 @@ no S3, so realms go to MinIO in the cluster (or an S3 gateway in front of
 Blob Storage) with its keys in the Secret `objectKeys.existingSecret`; the
 key files are wrapped by Key Vault (K4).
 
-1. A Key Vault key; a node pool of its own for the server (taint
-   `dedicated=tsm`), whose managed identity alone is given
-   "Key Vault Crypto User" on the key. The server reaches Key Vault with
-   the identity the instance metadata endpoint gives it; AKS workload
-   identity is not read.
+1. A Key Vault key, and the server's own identity through AKS workload
+   identity (the cluster with `--enable-oidc-issuer
+   --enable-workload-identity`):
+   - a user-assigned identity, `az identity create -g <group> -n
+     tsm-server`, given "Key Vault Crypto User" on the key (no node pool's
+     identity holds it);
+   - a federated credential on it for the server's service account,
+     `az identity federated-credential create -g <group> --identity-name
+     tsm-server -n tsm-server --issuer <the cluster's OIDC issuer>
+     --subject system:serviceaccount:tsm:tsm-server --audiences
+     api://AzureADTokenExchange`;
+   - its client id in `serviceAccount.annotations`
+     (`azure.workload.identity/client-id`), with the pod label
+     `azure.workload.identity/use: "true"` (both in `values-aks.yaml`).
+
+   The webhook gives the pod `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and
+   `AZURE_FEDERATED_TOKEN_FILE`; the server exchanges the projected token
+   at Entra ID for a token of that identity (read again at each exchange,
+   since the kubelet rotates it), so no other pod on the same nodes can
+   use the key. Without those variables it takes the managed identity of
+   the instance metadata endpoint (the user-assigned one `AZURE_CLIENT_ID`
+   names, else the node pool's). A node pool of its own for the server
+   (taint `dedicated=tsm`, as the example selects) keeps other workloads
+   off its nodes.
 2. MinIO in the namespace `minio` with a versioned bucket `tsm-server`,
    `kubectl -n tsm create secret generic tsm-object-keys
    --from-literal=accessKeyId=… --from-literal=secretAccessKey=…`.

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **[D]** Key Vault (K4, `keys.kms: azure:...`) is reached with the pod's
+  own identity under AKS workload identity (`AZURE_FEDERATED_TOKEN_FILE`,
+  `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`; `tom_core_cloud_credentials`'
+  `TomAzureCredential.fromEnvironment`), else the managed identity, the
+  user-assigned one `AZURE_CLIENT_ID` names first. `values-aks.yaml` uses
+  workload identity (the service account's client-id annotation, the pod
+  label); `doc/deployment.md` says how to set it up.
+
 - **[D]** The Helm chart 0.34.0: its defaults name the released versions,
   the server image (`appVersion`) 0.29.0 and the node image of the node
   service, the sidecar, the gateway and the sync controller 0.137.0; the
