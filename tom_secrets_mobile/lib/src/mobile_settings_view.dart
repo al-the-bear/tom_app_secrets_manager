@@ -276,6 +276,27 @@ class _SettingsState extends TomState<TomSecretsMobileSettingsView> {
           ),
           const Divider(),
         ],
+        // The setup assistant, read-only on the phone: copying only
+        // (tsm_next11b); tom_secrets_ui's, constructed in its mount.
+        TomSecretsSetting(
+          id: 'setup-assistant',
+          child: TomListTile(
+            tomId: 'settings.help.setupAssistantTile',
+            key: const Key('tsm-mobile-setup-assistant'),
+            leading: const Icon(Icons.assistant_rounded),
+            onTap: _actions.trigger(
+              'settings.help.setupAssistantTile',
+              () => tomSecretsUiScope.runInScope(
+                () => showTomSecretsSetupAssistant(
+                  context,
+                  readOnly: true,
+                  canOpenScreens: false,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const Divider(),
         TomSecretsSetting(
           id: 'biometric',
           child: TomSwitchListTile(

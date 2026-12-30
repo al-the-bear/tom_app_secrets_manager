@@ -58,6 +58,8 @@ import 'settings_index.dart';
 import 'settings_view.dart';
 import 'sharing_view.dart';
 import 'realms_view.dart';
+import 'setup_assistant.dart';
+import '../state/scenario_catalogue.dart' show TomSecretsSetupScreen;
 import 'status_view.dart';
 import 'vault_browser.dart';
 import '../package_scope.dart';
@@ -436,6 +438,21 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
     TomSecretsDestination.settings => tomSecretsId('shell.rail.settingsText'),
     TomSecretsDestination.status => tomSecretsId('shell.rail.statusText'),
   };
+
+  /// The setup assistant; a step's screen it asks for is opened here.
+  Future<void> _openSetupAssistant() async {
+    final screen = await showTomSecretsSetupAssistant(
+      context,
+      readOnly: context.read<TomSecretsHost>().handheld,
+    );
+    if (screen == null || !mounted) return;
+    // Add a realm is a dialog of the rail, not a destination.
+    if (screen == TomSecretsSetupScreen.addRealm) {
+      await tomSecretsAddRealmDialog(context);
+      return;
+    }
+    setState(() => _destination = tomSecretsDestinationOfSetupScreen(screen));
+  }
 
   @override
   Widget buildContent(BuildContext context) {
@@ -873,6 +890,26 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                             SizedBox(width: TomSecretsSpacing.s),
                           ],
                           TomSecretsRefreshButton(showTime: !narrowBar),
+                          // Help: the setup assistant (tsm_next11b).
+                          TomPopupMenuButton<String>(
+                            tomId: 'shell.top.helpSelect',
+                            key: const Key('tsm-help'),
+                            icon: const Icon(Icons.help_outline_rounded),
+                            itemBuilder: (_) => [
+                              TomPopupMenuItem(
+                                tomId: 'shell.top.setupAssistantMenuItem',
+                                key: const Key('tsm-help-setup'),
+                                value: 'setup',
+                                onTap: _actions.trigger(
+                                  'shell.top.setupAssistantMenuItem',
+                                  _openSetupAssistant,
+                                ),
+                                child: TomText(
+                                  tomId: 'shell.top.setupAssistantMenuItem',
+                                ),
+                              ),
+                            ],
+                          ),
                           TomIconButton(
                             tomId: 'shell.top.lockIconButton',
                             key: const Key('tsm-lock'),
@@ -1211,3 +1248,17 @@ String tomSecretsClockTime(DateTime at) {
   String two(int v) => v.toString().padLeft(2, '0');
   return '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
 }
+
+/// The rail's destination of a setup step's [screen]: the First run, done
+/// on this device already, shows its result on Status; Add a realm is the
+/// rail's dialog (opened by the shell, the vaults behind it).
+TomSecretsDestination tomSecretsDestinationOfSetupScreen(
+  TomSecretsSetupScreen screen,
+) => switch (screen) {
+  TomSecretsSetupScreen.pairing => TomSecretsDestination.pairing,
+  TomSecretsSetupScreen.serverGroups => TomSecretsDestination.pairing,
+  TomSecretsSetupScreen.servers => TomSecretsDestination.servers,
+  TomSecretsSetupScreen.keys => TomSecretsDestination.keys,
+  TomSecretsSetupScreen.firstRun => TomSecretsDestination.status,
+  TomSecretsSetupScreen.addRealm => TomSecretsDestination.vaults,
+};

@@ -518,6 +518,17 @@ void main() {
 
       await tester.tap(find.text('Settings'));
       await wait(tester);
+      // Below the settings above it in the lazily built list.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('tsm-mobile-autofill')),
+        200,
+        scrollable: find
+            .ancestor(
+              of: find.byKey(const Key('tsm-mobile-setup-assistant')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.byKey(const Key('tsm-mobile-autofill')), findsOneWidget);
       await tester.ensureVisible(
         find.byKey(const Key('tsm-mobile-autofill-on')),

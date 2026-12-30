@@ -114,7 +114,12 @@ export const settingSources = [
 ];
 
 /** This check's own files, whose comments name example variables. */
-const ownFiles = new Set(['config_lib.mjs', 'check_configuration.mjs']);
+const ownFiles = new Set([
+  'config_lib.mjs', 'check_configuration.mjs',
+  // The scenario catalogue bundled into the app as data (its commands and
+  // Helm templates name settings, it reads none).
+  'scenario_catalogue.g.dart',
+]);
 
 /** Every file under [dir] the check reads, recursively. */
 export function sourceFiles(dir) {

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.107
+
+- **[D]** The setup assistant (Help › "Set up Tom Secrets Manager…", the
+  First run's last page, an empty Pairing screen; on the phone Settings ›
+  "Set up Tom Secrets Manager", copying only): from the scenario catalogue
+  built into the app, the questions one at a time with "Why do we ask?",
+  the refinements of the chosen setup, the recommendation with its
+  alternatives compared (security, effort, what you need), its risk and
+  "Updating this setup", the steps with the device that runs each, the
+  commands to copy, a check and what to do when it fails (a step the app
+  does opens its screen), and the configuration files filled with your
+  values, copied or saved. Several setups kept on the device, never a
+  secret.
+
 ## 0.1.106
 
 - **[D]** A file's password an office application proposes shows under

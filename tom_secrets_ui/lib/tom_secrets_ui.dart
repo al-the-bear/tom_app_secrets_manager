@@ -11,6 +11,7 @@ export 'src/app_resources.dart';
 export 'src/language.dart';
 export 'src/widgets/control_location_dialog.dart';
 export 'src/screens/server_token_dialog.dart';
+export 'src/screens/setup_assistant.dart';
 export 'src/widgets/language_picker.dart';
 export 'src/screens/attachment_viewer.dart'
     show
@@ -87,6 +88,8 @@ export 'src/state/os_unlock.dart';
 export 'src/state/overlays.dart';
 export 'src/state/passkey_vault.dart';
 export 'src/state/settings_search.dart';
+export 'src/state/scenario_catalogue.dart';
+export 'src/state/setup_progress.dart';
 export 'src/screens/settings_index.dart';
 export 'src/widgets/password_input.dart';
 export 'src/widgets/selectable.dart';

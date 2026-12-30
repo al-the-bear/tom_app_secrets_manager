@@ -43,6 +43,7 @@ List<String> secretsScenarioCatalogueProblems(
   return [
     ...secretsJsonSchemaProblems(catalogue, schema),
     ...secretsScenarioRuleProblems(catalogue, protocolSections: sections),
+    ...secretsScenarioAssistantProblems(catalogue),
     if (!operations.existsSync())
       '${p.join(secretsScenarioCatalogueDir, 'operations.md')} is missing'
     else
@@ -443,4 +444,329 @@ List<String> secretsScenarioRuleProblems(
     }
   }
   return problems;
+}
+
+// ── The setup assistant's part ───────────────────────────────────────────
+
+/// A `{{parameter}}` placeholder in a step's text or command and in a
+/// template (a parameter id: a lower-case letter, then letters and digits;
+/// Helm's `{{- include … }}` is no placeholder).
+final RegExp secretsScenarioPlaceholder = RegExp(
+  r'\{\{([a-z][A-Za-z0-9]*)\}\}',
+);
+
+/// Text that looks like a secret: a GitHub token, an AWS access key id, a
+/// private key, an `age` secret key, an enrollment token. A template, a
+/// step and a sample never hold one: a secret is a `<...>` saying where it
+/// comes from.
+final RegExp secretsScenarioSecretLike = RegExp(
+  r'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}'
+  r'|-----BEGIN [A-Z ]*PRIVATE KEY-----|AGE-SECRET-KEY-|tsmenroll1\.',
+);
+
+/// The rules of the assistant's part (refinements, parameters, steps,
+/// templates; README "How the assistant reads it"): every refinement
+/// applies to scenarios there are and its parameter is used; every
+/// placeholder is a parameter of the scenario or of a refinement asked for
+/// it, every parameter is used; a template's `when` names a refinement
+/// asked for its scenario and one of its answers; no sample, step or
+/// template holds what looks like a secret; and the assistant's question
+/// flow reaches every scenario.
+List<String> secretsScenarioAssistantProblems(Object? catalogue) {
+  if (catalogue is! Map) return ['the catalogue is no map'];
+  final problems = <String>[];
+  final scenarios = (catalogue['scenarios'] as List? ?? const []).cast<Map>();
+  final scenarioIds = {for (final s in scenarios) '${s['id']}'};
+  final refinements = (catalogue['refinements'] as List? ?? const [])
+      .cast<Map>();
+  final refinementsFor = <String, List<Map>>{};
+  for (final r in refinements) {
+    for (final s in (r['appliesTo'] as List? ?? const [])) {
+      if (!scenarioIds.contains('$s')) {
+        problems.add('refinement ${r['id']}: applies to no scenario $s');
+      }
+      refinementsFor.putIfAbsent('$s', () => []).add(r);
+    }
+  }
+  final refinementParametersUsed = <String>{};
+  for (final s in scenarios) {
+    final id = '${s['id']}';
+    final declared = {
+      for (final p in (s['parameters'] as List? ?? const []).cast<Map>())
+        '${p['id']}',
+    };
+    final ofRefinements = {
+      for (final r in refinementsFor[id] ?? const <Map>[])
+        if (r['parameter'] != null) '${r['parameter']}',
+    };
+    final usedHere = <String>{};
+    void scan(String where, Object? text) {
+      if (text is! String) return;
+      if (secretsScenarioSecretLike.hasMatch(text)) {
+        problems.add('scenario $id: $where holds what looks like a secret');
+      }
+      for (final m in secretsScenarioPlaceholder.allMatches(text)) {
+        final name = m.group(1)!;
+        usedHere.add(name);
+        if (!declared.contains(name) && !ofRefinements.contains(name)) {
+          problems.add('scenario $id: $where names {{$name}}, no parameter');
+        }
+      }
+    }
+
+    for (final p in (s['parameters'] as List? ?? const []).cast<Map>()) {
+      scan('parameter ${p['id']}\'s sample', p['sample']);
+    }
+    final steps = (s['steps'] as List? ?? const []).cast<Map>();
+    for (final (i, step) in steps.indexed) {
+      final at = 'step ${i + 1}';
+      scan('$at text', step['text']);
+      for (final c in (step['commands'] as List? ?? const [])) {
+        scan('$at command', c);
+      }
+      final check = step['check'];
+      if (check is Map) {
+        scan('$at check', check['text']);
+        scan('$at check command', check['command']);
+      }
+      scan('$at onFailure', step['onFailure']);
+    }
+    for (final t in (s['templates'] as List? ?? const []).cast<Map>()) {
+      scan('template ${t['file']}', t['text']);
+      final when = t['when'] as Map? ?? const {};
+      for (final MapEntry(:key, :value) in when.entries) {
+        final r = (refinementsFor[id] ?? const <Map>[])
+            .where((r) => r['id'] == key)
+            .firstOrNull;
+        if (r == null) {
+          problems.add(
+            'scenario $id: template ${t['file']} names the refinement $key, '
+            'not asked for it',
+          );
+        } else if (!(r['answers'] as List? ?? const []).cast<Map>().any(
+          (a) => a['id'] == value,
+        )) {
+          problems.add(
+            'scenario $id: template ${t['file']} names $key=$value, no '
+            'answer of it',
+          );
+        }
+      }
+    }
+    for (final p in declared.difference(usedHere)) {
+      problems.add('scenario $id: parameter $p is used nowhere');
+    }
+    refinementParametersUsed.addAll(usedHere.intersection(ofRefinements));
+  }
+  for (final r in refinements) {
+    final parameter = r['parameter'];
+    if (parameter != null && !refinementParametersUsed.contains(parameter)) {
+      problems.add(
+        'refinement ${r['id']}: its parameter $parameter is used nowhere',
+      );
+    }
+  }
+  final reached = secretsScenarioReachable(catalogue);
+  for (final id in scenarioIds.difference(reached)) {
+    problems.add('scenario $id: the questions never lead to it');
+  }
+  return problems;
+}
+
+/// The scenarios the assistant's question flow ends at: it asks the
+/// questions in order, skips one that no scenario still possible answers or
+/// that all of them answer alike, and stops when one is left (README "How
+/// the assistant reads it"). Walks every answer.
+Set<String> secretsScenarioReachable(Map catalogue) {
+  final questions = (catalogue['questions'] as List? ?? const []).cast<Map>();
+  final scenarios = (catalogue['scenarios'] as List? ?? const []).cast<Map>();
+  final reached = <String>{};
+  void walk(List<Map> possible, int from) {
+    if (possible.length == 1) {
+      reached.add('${possible.single['id']}');
+      return;
+    }
+    for (var i = from; i < questions.length; i++) {
+      final q = questions[i];
+      final values = {
+        for (final s in possible) (s['answers'] as Map? ?? const {})[q['id']],
+      };
+      if (values.every((v) => v == null) || values.length < 2) continue;
+      for (final a in (q['answers'] as List? ?? const []).cast<Map>()) {
+        final next = [
+          for (final s in possible)
+            if ((s['answers'] as Map? ?? const {})[q['id']] == null ||
+                (s['answers'] as Map)[q['id']] == a['id'])
+              s,
+        ];
+        if (next.isNotEmpty) walk(next, i + 1);
+      }
+      return;
+    }
+  }
+
+  walk(scenarios, 0);
+  return reached;
+}
+
+/// A template with every placeholder filled by its parameter's sample (a
+/// refinement's parameter by its first answer's value).
+String secretsScenarioRenderSample(Map catalogue, Map scenario, String text) {
+  final values = <String, String>{
+    for (final r in (catalogue['refinements'] as List? ?? const []).cast<Map>())
+      if (r['parameter'] != null &&
+          (r['appliesTo'] as List? ?? const []).contains(scenario['id']))
+        '${r['parameter']}':
+            '${((r['answers'] as List).first as Map)['value']}',
+    for (final p in (scenario['parameters'] as List? ?? const []).cast<Map>())
+      '${p['id']}': '${p['sample']}',
+  };
+  return text.replaceAllMapped(
+    secretsScenarioPlaceholder,
+    (m) => values[m.group(1)] ?? m.group(0)!,
+  );
+}
+
+/// Every template rendered with the samples is a valid file of its format:
+/// YAML and Helm values parse, JSON decodes, a Compose file parses and,
+/// where `docker` runs, passes `docker compose config`; a systemd unit has
+/// its sections and, where `systemd-analyze` runs, passes `verify`; a
+/// shell script passes `bash -n`; an env file is `NAME=value` lines.
+/// [scratch] is a folder for the files the tools read.
+List<String> secretsScenarioTemplateProblems(
+  Object? catalogue, {
+  required Directory scratch,
+}) {
+  if (catalogue is! Map) return ['the catalogue is no map'];
+  final problems = <String>[];
+  final hasDocker = _runs('docker', ['compose', 'version']);
+  final hasSystemd = _runs('systemd-analyze', ['--version']);
+  for (final s in (catalogue['scenarios'] as List? ?? const []).cast<Map>()) {
+    for (final t in (s['templates'] as List? ?? const []).cast<Map>()) {
+      final at = 'scenario ${s['id']}: template ${t['file']}';
+      final text = secretsScenarioRenderSample(catalogue, s, '${t['text']}');
+      if (secretsScenarioPlaceholder.hasMatch(text)) {
+        problems.add('$at: a placeholder is left after rendering');
+      }
+      final file = File(p.join(scratch.path, '${s['id']}', '${t['file']}'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(text);
+      switch ('${t['format']}') {
+        case 'yaml':
+        case 'helm-values':
+          try {
+            loadYaml(text);
+          } on Object catch (e) {
+            problems.add('$at: no YAML ($e)');
+          }
+        case 'compose':
+          try {
+            final compose = loadYaml(text);
+            if (compose is! Map || compose['services'] is! Map) {
+              problems.add('$at: a Compose file names its services');
+            }
+          } on Object catch (e) {
+            problems.add('$at: no YAML ($e)');
+          }
+          if (hasDocker) {
+            final r = Process.runSync('docker', [
+              'compose',
+              '-f',
+              file.path,
+              'config',
+              '-q',
+            ], workingDirectory: file.parent.path);
+            if (r.exitCode != 0) {
+              problems.add('$at: docker compose config: ${r.stderr}'.trim());
+            }
+          }
+        case 'json':
+          try {
+            jsonDecode(text);
+          } on FormatException catch (e) {
+            problems.add('$at: no JSON (${e.message})');
+          }
+        case 'systemd':
+          for (final section in const ['[Unit]', '[Service]', '[Install]']) {
+            if (!text.contains(section)) problems.add('$at: no $section');
+          }
+          if (hasSystemd) {
+            final r = Process.runSync('systemd-analyze', ['verify', file.path]);
+            // The programs a unit starts are not on the checking machine.
+            final complaints = [
+              for (final line in const LineSplitter().convert('${r.stderr}'))
+                if (line.trim().isNotEmpty &&
+                    !line.contains('is not executable') &&
+                    !line.contains('No such file'))
+                  line,
+            ];
+            if (complaints.isNotEmpty) {
+              problems.add(
+                '$at: systemd-analyze verify: ${complaints.join('; ')}',
+              );
+            }
+          }
+        case 'shell':
+          final r = Process.runSync('bash', ['-n', file.path]);
+          if (r.exitCode != 0) problems.add('$at: bash -n: ${r.stderr}');
+        case 'env':
+          for (final line in const LineSplitter().convert(text)) {
+            if (line.trim().isEmpty || line.startsWith('#')) continue;
+            if (!RegExp(r'^[A-Z_][A-Z0-9_]*=').hasMatch(line)) {
+              problems.add('$at: "$line" is no NAME=value line');
+            }
+          }
+        case 'text':
+          break;
+        default:
+          problems.add('$at: unknown format ${t['format']}');
+      }
+    }
+  }
+  return problems;
+}
+
+bool _runs(String executable, List<String> arguments) {
+  try {
+    return Process.runSync(executable, arguments).exitCode == 0;
+  } on ProcessException {
+    return false;
+  }
+}
+
+/// The app's bundled copy of the catalogue (the generated
+/// `scenario_catalogue.g.dart` of tom_secrets_ui) is the catalogue as it
+/// is; else the command that writes it again.
+List<String> secretsScenarioBundleProblems(String managerRoot, String uiRoot) {
+  final catalogue = File(
+    p.join(managerRoot, secretsScenarioCatalogueDir, 'catalogue.yaml'),
+  ).readAsStringSync();
+  final bundle = File(
+    p.join(uiRoot, 'lib', 'src', 'state', 'scenario_catalogue.g.dart'),
+  );
+  final expected = secretsScenarioBundleSource(catalogue);
+  if (!bundle.existsSync() || bundle.readAsStringSync() != expected) {
+    return [
+      'tom_secrets_ui/lib/src/state/scenario_catalogue.g.dart is not the '
+          'catalogue as it is: repair: dart run tool/scenario_catalogue.dart '
+          'in tom_secrets_ui',
+    ];
+  }
+  return const [];
+}
+
+/// The Dart source of the app's bundled catalogue: [catalogue]'s text as a
+/// raw string constant.
+String secretsScenarioBundleSource(String catalogue) {
+  if (catalogue.contains("'''")) {
+    throw ArgumentError('the catalogue holds three quotes');
+  }
+  return '''// GENERATED by tool/scenario_catalogue.dart from
+// tom_secrets_manager/doc/scenarios/catalogue.yaml; do not edit.
+// Write it again with `dart run tool/scenario_catalogue.dart`.
+
+/// The scenario catalogue the setup assistant reads, as it was built in.
+const String tomSecretsScenarioCatalogueYaml = r\'\'\'
+$catalogue\'\'\';
+''';
 }

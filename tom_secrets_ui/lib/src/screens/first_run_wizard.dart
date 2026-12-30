@@ -29,6 +29,7 @@ import '../widgets/actions.dart';
 import '../widgets/emergency_sheet_offer.dart';
 import '../widgets/style.dart';
 import '../package_scope.dart';
+import 'setup_assistant.dart';
 
 /// The wizard.
 class TomSecretsFirstRunWizard extends TomStatefulWidget {
@@ -1351,6 +1352,27 @@ class _WizardState extends TomState<TomSecretsFirstRunWizard> {
           TomSecretsFirstRunActions.pair,
           tomSecretsId('firstRun.done.pairTile'),
           Icons.devices_outlined,
+        ),
+        // The setup assistant: every way to go on from here (tsm_next11b).
+        Card(
+          child: TomListTile(
+            tomId: 'firstRun.done.setupAssistantTile',
+            key: const Key('tsm-fr-setup-assistant'),
+            leading: TomSecretsAvatar(
+              icon: Icons.assistant_rounded,
+              colour: tomSecretsVaultColour('setup'),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _actions.trigger(
+              'firstRun.done.setupAssistantTile',
+              () => showTomSecretsSetupAssistant(
+                context,
+                readOnly: _host0.handheld,
+                // Before the shell, a step names its screen.
+                canOpenScreens: false,
+              ),
+            ),
+          ),
         ),
       ],
     );

@@ -42,6 +42,7 @@ import '../widgets/actions.dart';
 import '../widgets/password_input.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/selectable.dart';
+import 'setup_assistant.dart';
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'grants_view.dart';
@@ -719,11 +720,30 @@ class _PairingState extends TomState<TomSecretsPairingView> {
         ),
       ),
       children: [
-        if (devices.isEmpty)
+        if (devices.isEmpty) ...[
           Padding(
             padding: EdgeInsets.symmetric(vertical: TomSecretsSpacing.m),
             child: TomText(tomId: 'pairing.devices.emptyText'),
           ),
+          // Nothing paired yet: the setup assistant shows every way on
+          // (tsm_next11b).
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TomTextButton(
+              tomId: 'pairing.devices.setupAssistantButton',
+              key: const Key('tsm-pairing-setup-assistant'),
+              icon: const Icon(Icons.assistant_rounded),
+              onPressed: _actions.trigger(
+                'pairing.devices.setupAssistantButton',
+                () => showTomSecretsSetupAssistant(
+                  context,
+                  readOnly: context.read<TomSecretsHost>().handheld,
+                  canOpenScreens: false,
+                ),
+              ),
+            ),
+          ),
+        ],
         for (final d in devices)
           // "Copy details" copies the device's lines (tsm_ux15).
           TomSecretsCopyBlock(

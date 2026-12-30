@@ -59,6 +59,9 @@ dependencies:
   # A user's own demo vault written to the demo repository with its token;
   # its fake GitHub server also tests the First run's repository check.
   tom_github_api: ^1.4.0
+  # The scenario catalogue the setup assistant bundles (catalogue.yaml's
+  # text, read at start).
+  yaml: ^3.1.2
 
 dev_dependencies:
   flutter_test:

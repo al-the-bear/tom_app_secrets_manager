@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- **[D]** Settings › "Set up Tom Secrets Manager": the setup assistant,
+  read-only (commands and files copied, not saved).
 - **[D]** Environment profiles are created and edited through the entry
   editor's own fields and checked with Check.
 - On service 0.112.0 and core 0.6.18.

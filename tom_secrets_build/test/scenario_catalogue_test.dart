@@ -4,9 +4,12 @@
 /// The scenario catalogue is complete, and the check finds what is not.
 library;
 
+import 'dart:io';
+
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:tom_secrets_build/tom_secrets_build.dart';
+import 'package:yaml/yaml.dart';
 
 Map<String, Object?> _catalogue() => {
   'version': 1,
@@ -87,6 +90,142 @@ void main() {
       protocolFile: p.join(workspace.clientsRoot, 'protocol', 'protocol.md'),
     );
     expect(problems, isEmpty, reason: problems.join('\n'));
+  });
+
+  test('[assistant] every template renders with the samples into a valid '
+      'file (YAML, JSON, Compose, systemd, shell, env)', () {
+    final scratch = Directory.systemTemp.createTempSync('tsm_templates_');
+    addTearDown(() => scratch.deleteSync(recursive: true));
+    final catalogue = secretsPlainYaml(
+      loadYaml(
+        File(
+          p.join(
+            workspace.managerRoot,
+            secretsScenarioCatalogueDir,
+            'catalogue.yaml',
+          ),
+        ).readAsStringSync(),
+      ),
+    );
+    final problems = secretsScenarioTemplateProblems(
+      catalogue,
+      scratch: scratch,
+    );
+    expect(problems, isEmpty, reason: problems.join('\n'));
+  });
+
+  test('[assistant] the app bundles the catalogue as it is', () {
+    final problems = secretsScenarioBundleProblems(
+      workspace.managerRoot,
+      p.join(workspace.repoRoot, 'tom_secrets_ui'),
+    );
+    expect(problems, isEmpty, reason: problems.join('\n'));
+  });
+
+  group('[assistant] the rules', () {
+    Map<String, Object?> catalogue() {
+      final c = _catalogue();
+      c['refinements'] = [
+        {
+          'id': 'cloud',
+          'text': 'Which?',
+          'help': 'h',
+          'why': 'w',
+          'parameter': 'cloud',
+          'appliesTo': ['one'],
+          'answers': [
+            {'id': 'aws', 'text': 'AWS', 'value': 'aws', 'note': 'n'},
+            {'id': 'gcp', 'text': 'GCP', 'value': 'gcp', 'note': 'n'},
+          ],
+        },
+      ];
+      for (final s in (c['scenarios']! as List).cast<Map<String, Object?>>()) {
+        s['parameters'] = [
+          {'id': 'host', 'label': 'Host', 'sample': 'web1'},
+        ];
+        s['steps'] = [
+          {
+            'title': 't',
+            'text': 'on {{host}}',
+            'device': 'server',
+            'commands': ['tsm status'],
+            'check': {'text': 'c'},
+            'onFailure': 'f',
+          },
+        ];
+        s['templates'] = [
+          {
+            'file': 'a.yaml',
+            'format': 'yaml',
+            'text': s['id'] == 'one'
+                ? 'host: {{host}}\ncloud: {{cloud}}\n'
+                : 'host: {{host}}\n',
+            if (s['id'] == 'one') 'when': {'cloud': 'aws'},
+          },
+        ];
+      }
+      return c;
+    }
+
+    test('a complete assistant part passes, and every scenario is reached', () {
+      expect(secretsScenarioAssistantProblems(catalogue()), isEmpty);
+      expect(secretsScenarioReachable(catalogue()), {'one', 'two'});
+    });
+
+    test('an unknown placeholder, an unused parameter, a wrong when and a '
+        'secret are named', () {
+      final c = catalogue();
+      final two = (c['scenarios']! as List)[1] as Map<String, Object?>;
+      two['parameters'] = [
+        {'id': 'host', 'label': 'Host', 'sample': 'web1'},
+        {'id': 'spare', 'label': 'S', 'sample': 's'},
+      ];
+      final tpl = (two['templates']! as List).first as Map<String, Object?>;
+      tpl['text'] = 'host: {{host}}\nzone: {{zone}}\ntoken: ghp_${'a' * 30}\n';
+      tpl['when'] = {'cloud': 'aws'};
+      expect(secretsScenarioAssistantProblems(c), [
+        'scenario two: template a.yaml holds what looks like a secret',
+        'scenario two: template a.yaml names {{zone}}, no parameter',
+        'scenario two: template a.yaml names the refinement cloud, not asked '
+            'for it',
+        'scenario two: parameter spare is used nowhere',
+      ]);
+    });
+
+    test('a scenario the questions never lead to is named', () {
+      final c = catalogue();
+      ((c['scenarios']! as List)[1] as Map)['answers'] = {'q': 'x'};
+      expect(
+        secretsScenarioAssistantProblems(c),
+        contains('scenario two: the questions never lead to it'),
+      );
+    });
+
+    test('a sample renders; a broken template is named', () {
+      final scratch = Directory.systemTemp.createTempSync('tsm_tpl_');
+      addTearDown(() => scratch.deleteSync(recursive: true));
+      final c = catalogue();
+      expect(secretsScenarioTemplateProblems(c, scratch: scratch), isEmpty);
+      final one = (c['scenarios']! as List).first as Map<String, Object?>;
+      one['templates'] = [
+        {'file': 'b.json', 'format': 'json', 'text': '{"a": {{host}}'},
+        {'file': 'c.env', 'format': 'env', 'text': 'lower=x\n'},
+        {'file': 'd.service', 'format': 'systemd', 'text': '[Service]\n'},
+      ];
+      final problems = secretsScenarioTemplateProblems(c, scratch: scratch);
+      expect(
+        problems.where((m) => m.contains('b.json: no JSON')),
+        hasLength(1),
+      );
+      expect(
+        problems,
+        contains(
+          'scenario one: template c.env: "lower=x" is '
+          'no NAME=value line',
+        ),
+      );
+      expect(problems, contains('scenario one: template d.service: no [Unit]'));
+    });
   });
 
   group('the rules', () {

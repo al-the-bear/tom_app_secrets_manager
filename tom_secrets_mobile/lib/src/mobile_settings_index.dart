@@ -83,6 +83,12 @@ final List<TomSecretsSettingRef> tomSecretsMobileSettingsIndex = [
     _app,
   ),
   TomSecretsSettingRef(
+    'setup-assistant',
+    tomSecretsId('settingsIndex.setupAssistantTitleMessage'),
+    tomSecretsId('settingsIndex.setupAssistantKeywordsMessage'),
+    _app,
+  ),
+  TomSecretsSettingRef(
     'biometric',
     tomSecretsId('settingsIndex.biometricTitleMessage'),
     tomSecretsId('settingsIndex.biometricKeywordsMessage'),

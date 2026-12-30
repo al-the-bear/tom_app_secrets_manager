@@ -707,6 +707,16 @@ nothing matches, "Search the user guide" searches this guide.
 
 - **"Language"** (This app): the app's language, see
   [Language](#language).
+- **"Set up Tom Secrets Manager"** (This app): the setup assistant of the
+  desktop app, read-only: a few questions lead to the setup that fits
+  (your own devices, a server for others, servers, a cluster, serverless
+  functions), with its trade-offs and alternatives, its steps with the
+  device that runs each, a check and what to do when it fails, and its
+  configuration files filled with your values. On the phone the commands
+  and files are copied, not saved, and a step names the app's screen
+  instead of opening it. The setups are kept on the phone (never a
+  secret). The desktop app's user guide, "The setup assistant", has the
+  whole walk-through.
 - **"Unlock with Face ID or Touch ID"** (Android: "Unlock with your
   fingerprint"): on by default; disabled with "… is not set up on this
   device." when none is enrolled. It keeps the master password's key

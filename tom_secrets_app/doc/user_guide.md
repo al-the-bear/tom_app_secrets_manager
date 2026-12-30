@@ -11,6 +11,7 @@ It goes task by task; the labels in quotes are the ones the app shows.
 - [Installing and first start](#installing-and-first-start)
 - [Which service the app uses](#which-service-the-app-uses)
 - [The First run wizard](#the-first-run-wizard)
+- [The setup assistant](#the-setup-assistant)
 - [Unlocking and locking](#unlocking-and-locking)
 - [The main window](#the-main-window)
 - [Realms](#realms)
@@ -482,6 +483,62 @@ other machine what this one gets. The wizard then lists what it was given
 Type the "Master password of the primary vault", go on to "This machine",
 and choose "Set up this machine". The Protection step is left out: the keys
 come from the other machine.
+
+## The setup assistant
+
+**Help** (the question mark in the top bar) › **"Set up Tom Secrets
+Manager…"** opens the setup assistant: every way to set the product up,
+also the setups the app itself takes no part in (a server that only runs
+programs, a Kubernetes cluster, serverless functions). The First run's last
+page offers it ("Set up more"), and so does an empty Pairing screen. It
+reads the scenario catalogue built into the app, so it needs no network.
+
+**Your setups.** Give a setup a name and choose "Start". Each setup keeps
+its answers, your values and the steps you ticked on this device, so you
+come back to it; keep several side by side, and forget one with its
+delete button. Nothing secret is kept: a value that looks like a token or a
+key is refused ("looks like a secret and is not kept").
+
+1. **Questions, one at a time.** Each question has a short explanation and
+   "Why do we ask?". The answers lead to one setup: what you keep secrets
+   for (people, or programs and servers), where the vaults live, where the
+   programs run, and for some setups a little more (a confidential VM,
+   Nitro Enclaves, how pods or functions get their secrets). Once the setup
+   is known, it may ask what refines its steps and files: whether devices
+   reach the server, which cloud runs the VM, how strict the machines are
+   (their security profile). "Change" beside an answer takes it back with
+   every answer after it; the path changes with it.
+2. **The recommendation.** The setup that fits, why it is recommended (the
+   safest that stays usable), and beside it its alternatives in a table:
+   security (the identity-key protection of its unattended machines and
+   what root there gets), effort and what you need. "Choose this instead"
+   takes an alternative. Below: what a compromise exposes (a rebuilt binary
+   run by an ordinary user, root or an administrator), what it chooses
+   (setup, reach, storage, backups, owner key, enrollment, delivery), its
+   recommendations, and **"Updating this setup"**: what a new image or
+   release, a new service version and a new program version take, what
+   survives, and the trade-off. A setup marked "Specified, not built yet"
+   is described in the protocol but not built.
+3. **The steps.** "Your values" (names, addresses, regions, groups) fill
+   the steps and files; each field shows an example. Each step says which
+   device runs it (your desktop, the server, an administrator's machine,
+   kubectl and helm, the cloud's console, the deployment pipeline), what it
+   does, the commands to copy, the check that shows it worked (with its
+   command, such as `tsm status`) and, under "When it fails", what to do.
+   A step the app itself does opens its screen (Pairing, its server
+   groups, Servers, Keys, Add a realm); the values it needs are in the
+   step to copy. Tick a step when it is done; the count shows how far you
+   are.
+4. **The configuration files.** Docker Compose files, Helm values, systemd
+   units, Lambda settings, enrollment policies (as `tsm groups policy`
+   commands), IAM policies, filled with your values from the catalogue's
+   templates: copy one, or "Save…" it where you choose. A file never holds a
+   secret: each `<...>` says where the secret comes from (an instance token,
+   a recipient, an approver list).
+
+**On the phone** the assistant is the same (Settings › "Set up Tom Secrets
+Manager"), read-only: the commands and files are copied, not saved, and a
+step names the app's screen instead of opening it.
 
 ## Unlocking and locking
 

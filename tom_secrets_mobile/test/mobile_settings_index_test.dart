@@ -19,6 +19,7 @@ import 'support/texts.dart';
 /// texts moved to resources.
 const _ids = [
   'language',
+  'setup-assistant',
   'biometric',
   'refresh-open',
   'mobile.refreshMinutes',
@@ -136,7 +137,7 @@ void main() {
   test('the index resolved in English reads as it did before its texts '
       'moved to resources', () {
     final entries = inPackage(tomSecretsMobileSettingsEntries);
-    expect(entries, hasLength(19));
+    expect(entries, hasLength(20));
     expect(entries.map((e) => e.id), _ids);
     expect(
       entries.map((e) => e.id),

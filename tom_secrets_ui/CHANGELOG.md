@@ -2,6 +2,15 @@
 
 ## 0.1.0
 
+- The setup assistant (`showTomSecretsSetupAssistant`,
+  `TomSecretsSetupAssistant`): the scenario catalogue bundled as
+  `scenario_catalogue.g.dart` (`tool/scenario_catalogue.dart`), read by
+  `TomSecretsScenarioCatalogue` (the question flow, the refinements, the
+  alternatives, the templates rendered with the user's values), the
+  progress kept in the preference `setup.assistant`
+  (`TomSecretsSetupStore`, a value that looks like a secret refused);
+  offered by the shell's Help menu, the First run's last page and an
+  empty Pairing screen.
 - Removing a member of a shared vault on a tsm server, or rotating its
   keys, lists the vault's new key there in the primary (core 0.6.30), which
   replaces the old one as the vault is saved; a member whose old key the
