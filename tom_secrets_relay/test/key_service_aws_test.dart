@@ -145,18 +145,13 @@ void main() {
     await sts.close();
   });
 
-  // Two proofs signed in the same second with the same credentials are the
-  // same request (Signature V4 has no nonce): each proof here is signed a
-  // second earlier than the one before, counted from the test's start
-  // ([started]; not from the clock, which a slow request moves on by a
-  // second), inside the five-minute window.
-  var signed = 0;
-
   /// A proof signed as [role] in [account] for [serverId] (default the
-  /// server's identity fingerprint), sent to the fake STS.
+  /// server's identity fingerprint), sent to the fake STS. Every proof is
+  /// signed at the test's start ([started]): its signed nonce
+  /// (`x-tom-nonce`) tells two proofs of the same second apart.
   String proof({String role = 'UAM', String? account, String? serverId}) =>
       TomAwsIdentityProof.create(
-        now: started.subtract(Duration(seconds: ++signed)),
+        now: started,
         credentials: TomAwsCredentials(
           accessKeyId: 'AKIADEMO$role',
           secretAccessKey: 'demo-secret-not-real',
@@ -223,6 +218,16 @@ void main() {
     final elsewhere = await call(proof(serverId: 'another-server'));
     expect(elsewhere.status, 403);
     expect(elsewhere.json['kind'], 'not_authorized');
+    expect(sts.calls, 2);
+  });
+
+  test('two proofs signed in the same second are two requests: both '
+      'accepted (their nonces differ)', () async {
+    final first = proof();
+    final second = proof();
+    expect(first, isNot(second));
+    expect((await call(first)).status, 200);
+    expect((await call(second)).status, 200);
     expect(sts.calls, 2);
   });
 

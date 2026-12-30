@@ -966,7 +966,9 @@ product that proves a workload identity the tenant trusts (protocol.md
   neither reads such a token as one of its own nor logs a warning for it.
 - **An AWS identity:** a program on AWS sends `Authorization: TSM-AWS
   <proof>`, a signed, unsent `sts:GetCallerIdentity` request naming the
-  server's identity fingerprint. The server checks it is that request,
+  server's identity fingerprint and a random nonce (the signed header
+  `x-tom-nonce`, so two proofs of one second differ). The server checks it
+  is that request,
   for this server, signed within five minutes and never presented
   before, then sends it to STS, whose answer names the caller's account
   and role; the tenant's `aws` trust must name both. `store.awsStsRegions`
