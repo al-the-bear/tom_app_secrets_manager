@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **[D]** The key service's path `/v1/keys` is claimed
+  (`TomEndpointCredentials`): a principal's OIDC token in
+  `Authorization: Bearer` is verified by the key service alone; the server
+  no longer reads it as its own token or logs a warning per request.
+
 - On `tom_core_server` 1.48.1 (http2 3) and `tom_secrets_client` 0.4.17;
   the end-to-end tests run against `tom_secrets_service` 0.137.0 and
   `tom_secrets_core` 0.6.33.

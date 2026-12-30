@@ -18,6 +18,8 @@ import 'dart:typed_data';
 
 import 'package:pointycastle/export.dart' show RSAPublicKey;
 import 'package:test/test.dart';
+import 'package:tom_core_server/tom_core_server.dart'
+    show TomLogLevel, TomLogOutput, tomLog;
 import 'package:tom_crypto/tom_crypto.dart' show TomRsaAesKeyWrap;
 import 'package:tom_secrets_relay/tom_secrets_relay.dart';
 
@@ -33,6 +35,21 @@ const _relay = TomSecretsRelayConfig(
 );
 
 const _key = 'main/uam/tenant-key';
+
+/// A [TomLogOutput] keeping every message, so a test sees what was logged.
+final class _CapturingLogOutput extends TomLogOutput {
+  final List<String> messages = [];
+  @override
+  void output(
+    TomLogLevel loggerLevel,
+    TomLogLevel logLevel,
+    String level,
+    Object message,
+    String isolateName,
+    DateTime timeStamp, [
+    String? origin,
+  ]) => messages.add('$level ${convertToString(message)}');
+}
 
 BigInt _big(Object? text) {
   var v = BigInt.zero;
@@ -142,6 +159,36 @@ void main() {
         'kind',
         kind,
       );
+
+  test('the principal\'s OIDC token is the key service\'s own: the server '
+      'neither reads nor warns about it (TomEndpointCredentials)', () async {
+    expect((await tenant({'op': 'key.create', 'key': _key}))['op'], 'key.done');
+    await grant(['encrypt', 'decrypt']);
+    final installed = tomLog.logOutput;
+    final captured = _CapturingLogOutput();
+    tomLog.logOutput = captured;
+    try {
+      final wrapped = await call(
+        'key.wrap',
+        fields: {'plaintext': base64.encode(List.filled(32, 7))},
+      );
+      expect(wrapped.status, 200, reason: '${wrapped.json}');
+      // A token of the trusted issuer that does not verify reaches the
+      // key service's own check (refused there), unread by the server.
+      final forged = await call(
+        'key.wrap',
+        fields: {'plaintext': base64.encode(List.filled(32, 7))},
+        token: '${issuer.token()}x',
+      );
+      expect(forged.status, isNot(200));
+    } finally {
+      tomLog.logOutput = installed;
+    }
+    final bearer = captured.messages.where(
+      (m) => m.contains('Rejected') && m.contains('bearer'),
+    );
+    expect(bearer, isEmpty, reason: captured.messages.join('\n'));
+  });
 
   test('wrap and unwrap with the current version; a rotation keeps the '
       'older one unwrappable and shows in version; status', () async {

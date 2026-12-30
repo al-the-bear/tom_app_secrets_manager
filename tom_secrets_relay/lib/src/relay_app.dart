@@ -198,6 +198,12 @@ final class TomSecretsRelayApp {
     // owner bodies) resolve the principal and tenant before the handler,
     // refusals in the protocol's words.
     TomRequestAuthenticators.install(tomSecretsRelayAuthenticators(state));
+    // The tenant key service (protocol.md 6.33) takes OIDC identity tokens
+    // of other issuers as `Authorization: Bearer` and verifies them itself
+    // against the tenant's trusts: the server leaves the header unread (no
+    // principal, no warning per request). The prefix covers only
+    // `POST /v1/keys`; every other path keeps the framework's bearer check.
+    TomEndpointCredentials.claim('/v1/keys');
     if (settings.mode == TomSecretsRelayMode.token && settings.tokens.isEmpty) {
       tomLog.warn(
         'relay: token mode without instance tokens: every mailbox put and '

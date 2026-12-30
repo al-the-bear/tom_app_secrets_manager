@@ -959,6 +959,11 @@ product that proves a workload identity the tenant trusts (protocol.md
   (issuer, subject, audience; account, role), the grants, and per vault
   an RSA-3072 import key. No credential of the program. Every request and
   refusal goes into the realm's audit with the caller's request id.
+- **An OIDC identity:** a program sends `Authorization: Bearer <identity
+  token>` of its issuer (Tom UAM, a Kubernetes service account, Google
+  Cloud, Azure). The key service verifies it against the tenant's trusts;
+  the server itself claims `/v1/keys` (`TomEndpointCredentials`), so it
+  neither reads such a token as one of its own nor logs a warning for it.
 - **An AWS identity:** a program on AWS sends `Authorization: TSM-AWS
   <proof>`, a signed, unsent `sts:GetCallerIdentity` request naming the
   server's identity fingerprint. The server checks it is that request,
