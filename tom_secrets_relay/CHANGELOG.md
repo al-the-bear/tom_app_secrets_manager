@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- On `tom_core_server` 1.48.1 (http2 3) and `tom_secrets_client` 0.4.17;
+  the end-to-end tests run against `tom_secrets_service` 0.137.0 and
+  `tom_secrets_core` 0.6.33.
+
 - **[D]** Key Vault (K4, `keys.kms: azure:...`) is reached with the pod's
   own identity under AKS workload identity (`AZURE_FEDERATED_TOKEN_FILE`,
   `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`; `tom_core_cloud_credentials`'
