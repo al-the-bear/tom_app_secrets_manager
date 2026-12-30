@@ -88,7 +88,12 @@ void main() {
         final gcp = tomSecretsScenarioStepsFor(group, const {'cloud': 'gcp'});
         expect(
           [for (final (_, st) in gcp) st.title],
-          ['Create the group', 'Set the policy', 'Bake the image'],
+          [
+            'Create the group',
+            'Set the policy',
+            "Choose the members' security profile",
+            'Bake the image',
+          ],
         );
         final (index, policy) = gcp[1];
         expect(index, 2);
@@ -110,6 +115,24 @@ void main() {
         );
       },
     );
+
+    test('"Choose the members\' security profile": the group\'s profile on '
+        'its server groups', () {
+      final group = catalogue.scenarios.firstWhere(
+        (s) => s.id == 'server-group',
+      );
+      final step = group.steps.firstWhere(
+        (s) => s.title == "Choose the members' security profile",
+      );
+      final h = tomSecretsSetupHandoffOf(step, {
+        ...samples('server-group'),
+        'securityProfile': 'dev-server',
+      });
+      expect(h.screen, TomSecretsSetupScreen.serverGroups);
+      expect(h.action, TomSecretsSetupHandoff.profile);
+      expect(h.values['group'], 'web');
+      expect(h.values['securityProfile'], 'dev-server');
+    });
 
     test('taken once, and only by its screen', () {
       final handoffs = TomSecretsSetupHandoffs()
@@ -265,6 +288,7 @@ void main() {
         'workload-group',
         'enclave-none',
         'cloud-aws',
+        'strictness-production',
       ]);
       await tester.enterText(
         find.byKey(const Key('tsm-setup-value-vault')),
@@ -294,6 +318,7 @@ void main() {
         'workload-group',
         'enclave-none',
         'cloud-aws',
+        'strictness-production',
       ]);
       await tap(tester, 'tsm-setup-open-1');
       await wait(tester, 5);
@@ -301,6 +326,33 @@ void main() {
       expect(
         fieldText(tester, 'tsm-group-policy-rules'),
         contains('aws:account=123456789012'),
+      );
+    });
+
+    testWidgets('Server groups: "Security profile…" with the setup\'s '
+        'profile chosen', (tester) async {
+      service.serverGroups['web'] = {
+        'group': 'web',
+        'control': 'github:demo/vaults',
+        'vaults': ['web'],
+        'members': <String, String>{},
+      };
+      await assistant(tester, [
+        'purpose-machines',
+        'workload-group',
+        'enclave-none',
+        'cloud-aws',
+        'strictness-dev-server',
+      ]);
+      // The step after the AWS policy (index 4 of all the steps).
+      await tap(tester, 'tsm-setup-open-4');
+      await wait(tester, 5);
+      expect(find.byKey(const Key('tsm-security-profile')), findsOneWidget);
+      expect(find.textContaining('Every member of web'), findsOneWidget);
+      // A development profile chosen: the master password is asked.
+      expect(
+        find.byKey(const Key('tsm-security-profile-password')),
+        findsOneWidget,
       );
     });
   });

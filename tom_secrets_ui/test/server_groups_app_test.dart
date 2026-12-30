@@ -771,4 +771,36 @@ void main() {
     expect(service.watchAnswers.single, containsPair('pin', 'hash'));
     expect(service.watchAnswers.single['decision'], 'always');
   });
+
+  testWidgets('"Security profile…" of a group: a development profile with '
+      'the master password, the vaults it may not serve named; the group\'s '
+      'line names it', (tester) async {
+    service.serverGroups['web-api'] = {
+      'group': 'web-api',
+      'control': 'github:demo/vaults',
+      'vaults': ['team'],
+      'members': <String, String>{'web-api-7f3k': 'active'},
+    };
+    await pairingScreen(tester);
+    await until(tester, find.byKey(const Key('tsm-group-web-api')));
+    await tapVisible(tester, const Key('tsm-group-profile-web-api'));
+    expect(find.byKey(const Key('tsm-security-profile')), findsOneWidget);
+    expect(find.textContaining('Every member of web-api'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tsm-security-profile-dev-server')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      inner<TextField>(find.byKey(const Key('tsm-security-profile-password'))),
+      demoPassword,
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tsm-security-profile-go')));
+    await wait(tester);
+    expect(
+      find.textContaining('The members of web-api take the profile dev-server'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('may not serve them: team'), findsOneWidget);
+    expect(service.serverGroups['web-api']!['profile'], 'dev-server');
+    expect(find.textContaining('profile dev-server'), findsWidgets);
+  });
 }

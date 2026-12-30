@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.109
+
+- **[D]** A server group's "Security profile…" (Pairing › Server groups,
+  the same dialog as a device's): the profile every member takes, a
+  development one with the master password, the vaults it may not serve
+  named as they leave the group; the group's line names it. The setup
+  assistant asks how strict a server group's members are and its step
+  opens the dialog with that profile chosen.
+
 ## 0.1.108
 
 - **[D]** The setup assistant fills in the screen a step opens: the device

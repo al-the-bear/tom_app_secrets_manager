@@ -21,8 +21,9 @@ final class TomSecretsSetupHandoff {
   /// The screen.
   final TomSecretsSetupScreen screen;
 
-  /// What the screen does: [pair] or [profile] on Pairing, [create] or
-  /// [policy] on its server groups; null where the screen does one thing.
+  /// What the screen does: [pair] or [profile] on Pairing, [create],
+  /// [policy] or [profile] (the members' security profile) on its server
+  /// groups; null where the screen does one thing.
   final String? action;
 
   /// The values: the setup's parameters (filled or their samples), a
@@ -33,7 +34,8 @@ final class TomSecretsSetupHandoff {
   /// Pairing: open the pairing window for a device.
   static const String pair = 'pair';
 
-  /// Pairing: set a paired device's security profile.
+  /// Pairing: set a paired device's security profile; server groups: the
+  /// profile a group's members take.
   static const String profile = 'profile';
 
   /// Server groups: a new group.
@@ -85,6 +87,8 @@ TomSecretsSetupHandoff tomSecretsSetupHandoffOf(
       extra[TomSecretsSetupHandoff.staleAfter] = stale.group(1)!;
     }
   }
+  final profile = RegExp(r'tsm groups profile\s+(\S+)').firstMatch(all);
+  if (profile != null) extra['group'] = profile.group(1)!;
   final create = RegExp(r'tsm groups create\s+(\S+)((?:\s+--vault\s+\S+)*)')
       .firstMatch(all);
   if (create != null) {
@@ -99,7 +103,9 @@ TomSecretsSetupHandoff tomSecretsSetupHandoffOf(
   }
   final action = switch (step.screen) {
     TomSecretsSetupScreen.serverGroups =>
-      policy != null && create == null
+      profile != null
+          ? TomSecretsSetupHandoff.profile
+          : policy != null && create == null
           ? TomSecretsSetupHandoff.policy
           : TomSecretsSetupHandoff.create,
     TomSecretsSetupScreen.pairing =>

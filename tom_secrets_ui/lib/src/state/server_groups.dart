@@ -28,6 +28,7 @@ final class TomSecretsServerGroupRow {
       vaults = [for (final v in (wire['vaults'] as List?) ?? const []) '$v'],
       readOnly = wire['readOnly'] != false,
       policy = wire['policy'] as String?,
+      profile = wire['profile'] as String? ?? 'production',
       tokenRepositories = [
         for (final r in (wire['tokenRepositories'] as List?) ?? const []) '$r',
       ],
@@ -64,6 +65,9 @@ final class TomSecretsServerGroupRow {
 
   /// **[D]** Its enrollment policy's id (protocol.md 6.27), or null.
   final String? policy;
+
+  /// The security profile its members take (protocol.md 6.12, 6.28).
+  final String profile;
 
   /// The repositories a member's own token must reach (protocol.md 6.28).
   final List<String> tokenRepositories;
@@ -336,6 +340,28 @@ final class TomSecretsServerGroups extends ChangeNotifier {
     return answer['policy'] as String?;
   }
 
+  /// Sets the security profile [group]'s members take (`group.profile`,
+  /// protocol.md 6.12, 6.28): a development profile with the master
+  /// [password] typed again, `production` without. Answers the vaults the
+  /// profile may not serve, taken off the group. Throws
+  /// `TomSecretsAdminException` (reason `password_needed`, `bad_password`).
+  Future<List<String>> setProfile(
+    String group,
+    String profile, {
+    String? password,
+  }) async {
+    final fields = {'group': group, 'profile': profile};
+    final answer = password == null
+        ? await connection.request('group.profile', fields)
+        : await connection.requestSealed(
+            'group.profile',
+            fields: fields,
+            sealed: {'password': utf8.encode(password)},
+          );
+    await load();
+    return [for (final v in (answer['removed'] as List?) ?? const []) '$v'];
+  }
+
   /// A new enrollment token for [group], living [ttl]: shown once.
   Future<({String token, DateTime expires})> token(
     String group, {
@@ -354,9 +380,8 @@ final class TomSecretsServerGroups extends ChangeNotifier {
   /// [group]'s enrollment bundle as its file holds it (JSON text).
   Future<String> bundle(String group) async {
     final answer = await connection.request('group.bundle', {'group': group});
-    return const JsonEncoder.withIndent(
-      '  ',
-    ).convert((answer['bundle']! as Map).cast<String, Object?>());
+    return const JsonEncoder.withIndent('  ')
+        .convert((answer['bundle']! as Map).cast<String, Object?>());
   }
 
   /// Approves or refuses the waiting request [id] of [group].

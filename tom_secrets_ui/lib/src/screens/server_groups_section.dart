@@ -42,6 +42,7 @@ import '../widgets/selectable.dart' show TomSecretsErrorText;
 import '../widgets/style.dart';
 import 'gate_screens.dart' show tomSecretsDescribeAdminError;
 import 'new_vault_dialog.dart' show TomSecretsServerFields;
+import 'security_profile_dialog.dart';
 import 'server_token_dialog.dart';
 
 /// The Server groups section.
@@ -69,7 +70,9 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
   }
 
   /// A step of the setup assistant that opened this screen (tsm_next11b1):
-  /// its enrollment policy for a group there is, else a new group, the
+  /// the members' security profile of a group there is ("Security
+  /// profile…" with the setup's profile chosen); its enrollment policy for
+  /// a group there is, else a new group, the
   /// dialog filled with the setup's values; a step that names a rule too
   /// ("Create the group and its policy") goes on to the new group's
   /// policy.
@@ -80,6 +83,13 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
     );
     if (handoff == null) return;
     final name = handoff.first(['group']);
+    if (handoff.action == TomSecretsSetupHandoff.profile) {
+      final group = _groups.groups.where((g) => g.group == name).firstOrNull;
+      if (group != null) {
+        await _profile(group, profile: handoff.values['securityProfile']);
+      }
+      return;
+    }
     if (handoff.action == TomSecretsSetupHandoff.policy) {
       final group = _groups.groups.where((g) => g.group == name).firstOrNull;
       if (group != null) {
@@ -353,6 +363,44 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
     }
   }
 
+  /// "Security profile…" (protocol.md 6.12, 6.28): the profile every
+  /// member of [g] takes; [profile], when one of the three, chosen first
+  /// (the setup assistant's). A development profile with the master
+  /// password typed again; the vaults it may not serve leave the group.
+  Future<void> _profile(TomSecretsServerGroupRow g, {String? profile}) async {
+    const profiles = {'production', 'dev-server', 'dev-workstation'};
+    final answer =
+        await TomDialogs.showDialog<({String profile, String password})>(
+          context: context,
+          builder: (_) => TomSecretsSecurityProfileDialog(
+            device: g.group,
+            group: true,
+            profile: profiles.contains(profile) ? profile! : g.profile,
+          ),
+        );
+    if (answer == null || !mounted) return;
+    var removed = const <String>[];
+    final ok = await _run(
+      () async => removed = await _groups.setProfile(
+        g.group,
+        answer.profile,
+        password: answer.profile == 'production' ? null : answer.password,
+      ),
+    );
+    if (ok && mounted) {
+      _say(
+        tomSecretsRef(
+          'serverGroups.profile.savedMessage',
+          params: {
+            'group': g.group,
+            'profile': answer.profile,
+            'removed': removed,
+          },
+        ),
+      );
+    }
+  }
+
   Future<void> _token(TomSecretsServerGroupRow g) async {
     final ttl = await TomDialogs.showDialog<Duration>(
       context: context,
@@ -475,6 +523,7 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
                 'moving': g.movingFrom != null,
                 'followed': g.followed.length,
                 'policy': g.policy,
+                'profile': g.profile,
                 'store': g.store == null
                     ? null
                     : '${g.store!.server} (${g.store!.client}/'
@@ -531,6 +580,14 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
                   onPressed: _actions.trigger(
                     'serverGroups.policyButton',
                     () => unawaited(_policy(g)),
+                  ),
+                ),
+                TomTextButton(
+                  tomId: 'serverGroups.profileButton',
+                  key: Key('tsm-group-profile-${g.group}'),
+                  onPressed: _actions.trigger(
+                    'serverGroups.profileButton',
+                    () => unawaited(_profile(g)),
                   ),
                 ),
                 TomTextButton(
@@ -1000,9 +1057,9 @@ class _MembersDialog extends TomStatelessWidget {
                             key: Key('tsm-group-member-token-${m.device}'),
                             onPressed: actions.trigger(
                               'serverGroups.members.tokenButton',
-                              () => Navigator.of(
-                                context,
-                              ).pop((device: m.device, action: 'token')),
+                              () =>
+                                  Navigator.of(context)
+                                      .pop((device: m.device, action: 'token')),
                             ),
                           ),
                           if (m.hasToken)
@@ -1023,9 +1080,8 @@ class _MembersDialog extends TomStatelessWidget {
                             key: Key('tsm-group-remove-${m.device}'),
                             onPressed: actions.trigger(
                               'serverGroups.members.removeButton',
-                              () => Navigator.of(
-                                context,
-                              ).pop((device: m.device, action: 'remove')),
+                              () => Navigator.of(context)
+                                  .pop((device: m.device, action: 'remove')),
                             ),
                           ),
                         ],

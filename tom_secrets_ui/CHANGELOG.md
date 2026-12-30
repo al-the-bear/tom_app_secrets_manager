@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
+- A server group's security profile (`TomSecretsServerGroups.setProfile`,
+  `group.profile`; `TomSecretsServerGroupRow.profile`): the group's
+  "Security profile…" with `TomSecretsSecurityProfileDialog`, now its own
+  widget shared with a device's; the setup assistant's handoff of a step
+  running `tsm groups profile` opens it with the setup's profile chosen.
 - The setup assistant hands a step's values to the screen it opens
   (`TomSecretsSetupHandoff`, `tomSecretsSetupHandoffOf`, kept by the
   shell's `TomSecretsSetupHandoffs` and taken once): Pairing names the

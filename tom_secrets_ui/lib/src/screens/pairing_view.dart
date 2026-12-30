@@ -38,6 +38,7 @@ import '../state/text_ref.dart';
 import '../state/server_token.dart';
 import '../widgets/admin_risk_dialog.dart';
 import '../widgets/control_location_dialog.dart';
+import 'security_profile_dialog.dart';
 import 'server_groups_section.dart';
 import 'server_token_dialog.dart';
 import '../widgets/actions.dart';
@@ -883,8 +884,7 @@ class _PairingState extends TomState<TomSecretsPairingView> {
                   // admin-breach warning is acknowledged (protocol.md 6.11):
                   // flagged when not, or when only the user's account
                   // protects its key.
-                  if (d.serverMode && !d.isRevoked)
-                    _adminRiskLine(context, d),
+                  if (d.serverMode && !d.isRevoked) _adminRiskLine(context, d),
                   // What the server lacks (tsm_vuln28): warnings only.
                   if (_model.hardeningWarnings[d.device] case final warnings?)
                     Text(
@@ -1752,7 +1752,7 @@ class _PairingState extends TomState<TomSecretsPairingView> {
     final answer =
         await TomDialogs.showDialog<({String profile, String password})>(
           context: context,
-          builder: (_) => _SecurityProfileDialog(
+          builder: (_) => TomSecretsSecurityProfileDialog(
             device: d.device,
             profile: profile ?? _model.profileOf(d.device),
           ),
@@ -2311,104 +2311,6 @@ String? _serviceWords(TomSecretsDeviceRecord d) {
 /// The security profile dialog of one device (protocol.md 6.12): answers
 /// the profile chosen and the master password typed (for a development
 /// profile), or null when cancelled.
-class _SecurityProfileDialog extends TomStatefulWidget {
-  _SecurityProfileDialog({required this.device, required this.profile});
-
-  final String device;
-  final String profile;
-
-  @override
-  State<_SecurityProfileDialog> createState() => _SecurityProfileDialogState();
-}
-
-class _SecurityProfileDialogState extends TomState<_SecurityProfileDialog> {
-  late final _actions = TomSecretsActions(widget.constructionScope);
-  late String _chosen = widget.profile;
-  final _password = TextEditingController();
-
-  @override
-  void dispose() {
-    _password.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget buildContent(BuildContext context) => TomAlertDialog(
-    tomId: 'pairing.securityProfile.profileDialog',
-    params: {'device': widget.device},
-    key: const Key('tsm-security-profile'),
-    content: SizedBox(
-      width: 540,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          RadioGroup<String>(
-            groupValue: _chosen,
-            onChanged: (v) => setState(() => _chosen = v ?? _chosen),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // The profiles by their names (data), each with its
-                // description.
-                for (final (id, tomId) in [
-                  (
-                    'production',
-                    tomSecretsId('pairing.securityProfile.productionRadio'),
-                  ),
-                  (
-                    'dev-server',
-                    tomSecretsId('pairing.securityProfile.devServerRadio'),
-                  ),
-                  (
-                    'dev-workstation',
-                    tomSecretsId('pairing.securityProfile.devWorkstationRadio'),
-                  ),
-                ])
-                  TomRadioListTile<String>(
-                    tomId: tomId,
-                    params: {'profile': id},
-                    key: Key('tsm-security-profile-$id'),
-                    value: id,
-                    dense: true,
-                  ),
-              ],
-            ),
-          ),
-          if (_chosen != 'production') ...[
-            SizedBox(height: TomSecretsSpacing.s),
-            TomText(tomId: 'pairing.securityProfile.developmentText'),
-            TomSecretsPasswordInput(
-              tomId: 'pairing.securityProfile.passwordField',
-              fieldKey: const Key('tsm-security-profile-password'),
-              controller: _password,
-            ),
-          ],
-        ],
-      ),
-    ),
-    actions: [
-      TomTextButton(
-        tomId: 'common.cancelButton',
-        onPressed: _actions.trigger(
-          'common.cancelButton',
-          () => Navigator.of(context).pop(),
-        ),
-      ),
-      TomFilledButton(
-        tomId: 'pairing.securityProfile.setButton',
-        key: const Key('tsm-security-profile-go'),
-        onPressed: _actions.trigger(
-          'pairing.securityProfile.setButton',
-          () => Navigator.of(
-            context,
-          ).pop((profile: _chosen, password: _password.text)),
-        ),
-      ),
-    ],
-  );
-}
-
 /// What "This device was compromised…" was asked to do.
 typedef _CompromiseAsk = ({String password, bool rotate, bool mark});
 

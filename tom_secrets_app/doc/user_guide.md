@@ -509,7 +509,8 @@ key is refused ("looks like a secret and is not kept").
    for a confidential VM, a server in a company's cloud, a server group
    and serverless functions, whose commands, identities, KMS keys and
    files are that cloud's), how strict the machines are (the security
-   profile of an isolated server). "Change" beside an answer takes it back
+   profile of an isolated server, or of a server group's members).
+   "Change" beside an answer takes it back
    with every answer after it; the path changes with it.
 2. **The recommendation.** The setup that fits, why it is recommended (the
    safest that stays usable), and beside it its alternatives in a table:
@@ -535,9 +536,10 @@ key is refused ("looks like a secret and is not kept").
      server's security profile opens "Security profile…" with the profile
      of your answer chosen;
    - **Pairing › Server groups**: "New server group…" with the group's
-     name and its vaults ticked, and "Enrollment policy…" with the step's
-     rule and member limit (a step that creates the group and sets its
-     policy opens one after the other);
+     name and its vaults ticked, "Enrollment policy…" with the step's rule
+     and member limit (a step that creates the group and sets its policy
+     opens one after the other), and the group's "Security profile…" with
+     the profile of your answer chosen;
    - **Servers**: "New invitation…" for your client when the server has
      it, else "New client…" with its id (once an owner key and a server are
      there);
@@ -2799,6 +2801,13 @@ their members, vaults and control location:
   whoever controls what its rules name (an account's or cluster's admin
   can start a machine that joins): name the narrowest role or service
   account.
+- **"Security profile…"** sets the profile every member takes
+  (`production`, `dev-server`, `dev-workstation`; the same dialog as a
+  device's): a statement in the group key file, so a machine that joins
+  later takes it too, unless a member was given one of its own. A
+  development profile asks for the master password; the vaults the
+  profile may not serve leave the group and are named, and "Vaults…" then
+  refuses them. The group's line names a profile other than production.
 - **"Control location…"** moves the group key file to another place:
   the file is written there and the old one points to it. Every member
   follows at its next fetch, without enrolling again; the group's line

@@ -2135,6 +2135,7 @@ final class FakeService implements TomSecretsAdminChannel {
                 'readOnly': true,
                 'tokenRepositories': const ['demo/vaults'],
                 'policy': ?(g['policy'] as Map?)?['id'],
+                'profile': g['profile'] ?? 'production',
                 if (g['movedFrom'] case final String from)
                   'move': {'from': from, 'followed': const <String>[]},
                 if (g['store'] case final Map store)
@@ -2202,6 +2203,17 @@ final class FakeService implements TomSecretsAdminChannel {
         final id = spec == null ? null : 'pol-${args['group']}-0a1b2c3d';
         g['policy'] = spec == null ? null : {...spec, 'id': id};
         return {'op': 'ok', 'version': 6, 'policy': ?id};
+      case 'group.profile':
+        _unlocked();
+        if (args['profile'] != 'production') {
+          throw TomSecretsAdminException(
+            'denied',
+            'the master password is needed',
+            details: {'reason': 'password_needed'},
+          );
+        }
+        serverGroups['${args['group']}']!['profile'] = 'production';
+        return {'op': 'ok', 'profile': 'production', 'version': 7};
       case 'group.control.move':
         _unlocked();
         final g = serverGroups['${args['group']}']!;
@@ -3192,6 +3204,23 @@ final class FakeService implements TomSecretsAdminChannel {
           'profile': fields['profile'],
         });
         return {'op': 'ok', 'profile': fields['profile']};
+      case 'group.profile':
+        _unlocked();
+        if (utf8.decode(sealed['password']!) != masterPassword) {
+          throw denied('bad_password');
+        }
+        final g = serverGroups['${fields['group']}']!;
+        g['profile'] = '${fields['profile']}';
+        // A development profile serves development vaults only: the demo
+        // vaults leave the group.
+        final removed = [...g['vaults']! as List];
+        g['vaults'] = <String>[];
+        return {
+          'op': 'ok',
+          'profile': fields['profile'],
+          'version': 7,
+          if (removed.isNotEmpty) 'removed': removed,
+        };
       case 'unlock' when sealed.containsKey('pin'):
         if (quickPin == null) throw denied('no_quick_unlock');
         if (utf8.decode(sealed['pin']!) != quickPin) {
