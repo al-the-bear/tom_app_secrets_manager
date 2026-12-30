@@ -68,7 +68,7 @@ dev_dependencies:
     sdk: flutter
   # The coverage checks of the texts and the authorization (i18n.md § 7,
   # ui_authorization.md § 8).
-  tom_resource_testing: ^0.8.1
+  tom_resource_testing: ^0.8.2
   # The demo vaults' light Argon2id (a test opens a vault in milliseconds);
   # a dev dependency is not linked (DP-29 holds for the shipped closure).
   tom_kdbx_store: ^0.2.4

@@ -72,7 +72,7 @@ dev_dependencies:
     sdk: flutter
   # The coverage checks of the texts and the authorization (i18n.md § 7,
   # ui_authorization.md § 8).
-  tom_resource_testing: ^0.8.1
+  tom_resource_testing: ^0.8.2
   # The service host's tests run the real service in this process, on demo
   # vaults (dev dependencies are not linked: the app reaches no KDBX but
   # through tom_secrets_core).
