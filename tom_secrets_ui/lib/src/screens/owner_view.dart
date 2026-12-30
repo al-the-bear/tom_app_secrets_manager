@@ -25,7 +25,9 @@ import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../ports/desktop_ports.dart';
 import '../state/owner_console.dart';
+import '../state/scenario_catalogue.dart' show TomSecretsSetupScreen;
 import '../state/session_state.dart';
+import '../state/setup_handoff.dart';
 import '../widgets/actions.dart';
 import '../widgets/password_input.dart';
 import '../widgets/selectable.dart' show TomSecretsErrorText;
@@ -276,10 +278,37 @@ class _OwnerViewState extends TomState<TomSecretsOwnerView> {
         _say(messenger, await _console.sign(server, p));
       });
 
-  Future<void> _newClient(String server) async {
+  /// Whether the setup assistant's handoff is being taken.
+  bool _takingHandoff = false;
+
+  /// The setup assistant's handoff to Servers, taken once an owner key and
+  /// a pinned server are there: "New invitation…" for the setup's client
+  /// when the server has it, else "New client…" with its id filled in.
+  Future<void> _takeHandoff(TomSecretsOwnedServer server) async {
+    final handoffs = context.read<TomSecretsSetupHandoffs?>();
+    final handoff = handoffs?.take(TomSecretsSetupScreen.servers);
+    if (handoff == null) return;
+    _takingHandoff = true;
+    try {
+      if (_console.view(server.id) == null) await _console.refresh(server.id);
+      if (!mounted) return;
+      final client = handoff.first(const ['client']);
+      final clients = _console.view(server.id)?.clients ?? const [];
+      if (client != null && clients.any((c) => c['client'] == client)) {
+        await _newInvitation(server.id, clients, client);
+      } else {
+        await _newClient(server.id, id: client);
+      }
+    } finally {
+      _takingHandoff = false;
+    }
+  }
+
+  /// [id], when given, is filled in as the new client's id.
+  Future<void> _newClient(String server, {String? id}) async {
     final request = await TomDialogs.showDialog<Map<String, Object?>>(
       context: context,
-      builder: (_) => TomSecretsOwnerPolicyDialog(),
+      builder: (_) => TomSecretsOwnerPolicyDialog(id: id),
     );
     if (request != null) await _change(server, request);
   }
@@ -375,6 +404,19 @@ class _OwnerViewState extends TomState<TomSecretsOwnerView> {
         servers.where((s) => s.id == _selected).firstOrNull ??
         servers.firstOrNull;
     final key = console.key;
+    if (key != null &&
+        selected != null &&
+        !_takingHandoff &&
+        (context.read<TomSecretsSetupHandoffs?>()?.waitsFor(
+              TomSecretsSetupScreen.servers,
+            ) ??
+            false)) {
+      _takingHandoff = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _takingHandoff = false;
+        if (mounted) unawaited(_takeHandoff(selected));
+      });
+    }
     return ListView(
       key: const Key('tsm-owner-list'),
       padding: EdgeInsets.all(TomSecretsSpacing.m),

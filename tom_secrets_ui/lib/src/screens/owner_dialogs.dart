@@ -33,10 +33,13 @@ String _storageChip(String kind) => switch (kind) {
 /// owner request (`owner.client.create` or `owner.client.update`), or null.
 class TomSecretsOwnerPolicyDialog extends TomStatefulWidget {
   /// The dialog.
-  TomSecretsOwnerPolicyDialog({super.key, this.client, this.policy});
+  TomSecretsOwnerPolicyDialog({super.key, this.client, this.policy, this.id});
 
   /// The client changed, or null for a new one.
   final String? client;
+
+  /// A new client's id, filled in (the setup assistant's).
+  final String? id;
 
   /// Its policy now (`{maxRealms, storageKinds, quotaBytes?, ...}`).
   final Map<String, Object?>? policy;
@@ -47,7 +50,7 @@ class TomSecretsOwnerPolicyDialog extends TomStatefulWidget {
 
 class _PolicyState extends TomState<TomSecretsOwnerPolicyDialog> {
   late final _actions = TomSecretsActions(widget.constructionScope);
-  final _id = TextEditingController();
+  late final _id = TextEditingController(text: widget.id ?? '');
   final _name = TextEditingController();
   late final _realms = TextEditingController(
     text: '${widget.policy?['maxRealms'] ?? 1}',

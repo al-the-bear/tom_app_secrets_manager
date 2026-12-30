@@ -192,6 +192,32 @@ void main() {
       ]);
     });
 
+    test('a step\'s wrong when and two templates of one file for the same '
+        'answers are named; one per answer passes', () {
+      final c = catalogue();
+      final one = (c['scenarios']! as List).first as Map<String, Object?>;
+      final step = (one['steps']! as List).first as Map<String, Object?>;
+      final templates = one['templates']! as List;
+      templates.add({
+        'file': 'a.yaml',
+        'format': 'yaml',
+        'text': 'host: {{host}}\n',
+        'when': {'cloud': 'gcp'},
+      });
+      expect(secretsScenarioAssistantProblems(c), isEmpty);
+      step['when'] = {'cloud': 'azure'};
+      templates.add({
+        'file': 'a.yaml',
+        'format': 'yaml',
+        'text': 'host: {{host}}\n',
+      });
+      expect(secretsScenarioAssistantProblems(c), [
+        'scenario one: step 1 names cloud=azure, no answer of it',
+        'scenario one: template a.yaml twice for the same answers',
+        'scenario one: template a.yaml twice for the same answers',
+      ]);
+    });
+
     test('a scenario the questions never lead to is named', () {
       final c = catalogue();
       ((c['scenarios']! as List)[1] as Map)['answers'] = {'q': 'x'};

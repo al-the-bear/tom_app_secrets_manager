@@ -505,9 +505,12 @@ key is refused ("looks like a secret and is not kept").
    programs run, and for some setups a little more (a confidential VM,
    Nitro Enclaves, how pods or functions get their secrets). Once the setup
    is known, it may ask what refines its steps and files: whether devices
-   reach the server, which cloud runs the VM, how strict the machines are
-   (their security profile). "Change" beside an answer takes it back with
-   every answer after it; the path changes with it.
+   reach the server, which cloud it runs in (AWS, Google Cloud or Azure:
+   for a confidential VM, a server in a company's cloud, a server group
+   and serverless functions, whose commands, identities, KMS keys and
+   files are that cloud's), how strict the machines are (the security
+   profile of an isolated server). "Change" beside an answer takes it back
+   with every answer after it; the path changes with it.
 2. **The recommendation.** The setup that fits, why it is recommended (the
    safest that stays usable), and beside it its alternatives in a table:
    security (the identity-key protection of its unattended machines and
@@ -525,10 +528,24 @@ key is refused ("looks like a secret and is not kept").
    kubectl and helm, the cloud's console, the deployment pipeline), what it
    does, the commands to copy, the check that shows it worked (with its
    command, such as `tsm status`) and, under "When it fails", what to do.
-   A step the app itself does opens its screen (Pairing, its server
-   groups, Servers, Keys, Add a realm); the values it needs are in the
-   step to copy. Tick a step when it is done; the count shows how far you
-   are.
+   A step the app itself does opens its screen with your values filled
+   in:
+   - **Pairing**: the device to pair is named beside "Open the pairing
+     window" (opening it stays your click); a step choosing a paired
+     server's security profile opens "Security profile…" with the profile
+     of your answer chosen;
+   - **Pairing › Server groups**: "New server group…" with the group's
+     name and its vaults ticked, and "Enrollment policy…" with the step's
+     rule and member limit (a step that creates the group and sets its
+     policy opens one after the other);
+   - **Servers**: "New invitation…" for your client when the server has
+     it, else "New client…" with its id (once an owner key and a server are
+     there);
+   - **Keys**: the emergency sheet to print or save;
+   - **Add a realm** and **First run** as they are.
+
+   Each dialog takes the values once; closing it leaves nothing behind.
+   Tick a step when it is done; the count shows how far you are.
 4. **The configuration files.** Docker Compose files, Helm values, systemd
    units, Lambda settings, enrollment policies (as `tsm groups policy`
    commands), IAM policies, filled with your values from the catalogue's

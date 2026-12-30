@@ -89,6 +89,7 @@ export 'src/state/overlays.dart';
 export 'src/state/passkey_vault.dart';
 export 'src/state/settings_search.dart';
 export 'src/state/scenario_catalogue.dart';
+export 'src/state/setup_handoff.dart';
 export 'src/state/setup_progress.dart';
 export 'src/screens/settings_index.dart';
 export 'src/widgets/password_input.dart';

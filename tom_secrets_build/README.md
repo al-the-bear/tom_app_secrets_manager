@@ -721,6 +721,17 @@ the store listings and `design/play-feature-graphic.png` (Google Play's
 1024 x 500, set in Roboto from the Flutter SDK). Run it after changing the
 SVG and commit what it wrote.
 
+## The setup assistant's catalogue
+
+The app bundles the scenario catalogue
+(`tom_secrets_manager/doc/scenarios/catalogue.yaml`) as tom_secrets_ui's
+`lib/src/state/scenario_catalogue.g.dart`. `dart run
+bin/scenario_bundle.dart` writes it again, from the catalogue found where
+the CI finds the repositories; run it after changing the catalogue and
+commit what it wrote. The catalogue test (`:test`) fails while the bundled
+copy is not the catalogue as it is, and checks the catalogue's rules and
+renders its templates.
+
 ## The store screenshots
 
 The screenshot tests make the stores' screenshots from demo data, in each

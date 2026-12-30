@@ -197,7 +197,7 @@ void main() {
   group('the assistant', () {
     late TomSecretsMemoryPreferences preferences;
     late _Files files;
-    TomSecretsSetupScreen? opened;
+    TomSecretsSetupHandoff? opened;
 
     Future<void> open(WidgetTester tester, {bool readOnly = false}) async {
       preferences = TomSecretsMemoryPreferences();
@@ -367,7 +367,10 @@ void main() {
       expect(files.saved['bootstrap.yaml'], contains('demo-org'));
       await tap(tester, 'tsm-setup-copy-check-0');
       await tap(tester, 'tsm-setup-open-2');
-      expect(opened, TomSecretsSetupScreen.pairing);
+      expect(opened?.screen, TomSecretsSetupScreen.pairing);
+      expect(opened?.action, TomSecretsSetupHandoff.pair);
+      expect(opened?.values['owner'], 'demo-org');
+      expect(opened?.first(const ['device']), isNotNull);
     });
 
     testWidgets('a value that looks like a secret is refused and not kept', (

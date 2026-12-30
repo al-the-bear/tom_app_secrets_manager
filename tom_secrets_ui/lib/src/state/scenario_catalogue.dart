@@ -157,6 +157,7 @@ final class TomSecretsScenarioStep {
     this.commands = const [],
     this.checkCommand,
     this.screen,
+    this.when = const {},
   });
 
   /// Its title.
@@ -182,6 +183,10 @@ final class TomSecretsScenarioStep {
 
   /// The app's screen that does it, or null.
   final TomSecretsSetupScreen? screen;
+
+  /// Refinement id to answer id: the step is only for those answers; empty
+  /// for every answer.
+  final Map<String, String> when;
 }
 
 /// A configuration file of a scenario.
@@ -393,6 +398,10 @@ final class TomSecretsScenarioCatalogue {
                   screen: st['screen'] == null
                       ? null
                       : TomSecretsSetupScreen.values.byName(s(st['screen'])),
+                  when: {
+                    for (final e in ((st['when'] as Map?) ?? const {}).entries)
+                      s(e.key): s(e.value),
+                  },
                 ),
             ],
             templates: [
@@ -541,6 +550,18 @@ List<TomSecretsScenarioTemplate> tomSecretsScenarioTemplatesFor(
 ) => [
   for (final t in scenario.templates)
     if (t.when.entries.every((w) => refinements[w.key] == w.value)) t,
+];
+
+/// The steps of [scenario] for the refinement answers [refinements], each
+/// with its index among all its steps (a step with `when` only for its
+/// answer); the index is what a kept setup's `done` names.
+List<(int, TomSecretsScenarioStep)> tomSecretsScenarioStepsFor(
+  TomSecretsScenario scenario,
+  Map<String, String> refinements,
+) => [
+  for (final (i, step) in scenario.steps.indexed)
+    if (step.when.entries.every((w) => refinements[w.key] == w.value))
+      (i, step),
 ];
 
 /// Text that looks like a secret: a GitHub token, an AWS access key id, a

@@ -23,6 +23,8 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
         TomSecretsEnrollmentException;
 
 import '../ports/desktop_ports.dart';
+import '../state/scenario_catalogue.dart' show TomSecretsSetupScreen;
+import '../state/setup_handoff.dart';
 import '../state/control_location.dart';
 import '../state/new_vault.dart'
     show
@@ -63,7 +65,34 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
     _groups = TomSecretsServerGroups(
       context.read<TomSecretsServiceConnection>(),
     )..addListener(_changed);
-    unawaited(_load());
+    unawaited(_load().then((_) => _takeHandoff()));
+  }
+
+  /// A step of the setup assistant that opened this screen (tsm_next11b1):
+  /// its enrollment policy for a group there is, else a new group, the
+  /// dialog filled with the setup's values; a step that names a rule too
+  /// ("Create the group and its policy") goes on to the new group's
+  /// policy.
+  Future<void> _takeHandoff() async {
+    if (!mounted) return;
+    final handoff = context.read<TomSecretsSetupHandoffs?>()?.take(
+      TomSecretsSetupScreen.serverGroups,
+    );
+    if (handoff == null) return;
+    final name = handoff.first(['group']);
+    if (handoff.action == TomSecretsSetupHandoff.policy) {
+      final group = _groups.groups.where((g) => g.group == name).firstOrNull;
+      if (group != null) {
+        await _policy(group, handoff: handoff);
+        return;
+      }
+    }
+    final made = await _create(handoff: handoff);
+    if (made == null || handoff.values[TomSecretsSetupHandoff.rule] == null) {
+      return;
+    }
+    final group = _groups.groups.where((g) => g.group == made).firstOrNull;
+    if (group != null && mounted) await _policy(group, handoff: handoff);
   }
 
   void _changed() {
@@ -103,13 +132,20 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
 
   /// "New server group…": its name, vaults, relays and whether members
   /// write; then its control location.
-  Future<void> _create() async {
+  /// The group created, or null.
+  Future<String?> _create({TomSecretsSetupHandoff? handoff}) async {
     final available = context.read<TomSecretsSession>().listedVaultNames;
     final made = await TomDialogs.showDialog<_NewGroup>(
       context: context,
-      builder: (_) => _NewGroupDialog(available),
+      builder: (_) => _NewGroupDialog(
+        available,
+        name: handoff?.first(['group']),
+        vaults: [
+          ...?handoff?.first(['vault'])?.split(','),
+        ],
+      ),
     );
-    if (made == null || !mounted) return;
+    if (made == null || !mounted) return null;
     final control = await showTomSecretsControlLocationDialog(
       context,
       appRepositories: TomSecretsServiceAppRepositories(
@@ -118,7 +154,7 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
       device: made.group,
       repositories: context.read<TomSecretsSession>().listedVaultRepositories,
     );
-    if (control == null) return;
+    if (control == null) return null;
     final ok = await _run(
       () => _groups.create(
         made.group,
@@ -138,6 +174,7 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
         ),
       );
     }
+    return ok ? made.group : null;
   }
 
   Future<void> _vaults(TomSecretsServerGroupRow g) async {
@@ -288,10 +325,18 @@ class _GroupsState extends TomState<TomSecretsServerGroupsSection> {
 
   /// **[D]** "Enrollment policy…" (protocol.md 6.27, E4): who joins the
   /// group by their platform identity, signed by this device; or removed.
-  Future<void> _policy(TomSecretsServerGroupRow g) async {
+  Future<void> _policy(
+    TomSecretsServerGroupRow g, {
+    TomSecretsSetupHandoff? handoff,
+  }) async {
     final chosen = await TomDialogs.showDialog<_PolicyChoice>(
       context: context,
-      builder: (_) => _PolicyDialog(g),
+      builder: (_) => _PolicyDialog(
+        g,
+        rule: handoff?.first([TomSecretsSetupHandoff.rule]),
+        max: handoff?.first([TomSecretsSetupHandoff.max]),
+        staleAfter: handoff?.first([TomSecretsSetupHandoff.staleAfter]),
+      ),
     );
     if (chosen == null || !mounted) return;
     String? id;
@@ -629,9 +674,15 @@ typedef _NewGroup = ({
 final _groupId = RegExp(r'^[a-z0-9][a-z0-9-]{2,31}$');
 
 class _NewGroupDialog extends TomStatefulWidget {
-  _NewGroupDialog(this.available);
+  _NewGroupDialog(this.available, {this.name, this.vaults = const []});
 
   final List<String> available;
+
+  /// The name filled in (the setup assistant's group).
+  final String? name;
+
+  /// The vaults chosen first (the setup assistant's), those listed.
+  final List<String> vaults;
 
   @override
   State<_NewGroupDialog> createState() => _NewGroupState();
@@ -639,9 +690,12 @@ class _NewGroupDialog extends TomStatefulWidget {
 
 class _NewGroupState extends TomState<_NewGroupDialog> {
   late final _actions = TomSecretsActions(widget.constructionScope);
-  final _name = TextEditingController();
+  late final _name = TextEditingController(text: widget.name ?? '');
   final _relays = TextEditingController();
-  final _chosen = <String>{};
+  late final _chosen = <String>{
+    for (final v in widget.vaults)
+      if (widget.available.contains(v)) v,
+  };
   bool _writable = false;
 
   // The tsm server machines post their requests to (protocol.md 6.27).
@@ -1000,9 +1054,15 @@ class _MembersDialog extends TomStatelessWidget {
 typedef _PolicyChoice = ({Map<String, Object?>? spec});
 
 class _PolicyDialog extends TomStatefulWidget {
-  _PolicyDialog(this.group);
+  _PolicyDialog(this.group, {this.rule, this.max, this.staleAfter});
 
   final TomSecretsServerGroupRow group;
+
+  /// The rule, the member limit and the hours of silence filled in (the
+  /// setup assistant's `tsm groups policy`).
+  final String? rule;
+  final String? max;
+  final String? staleAfter;
 
   @override
   State<_PolicyDialog> createState() => _PolicyState();
@@ -1010,9 +1070,9 @@ class _PolicyDialog extends TomStatefulWidget {
 
 class _PolicyState extends TomState<_PolicyDialog> {
   late final _actions = TomSecretsActions(widget.constructionScope);
-  final _rules = TextEditingController();
-  final _max = TextEditingController(text: '10');
-  final _stale = TextEditingController(text: '24');
+  late final _rules = TextEditingController(text: widget.rule ?? '');
+  late final _max = TextEditingController(text: widget.max ?? '10');
+  late final _stale = TextEditingController(text: widget.staleAfter ?? '24');
   final _expires = TextEditingController();
   bool _autoscaling = false;
   bool? _confirm;

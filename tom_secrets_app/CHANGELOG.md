@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.108
+
+- **[D]** The setup assistant fills in the screen a step opens: the device
+  to pair named on Pairing, "Security profile…" with the chosen profile,
+  "New server group…" with its name and vaults, "Enrollment policy…" with
+  the step's rule, "New invitation…" for the client (or "New client…"
+  with its id) on Servers, the emergency sheet on Keys. Which cloud (AWS,
+  Google Cloud, Azure) now also refines a server in a company's cloud, a
+  server group and the serverless setups: their steps, identities, KMS
+  keys and files are that cloud's.
+
 ## 0.1.107
 
 - **[D]** The setup assistant (Help › "Set up Tom Secrets Manager…", the

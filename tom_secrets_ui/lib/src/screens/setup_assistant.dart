@@ -32,22 +32,24 @@ import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 
 import '../ports/desktop_ports.dart';
 import '../state/scenario_catalogue.dart';
+import '../state/setup_handoff.dart';
 import '../state/setup_progress.dart';
 import '../state/text_ref.dart';
 import '../widgets/actions.dart';
 import '../widgets/style.dart';
 
-/// Shows the setup assistant; answers the screen of the app a step asked
-/// to open, or null. [readOnly] (the phone) offers copying only; without
+/// Shows the setup assistant; answers the handoff of the step whose screen
+/// of the app was asked to open (the screen, what to do there and the
+/// setup's values to fill in, [TomSecretsSetupHandoff]), or null. [readOnly] (the phone) offers copying only; without
 /// [canOpenScreens] a step names its screen without a button.
-Future<TomSecretsSetupScreen?> showTomSecretsSetupAssistant(
+Future<TomSecretsSetupHandoff?> showTomSecretsSetupAssistant(
   BuildContext context, {
   bool readOnly = false,
   bool canOpenScreens = true,
   TomSecretsScenarioCatalogue? catalogue,
   TomSecretsPreferences? preferences,
   TomSecretsFiles? files,
-}) => TomDialogs.showDialog<TomSecretsSetupScreen>(
+}) => TomDialogs.showDialog<TomSecretsSetupHandoff>(
   context: context,
   builder: (_) => TomSecretsSetupAssistant(
     readOnly: readOnly,
@@ -457,7 +459,13 @@ class _SetupAssistantState extends TomState<TomSecretsSetupAssistant> {
                 'name': s.name,
                 'scenario': _catalogue.recommended(s.answers)?.name,
                 'done': s.done.length,
-                'steps': _catalogue.recommended(s.answers)?.steps.length,
+                'steps': switch (_catalogue.recommended(s.answers)) {
+                  final r? => tomSecretsScenarioStepsFor(
+                    r,
+                    s.refinements,
+                  ).length,
+                  null => null,
+                },
               },
               leading: const Icon(Icons.assignment_rounded),
               trailing: TomIconButton(
@@ -810,6 +818,7 @@ class _SetupAssistantState extends TomState<TomSecretsSetupAssistant> {
         ?r.answer(setup.refinements[r.id])?.note,
     ];
     final files = tomSecretsScenarioTemplatesFor(scenario, setup.refinements);
+    final steps = tomSecretsScenarioStepsFor(scenario, setup.refinements);
     final canSave = !widget.readOnly && _files != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -817,7 +826,13 @@ class _SetupAssistantState extends TomState<TomSecretsSetupAssistant> {
         TomText(
           tomId: 'setup.steps.progressText',
           key: const Key('tsm-setup-progress'),
-          params: {'done': setup.done.length, 'steps': scenario.steps.length},
+          params: {
+            'done': [
+              for (final (i, _) in steps)
+                if (setup.done.contains(i)) i,
+            ].length,
+            'steps': steps.length,
+          },
           style: theme.textTheme.titleMedium,
         ),
         for (final n in notes)
@@ -869,8 +884,8 @@ class _SetupAssistantState extends TomState<TomSecretsSetupAssistant> {
             ),
         ],
         SizedBox(height: TomSecretsSpacing.m),
-        for (final (i, step) in scenario.steps.indexed)
-          _stepCard(theme, i, step, values),
+        for (final (n, (i, step)) in steps.indexed)
+          _stepCard(theme, i, n + 1, step, values),
         SizedBox(height: TomSecretsSpacing.l),
         TomText(
           tomId: 'setup.files.titleText',
@@ -936,9 +951,12 @@ class _SetupAssistantState extends TomState<TomSecretsSetupAssistant> {
     );
   }
 
+  /// Step [index] of the scenario's steps, shown as step [number] of those
+  /// for the setup's refinement answers.
   Widget _stepCard(
     ThemeData theme,
     int index,
+    int number,
     TomSecretsScenarioStep step,
     Map<String, String> values,
   ) {
@@ -961,7 +979,7 @@ class _SetupAssistantState extends TomState<TomSecretsSetupAssistant> {
                 Expanded(
                   child: Text(
                     // The step's title and texts (data).
-                    '${index + 1}. ${step.title}',
+                    '$number. ${step.title}',
                     style: theme.textTheme.titleSmall,
                   ),
                 ),
@@ -1010,7 +1028,9 @@ class _SetupAssistantState extends TomState<TomSecretsSetupAssistant> {
                         icon: const Icon(Icons.open_in_new_rounded),
                         onPressed: _actions.trigger(
                           'setup.steps.openScreenButton',
-                          () => Navigator.of(context).pop(screen),
+                          () =>
+                              Navigator.of(context)
+                                  .pop(tomSecretsSetupHandoffOf(step, values)),
                         ),
                       )
                     : TomText(

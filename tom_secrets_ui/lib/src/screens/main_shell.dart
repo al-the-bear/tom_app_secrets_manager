@@ -60,6 +60,7 @@ import 'sharing_view.dart';
 import 'realms_view.dart';
 import 'setup_assistant.dart';
 import '../state/scenario_catalogue.dart' show TomSecretsSetupScreen;
+import '../state/setup_handoff.dart';
 import 'status_view.dart';
 import 'vault_browser.dart';
 import '../package_scope.dart';
@@ -439,13 +440,19 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
     TomSecretsDestination.status => tomSecretsId('shell.rail.statusText'),
   };
 
-  /// The setup assistant; a step's screen it asks for is opened here.
+  /// The handoff a step of the setup assistant left for its screen.
+  final TomSecretsSetupHandoffs _handoffs = TomSecretsSetupHandoffs();
+
+  /// The setup assistant; a step's screen it asks for is opened here with
+  /// the setup's values handed to it.
   Future<void> _openSetupAssistant() async {
-    final screen = await showTomSecretsSetupAssistant(
+    final handoff = await showTomSecretsSetupAssistant(
       context,
       readOnly: context.read<TomSecretsHost>().handheld,
     );
-    if (screen == null || !mounted) return;
+    if (handoff == null || !mounted) return;
+    final screen = handoff.screen;
+    _handoffs.put(handoff);
     // Add a realm is a dialog of the rail, not a destination.
     if (screen == TomSecretsSetupScreen.addRealm) {
       await tomSecretsAddRealmDialog(context);
@@ -969,66 +976,69 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
                           // worked in anew builds them afresh.
                           : KeyedSubtree(
                               key: ValueKey('tsm-realm-screens-${c.realmName}'),
-                              child: switch (_destination) {
-                                TomSecretsDestination.vaults =>
-                                  TomSecretsVaultBrowser(
-                                    clipboard: widget.clipboard,
-                                  ),
-                                TomSecretsDestination.environments =>
-                                  TomSecretsEnvironmentsView(
-                                    clipboard: widget.clipboard,
-                                  ),
-                                TomSecretsDestination.conflicts =>
-                                  TomSecretsConflictsView(),
-                                TomSecretsDestination.clients =>
-                                  TomSecretsClientsView(),
-                                TomSecretsDestination.proposals =>
-                                  TomSecretsProposalsView(),
-                                TomSecretsDestination.health =>
-                                  TomSecretsHealthView(
-                                    onOpen: (ref) {
-                                      setState(
-                                        () => _destination =
-                                            TomSecretsDestination.vaults,
-                                      );
-                                      context
-                                              .read<TomSecretsSession>()
-                                              .selectedEntry =
-                                          ref;
-                                    },
-                                  ),
-                                TomSecretsDestination.keys =>
-                                  TomSecretsKeysView(
-                                    onOpen: (ref) {
-                                      setState(
-                                        () => _destination =
-                                            TomSecretsDestination.vaults,
-                                      );
-                                      context
-                                              .read<TomSecretsSession>()
-                                              .selectedEntry =
-                                          ref;
-                                    },
-                                  ),
-                                TomSecretsDestination.pairing =>
-                                  TomSecretsPairingView(),
-                                TomSecretsDestination.servers =>
-                                  TomSecretsOwnerView(),
-                                TomSecretsDestination.sharing =>
-                                  TomSecretsSharingView(),
-                                TomSecretsDestination.import =>
-                                  TomSecretsImportView(),
-                                TomSecretsDestination.settings =>
-                                  TomSecretsSettingsView(
-                                    search: _settingsSearch,
-                                    onShowServers: () => setState(
-                                      () => _destination =
-                                          TomSecretsDestination.servers,
+                              child: Provider<TomSecretsSetupHandoffs>.value(
+                                value: _handoffs,
+                                child: switch (_destination) {
+                                  TomSecretsDestination.vaults =>
+                                    TomSecretsVaultBrowser(
+                                      clipboard: widget.clipboard,
                                     ),
-                                  ),
-                                TomSecretsDestination.status =>
-                                  TomSecretsStatusView(),
-                              },
+                                  TomSecretsDestination.environments =>
+                                    TomSecretsEnvironmentsView(
+                                      clipboard: widget.clipboard,
+                                    ),
+                                  TomSecretsDestination.conflicts =>
+                                    TomSecretsConflictsView(),
+                                  TomSecretsDestination.clients =>
+                                    TomSecretsClientsView(),
+                                  TomSecretsDestination.proposals =>
+                                    TomSecretsProposalsView(),
+                                  TomSecretsDestination.health =>
+                                    TomSecretsHealthView(
+                                      onOpen: (ref) {
+                                        setState(
+                                          () => _destination =
+                                              TomSecretsDestination.vaults,
+                                        );
+                                        context
+                                                .read<TomSecretsSession>()
+                                                .selectedEntry =
+                                            ref;
+                                      },
+                                    ),
+                                  TomSecretsDestination.keys =>
+                                    TomSecretsKeysView(
+                                      onOpen: (ref) {
+                                        setState(
+                                          () => _destination =
+                                              TomSecretsDestination.vaults,
+                                        );
+                                        context
+                                                .read<TomSecretsSession>()
+                                                .selectedEntry =
+                                            ref;
+                                      },
+                                    ),
+                                  TomSecretsDestination.pairing =>
+                                    TomSecretsPairingView(),
+                                  TomSecretsDestination.servers =>
+                                    TomSecretsOwnerView(),
+                                  TomSecretsDestination.sharing =>
+                                    TomSecretsSharingView(),
+                                  TomSecretsDestination.import =>
+                                    TomSecretsImportView(),
+                                  TomSecretsDestination.settings =>
+                                    TomSecretsSettingsView(
+                                      search: _settingsSearch,
+                                      onShowServers: () => setState(
+                                        () => _destination =
+                                            TomSecretsDestination.servers,
+                                      ),
+                                    ),
+                                  TomSecretsDestination.status =>
+                                    TomSecretsStatusView(),
+                                },
+                              ),
                             ),
                     ),
                   ],

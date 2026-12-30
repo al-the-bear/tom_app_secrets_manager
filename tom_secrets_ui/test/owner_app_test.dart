@@ -232,7 +232,10 @@ void main() {
     }
   }
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(
+    WidgetTester tester, {
+    TomSecretsSetupHandoffs? handoffs,
+  }) async {
     tester.view.physicalSize = const Size(1400, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -250,6 +253,7 @@ void main() {
                   ),
                 ),
                 ChangeNotifierProvider.value(value: console),
+                Provider<TomSecretsSetupHandoffs?>.value(value: handoffs),
               ],
               child: TomSecretsOwnerView(tenantKeys: false),
             ),
@@ -621,6 +625,82 @@ void main() {
     await console.forgetKey();
     expect(console.key, isNull);
     expect(keychain.values, isEmpty);
+  });
+
+  group('the setup assistant\'s handoff to Servers', () {
+    Future<TomSecretsSetupHandoffs> pinned(WidgetTester tester) async {
+      await tester.runAsync(console.makeKey);
+      final info = await tester.runAsync(
+        () => console.lookUp(Uri.parse('https://tsm.example.org')),
+      );
+      await tester.runAsync(() => console.pin(info!, 'Demo'));
+      return TomSecretsSetupHandoffs()..put(
+        const TomSecretsSetupHandoff(TomSecretsSetupScreen.servers, {
+          'host': 'tsm.example.org',
+          'client': 'smith-family',
+        }),
+      );
+    }
+
+    testWidgets('a client the server has: "New invitation…" for it', (
+      tester,
+    ) async {
+      final handoffs = await pinned(tester);
+      (server ??= _Server(console.key!.fingerprint))
+        ..clientRows.add({
+          'client': 'acme',
+          'state': 'active',
+          'realms': const [],
+          'usage': {'bytes': 0},
+        })
+        ..clientRows.add({
+          'client': 'smith-family',
+          'state': 'active',
+          'realms': const [],
+          'usage': {'bytes': 0},
+        });
+      await open(tester, handoffs: handoffs);
+      await settle(tester);
+      expect(find.byKey(const Key('tsm-owner-invite')), findsOneWidget);
+      final chip = tester.widget<ChoiceChip>(
+        find.byKey(const Key('tsm-owner-invite-client-smith-family')),
+      );
+      expect(chip.selected, isTrue);
+      expect(handoffs.waitsFor(TomSecretsSetupScreen.servers), isFalse);
+    });
+
+    testWidgets('a client it has not: "New client…" with its id', (
+      tester,
+    ) async {
+      final handoffs = await pinned(tester);
+      await open(tester, handoffs: handoffs);
+      await settle(tester);
+      expect(find.byKey(const Key('tsm-owner-policy')), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.byKey(const Key('tsm-owner-new-id')),
+                matching: find.byType(TextField),
+              ),
+            )
+            .controller!
+            .text,
+        'smith-family',
+      );
+    });
+
+    testWidgets('no owner key yet: the handoff waits', (tester) async {
+      final handoffs = TomSecretsSetupHandoffs()
+        ..put(
+          const TomSecretsSetupHandoff(TomSecretsSetupScreen.servers, {
+            'client': 'smith-family',
+          }),
+        );
+      await open(tester, handoffs: handoffs);
+      expect(find.byKey(const Key('tsm-owner-policy')), findsNothing);
+      expect(handoffs.waitsFor(TomSecretsSetupScreen.servers), isTrue);
+    });
   });
 }
 

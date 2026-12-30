@@ -2,9 +2,21 @@
 
 ## 0.1.0
 
+- The setup assistant hands a step's values to the screen it opens
+  (`TomSecretsSetupHandoff`, `tomSecretsSetupHandoffOf`, kept by the
+  shell's `TomSecretsSetupHandoffs` and taken once): Pairing names the
+  device to pair or opens "Security profile…" with the setup's profile
+  chosen, its server groups open "New server group…" (name, vaults) and
+  "Enrollment policy…" (rule, member limit) filled in, Servers "New
+  invitation…" for the client or "New client…" with its id, Keys the
+  emergency sheet. A catalogue step may be only for some refinement
+  answers (`when`, `tomSecretsScenarioStepsFor`); the `cloud` refinement
+  (AWS, Google Cloud, Azure) also refines the company cloud, the server
+  groups and the serverless setups.
 - The setup assistant (`showTomSecretsSetupAssistant`,
   `TomSecretsSetupAssistant`): the scenario catalogue bundled as
-  `scenario_catalogue.g.dart` (`tool/scenario_catalogue.dart`), read by
+  `scenario_catalogue.g.dart` (written by tom_secrets_build's
+  `bin/scenario_bundle.dart`), read by
   `TomSecretsScenarioCatalogue` (the question flow, the refinements, the
   alternatives, the templates rendered with the user's values), the
   progress kept in the preference `setup.assistant`

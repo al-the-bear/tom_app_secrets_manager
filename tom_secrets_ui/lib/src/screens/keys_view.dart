@@ -29,6 +29,8 @@ import 'package:tom_ui_support/tom_ui_support.dart' show tomShowNotice;
 
 import '../state/clients.dart';
 import '../state/rotation.dart';
+import '../state/scenario_catalogue.dart' show TomSecretsSetupScreen;
+import '../state/setup_handoff.dart';
 import '../state/server_token.dart';
 import '../state/service_connection.dart';
 import '../state/new_vault.dart';
@@ -100,7 +102,55 @@ class _KeysState extends TomState<TomSecretsKeysView> {
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    unawaited(_load().then((_) => _takeHandoff()));
+  }
+
+  /// The setup assistant's handoff to Keys, taken once: the emergency
+  /// sheet offered at once, naming the setup's vault when it names one.
+  Future<void> _takeHandoff() async {
+    if (!mounted) return;
+    final handoff = context.read<TomSecretsSetupHandoffs?>()?.take(
+      TomSecretsSetupScreen.keys,
+    );
+    if (handoff == null) return;
+    final session = context.read<TomSecretsSession>();
+    final vault = handoff.first(const ['vault']);
+    await TomDialogs.showDialog<void>(
+      context: context,
+      builder: (dialog) {
+        final actions = TomSecretsActions();
+        return TomAlertDialog(
+          tomId: 'keys.emergencySheet.sheetDialog',
+          key: const Key('tsm-keys-setup-sheet'),
+          content: SizedBox(
+            width: 480,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TomText(
+                  tomId: 'keys.emergencySheet.vaultText',
+                  key: const Key('tsm-keys-setup-sheet-vault'),
+                  params: {'vault': vault ?? ''},
+                ),
+                SizedBox(height: TomSecretsSpacing.s),
+                TomSecretsEmergencySheetOffer(sheet: session.emergencySheet),
+              ],
+            ),
+          ),
+          actions: [
+            TomFilledButton(
+              tomId: 'common.closeButton',
+              key: const Key('tsm-keys-setup-sheet-close'),
+              onPressed: actions.trigger(
+                'common.closeButton',
+                () => Navigator.pop(dialog),
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _load() async {

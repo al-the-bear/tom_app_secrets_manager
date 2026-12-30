@@ -31,7 +31,9 @@ import '../state/control_location.dart';
 import '../state/pairing_model.dart';
 import '../state/relay_settings.dart';
 import '../state/service_connection.dart';
+import '../state/scenario_catalogue.dart' show TomSecretsSetupScreen;
 import '../state/session_state.dart';
+import '../state/setup_handoff.dart';
 import '../state/text_ref.dart';
 import '../state/server_token.dart';
 import '../widgets/admin_risk_dialog.dart';
@@ -89,6 +91,10 @@ class _PairingState extends TomState<TomSecretsPairingView> {
   /// The relay chosen for the next window ('' none), null: the default.
   String? _relayChoice;
 
+  /// The device the setup assistant's step pairs (its handoff), named
+  /// beside the window's Open button until a window opens.
+  String? _setupDevice;
+
   @override
   void initState() {
     super.initState();
@@ -109,8 +115,44 @@ class _PairingState extends TomState<TomSecretsPairingView> {
     _connection = context.read<TomSecretsServiceConnection>()
       ..addListener(_outcomes)
       ..addListener(_compromiseOutcomes);
-    unawaited(_loadDevices());
+    unawaited(_loadDevices().then((_) => _takeHandoff()));
   }
+
+  /// The setup assistant's handoff to Pairing, taken once: a step setting
+  /// a paired device's security profile opens "Security profile…" with
+  /// the setup's profile chosen; a pairing step names the device to pair
+  /// beside the window's Open button (opening a window stays the user's
+  /// click).
+  Future<void> _takeHandoff() async {
+    if (!mounted) return;
+    final handoff = context.read<TomSecretsSetupHandoffs?>()?.take(
+      TomSecretsSetupScreen.pairing,
+    );
+    if (handoff == null) return;
+    if (handoff.action == TomSecretsSetupHandoff.profile) {
+      final name = handoff.first(const ['host', 'device', 'server']);
+      final device = _model.devices
+          .where((d) => d.device == name && !d.isRevoked)
+          .firstOrNull;
+      if (device != null) {
+        final profile = handoff.values['securityProfile'];
+        await _securityProfile(
+          device,
+          profile: _securityProfiles.contains(profile) ? profile : null,
+        );
+        return;
+      }
+    }
+    final device = handoff.first(const ['device', 'host', 'server']);
+    if (device != null) setState(() => _setupDevice = device);
+  }
+
+  /// The security profiles a device may have (protocol.md 6.12).
+  static const _securityProfiles = {
+    'production',
+    'dev-server',
+    'dev-workstation',
+  };
 
   late final TomSecretsServiceConnection _connection;
   final Set<String> _doneSeen = {};
@@ -197,6 +239,7 @@ class _PairingState extends TomState<TomSecretsPairingView> {
 
   Future<void> _open() async {
     _say();
+    if (_setupDevice != null) setState(() => _setupDevice = null);
     _model.configYaml = null;
     final choice = _relayChoice;
     _model.pairingRelay = choice == null
@@ -268,6 +311,17 @@ class _PairingState extends TomState<TomSecretsPairingView> {
           style: theme.textTheme.bodySmall,
         ),
         SizedBox(height: TomSecretsSpacing.s),
+        if (_setupDevice != null &&
+            m.stage != TomSecretsPairingStage.waiting &&
+            m.stage != TomSecretsPairingStage.choosing)
+          Padding(
+            padding: EdgeInsets.only(bottom: TomSecretsSpacing.s),
+            child: TomText(
+              tomId: 'pairing.window.setupDeviceText',
+              key: const Key('tsm-pair-setup-device'),
+              params: {'device': _setupDevice!},
+            ),
+          ),
         ..._realmRow(context),
         if (m.stage == TomSecretsPairingStage.idle ||
             m.stage == TomSecretsPairingStage.paired ||
@@ -1689,13 +1743,18 @@ class _PairingState extends TomState<TomSecretsPairingView> {
   /// "Security profile…" (protocol.md 6.12): `production`, `dev-server` or
   /// `dev-workstation` for [d]; a development profile with the master
   /// password typed again, `production` at once.
-  Future<void> _securityProfile(TomSecretsDeviceRecord d) async {
+  /// [profile], when given, is chosen in the dialog (the setup
+  /// assistant's).
+  Future<void> _securityProfile(
+    TomSecretsDeviceRecord d, {
+    String? profile,
+  }) async {
     final answer =
         await TomDialogs.showDialog<({String profile, String password})>(
           context: context,
           builder: (_) => _SecurityProfileDialog(
             device: d.device,
-            profile: _model.profileOf(d.device),
+            profile: profile ?? _model.profileOf(d.device),
           ),
         );
     if (answer == null || !mounted) return;
