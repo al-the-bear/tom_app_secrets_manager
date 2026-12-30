@@ -1066,6 +1066,15 @@ an owner key made for the run (`owner.publicKey`), and the smoke test
 through a port-forward. kind and kubectl come from the PATH. The cluster
 is deleted at the end.
 
+The kits' default image versions follow the released packages: the server
+image (the chart's `appVersion`, the plain manifests, the Compose example,
+the ECS task definition and the relay's guides) at `tom_secrets_relay`'s
+version, the node image (node service, sidecar, gateway, sync) at
+`tom_secrets_service`'s. At each release of the chart, raise its
+`version:` and run `dart run bin/chart_versions.dart`, then `:helm` (the
+plain manifests then carry the new chart label). `chart_versions_test.dart`
+(in `:test`) fails while a default differs from its package's version.
+
 ## The node service's image
 
 `./ci.sh :node-image` runs `tool/node_image.sh`: the build context

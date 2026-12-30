@@ -122,7 +122,7 @@ nodeService:
     repository: ghcr.io/al-the-bear/tom-secrets-node
     # The node image versions with the secrets service it carries
     # (tom_secrets_service), not with the tsm server (appVersion).
-    tag: "0.94.0"
+    tag: "0.137.0"
     digest: ""       # sha256:...; pins the image
     pullPolicy: IfNotPresent
   # The cluster's name in grants (k8s <cluster>/...); required.
@@ -211,7 +211,7 @@ sidecar:
   image:
     repository: ghcr.io/al-the-bear/tom-secrets-node
     # The node image: the secrets service's version, as nodeService's.
-    tag: "0.94.0"
+    tag: "0.137.0"
     digest: ""       # sha256:...; pins the image
     pullPolicy: IfNotPresent
   # The cluster's name in grants (k8s <cluster>/...); required.
@@ -263,7 +263,7 @@ sync:
   enabled: false
   image:
     repository: ghcr.io/al-the-bear/tom-secrets-node
-    tag: "0.94.0"
+    tag: "0.137.0"
     digest: ""       # sha256:...; pins the image
     pullPolicy: IfNotPresent
   # The cluster's name in the exceptions (k8s-sync <cluster>/...); required.
@@ -306,7 +306,7 @@ gateway:
   enabled: false
   image:
     repository: ghcr.io/al-the-bear/tom-secrets-node
-    tag: "0.94.0"
+    tag: "0.137.0"
     digest: ""       # sha256:...; pins the image
     pullPolicy: IfNotPresent
   replicas: 1

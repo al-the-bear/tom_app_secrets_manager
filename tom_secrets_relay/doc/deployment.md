@@ -41,6 +41,16 @@ a client, create its first realm, write and read its primary and write a
 backup. The cloud examples are rendered by `:helm` and checked by hand in
 the clouds.
 
+**The versions the kits name.** The server image the chart, the plain
+manifests, the Compose example and the ECS task definition name by
+default is the version of `tom_secrets_relay` (the chart's `appVersion`);
+the node image of the node service, the sidecar, the gateway and the sync
+controller is the version of the secrets service it carries
+(`tom_secrets_service`). Each release of the chart raises its `version:`
+and writes both with `dart run bin/chart_versions.dart` in
+`tom_secrets_build`; that package's test `chart_versions_test.dart` (in
+`ci.sh :test`) fails while a default differs from its package's version.
+
 ## The image
 
 `ghcr.io/al-the-bear/tom-secrets-server:<version>`, for `linux/amd64` and

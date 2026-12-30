@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **[D]** The Helm chart 0.34.0: its defaults name the released versions,
+  the server image (`appVersion`) 0.29.0 and the node image of the node
+  service, the sidecar, the gateway and the sync controller 0.137.0; the
+  plain manifests, the Compose example and the ECS task definition with
+  them. `tom_secrets_build`'s `chart_versions_test.dart` holds them level.
+
 - **[D]** The Helm chart 0.33.0: `metrics.enabled` (port 9464) gives the
   node service and the gateway the operations listener
   (`TSM_METRICS_LISTEN`: `/health`, `/ready`, `/v1/version`, `/metrics`),
