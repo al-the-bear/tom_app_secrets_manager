@@ -1,3 +1,4 @@
+-- tom:expand
 -- The owner requests waiting for more owner-key signatures (K3, protocol.md
 -- 6.26), shared by every instance of the store, so an owner.cosign that
 -- reaches any instance finds the proposal and the one that reaches the

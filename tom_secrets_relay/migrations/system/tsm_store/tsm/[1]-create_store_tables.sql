@@ -1,3 +1,4 @@
+-- tom:expand
 -- The tsm server's own tables (protocol.md 6.16-6.19, 6.24), no tenant's:
 --
 --  * tsm_store_state: one row per counter; `tenancy` grows with every change

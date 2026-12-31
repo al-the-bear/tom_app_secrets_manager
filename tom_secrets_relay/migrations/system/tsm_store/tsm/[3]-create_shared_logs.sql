@@ -1,3 +1,4 @@
+-- tom:expand
 -- The realms' head logs and audit chains (protocol.md 6.17, 6.21), shared by
 -- every instance of the store, so instances serving one realm keep one log
 -- and one chain:
