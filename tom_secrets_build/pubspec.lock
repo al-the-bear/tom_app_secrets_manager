@@ -621,10 +621,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_build_base
-      sha256: fbeabb86d38688b1179eec658c531a5311935af1091114abe406b3c2be890cd1
+      sha256: c1e680ac58d64d43e30322f4a459ca1a77b8d03a8739247f45586fa6925277a2
       url: "https://pub.dev"
     source: hosted
-    version: "2.83.0"
+    version: "2.84.0"
   tom_crypto:
     dependency: transitive
     description:
