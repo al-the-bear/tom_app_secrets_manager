@@ -37,10 +37,10 @@ packages:
     dependency: transitive
     description:
       name: asn1lib
-      sha256: "658125e2852ccd405688d51767519ac943f86da0c14ab6b9a73353bdbec135e2"
+      sha256: dd7b9aaf939deb353ca545f8439627a11f0cd6954844c35e705e29e36a36f666
       url: "https://pub.dev"
     source: hosted
-    version: "1.6.10"
+    version: "1.6.11"
   async:
     dependency: transitive
     description:
@@ -676,10 +676,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_test_support
-      sha256: e379b7329a46d1f22affa9e7bff03c8755211da011d5620fba78831ad55665ec
+      sha256: e990dcd2a296227b1ce5420cefb909b292b453740ac5ea78133f27758e0660d4
       url: "https://pub.dev"
     source: hosted
-    version: "0.9.0"
+    version: "0.10.1"
   typed_data:
     dependency: transitive
     description:
