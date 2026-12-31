@@ -781,10 +781,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_core_server
-      sha256: bc27e67fcb9446d5289ea1f26b7bb93f23bdaddd340bc8850da7925719a57c9e
+      sha256: abad4db821c7204c30f624ba71485f7b484d5baf28a528365ab42ebc120722de
       url: "https://pub.dev"
     source: hosted
-    version: "1.50.0"
+    version: "1.51.0"
   tom_core_storage:
     dependency: "direct main"
     description:
