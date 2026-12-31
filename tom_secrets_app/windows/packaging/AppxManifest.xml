@@ -2,9 +2,9 @@
 <!--
   The Tom Secrets Manager's MSIX package (Windows 11): the app with `tsm`,
   the service, the browser host and the passkey plugin in tsm\bin. The
-  release stage (tom_secrets_build, ci.ps1 :release) fills in the fields in
+  release stage (tom_secrets_build, buildkit :pipeline ci -- :release) fills in the fields in
   braces and signs the package with the project's own certificate
-  (identity TomSecretsManager); ci.ps1 :store fills them in with the
+  (identity TomSecretsManager); buildkit :pipeline ci -- :store fills them in with the
   Microsoft Store's identity and leaves the package unsigned (the Store
   signs it). The passkey plugin is the package's COM
   server: Windows starts it with -PluginActivated for a passkey request.

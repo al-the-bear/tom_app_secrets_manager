@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-// The configuration reference's completeness check (`ci.sh :docs`): every
+// The configuration reference's completeness check (`buildkit :pipeline ci -- :docs`): every
 // environment variable and every setting key the code reads must appear in
 // `tom_secrets_manager/doc/configuration.md`, so the reference cannot fall
 // behind the code.

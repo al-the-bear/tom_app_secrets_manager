@@ -35,7 +35,7 @@ fits whom is its section
 | Google Cloud | `deploy/cloud/gcp/` | GKE values, the load balancer's BackendConfig and certificate |
 | Azure | `deploy/cloud/azure/` | AKS values |
 
-`tom_secrets_build/ci.sh :compose` starts the Compose kit with MinIO and
+`buildkit -p tom_secrets_build :pipeline ci -- :compose` starts the Compose kit with MinIO and
 `:helm` installs the chart into a throwaway kind cluster; both then invite
 a client, create its first realm, write and read its primary and write a
 backup. The cloud examples are rendered by `:helm` and checked by hand in
@@ -49,7 +49,7 @@ controller is the version of the secrets service it carries
 (`tom_secrets_service`). Each release of the chart raises its `version:`
 and writes both with `dart run bin/chart_versions.dart` in
 `tom_secrets_build`; that package's test `chart_versions_test.dart` (in
-`ci.sh :test`) fails while a default differs from its package's version.
+`buildkit :pipeline ci -- :test`) fails while a default differs from its package's version.
 
 ## The image
 
@@ -76,7 +76,7 @@ The SBOM lists the Dart packages the server is compiled from (its locked
 closure); the image holds nothing else but the C library. To build the
 image yourself from the repository's root:
 `docker build -f tom_secrets_relay/Dockerfile -t tom-secrets-server .`
-(`tom_secrets_build/ci.sh :relay` does that, writes the SBOM and runs
+(`buildkit -p tom_secrets_build :pipeline ci -- :relay` does that, writes the SBOM and runs
 `tsm doctor --image` on it).
 
 **Nothing secret in an image.** The server makes its identity, owner and
@@ -89,7 +89,7 @@ tsm doctor --image ghcr.io/example/web-api:1.4.0
 ```
 
 It exports the image's file system (Docker), looks for them and exits 1
-on a finding; `ci.sh :relay` fails on one.
+on a finding; `buildkit :pipeline ci -- :relay` fails on one.
 
 ## Which kit for which setup
 

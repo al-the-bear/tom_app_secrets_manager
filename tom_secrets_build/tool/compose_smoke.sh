@@ -4,7 +4,7 @@
 #
 # The tsm server's Docker Compose kit (tom_secrets_relay/deploy/compose)
 # started as a user would, with MinIO (docker-compose.minio.yml,
-# server.object.yaml), from the image IMAGE (ci.sh :compose builds it),
+# server.object.yaml), from the image IMAGE (buildkit :pipeline ci -- :compose builds it),
 # under a project name of this run; then tom_secrets_relay's
 # test/deploy_smoke_test.dart against it: a client invited, its first realm
 # created in the bucket, the primary written and read back, a backup. The

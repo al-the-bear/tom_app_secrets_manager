@@ -2,8 +2,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:tom_secrets_build/tom_secrets_build.dart';
 
-/// The Dart the CI runs under (ci_sdk.dart): the Flutter SDK's own, as the
-/// retired ci.sh / ci.ps1 chose it.
+/// The Dart the CI runs under (ci_sdk.dart): the Flutter SDK's own, so
+/// every dart a stage starts belongs to the flutter it starts.
 void main() {
   final flutter = p.join('/sdk', 'flutter', 'bin', 'flutter');
   final sdkDart = secretsCiFlutterDart(flutter, windows: false);

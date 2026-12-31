@@ -1,4 +1,4 @@
-/// The Android store build's pure parts (`ci.sh :mobile`): the certificate
+/// The Android store build's pure parts (`buildkit :pipeline ci -- :mobile`): the certificate
 /// digests read from keytool and apksigner, the same-signer check, the SDK
 /// and apksigner lookup, the file names.
 library;

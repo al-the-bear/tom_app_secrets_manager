@@ -1,4 +1,4 @@
-/// One altool call of the iOS store build (`ci.sh :ios-store`): `validate`
+/// One altool call of the iOS store build (`buildkit :pipeline ci -- :ios-store`): `validate`
 /// or `upload` of the IPA the second argument names, with the App Store
 /// Connect API key the environment names. Red when altool's verdict is not
 /// a success: altool itself exits 0 either way.

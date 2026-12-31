@@ -1714,7 +1714,7 @@ extension on SecretsCiStages {
         ids.app == null
             ? '[$stage] warning: no Developer ID Application identity of '
                   'team ${ids.team} in the keychain: the app and its tools '
-                  'are signed ad hoc (ci.sh :signing says what is missing)'
+                  'are signed ad hoc (buildkit :pipeline ci -- :signing says what is missing)'
             : '[$stage] signing with ${ids.app}',
       );
     }
@@ -1866,7 +1866,7 @@ extension on SecretsCiStages {
         'release',
         'deb.log',
         'no assembled release of $version in '
-            '${workspace.relative(outDir)}: run ci.sh :release first',
+            '${workspace.relative(outDir)}: run buildkit :pipeline ci -- :release first',
       );
       return;
     }
@@ -1940,7 +1940,7 @@ extension on SecretsCiStages {
         'release',
         'store.log',
         'no assembled app of $version in ${workspace.relative(outDir)}: run '
-            'ci.ps1 :release first',
+            'buildkit :pipeline ci -- :release first',
       );
       return;
     }
@@ -2188,7 +2188,7 @@ extension on SecretsCiStages {
         'release',
         'macos_dist.log',
         'no assembled app of $version in ${workspace.relative(outDir)}: '
-            'run ci.sh :release first',
+            'run buildkit :pipeline ci -- :release first',
       );
       return;
     }

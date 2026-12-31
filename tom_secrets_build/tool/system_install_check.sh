@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # The system install of the service (tsm install --system, tsm_d11), checked
-# as root in a throwaway Linux container (ci.sh :system starts it): the
+# as root in a throwaway Linux container (buildkit :pipeline ci -- :system starts it): the
 # service and tsm built from the working tree, installed, used by three demo
 # users, uninstalled. Then the install for one user (tsm install, tsm_d12):
 # the tools in the user's folder, the systemd user unit, the installed

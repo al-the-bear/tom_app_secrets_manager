@@ -8,7 +8,7 @@
 /// use; the secret store keeps its entries there; `tenancy.json` and
 /// `secrets.json` of an older server are taken in once and kept as
 /// `*.migrated`. On SQLite, and on PostgreSQL when TSM_POSTGRES_HOST names
-/// one (`tom_secrets_build/ci.sh :object`). Demo data only.
+/// one (`buildkit -p tom_secrets_build :pipeline ci -- :object`). Demo data only.
 library;
 
 import 'dart:convert';

@@ -53,7 +53,7 @@ A development build has no service beside it: name one with `TSM_SERVICE`,
 or write a demo installation with `tom_secrets_desktop`'s
 `tool/demo_installation.dart` (see its
 [README](../tom_secrets_desktop/README.md#testing)). The full release, with
-`tsm` and the service inside the app, is `tom_secrets_build`'s `ci.sh
+`tsm` and the service inside the app, is `tom_secrets_build`'s `buildkit :pipeline ci --
 :release` ([README](../tom_secrets_build/README.md#the-release)).
 
 Platform requirements:
@@ -102,7 +102,7 @@ Passkeys (macOS 14, `ProvidesPasskeys`):
 - The extension's entitlements (the AutoFill credential provider, the App
   Group, the keychain access group) need the Apple Developer team's
   provisioning profiles (DP-176), so the provider is embedded in the
-  team-signed distribution only (`tom_secrets_build`'s `ci.sh
+  team-signed distribution only (`tom_secrets_build`'s `buildkit :pipeline ci --
   :macos-dist`): it builds the target for the team (`TSM_TEAM_ID=<team>`
   on the `xcodebuild` command line, so the groups resolve), puts
   `TomSecretsAutofill.appex` into `Contents/PlugIns`, embeds the Developer
@@ -113,11 +113,11 @@ Passkeys (macOS 14, `ProvidesPasskeys`):
   profiles allow. Developer ID, outside the Mac App Store, carries the
   AutoFill entitlement. `Runner/Configs/Autofill.xcconfig` keeps
   `TSM_TEAM_ID` empty, so every other build (`flutter build macos`,
-  `ci.sh :release`) has no provider and no App Group, and the app says
+  `buildkit :pipeline ci -- :release`) has no provider and no App Group, and the app says
   AutoFill is not configured.
 - Compile it unsigned:
   `xcodebuild -project macos/Runner.xcodeproj -target TomSecretsAutofill
-  CODE_SIGNING_ALLOWED=NO build` (`ci.sh :analyze` does).
+  CODE_SIGNING_ALLOWED=NO build` (`buildkit :pipeline ci -- :analyze` does).
 
 ### The Safari Web Extension
 
@@ -147,7 +147,7 @@ carries the browser extension's Safari build (`tom_secrets_browser/extension`,
   directory are), is tested with `swift test` against a fake host.
 - The App Group needs the team's provisioning profile (DP-176), so the
   extension is embedded in the team-signed distribution only, as the
-  AutoFill provider is: `ci.sh :macos-dist` builds it for the team after
+  AutoFill provider is: `buildkit :pipeline ci -- :macos-dist` builds it for the team after
   the extension's npm build and signs it with the Developer ID profile
   "TSM macOS Safari DevID" (sandboxed, the App Group
   `group.de.kyaw.tomSecretsApp`). `TSM_APP_GROUP` in
@@ -161,7 +161,7 @@ carries the browser extension's Safari build (`tom_secrets_browser/extension`,
   (`tomSecretsSafariExtensionId`, `de.kyaw.tomSecretsApp.safari`).
 - Compile it unsigned:
   `xcodebuild -project macos/Runner.xcodeproj -target TomSecretsSafari
-  CODE_SIGNING_ALLOWED=NO build` (`ci.sh :analyze` does, after the
+  CODE_SIGNING_ALLOWED=NO build` (`buildkit :pipeline ci -- :analyze` does, after the
   extension's npm build).
 
 ## Configuration
@@ -187,7 +187,7 @@ Everything else is set in the app: its Settings screen (see the
   notarised: its first start needs Control-click › Open. The release's
   DMG and Homebrew cask are signed with the Developer ID and notarised.
 - The macOS AutoFill provider is in the team-signed distribution only
-  (`ci.sh :macos-dist`); any other build has none (Settings › Password
+  (`buildkit :pipeline ci -- :macos-dist`); any other build has none (Settings › Password
   AutoFill says so).
 - The Safari Web Extension is in the team-signed distribution only, and
   reaches only a service running on its own.
@@ -207,7 +207,7 @@ Everything else is set in the app: its Settings screen (see the
 
 Version 0.1.6. The app has no suite of its own: its screens are
 tested in `tom_secrets_ui`, its host in `tom_secrets_desktop`, and the
-assembled release by the smoke run of `ci.sh :release`.
+assembled release by the smoke run of `buildkit :pipeline ci -- :release`.
 
 ## Licence
 

@@ -120,7 +120,7 @@ A local checkout of `tom_secrets_clients` replaces the tag:
 `:test` build and test it everywhere; the executable is built on Windows
 only (with the Windows SDK 10.0.26100, whose `webauthn.h`,
 `webauthnplugin.h` and `pluginauthenticator.h` it includes).
-`tom_secrets_build`'s `ci.ps1 :release` builds it into the MSIX package.
+`tom_secrets_build`'s `buildkit :pipeline ci -- :release` builds it into the MSIX package.
 
 The tests:
 

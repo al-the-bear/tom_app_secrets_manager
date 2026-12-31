@@ -15,7 +15,7 @@ application, capability, build and testkit packages).
 - Every dependency comes from pub.dev (the Tom UI modules `tom_ui_support`,
   `tom_host_ui`, `tom_credentials_ui`, `tom_sync_ui` among them), or by path
   from a sibling package of this repository; no `pubspec_overrides.yaml`
-  (`ci.sh :standalone` holds it).
+  (`buildkit :pipeline ci -- :standalone` holds it).
 - A shipped dependency gets its row in `THIRD_PARTY.md`.
 - **Desktop plugins:** each third-party plugin sits behind a port of
   `tom_secrets_ui`, implemented in `tom_secrets_desktop` (DP-32); where a
@@ -31,7 +31,7 @@ application, capability, build and testkit packages).
   GPL-licensed or other copyleft package.
 - **Quality per change:** `dart analyze` clean (no Problems pane issue), tests
   run with `testkit` (or `dart test`) from the package root, and the manual
-  CI `tom_secrets_build/ci.sh :all`.
+  CI `buildkit -p tom_secrets_build :pipeline ci`.
 - **CLI tools** are built on `tom_build_base`.
 - **Locks:** a library keeps its `pubspec.lock` ignored; an application
   package (a tracked `bin/*.dart`, or a Flutter app) tracks it with an
@@ -53,7 +53,7 @@ application, capability, build and testkit packages).
   `package:tom_secrets_ui/layout_check.dart`.
 - **Standalone.** Nothing shipped names the maintainers' workspace: no path
   dependency into another repository, no `pubspec_overrides.yaml`, no
-  workspace path in code or documents (`tom_secrets_build/ci.sh :standalone`).
+  workspace path in code or documents (`buildkit -p tom_secrets_build :pipeline ci -- :standalone`).
 
 The maintainers' workspace-wide guidelines apply as well. The design
 document the code cites is not published with the source.
@@ -61,5 +61,5 @@ document the code cites is not published with the source.
 ## Documents
 
 | Document | Purpose |
-| -------- | ------- |
+| --- | --- |
 | [index.md](index.md) | This index: the repository's rules and its guideline documents |

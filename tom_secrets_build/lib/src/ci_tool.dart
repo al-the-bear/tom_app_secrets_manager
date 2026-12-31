@@ -24,13 +24,14 @@ final ToolDefinition secretsCiTool = ciToolDefinition(
       'Manually driven CI for the Tom Secrets Manager: analyze, test and the '
       'licence-boundary check over every package of its three repositories, '
       'strictly serially, keeping every log. Started by a person '
-      '(ci.sh / ci.ps1 / ci.cmd); nothing schedules it.',
+      '(buildkit :pipeline ci -- <stages>); nothing schedules it.',
   version: secretsCiVersion,
   stages: secretsCiStages,
   descriptions: secretsCiStageDescriptions,
   helpFooter:
       'Logs: tom_secrets_build/testlog/<timestamp>/ — one per package and '
-      'step, plus summary.txt. The last line of output is the summary.',
+      'step, plus summary.txt. The last line of the program is the summary '
+      '(under buildkit :pipeline ci the pipeline\'s timing follows it).',
 );
 
 /// Builds the runner: the stages named on the command line run in the order

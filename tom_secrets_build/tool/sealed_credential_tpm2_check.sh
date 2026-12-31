@@ -7,7 +7,7 @@
 # (`--with-key=tpm2`; the tsm user guide, tsm start › Unattended start),
 # checked in two throwaway Ubuntu 24.04 VMs (QEMU), each with a software
 # TPM 2.0 of its own (swtpm, the TCG reference implementation). Run by a
-# person, never scheduled; not part of ci.sh (it needs QEMU, swtpm and a
+# person, never scheduled; not a stage of the CI pipeline (it needs QEMU, swtpm and a
 # hardware hypervisor: macOS on Apple silicon, or Linux with KVM). Demo
 # data only; nothing leaves the VMs but the sealed demo file, which the
 # check carries from machine A to machine B.

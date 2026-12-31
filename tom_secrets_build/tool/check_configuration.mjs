@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-// The configuration reference's completeness check (`ci.sh :docs`): every
+// The configuration reference's completeness check (`buildkit :pipeline ci -- :docs`): every
 // environment variable and setting key the code under the given roots reads
 // must appear in the reference (config_lib.mjs says what counts).
 //

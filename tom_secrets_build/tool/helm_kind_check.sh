@@ -7,7 +7,7 @@
 # equal to the chart rendered with its defaults (`--write` writes them);
 # the cloud examples (deploy/cloud/*/values-*.yaml) rendered;
 # then the chart installed into a throwaway kind cluster from the image
-# IMAGE (ci.sh :helm builds it) with an owner key made for this run
+# IMAGE (buildkit :pipeline ci -- :helm builds it) with an owner key made for this run
 # (owner.publicKey), and tom_secrets_relay's test/deploy_smoke_test.dart
 # through a port-forward: a client invited, its first realm created on the
 # StatefulSet's volume, the primary written and read back, a backup. The

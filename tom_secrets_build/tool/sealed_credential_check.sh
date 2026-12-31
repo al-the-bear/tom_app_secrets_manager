@@ -5,7 +5,7 @@
 # The unattended start of a service that unlocks the primary, with the
 # master password kept as a systemd credential sealed to the host key
 # (the tsm user guide, tsm start › Unattended start), checked on a real
-# systemd in a throwaway privileged container (ci.sh :credential starts
+# systemd in a throwaway privileged container (buildkit :pipeline ci -- :credential starts
 # it). Demo data only; nothing leaves the container.
 #
 # Started as the container's first process, it installs systemd and the

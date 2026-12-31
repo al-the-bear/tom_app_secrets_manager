@@ -4,7 +4,7 @@
 /// with the service alone for a server; each an archive, with
 /// `SHA256SUMS`, in `tom_secrets_build/release/<version>/`.
 ///
-/// The release stage (`ci.sh :release`) builds the parts and runs
+/// The release stage (`buildkit :pipeline ci -- :release`) builds the parts and runs
 /// `bin/assemble_release.dart`, which calls [secretsAssembleRelease].
 library;
 

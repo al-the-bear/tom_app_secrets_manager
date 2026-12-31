@@ -20,7 +20,9 @@ switched off for the product's repositories).
 ## Getting it
 
 The package is not published (`publish_to: none`): it runs from a clone of
-this repository. It needs the Flutter SDK (3.50 or later, for the apps and
+this repository. It needs buildkit 1.119.0 or later (tom_build_kit; in the
+workspace from `tom_binaries`, elsewhere `dart pub global activate
+tom_build_kit`), the Flutter SDK (3.50 or later, for the apps and
 the Dart it carries); `:conformance` needs Python 3 with `jsonschema`, and
 the npm packages Node.js with npm, the Python packages Python 3.9 or later
 (`python3`; on Windows the `py` launcher), the Go modules and the Go
@@ -32,22 +34,36 @@ CMake 3.16 or later with a C99 compiler.
 
 ## Running it
 
+The CI is the pipeline `ci` of this folder's `buildkit.yaml`; buildkit
+(1.119.0 or later) runs it, the same on macOS, Linux and Windows:
+
 ```bash
-./ci.sh :all          # macOS, Linux: every stage, in order, past any red
-./ci.sh :licences     # one stage; several may be named
-./ci.sh --help        # the stages and options
+buildkit :pipeline ci                         # every stage of :all, in order, past any red
+buildkit :pipeline ci -- :licences            # one stage; several may be named
+buildkit :pipeline ci -- --help               # the stages and options
+buildkit -p tom_secrets_build :pipeline ci -- :test   # from anywhere in the workspace
 ```
 
-On Windows, `.\ci.ps1 :all` from PowerShell or `ci.cmd :all` from cmd.exe.
-The scripts take the Dart of the Flutter SDK (`FLUTTER_ROOT`, else `flutter`
-on `PATH`, else `dart` on `PATH`) and run `pub get` here when the pubspec is
-newer than the resolution.
+The words after `--` are the program's arguments (`:all` when none are
+given); in this folder `buildkit ci -- :test` is the same. The pipeline's one
+step runs `dart run bin/tom_secrets_build.dart <stages>`, which is also how
+to run it without buildkit (in a build container, for example):
 
-The last line of output is the one summary line (`CI GREEN …` or
-`CI RED …`, naming every red step and its log); the exit code is non-zero when
-any step is red. The logs are in `testlog/<timestamp>/`, one per package and
-step, plus `summary.txt`. Child processes run under a flutter lock, so two
-sessions never run flutter at once.
+- **Its Dart:** the shell's `dart` (a login shell on macOS and Linux, so
+  `dart` must be on the login shell's `PATH`). When it is not the Dart of a
+  Flutter SDK and a Flutter SDK is found (`FLUTTER_ROOT`, else `flutter` on
+  `PATH`), the program hands the run over to that SDK's Dart, so every `dart`
+  a stage starts belongs to the `flutter` it starts. The Flutter SDK's own
+  `dart` sets `FLUTTER_ROOT` to its SDK, so the SDK is the one whose `dart`
+  comes first on `PATH`.
+- **`pub get`:** `dart run` runs it when the pubspec changed.
+
+The program's last line is the one summary line (`CI GREEN …` or
+`CI RED …`, naming every red step and its log); buildkit then prints the
+pipeline's timing. The exit code is 0 when every step is green, else 1. The
+logs are in `testlog/<timestamp>/`, one per package and step, plus
+`summary.txt`. Child processes run under a flutter lock, so two sessions never
+run flutter at once.
 
 ## Where the repositories are
 
@@ -342,7 +358,7 @@ browser both render with at `npm ci`.
 
 ## The release
 
-`./ci.sh :release` builds, for the platform it runs on:
+`buildkit :pipeline ci -- :release` builds, for the platform it runs on:
 
 1. the service, `dart build cli` (its executable in `bin/`, `tom_pqc`'s
    native library in `lib/`);
@@ -417,7 +433,7 @@ and reads the clipboard history, which must not hold it. It replaces what
 the clipboard holds with demo text and removes it again.
 
 `windows\in_app_msix_check.ps1` checks the app's own service inside the
-MSIX package after `ci.ps1 :release`: it packs a copy of the release's
+MSIX package after `buildkit :pipeline ci -- :release`: it packs a copy of the release's
 layout under its own identity (`TomSecretsManagerCheck`, without the
 passkey plugin's COM server, so the installed app is left alone), signs it
 with `TSM_WINDOWS_SIGNING`, installs it, runs the app's `--check-service`
@@ -431,7 +447,7 @@ the `al-the-bear/tom_binaries` repository on GitHub, tag
 
 ## The Debian packages
 
-`./ci.sh :deb` runs on Linux after `:release` and packs what `:release`
+`buildkit :pipeline ci -- :deb` runs on Linux after `:release` and packs what `:release`
 assembled (`release/<version>/stage-<platform>/`) into two packages for the
 host's architecture (`amd64` or `arm64`), in `release/<version>/deb/`:
 
@@ -512,7 +528,7 @@ tom-secrets-service` alone installs `tsm` and the service for a server.
 
 ## The signing check
 
-`./ci.sh :signing` (`.\ci.ps1 :signing` on Windows) reports the signing
+`buildkit :pipeline ci -- :signing` (on every platform) reports the signing
 identities this machine holds, one line each (`ok`, `WARN`, `RED`), and
 signs nothing (`bin/signing_check.dart`, `lib/src/signing.dart`). It is
 red when an identity this platform's release signs with is missing or not
@@ -536,7 +552,7 @@ valid.
 
 ## The macOS distribution
 
-`./ci.sh :macos-dist` runs on a Mac after `:release` and takes the app and
+`buildkit :pipeline ci -- :macos-dist` runs on a Mac after `:release` and takes the app and
 the tools `:release` assembled in `release/<version>/stage-macos-arm64/`. It
 needs the team's identities in the login keychain and a notarisation
 profile or the App Store Connect API key (Configuration, below). Its steps:
@@ -624,7 +640,7 @@ The tap has no GitHub Actions, as every repository of the project.
 
 ## The Microsoft Store package
 
-`.\ci.ps1 :store` runs on Windows after `:release` and packs the app folder
+`buildkit :pipeline ci -- :store` runs on Windows after `:release` and packs the app folder
 `:release` assembled (`release/<version>/stage-windows-x64/app/`, with
 `tsm`, the service, the browser host and the passkey plugin in `tsm\bin`)
 with the manifest and logos of `tom_secrets_app/windows/packaging` under
@@ -666,7 +682,7 @@ package is installed.
 
 ## The mobile release
 
-`./ci.sh :mobile` builds the mobile app's Android release on any platform
+`buildkit :pipeline ci -- :mobile` builds the mobile app's Android release on any platform
 with the Android SDK: `flutter build apk --release` in `tom_secrets_mobile`,
 signed with the key `TSM_ANDROID_SIGNING` names (a properties file outside
 the repository: `storeFile`, `storePassword`, `keyAlias`, `keyPassword`;
@@ -689,7 +705,7 @@ Xcode onto the device.
 
 ## The iOS store build
 
-`./ci.sh :ios-store` (macOS, Xcode) builds and uploads the mobile app for
+`buildkit :pipeline ci -- :ios-store` (macOS, Xcode) builds and uploads the mobile app for
 iPhone and iPad:
 
 1. `ipa`: `flutter build ipa --release --export-options-plist=ios/ExportOptions.plist`
@@ -793,11 +809,11 @@ threshold, whose size changed, or that is missing or new. The threshold is
 `--threshold`, 0.5 % of the pixels by default; a pixel counts when a colour
 channel moved by more than 16. The report `report.md` beside the rendering
 shows the baseline, the new image and a diff image side by side. The exit
-code is 1 when an image differs. `ci.sh` has no step for it.
+code is 1 when an image differs. The CI pipeline has no stage for it.
 
 ## The system install's check
 
-`./ci.sh :system` checks `tsm install --system` (the service installed for
+`buildkit :pipeline ci -- :system` checks `tsm install --system` (the service installed for
 every user of a Linux server, set-group-ID to `tsm-identity`) as root in a
 throwaway container, never on this machine. A running Docker is needed.
 `tool/system_install_check.sh` runs in `dart:stable` with the two
@@ -850,7 +866,7 @@ the next run removes them. It prints a PASS or FAIL line per check.
 
 ## The sealed-credential check
 
-`./ci.sh :credential` checks the unattended start the `tsm` guide shows
+`buildkit :pipeline ci -- :credential` checks the unattended start the `tsm` guide shows
 (`tsm start` › Unattended start) on a real systemd, never on this machine.
 A running Docker is needed. `tool/sealed_credential_check.sh` starts in
 `dart:stable` as a privileged container's first process: it installs
@@ -883,7 +899,7 @@ mounted into the container, with a PASS or FAIL line per check.
 
 `tool/sealed_credential_tpm2_check.sh <work directory>` checks the same
 unattended start with the password sealed to a TPM 2.0
-(`--with-key=tpm2`). It is not a `ci.sh` stage: it needs QEMU, `swtpm`
+(`--with-key=tpm2`). It is not a stage of the CI pipeline: it needs QEMU, `swtpm`
 and a hardware hypervisor (macOS on Apple silicon: `brew install qemu
 swtpm`; Linux with KVM), and a person runs it. It boots two throwaway
 Ubuntu 24.04 machines (systemd 255), each with a TPM 2.0 of its own
@@ -914,7 +930,7 @@ after a failure).
 
 ## The conformance suite as root
 
-`./ci.sh :conformance-root` runs the conformance suite of
+`buildkit :pipeline ci -- :conformance-root` runs the conformance suite of
 `tom_secrets_clients` as root in a throwaway container, never on this
 machine. A running Docker is needed. `tool/conformance_root_check.sh` runs
 in `dart:stable` with that repository mounted read-only: it installs every
@@ -929,7 +945,7 @@ the script is started by hand.
 
 ## The object storage check
 
-`./ci.sh :object` checks the tsm server's `object` storage kind against
+`buildkit :pipeline ci -- :object` checks the tsm server's `object` storage kind against
 MinIO and its store on PostgreSQL, never against real cloud storage or a
 real database. A running Docker is needed.
 `tool/object_storage_check.sh` starts a throwaway MinIO container on a
@@ -964,7 +980,7 @@ without Docker.
 
 ## The GCS check
 
-`./ci.sh :gcs` checks the tsm server's `object` storage with
+`buildkit :pipeline ci -- :gcs` checks the tsm server's `object` storage with
 `credentials: gcp` against a GCS emulator, never against real cloud
 storage. A running Docker is needed. `tool/gcs_storage_check.sh` starts a
 throwaway fake-gcs-server container (`fsouza/fake-gcs-server`; `GCS_IMAGE`
@@ -987,7 +1003,7 @@ skipped, so `:test` passes on a machine without Docker.
 
 ## The Lambda emulator check
 
-`./ci.sh :lambda` runs `tsm-lambda-extension`
+`buildkit :pipeline ci -- :lambda` runs `tsm-lambda-extension`
 (`tom_secrets_clients/clients/go/serverless`) in the AWS Lambda Runtime
 Interface Emulator, never in a real AWS account. A running Docker is needed.
 The test (`internal/extension/rie_test.go`, `TSM_LAMBDA_RIE=1`) builds the
@@ -1003,7 +1019,7 @@ are removed at the end.
 
 ## The LocalStack check
 
-`./ci.sh :localstack` checks `tsm sync --to aws-secrets-manager` and `--to
+`buildkit :pipeline ci -- :localstack` checks `tsm sync --to aws-secrets-manager` and `--to
 aws-ssm` (L-D) against LocalStack, never against a real AWS account. A
 running Docker is needed. `tool/localstack_sync_check.sh` starts a throwaway
 LocalStack container (`localstack/localstack:3.8`; `LOCALSTACK_IMAGE` names
@@ -1024,7 +1040,7 @@ Docker.
 
 ## The relay image
 
-`./ci.sh :relay` builds the tsm server's container image with Docker
+`buildkit :pipeline ci -- :relay` builds the tsm server's container image with Docker
 (a running Docker is needed; without one the stage is red) from the
 repository's root with `tom_secrets_relay/Dockerfile`, tagged
 `tom_secrets_relay:<version>` and
@@ -1047,7 +1063,7 @@ password in `COSIGN_PASSWORD`) and attests the SBOM; run it after
 
 ## The deployment kits
 
-`./ci.sh :compose` builds the image as `:relay` does and runs
+`buildkit :pipeline ci -- :compose` builds the image as `:relay` does and runs
 `tool/compose_smoke.sh`: the Compose kit (`tom_secrets_relay/deploy/compose`)
 copied into a folder of the run with MinIO's password and the instance
 tokens made for it, the plain kit and the `tunnel` profile checked by
@@ -1059,7 +1075,7 @@ created in the bucket, the primary written and read back, a backup. The
 run's copy raises the per-address limits, as the test makes its requests
 in a burst. The project and its volumes are removed at the end.
 
-`./ci.sh :helm` builds the image and runs `tool/helm_kind_check.sh`:
+`buildkit :pipeline ci -- :helm` builds the image and runs `tool/helm_kind_check.sh`:
 `helm lint --strict` (Helm from its image, `HELM_IMAGE`), the plain
 manifests (`deploy/kubernetes/tom-secrets-server.yaml`) compared with the
 chart rendered with its defaults (`--write` writes them after a change of
@@ -1085,7 +1101,7 @@ plain manifests then carry the new chart label). `chart_versions_test.dart`
 
 ## The node service's image
 
-`./ci.sh :node-image` runs `tool/node_image.sh`: the build context
+`buildkit :pipeline ci -- :node-image` runs `tool/node_image.sh`: the build context
 assembled from the checked-out `tom_secrets_service` (with its path
 dependencies `tom_secrets_core` and `tom_secrets_age`) and `tsm`, their
 tracked files without tests and documents, beside `node/` (the
@@ -1099,7 +1115,7 @@ so. The machine's architecture is tagged
 `ghcr.io/al-the-bear/tom-secrets-node:<version>`, and `tsm doctor --image`
 finds nothing baked into it.
 
-`./ci.sh :node-kind` builds it and runs `tool/node_kind_check.sh`: a
+`buildkit :pipeline ci -- :node-kind` builds it and runs `tool/node_kind_check.sh`: a
 throwaway kind cluster whose node mounts a folder of the run at the same
 path, the image and a variant with another digest loaded, then
 `tom_secrets_service`'s `test/node_kind_test.dart`: a service of this
@@ -1136,7 +1152,7 @@ same context for amd64 and arm64 with buildx, pushes `<version>` and
 
 ## The enclave image
 
-`./ci.sh :enclave` builds the image of a server whose keys live in a Nitro
+`buildkit :pipeline ci -- :enclave` builds the image of a server whose keys live in a Nitro
 enclave (`tool/enclave_image.sh`, `enclave/Dockerfile`): the secrets service
 from the checked-out `tom_secrets_service`, compiled with `dart build cli`
 and started in its enclave mode, on Debian slim; the base images are

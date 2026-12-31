@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # The tsm server's `object` storage with `credentials: gcp` against a GCS
-# emulator (ci.sh :gcs): a throwaway fake-gcs-server container on a
+# emulator (buildkit :pipeline ci -- :gcs): a throwaway fake-gcs-server container on a
 # loopback port, then tom_secrets_relay's test/object_storage_test.dart with
 # TSM_GCS_EMULATOR naming it (the tests make their buckets there and serve
 # the workload's token from a metadata server of their own). The container

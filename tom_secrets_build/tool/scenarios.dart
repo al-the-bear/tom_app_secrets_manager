@@ -4,7 +4,7 @@
 /// The scenario documentation (`tom_secrets_manager/doc/scenarios/`):
 /// writes every generated block of its documents from the scenario
 /// catalogue, or with `--check` fails while one is not current, a scenario
-/// is documented not once or the questions never lead to it (`ci.sh
+/// is documented not once or the questions never lead to it (`buildkit :pipeline ci --
 /// :docs` runs it). The repository is found where the CI finds it
 /// (`SecretsCiWorkspace.find`).
 ///

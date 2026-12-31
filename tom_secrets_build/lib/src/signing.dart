@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-/// The signing check (`ci.sh :signing`, `ci.ps1 :signing`): which signing
+/// The signing check (`buildkit :pipeline ci -- :signing`): which signing
 /// identities this machine holds and whether they are valid, without signing
 /// anything.
 ///

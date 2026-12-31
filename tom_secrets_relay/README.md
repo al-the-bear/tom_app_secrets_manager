@@ -172,7 +172,7 @@ too. With host
 networking, bind it to the loopback (`host: 127.0.0.1`) behind the proxy and
 keep the default `trustedProxies`; with a published port, trust the address
 the proxy's requests arrive from inside the container instead.
-`tom_secrets_build/ci.sh :relay` builds the image too.
+`buildkit -p tom_secrets_build :pipeline ci -- :relay` builds the image too.
 
 ## Development
 
@@ -198,9 +198,9 @@ the proxy's requests arrive from inside the container instead.
   the blocks; with two real secrets services, the approval link through
   the relay, and a share put by a service's `relay.put` into members'
   mailboxes and read there with their keys. The store runs on SQLite;
-  `tom_secrets_build/ci.sh :object` runs the store tests on PostgreSQL and
+  `buildkit -p tom_secrets_build :pipeline ci -- :object` runs the store tests on PostgreSQL and
   the object storage against MinIO, two server instances as processes of
-  their own on one database and one bucket; `ci.sh :gcs` the object
+  their own on one database and one bucket; `buildkit :pipeline ci -- :gcs` the object
   storage with `credentials: gcp` against a GCS emulator.
 
 ## Licence

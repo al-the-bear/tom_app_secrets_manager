@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # The node service (K-A, protocol.md 6.29) end to end in a throwaway kind
-# cluster: the image IMAGE (ci.sh :node-image builds it) and a variant of
+# cluster: the image IMAGE (buildkit :pipeline ci -- :node-image builds it) and a variant of
 # it with another digest loaded into the cluster, a folder shared between
 # this machine and the cluster's node at the same path (the server group's
 # control location and the vaults), then tom_secrets_service's

@@ -5,8 +5,9 @@
 /// ([SecretsCiWorkspace]), the licence-boundary rules
 /// ([secretsBoundaryProblems]) and the command line ([secretsCiRunner]). The
 /// run itself — the flutter lock, the streamed, kept-in-full child logs and
-/// the one summary line — is `package:tom_build_base/ci.dart`'s. The entry
-/// scripts `ci.sh`, `ci.ps1` and `ci.cmd` start `bin/tom_secrets_build.dart`.
+/// the one summary line — is `package:tom_build_base/ci.dart`'s. The project's
+/// buildkit pipeline `ci` starts `bin/tom_secrets_build.dart`
+/// (`buildkit :pipeline ci -- <stages>`).
 library;
 
 export 'src/baseline.dart';

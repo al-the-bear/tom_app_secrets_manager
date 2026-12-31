@@ -103,7 +103,7 @@ git clone https://github.com/al-the-bear/tom_secrets_clients.git
 With Flutter 3.38 or later on the `PATH`:
 
 ```text
-tom_app_secrets_manager/tom_secrets_build/ci.sh :release
+buildkit -p tom_secrets_build :pipeline ci -- :release
 ```
 
 builds the app for this platform with `tsm` and the service inside it, and
@@ -117,7 +117,7 @@ the client and `tsm` are there: `tom_secrets_core`, `tom_secrets_service`,
 `tom_secrets_client`, `tom_secrets_tsm`, and the Tom UI modules
 `tom_ui_support`, `tom_host_ui`, `tom_credentials_ui`, `tom_sync_ui`), or by
 path inside one repository, so a clone of this repository builds on its own;
-`ci.sh :standalone` holds it.
+`buildkit :pipeline ci -- :standalone` holds it.
 
 ## Packages
 
@@ -126,7 +126,7 @@ path inside one repository, so a clone of this repository builds on its own;
 | [`tom_secrets_ui`](tom_secrets_ui/) | A | the shell, screens and state both apps use: the First run wizard, unlock, the vault browser, the entry editor, over ports the host implements |
 | [`tom_secrets_desktop`](tom_secrets_desktop/) | A | the desktop host: starting and attaching to the service, tray and menu bar, window, notifications, start at login, screen-capture exclusion, the protected clipboard |
 | [`tom_secrets_app`](tom_secrets_app/) | A | the desktop composition root (macOS, Linux, Windows), shipping `tsm` and the service inside its distribution |
-| [`tom_secrets_build`](tom_secrets_build/) | A | the manual CI (analyze, test, the integration suites, the licence-boundary, conformance, standalone and documentation checks over every package of the three repositories) and the release build, started by a person (`ci.sh`, `ci.ps1`, `ci.cmd`) |
+| [`tom_secrets_build`](tom_secrets_build/) | A | the manual CI (analyze, test, the integration suites, the licence-boundary, conformance, standalone and documentation checks over every package of the three repositories) and the release build, started by a person (`buildkit :pipeline ci -- <stages>`) |
 | [`tom_secrets_testkit`](tom_secrets_testkit/) | A | test fixtures more than one package needs (the scratch folder so far); a dev dependency only |
 | [`tom_secrets_mobile`](tom_secrets_mobile/) | B | the mobile app (iOS/iPadOS, Android): the vaults fetched from GitHub into memory, set up by pairing, unlocked with biometrics, system vaults read-only; [user guide](tom_secrets_mobile/doc/user_guide.md) |
 | [`tom_secrets_browser`](tom_secrets_browser/) | B | the native-messaging host `tsm-browser-host` (shipped beside the service in the app's `tsm/bin`; the desktop app installs the browsers' manifests) and the WebExtension for Chromium browsers, Firefox and Safari (`extension/`) |
@@ -136,7 +136,7 @@ path inside one repository, so a clone of this repository builds on its own;
 ## Checking it
 
 ```text
-tom_secrets_build/ci.sh :all
+buildkit -p tom_secrets_build :pipeline ci
 ```
 
 analyzes and tests every package of the three repositories, runs their
@@ -169,7 +169,7 @@ Help and questions: the [support page](SUPPORT.md); what the apps send
 where: the [privacy policy](PRIVACY.md).
 
 The checks and the diagram export of the documentation are in
-`tom_secrets_build` (`ci.sh :docs`, `tool/render_diagrams.mjs`).
+`tom_secrets_build` (`buildkit :pipeline ci -- :docs`, `tool/render_diagrams.mjs`).
 
 ## Design
 

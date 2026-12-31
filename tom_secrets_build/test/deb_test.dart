@@ -1,4 +1,4 @@
-/// The Debian packages' pure parts (`ci.sh :deb`): versions,
+/// The Debian packages' pure parts (`buildkit :pipeline ci -- :deb`): versions,
 /// architectures, file names, the control files, the copyright, the
 /// changelog, the user unit, the manual pages, the lintian overrides, the
 /// desktop file. The packages themselves are built on Linux in the stage.

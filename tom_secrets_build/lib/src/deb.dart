@@ -1,4 +1,4 @@
-/// The Debian packages of a Linux release (`ci.sh :deb`, after `:release`
+/// The Debian packages of a Linux release (`buildkit :pipeline ci -- :deb`, after `:release`
 /// on Linux): `tom-secrets-service` (`tsm`, the service, the browser host,
 /// a systemd user unit) and `tom-secrets-manager` (the desktop app, its
 /// `.desktop` file and icons; it depends on the service package of the

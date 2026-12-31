@@ -89,7 +89,7 @@ final class SecretsMsixIdentity {
 }
 
 /// The Microsoft Store's identity of the app (Partner Center, product
-/// `9PHK8WZ7639G`): the package `ci.ps1 :store` builds for upload.
+/// `9PHK8WZ7639G`): the package `buildkit :pipeline ci -- :store` builds for upload.
 const SecretsMsixIdentity secretsStoreIdentity = SecretsMsixIdentity(
   name: 'PeterKyaw.TomSecretsManager',
   publisher: 'CN=4421D297-1007-4750-8443-0D40DFCB06EF',

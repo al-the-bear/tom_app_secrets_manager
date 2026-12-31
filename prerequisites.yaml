@@ -24,7 +24,7 @@ sections:
         title: The Android SDK
         command: adb
         required: false
-        description: "`./ci.sh :mobile` builds the Android release (`flutter build apk --release`)."
+        description: "`buildkit :pipeline ci -- :mobile` builds the Android release (`flutter build apk --release`)."
         obtain: Android Studio, or the command-line tools; `flutter doctor --android-licenses` afterwards.
         check: flutter doctor -v 2>/dev/null | grep -q 'Android toolchain - develop for Android devices (Android SDK'
   - id: release_signing
@@ -69,6 +69,14 @@ sections:
       Node.js; the passkey plugin is a CMake project; `:relay` builds the relay's container image.
     secrets: []
     tools:
+      - id: buildkit
+        title: buildkit 1.119.0 or later
+        command: buildkit
+        description: >-
+          Starts the CI: `buildkit :pipeline ci -- <stages>` runs the pipeline `ci` of tom_secrets_build's
+          buildkit.yaml (`:all` without stages).
+        obtain: In the workspace it is in tom_binaries; elsewhere `dart pub global activate tom_build_kit`.
+        check: buildkit --version
       - id: python3
         title: Python 3.9 or later with jsonschema
         command: python3

@@ -1,5 +1,5 @@
 /// Assembles a release from the parts the release stage built: the JSON file
-/// [args] names holds `SecretsReleaseInputs`. Run by `ci.sh :release`.
+/// [args] names holds `SecretsReleaseInputs`. Run by `buildkit :pipeline ci -- :release`.
 library;
 
 import 'dart:convert';

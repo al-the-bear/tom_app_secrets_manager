@@ -1,5 +1,5 @@
 # Makes the self-signed code-signing certificate the Windows release's MSIX
-# package is signed with, and the signing properties file ci.ps1 :release
+# package is signed with, and the signing properties file buildkit :pipeline ci -- :release
 # reads (TSM_WINDOWS_SIGNING). Run once, by a person, on the machine that
 # builds releases. Nothing here needs an administrator.
 #

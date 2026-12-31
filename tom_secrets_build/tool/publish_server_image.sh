@@ -12,12 +12,12 @@
 #   2. signs the pushed index by its digest with cosign (the key in
 #      COSIGN_KEY, default ~/.tom/cosign/cosign.key; its password in
 #      COSIGN_PASSWORD), recorded in the public transparency log;
-#   3. attests the SBOM ci.sh :relay wrote (release/server-<version>/
+#   3. attests the SBOM buildkit :pipeline ci -- :relay wrote (release/server-<version>/
 #      tom-secrets-server-<version>.spdx.json) to the same digest.
 #
 # The registry token (a classic token with write:packages) is read from
 # GHCR_TOKEN, never an argument. cosign runs from its image (COSIGN_IMAGE).
-# Run from tom_secrets_build after ./ci.sh :relay :compose :helm are green:
+# Run from tom_secrets_build after buildkit :pipeline ci -- :relay :compose :helm are green:
 #
 #   GHCR_TOKEN=... COSIGN_PASSWORD=... tool/publish_server_image.sh
 #
@@ -37,7 +37,7 @@ cosign_image="${COSIGN_IMAGE:-ghcr.io/sigstore/cosign/cosign:v2.4.1}"
 : "${GHCR_TOKEN:?GHCR_TOKEN holds the registry token (write:packages)}"
 : "${COSIGN_PASSWORD:?COSIGN_PASSWORD holds the password of the signing key}"
 [ -f "$key" ] || { echo "no signing key at $key (cosign generate-key-pair)"; exit 1; }
-[ -f "$sbom" ] || { echo "no SBOM at $sbom: run ./ci.sh :relay first"; exit 1; }
+[ -f "$sbom" ] || { echo "no SBOM at $sbom: run buildkit :pipeline ci -- :relay first"; exit 1; }
 
 echo "== log in to ghcr.io"
 printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u al-the-bear --password-stdin

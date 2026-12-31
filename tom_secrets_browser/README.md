@@ -83,7 +83,7 @@ service's error kind (`not_running` when no service answers).
 ## Installing
 
 The host ships in the app's distribution, in its `tsm/bin` folder beside the
-service (`tom_secrets_build`'s `ci.sh :release` builds it with `dart compile
+service (`tom_secrets_build`'s `buildkit :pipeline ci -- :release` builds it with `dart compile
 exe`). The browsers find it by their native-messaging manifest
 `net.tom.secrets.json`, which the desktop app writes per user under
 Settings › Integrations › Browsers (`tom_secrets_client`'s

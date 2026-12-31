@@ -99,13 +99,13 @@ imports no vault format.
 (amd64 and arm64, signed, with an SBOM; [The image](deployment.md#the-image)).
 
 **To build the container image:** from the `tom_app_secrets_manager`
-repository's `tom_secrets_build`, run `./ci.sh :relay` (needs a running
-Docker). It builds the package's `Dockerfile`, tags the image
+repository's `tom_secrets_build`, run `buildkit :pipeline ci -- :relay` (needs a
+running Docker). It builds the package's `Dockerfile`, tags the image
 `tom_secrets_relay:<version>` and
-`ghcr.io/al-the-bear/tom-secrets-server:<version>` and writes its SBOM.
-Or, from the repository's root (the image
-needs the package and its path dependency `tom_secrets_relay_api`;
-`Dockerfile.dockerignore` keeps the rest out of the context):
+`ghcr.io/al-the-bear/tom-secrets-server:<version>` and writes its SBOM. Or, from
+the repository's root (the image needs the package and its path dependency
+`tom_secrets_relay_api`; `Dockerfile.dockerignore` keeps the rest out of the
+context):
 
 ```sh
 docker build -f tom_secrets_relay/Dockerfile -t tom_secrets_relay .
@@ -541,7 +541,7 @@ at the level `logLevel` sets (`production`: info, warnings and errors).
 
 **To upgrade:**
 
-1. Build the new image (`ci.sh :relay`, or `docker build`).
+1. Build the new image (`buildkit :pipeline ci -- :relay`, or `docker build`).
 2. Replace the container: stop and remove the old one, start the new one
    with the same `relay.yaml` and storage volume.
 3. Check `/health` and the start line in the log.

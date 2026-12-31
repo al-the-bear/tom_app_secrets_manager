@@ -2,7 +2,9 @@
 # Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# Builds the Linux release and its Debian packages (ci.sh :release :deb) in
+# Builds the Linux release and its Debian packages (`:release :deb` of the CI,
+# run in the container as `dart run bin/tom_secrets_build.dart`, the program
+# the pipeline `ci` runs: the container has no buildkit) in
 # a throwaway Ubuntu 24.04 container for one architecture (--arch amd64 or
 # arm64; default this host's; the other one runs emulated, e.g. amd64 on
 # Apple silicon through Docker Desktop, slower; there the release's smoke
@@ -95,7 +97,7 @@ docker exec "$container" sh -c 'for r in /src/*; do git -C "$r" init -q; done'
 status=0
 docker exec -e TSM_DEB_REVISION="$revision" -e TSM_RESOURCES_CHECKED=1 \
   -w /src/tom_app_secrets_manager/tom_secrets_build \
-  "$container" ./ci.sh :release :deb || status=$?
+  "$container" dart run bin/tom_secrets_build.dart :release :deb || status=$?
 docker exec "$container" sh -c "tar -C /src/tom_app_secrets_manager/tom_secrets_build/release/$version/deb -cf - ." \
   | tar -C "$out" -xf - || true
 docker exec "$container" sh -c "tar -C /src/tom_app_secrets_manager/tom_secrets_build -cf - testlog" \

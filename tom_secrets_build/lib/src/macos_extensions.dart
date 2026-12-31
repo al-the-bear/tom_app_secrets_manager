@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// The app's extensions in the team-signed macOS distribution
-/// (`ci.sh :macos-dist`; DP-176): the AutoFill provider
+/// (`buildkit :pipeline ci -- :macos-dist`; DP-176): the AutoFill provider
 /// `TomSecretsAutofill.appex` (part-os-integration, DP-50) and the Safari Web
 /// Extension `TomSecretsSafari.appex` (part-browser, Safari).
 ///

@@ -5,7 +5,7 @@
 /// assignments (`manager=<folder>`, `clients=<folder>`, quoted): where
 /// `repositories.yaml` says, else the workspace layout, else side-by-side
 /// clones (`SecretsCiWorkspace.find`). For the scripts a person runs
-/// outside `ci.sh` (tool/publish_node_image.sh).
+/// outside the CI pipeline (tool/publish_node_image.sh).
 ///
 /// ```text
 /// dart run bin/repository_roots.dart

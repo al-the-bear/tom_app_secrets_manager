@@ -1,4 +1,4 @@
-/// The macOS distribution's pure parts (`ci.sh :macos-dist`): the order the
+/// The macOS distribution's pure parts (`buildkit :pipeline ci -- :macos-dist`): the order the
 /// app's code is signed in, the identities found in `security
 /// find-identity`, the notary answer, the self-check's verdict and the
 /// Homebrew casks. The signing, notarisation and Gatekeeper checks

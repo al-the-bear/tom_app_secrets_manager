@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// **[D]** The `object` storage kind (protocol.md 6.24): the settings read
-/// and refused; against MinIO (`tom_secrets_build/ci.sh :object` starts one
+/// and refused; against MinIO (`buildkit -p tom_secrets_build :pipeline ci -- :object` starts one
 /// in a container and names it in `TSM_MINIO_ENDPOINT`,
 /// `TSM_MINIO_ACCESS_KEY`, `TSM_MINIO_SECRET_KEY`, with the bucket
 /// `tsm-ci` versioned and `tsm-ci-plain` not): a missing bucket and wrong
 /// credentials stop the start with what to do, a bucket without versioning
 /// is warned about, two clients' realms are kept apart by their prefixes,
 /// and two server instances on one bucket cannot both win a write. With
-/// `credentials: gcp`, against a GCS emulator (`ci.sh :gcs` starts
+/// `credentials: gcp`, against a GCS emulator (`buildkit :pipeline ci -- :gcs` starts
 /// fake-gcs-server and names it in `TSM_GCS_EMULATOR`) and a fake metadata
 /// server in the test: the server's token comes from the metadata server,
 /// no key is kept, a vault is stored and fetched, and of two instances
@@ -594,7 +594,7 @@ void main() {
   group(
     'against MinIO',
     skip: _endpoint == null
-        ? 'TSM_MINIO_ENDPOINT is not set (tom_secrets_build/ci.sh :object)'
+        ? 'TSM_MINIO_ENDPOINT is not set (buildkit -p tom_secrets_build :pipeline ci -- :object)'
         : null,
     () {
       test('a missing bucket stops the start and says so', () async {
@@ -817,7 +817,7 @@ void main() {
         'tenancy, the sessions and the uploads; only one wins a write',
         skip: testsOnPostgres
             ? null
-            : 'TSM_POSTGRES_HOST is not set (tom_secrets_build/ci.sh :object)',
+            : 'TSM_POSTGRES_HOST is not set (buildkit -p tom_secrets_build :pipeline ci -- :object)',
         () async {
           final dir = await _storageWithKeys(_accessKey, _secretKey);
           // Two processes on the same keys, database and bucket, both
@@ -1035,7 +1035,7 @@ void main() {
         'admin subscribed at the other',
         skip: testsOnPostgres
             ? null
-            : 'TSM_POSTGRES_HOST is not set (tom_secrets_build/ci.sh :object)',
+            : 'TSM_POSTGRES_HOST is not set (buildkit -p tom_secrets_build :pipeline ci -- :object)',
         () async {
           final dir = await _storageWithKeys(_accessKey, _secretKey);
           final one = await _Instance.process(dir, _versioned);
@@ -1251,7 +1251,7 @@ void main() {
         'cosignature at both instances at once applies it once',
         skip: testsOnPostgres
             ? null
-            : 'TSM_POSTGRES_HOST is not set (tom_secrets_build/ci.sh :object)',
+            : 'TSM_POSTGRES_HOST is not set (buildkit -p tom_secrets_build :pipeline ci -- :object)',
         () async {
           final dir = await _storageWithKeys(_accessKey, _secretKey);
           final keys = await Directory.systemTemp.createTemp('tsm_obj_owners');
@@ -1388,7 +1388,7 @@ void main() {
   group(
     'against a GCS emulator, with the workload identity',
     skip: _gcsEmulator == null
-        ? 'TSM_GCS_EMULATOR is not set (tom_secrets_build/ci.sh :gcs)'
+        ? 'TSM_GCS_EMULATOR is not set (buildkit -p tom_secrets_build :pipeline ci -- :gcs)'
         : null,
     () {
       late _FakeMetadata metadata;

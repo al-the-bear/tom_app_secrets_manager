@@ -57,14 +57,17 @@ reasons:
    `cargo` and `clippy`, a JDK 16 or later, CMake 3.16 or later with a C
    compiler; Docker for `:relay` and `:system`; the Android SDK for
    `:mobile`.
+   And buildkit 1.119.0 or later (tom_build_kit), which runs the CI as the
+   pipeline `ci` of this folder's `buildkit.yaml`: in the workspace it is
+   in `tom_binaries`, elsewhere `dart pub global activate tom_build_kit`.
 3. Run it from `tom_app_secrets_manager/tom_secrets_build`:
 
    ```sh
    cd ~/src/tom_app_secrets_manager/tom_secrets_build
-   ./ci.sh --help
+   buildkit :pipeline ci -- --help
    ```
 
-   On Windows: `.\ci.ps1` in PowerShell, or `ci.cmd` in cmd.exe.
+   The same command in PowerShell and in cmd.exe on Windows.
 
 Elsewhere than side by side, name the two other repositories in
 `tom_secrets_build/repositories.yaml`:
@@ -125,9 +128,9 @@ flowchart LR
 | `:relay` | the relay server's container image | to deploy the relay |
 | `:system` | the Linux system install, checked as root in a container | after a change to the system install or the service's start |
 
-Several stages can be named at once (`./ci.sh :standalone :docs`); they run
-in the order given. `./ci.sh :all` takes a while; while working, run the
-stages the change touches.
+Several stages can be named at once (`buildkit :pipeline ci -- :standalone
+:docs`); they run in the order given. `buildkit :pipeline ci` takes a while;
+while working, run the stages the change touches.
 
 ## Texts, theme and authorization
 
@@ -156,11 +159,13 @@ the UI authorization (the workspace guidelines `i18n.md` and
 
 ## Reading what it says
 
-Each run prints a header, one line per step as it ends, and as its last
-line the summary:
+Each run prints a header, one line per step as it ends, and as the
+program's last line the summary; buildkit adds its pipeline line before and
+the pipeline's timing after:
 
 ```text
-$ ./ci.sh :standalone :licences
+$ buildkit :pipeline ci -- :standalone :licences
+pipeline ci (project: /home/demo/src/tom_app_secrets_manager/tom_secrets_build/buildkit.yaml)
 tom_secrets_build :standalone :licences
   logs    tom_secrets_build/testlog/20261124-193605
   lock    /home/demo/src/ztmp/flutter.lock
@@ -176,6 +181,10 @@ tom_secrets_build :standalone :licences
 [licences] tom_secrets_clients/conformance/runners/rust cargo fetch … green  (0s)
 [licences] licence boundary … green +32 (3s)
 CI GREEN: standalone licences — 8 steps, 0 red, in 47s — logs tom_secrets_build/testlog/20261124-193605
+
+=== Pipeline ci: timing ===
+  shell dart run bin/tom_secrets_build.dart %{args}  58.2s
+  Total 58.2s
 ```
 
 - **Each step line:** the stage, the step (a package or a check), green or
@@ -202,7 +211,7 @@ run waits.
 ## Making a release
 
 A release is made on each platform, from the same commit, with
-`./ci.sh :release`. It builds:
+`buildkit :pipeline ci -- :release`. It builds:
 
 1. the service, `tsm`, and the browser host;
 2. the browser extension's store packages (Chromium and Firefox ZIPs);
@@ -225,16 +234,17 @@ git); the version is `tom_secrets_app`'s.
 
 **To make the release of every platform:**
 
-1. Run `./ci.sh :all` and see it green.
-2. On a Mac (Apple silicon): `./ci.sh :release`, then
-   `./ci.sh :macos-dist` (the notarised DMG and `.pkg`, below).
-3. On a Linux x64 desktop: `./ci.sh :release` (the tray needs
+1. Run `buildkit :pipeline ci` and see it green.
+2. On a Mac (Apple silicon): `buildkit :pipeline ci -- :release`, then
+   `buildkit :pipeline ci -- :macos-dist` (the notarised DMG and `.pkg`, below).
+3. On a Linux x64 desktop: `buildkit :pipeline ci -- :release` (the tray needs
    `libayatana-appindicator3-dev`).
-4. On Windows x64: `.\ci.ps1 :release` (Visual Studio with ATL and the
-   Windows SDK 10.0.26100; CMake on `PATH`). It also builds the passkey
+4. On Windows x64: `buildkit :pipeline ci -- :release` (Visual Studio with ATL
+   and the Windows SDK 10.0.26100; CMake on `PATH`). It also builds the passkey
    plugin and the MSIX package (below).
-5. For the phone: `./ci.sh :mobile` anywhere with the Android SDK; for
-   iPhone and iPad `./ci.sh :ios-store` on the Mac (TestFlight, below).
+5. For the phone: `buildkit :pipeline ci -- :mobile` anywhere with the Android
+    SDK; for iPhone and iPad `buildkit :pipeline ci -- :ios-store` on the Mac
+    (TestFlight, below).
 6. Start the app from each archive once on a clean account and walk the
    First run.
 
@@ -251,7 +261,7 @@ keyPassword=…
 ```
 
 ```sh
-TSM_ANDROID_SIGNING=/home/demo/keys/tsm-android.properties ./ci.sh :mobile
+TSM_ANDROID_SIGNING=/home/demo/keys/tsm-android.properties buildkit :pipeline ci -- :mobile
 ```
 
 Without a complete file the stage is red; it never signs with the debug
@@ -277,19 +287,18 @@ certificate.
 
    ```powershell
    $env:TSM_WINDOWS_SIGNING = 'C:\keys\tsm\signing.properties'
-   .\ci.ps1 :release
+   buildkit :pipeline ci -- :release
    ```
 
-   Run it in a desktop session on the machine (Remote Desktop counts):
-   over a key-authenticated SSH login Windows has no DPAPI credentials and
-   `signtool` cannot use the key (`.\ci.ps1 :signing` warns about it).
-   Without a complete file the step `msix signing` is red; the package is
-   never left unsigned. The signature is timestamped
-   (`http://timestamp.digicert.com`, or the properties' `timestampServer`;
-   `timestampServer=none` for none), so it stays valid after the
-   certificate expires. The release holds the public certificate beside
-   the package, as `tom_secrets_manager-<version>-signing.cer`, listed in
-   `SHA256SUMS`.
+   Run it in a desktop session on the machine (Remote Desktop counts): over a
+   key-authenticated SSH login Windows has no DPAPI credentials and `signtool`
+   cannot use the key (`buildkit :pipeline ci -- :signing` warns about it).
+   Without a complete file the step `msix signing` is red; the package is never
+   left unsigned. The signature is timestamped (`http://timestamp.digicert.com`,
+   or the properties' `timestampServer`; `timestampServer=none` for none), so it
+   stays valid after the certificate expires. The release holds the public
+   certificate beside the package, as
+   `tom_secrets_manager-<version>-signing.cer`, listed in `SHA256SUMS`.
 3. Each machine that installs the package trusts the certificate once, as
    an administrator, with the release's `.cer`:
 
@@ -328,9 +337,9 @@ extension need the team's provisioning profiles too: the team is named in
 and `:analyze` compiles both targets unsigned; the signed release does not
 carry them yet.
 
-**Checking a machine** before a release: `./ci.sh :signing` (or
-`.\ci.ps1 :signing`) lists the identities it holds and whether each is
-valid, without signing anything:
+**Checking a machine** before a release: `buildkit :pipeline ci -- :signing`
+lists the identities it holds and whether each is valid, without signing
+anything:
 
 ```text
 ok   Developer ID Application: valid until 2028-01-07 (… (76GL2352WM))
@@ -346,7 +355,7 @@ ok   notarisation: the notarisation profile tsm-notary answers
 export TSM_ASC_KEY_ID=<key id>
 export TSM_ASC_ISSUER_ID=<issuer id>
 export TSM_ASC_KEY_PATH=$HOME/.tom/apple/AuthKey_<key id>.p8
-./ci.sh :ios-store
+buildkit :pipeline ci -- :ios-store
 ```
 
 Raise the build number in `tom_secrets_mobile/pubspec.yaml` (`0.1.0+2`, …)

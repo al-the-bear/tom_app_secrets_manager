@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # `tsm sync` into AWS Secrets Manager and Parameter Store against LocalStack
-# (ci.sh :localstack, L-D): a throwaway LocalStack container on a loopback
+# (buildkit :pipeline ci -- :localstack, L-D): a throwaway LocalStack container on a loopback
 # port, then tsm's test/cloud_sync_localstack_test.dart with
 # TSM_LOCALSTACK_ENDPOINT naming it (the service in the test's process plans,
 # tsm writes through tom_core's AWS providers). The container is removed at

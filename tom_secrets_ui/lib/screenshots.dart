@@ -9,7 +9,7 @@
 /// - **When they run:** a screenshot test is tagged `screenshots` and runs
 ///   only with `--update-goldens`
 ///   (`flutter test --tags screenshots --update-goldens`), which writes the
-///   PNG files. A normal run (`testkit :test`, `ci.sh :test`) skips it, so
+///   PNG files. A normal run (`testkit :test`, `buildkit :pipeline ci -- :test`) skips it, so
 ///   a font that renders differently on another machine breaks nothing.
 /// - **The real fonts:** a widget test draws text in its square test font;
 ///   [tomSecretsLoadScreenshotFonts] loads the fonts the screens use

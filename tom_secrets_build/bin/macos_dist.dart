@@ -1,4 +1,4 @@
-/// One phase of the macOS distribution (`ci.sh :macos-dist`): the JSON file
+/// One phase of the macOS distribution (`buildkit :pipeline ci -- :macos-dist`): the JSON file
 /// the first argument names holds `SecretsMacDistInputs`, the second names
 /// the phase (`SecretsMacDistPhase`), a third is the phase's argument.
 library;

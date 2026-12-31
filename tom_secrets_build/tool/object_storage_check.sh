@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # The tsm server's `object` storage kind against MinIO and its store on
-# PostgreSQL (ci.sh :object starts both): a throwaway MinIO container on a
+# PostgreSQL (buildkit :pipeline ci -- :object starts both): a throwaway MinIO container on a
 # loopback port with access keys made for this run, the bucket tsm-ci
 # (versioning on) and tsm-ci-plain (versioning off), made with the image's
 # own mc; a throwaway PostgreSQL container with a password made for this

@@ -3,7 +3,7 @@
 
 // The store's database in the tests: SQLite (a file in the store's
 // directory) by default; PostgreSQL when TSM_POSTGRES_HOST names one
-// (tom_secrets_build/ci.sh :object starts it in a throwaway container with
+// (buildkit -p tom_secrets_build :pipeline ci -- :object starts it in a throwaway container with
 // TSM_POSTGRES_PORT, TSM_POSTGRES_USER and TSM_POSTGRES_PASSWORD), each
 // harness then in a database of its own. Never a real server; demo data
 // only.

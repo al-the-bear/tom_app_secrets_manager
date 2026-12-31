@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-// The documentation check (`ci.sh :docs`): for every Markdown file under the
+// The documentation check (`buildkit :pipeline ci -- :docs`): for every Markdown file under the
 // folders and files named on the command line,
 //
 // - every diagram's Mermaid source (in its `<!-- diagram ... -->` comment)

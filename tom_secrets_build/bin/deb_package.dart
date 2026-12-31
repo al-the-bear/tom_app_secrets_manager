@@ -1,4 +1,4 @@
-/// Builds the Debian packages of a Linux release (`ci.sh :deb`): the JSON
+/// Builds the Debian packages of a Linux release (`buildkit :pipeline ci -- :deb`): the JSON
 /// file [args] names holds `SecretsDebInputs`.
 library;
 

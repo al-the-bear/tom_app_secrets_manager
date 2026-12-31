@@ -1,4 +1,4 @@
-/// The iOS store build's key check and its altool calls (`ci.sh
+/// The iOS store build's key check and its altool calls (`buildkit :pipeline ci --
 /// :ios-store`); the build and the upload themselves run in the stage.
 library;
 

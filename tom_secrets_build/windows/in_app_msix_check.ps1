@@ -5,7 +5,7 @@
 # the app, run inside its package, starts the service it brings as its
 # child process, speaks to it over standard input and output, finds the
 # in-app lock and no endpoint, and ends it. Run by hand after
-# `ci.ps1 :release`, from this folder:
+# `buildkit :pipeline ci -- :release`, from this folder:
 #
 #   .\in_app_msix_check.ps1 [-Layout <the release's msix layout>]
 #                           [-Signing <signing.properties>]
@@ -28,7 +28,7 @@ if (-not $Layout) {
     Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
 }
 if (-not $Layout -or -not (Test-Path "$Layout\AppxManifest.xml")) {
-  Write-Output 'No release layout: run ci.ps1 :release first, or pass -Layout.'
+  Write-Output 'No release layout: run buildkit :pipeline ci -- :release first, or pass -Layout.'
   exit 2
 }
 if (-not $Signing -or -not (Test-Path $Signing)) {

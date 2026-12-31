@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// **[D]** The smoke test of a deployed tsm server (the Compose kit, the
-/// Helm chart in kind): run by `tom_secrets_build/ci.sh :compose` and
+/// Helm chart in kind): run by `buildkit -p tom_secrets_build :pipeline ci -- :compose` and
 /// `:helm` against the server they started, skipped otherwise.
 ///
 /// - `TSM_SMOKE_URL`: where the server answers (plain HTTP on loopback);
@@ -146,7 +146,7 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 3)),
     skip: _url == null
-        ? 'TSM_SMOKE_URL is not set (tom_secrets_build/ci.sh :compose, :helm)'
+        ? 'TSM_SMOKE_URL is not set (buildkit -p tom_secrets_build :pipeline ci -- :compose, :helm)'
         : null,
   );
 }

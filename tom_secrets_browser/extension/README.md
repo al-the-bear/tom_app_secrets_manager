@@ -185,7 +185,7 @@ app's Safari Web Extension carries it
 reaches the host through the app's handler (`src/safari.ts`,
 `browser.runtime.sendNativeMessage`, one session per operation); passkeys
 in Safari go through the app's AutoFill provider, so the Safari build has
-no page-world WebAuthn script. `tom_secrets_build`'s `ci.sh :release`
+no page-world WebAuthn script. `tom_secrets_build`'s `buildkit :pipeline ci -- :release`
 copies them beside the release archives, listed in `SHA256SUMS`.
 
 The extension has no runtime dependency: the small `browser ?? chrome` shim
@@ -260,7 +260,7 @@ The tests (node:test, with jsdom for the page) cover:
   manifests, the product's name untranslated, a page in German (the tests
   read the texts through `test/messages_shim.ts`, the English messages).
 
-`tom_secrets_build`'s `ci.sh` runs `npm ci`, `npm run build` (`:analyze`)
+`tom_secrets_build`'s CI pipeline runs `npm ci`, `npm run build` (`:analyze`)
 and `npm test` (`:test`), and checks the dependency closure from
 `package-lock.json` (`:licences`).
 

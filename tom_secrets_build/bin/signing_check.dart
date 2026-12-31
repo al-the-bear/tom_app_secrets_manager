@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-/// The signing check of `ci.sh :signing` / `ci.ps1 :signing`: `macos` or
+/// The signing check of `buildkit :pipeline ci -- :signing`: `macos` or
 /// `windows`, one line per finding; red (exit 1) when an identity this
 /// platform's release signs with is missing or not valid. Signs nothing.
 library;

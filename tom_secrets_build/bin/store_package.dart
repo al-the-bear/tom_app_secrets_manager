@@ -1,4 +1,4 @@
-/// The Microsoft Store package (`ci.ps1 :store`): the assembled app folder
+/// The Microsoft Store package (`buildkit :pipeline ci -- :store`): the assembled app folder
 /// (the first argument) packed with the manifest and assets of the
 /// packaging folder (the second) under the Store's identity, unsigned, in
 /// the layout folder (the third) for the version and platform given, and

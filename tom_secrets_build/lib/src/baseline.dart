@@ -12,8 +12,8 @@
 /// - [secretsWriteBaselineManifest] writes the manifest: the app version,
 ///   the commit, the date and every set with its size, theme and count.
 ///
-/// Run by hand through `tool/compare_baseline.dart`; `ci.sh` has no step
-/// for it.
+/// Run by hand through `tool/compare_baseline.dart`; the CI pipeline has
+/// no stage for it.
 library;
 
 import 'dart:convert';

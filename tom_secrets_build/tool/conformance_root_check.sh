@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# The conformance suite as root in a throwaway Linux container (ci.sh
+# The conformance suite as root in a throwaway Linux container (buildkit :pipeline ci --
 # :conformance-root starts it): every runner over every table, the cases
 # that need a second user included (protocol.md 3.3: a runtime directory or
 # client.sock of another user, a service answering as another user), and the

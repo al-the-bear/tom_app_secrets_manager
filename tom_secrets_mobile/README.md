@@ -235,7 +235,7 @@ flutter build ios --release             # iOS, signed with the personal team
 ```
 
 The app installs locally, without an app store (DP-204): the Android APK
-from `tom_binaries` (built and signed by `tom_secrets_build`'s `ci.sh
+from `tom_binaries` (built and signed by `tom_secrets_build`'s `buildkit :pipeline ci --
 :mobile`), the iOS build from Xcode under the free personal team (re-signed
 every 7 days; from two days before the profile expires, the app shows the
 date it stops starting). The iOS simulator does not enforce the biometric

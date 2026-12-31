@@ -203,8 +203,8 @@ folder's `tsm/bin`). Link it onto your `PATH` to use it from a shell.
   distribution.
 
 The build tool's maintainer's guide (`tom_secrets_build/doc/user_guide.md`,
-Signing) says how a maintainer signs a release, and `ci.sh :signing` checks
-a build machine's identities.
+Signing) says how a maintainer signs a release, and
+`buildkit :pipeline ci -- :signing` checks a build machine's identities.
 
 ## Which service the app uses
 

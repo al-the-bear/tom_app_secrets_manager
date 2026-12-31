@@ -17,7 +17,7 @@
 #
 # The registry token (a classic token with write:packages) is read from
 # GHCR_TOKEN, never an argument. cosign runs from its image (COSIGN_IMAGE).
-# Run from tom_secrets_build after ./ci.sh :node-image :node-kind are green:
+# Run from tom_secrets_build after buildkit :pipeline ci -- :node-image :node-kind are green:
 #
 #   GHCR_TOKEN=... COSIGN_PASSWORD=... tool/publish_node_image.sh
 #

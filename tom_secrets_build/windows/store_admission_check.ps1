@@ -4,7 +4,7 @@
 # Checks, before the Microsoft Store certifies it, that the service admits
 # the app under the Store's package family name
 # (PeterKyaw.TomSecretsManager_9gpmp480srycc). Run by hand after
-# `ci.ps1 :release` and `ci.ps1 :store`, from this folder, in an elevated
+# `buildkit :pipeline ci -- :release` and `buildkit :pipeline ci -- :store`, from this folder, in an elevated
 # Windows PowerShell (it trusts a certificate for the machine):
 #
 #   .\store_admission_check.ps1 [-Store <the store .msix>] [-Work <scratch>]
@@ -56,7 +56,7 @@ if (-not $Store) {
     Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
 }
 if (-not $Store -or -not (Test-Path $Store)) {
-  'No store package: run ci.ps1 :release and ci.ps1 :store first, or pass -Store.'
+  'No store package: run buildkit :pipeline ci -- :release and buildkit :pipeline ci -- :store first, or pass -Store.'
   exit 2
 }
 $admin = ([Security.Principal.WindowsPrincipal] `

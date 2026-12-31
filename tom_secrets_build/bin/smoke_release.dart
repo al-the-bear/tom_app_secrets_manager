@@ -1,6 +1,6 @@
 /// Runs the assembled release's `tsm` against a demo installation: starts
 /// the service beside it, unlocks it with the demo password, reads its
-/// status, stops it. Run by `ci.sh :release`.
+/// status, stops it. Run by `buildkit :pipeline ci -- :release`.
 ///
 /// ```text
 /// dart run bin/smoke_release.dart <tools bin folder> <demo installation> <password>

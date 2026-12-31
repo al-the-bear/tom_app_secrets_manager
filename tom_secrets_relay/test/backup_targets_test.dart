@@ -7,7 +7,7 @@
 /// with that key alone; round trips, plain and sealed, through every
 /// target — a folder (`path:`), a bare git repository on disk and a git
 /// remote over smart HTTP (`git:`, a server in memory), and MinIO
-/// (`object:`, when `tom_secrets_build/ci.sh :object` names one in
+/// (`object:`, when `buildkit -p tom_secrets_build :pipeline ci -- :object` names one in
 /// `TSM_MINIO_ENDPOINT`) — each restored into a new server that holds the
 /// old keys; and the command line's `backup keygen`, `backup --to
 /// --seal-to` and `restore --identity`. Demo data only.
@@ -36,7 +36,7 @@ const _relay = TomSecretsRelayConfig(
 final Map<String, String> _env = Platform.environment;
 final String? _minio = _env['TSM_MINIO_ENDPOINT'];
 
-/// The object storage backups go to (MinIO in `ci.sh :object`).
+/// The object storage backups go to (MinIO in `buildkit :pipeline ci -- :object`).
 final TomSecretsObjectStorageConfig? _backupObject = _minio == null
     ? null
     : TomSecretsObjectStorageConfig(endpoint: Uri.parse(_minio!), bucket: '');
@@ -342,7 +342,7 @@ void main() {
         );
       },
       skip: _minio == null
-          ? 'TSM_MINIO_ENDPOINT is not set (tom_secrets_build/ci.sh :object)'
+          ? 'TSM_MINIO_ENDPOINT is not set (buildkit -p tom_secrets_build :pipeline ci -- :object)'
           : null,
     );
 

@@ -1,4 +1,4 @@
-/// The iOS/iPadOS store build (`ci.sh :ios-store`): `flutter build ipa` of
+/// The iOS/iPadOS store build (`buildkit :pipeline ci -- :ios-store`): `flutter build ipa` of
 /// `tom_secrets_mobile` with its App Store export options (team 76GL2352WM,
 /// the profile "TSM iOS AppStore"), validated and uploaded to App Store
 /// Connect with `xcrun altool` under an App Store Connect API key, which
