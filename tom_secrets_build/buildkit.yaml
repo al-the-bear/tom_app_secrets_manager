@@ -2,3 +2,18 @@
 # buildkit configuration of tom_secrets_build
 
 project_id: SECBUILD
+
+# The manually driven CI (started by a person, nothing schedules it):
+#   buildkit :pipeline ci                     every stage of :all, in order
+#   buildkit :pipeline ci -- :test :licences  the stages named
+#   buildkit :pipeline ci -- --help           the stages and options
+# (`buildkit ci -- ...` in this folder, `buildkit -p SECBUILD :pipeline ci
+# -- ...` from anywhere.) bin/tom_secrets_build.dart runs under the Flutter
+# SDK's Dart; `dart run` runs `pub get` when the pubspec changed.
+pipelines:
+  ci:
+    description: The Tom Secrets Manager's CI (lib/src/ci_stages.dart).
+    defaultArgs: [':all']
+    core:
+      - commands:
+          - shell dart run bin/tom_secrets_build.dart %{args}

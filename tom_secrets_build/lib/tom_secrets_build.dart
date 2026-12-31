@@ -14,6 +14,7 @@ export 'src/android_store.dart';
 export 'src/ci_stages.dart';
 export 'src/ci_tool.dart';
 export 'src/chart_versions.dart';
+export 'src/ci_sdk.dart';
 export 'src/ci_workspace.dart';
 export 'src/deb.dart';
 export 'src/ios_store.dart';
