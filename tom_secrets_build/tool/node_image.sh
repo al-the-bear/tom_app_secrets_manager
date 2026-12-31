@@ -29,6 +29,7 @@ version="${4:?the version}"
 mode="${5:-}"
 build="$(cd "$(dirname "$0")/.." && pwd)"
 repository="ghcr.io/al-the-bear/tom-secrets-node"
+. "$build/tool/image_cleanup.sh"
 
 echo "== the context $context"
 rm -rf "$context" && mkdir -p "$context" || exit 1
@@ -96,4 +97,7 @@ for arch in "$host" $([ "$host" = arm64 ] && echo amd64 || echo arm64); do
   echo "checked: $tag ($(docker image inspect -f '{{.Size}}' "$tag") bytes)"
 done
 docker tag "tom-secrets-node:$version-$host" "$repository:$version" || exit 1
+# The earlier versions' images this one replaces, by name.
+tsm_drop_other_tags tom-secrets-node "$version-amd64" "$version-arm64"
+tsm_drop_other_tags "$repository" "$version"
 echo "PASS: $repository:$version (amd64 and arm64)"

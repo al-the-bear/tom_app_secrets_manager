@@ -1323,6 +1323,10 @@ extension on SecretsCiStages {
         environment: {...check.environment, 'TMPDIR': scratch},
       ),
     ]);
+    // The image passed its check: the earlier versions' images go.
+    await run.step(stage, 'image-cleanup', 'relay.image_cleanup.log', [
+      secretsReplacedRelayImages(version, workspace.buildPackageDir),
+    ]);
     // The SBOM of what the executable is compiled from: the locked Dart
     // closure (an AOT binary on scratch carries no package metadata a
     // scanner could read).
@@ -2508,6 +2512,19 @@ const String secretsServerImageRepository =
 /// The published name of the tsm server's image of [version].
 String secretsServerImage(String version) =>
     '$secretsServerImageRepository:$version';
+
+/// The command that removes, by name, the relay server's images of other
+/// versions once [version]'s is built (tool/image_cleanup.sh, never a
+/// prune): the earlier versions it replaces, under both names.
+CiCommand secretsReplacedRelayImages(String version, String buildPackageDir) =>
+    CiCommand('bash', [
+      '-c',
+      '. tool/image_cleanup.sh && '
+          'tsm_drop_other_tags tom_secrets_relay "\$1" && '
+          'tsm_drop_other_tags $secretsServerImageRepository "\$1"',
+      'image_cleanup',
+      version,
+    ], workingDirectory: buildPackageDir);
 
 /// The repository the node service's image is published to (K-A).
 const String secretsNodeImageRepository =

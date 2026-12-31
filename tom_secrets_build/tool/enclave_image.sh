@@ -34,6 +34,7 @@ context="${2:?the context folder}"
 out="${3:?the output folder}"
 version="${4:?the version}"
 build="$(cd "$(dirname "$0")/.." && pwd)"
+. "$build/tool/image_cleanup.sh"
 signing="${TSM_ENCLAVE_SIGNING:-$HOME/.tom/enclave}"
 nitro="tom-secrets-nitro-cli:1.5.4"
 arch="$(uname -m)"
@@ -99,6 +100,9 @@ eif="tom-secrets-enclave-$version-$arch.eif"
 cp "$work/enclave1.eif" "$out/$eif" || exit 1
 docker tag "tom-secrets-enclave:$version-build1" "tom-secrets-enclave:$version"
 docker rmi -f "tom-secrets-enclave:$version-build2" >/dev/null 2>&1
+# Build 1 lives on as <version>; the earlier versions' images go, by name.
+docker rmi "tom-secrets-enclave:$version-build1" >/dev/null 2>&1
+tsm_drop_other_tags tom-secrets-enclave "$version"
 python3 - "$work/measurements1.json" "$out" "$eif" "$version" "$arch" <<'PY' || exit 1
 import hashlib, json, os, sys
 m = json.load(open(sys.argv[1]))["Measurements"]

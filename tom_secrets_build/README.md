@@ -165,6 +165,14 @@ Log and step names are paths relative to the folder that holds all three.
   cluster, below.
 - `:enclave`: not part of `:all`: the Nitro enclave image, built twice and
   checked to be reproducible, its EIF and measurements, below.
+
+The image stages and scripts (`:relay`, `tool/node_image.sh`,
+`tool/enclave_image.sh`, `tool/deb_in_container.sh`, `tool/apt_publish.sh`)
+remove what a successful build replaces, each by its name
+(`tool/image_cleanup.sh`, never a prune): the earlier versions' images, and
+the builder image a rebuild under the same tag left without a name. An
+image a container still uses stays.
+
 - `:system`: not part of `:all`: the Linux system install and the install
   for one user checked in a container, below.
 - `:credential`: not part of `:all`: the unattended start from a sealed

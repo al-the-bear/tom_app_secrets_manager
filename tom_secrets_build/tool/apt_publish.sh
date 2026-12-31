@@ -54,11 +54,14 @@ EOD
 done >"$clone/conf/distributions"
 printf 'verbose\n' >"$clone/conf/options"
 
+. "$here/image_cleanup.sh"
 image=tom-secrets-apt-publish:latest
+replaced=$(tsm_image_id "$image")
 docker build -q -t "$image" - >/dev/null <<'EOD'
 FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends reprepro gnupg ca-certificates && rm -rf /var/lib/apt/lists/*
 EOD
+tsm_drop_replaced "$replaced" "$image"
 container=$(docker run -d --rm "$image" sleep infinity)
 trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
 # The key folder is copied in (an agent's sockets do not work across a bind

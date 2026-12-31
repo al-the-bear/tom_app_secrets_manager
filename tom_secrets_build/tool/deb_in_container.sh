@@ -23,6 +23,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 build=$(cd "$here/.." && pwd)
+. "$here/image_cleanup.sh"
 app=$(cd "$build/.." && pwd)
 revision=1
 case "$(uname -m)" in x86_64 | amd64) arch=amd64 ;; *) arch=arm64 ;; esac
@@ -64,9 +65,12 @@ fi
 echo "[resources] … green"
 
 image=tom-secrets-deb-build:$arch
+replaced=$(tsm_image_id "$image")
 # The base image pulled for the architecture named (a tag shared between
 # architectures would otherwise hold whichever was pulled last).
 docker build -q --pull --platform "linux/$arch" -t "$image" -f "$build/linux/Dockerfile.deb" "$build/linux" >/dev/null
+# The builder image the rebuild replaced (a new base or toolchain), by id.
+tsm_drop_replaced "$replaced" "$image"
 
 version=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' "$app/tom_secrets_app/pubspec.yaml")
 out="$build/release/$version/deb"
