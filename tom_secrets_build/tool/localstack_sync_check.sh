@@ -17,7 +17,7 @@ image="${LOCALSTACK_IMAGE:-localstack/localstack:3.8}"
 run="tsm-localstack-$$"
 
 cleanup() {
-  docker rm -f "$run" >/dev/null 2>&1
+  docker rm -fv "$run" >/dev/null 2>&1
 }
 trap cleanup EXIT
 

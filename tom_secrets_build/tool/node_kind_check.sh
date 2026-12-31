@@ -56,7 +56,7 @@ cleanup() {
     >/dev/null 2>&1
   kind delete cluster --name "$ucluster" --kubeconfig "$work/kubeconfig-update" \
     >/dev/null 2>&1
-  docker rm -f "$registry" "$registry-fwd" >/dev/null 2>&1
+  docker rm -fv "$registry" "$registry-fwd" >/dev/null 2>&1
   docker network rm "$registry" >/dev/null 2>&1
   docker rmi "$other" >/dev/null 2>&1
   for t in a b c d; do

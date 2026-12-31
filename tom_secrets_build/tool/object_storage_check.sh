@@ -34,7 +34,7 @@ secret="$(openssl rand -hex 20)"
 pg_password="$(openssl rand -hex 20)"
 
 cleanup() {
-  docker rm -f "$run" "$pg" >/dev/null 2>&1
+  docker rm -fv "$run" "$pg" >/dev/null 2>&1
 }
 trap cleanup EXIT
 

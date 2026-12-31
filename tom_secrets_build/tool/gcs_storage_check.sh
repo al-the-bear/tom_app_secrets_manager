@@ -19,7 +19,7 @@ gcs_image="${GCS_IMAGE:-fsouza/fake-gcs-server:latest}"
 run="tsm-gcs-$$"
 
 cleanup() {
-  docker rm -f "$run" >/dev/null 2>&1
+  docker rm -fv "$run" >/dev/null 2>&1
 }
 trap cleanup EXIT
 
