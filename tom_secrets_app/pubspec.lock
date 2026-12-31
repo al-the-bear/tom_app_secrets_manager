@@ -1046,18 +1046,18 @@ packages:
     dependency: transitive
     description:
       name: tom_flutter_ui
-      sha256: "64fec6631c74f75184fe357f81b2f6a8342786b49bfe049361c04c4b69bd874c"
+      sha256: "940be47bd4335607be625f23bd91db1a28e4e8bf3dd8a9762d366416c46cef0a"
       url: "https://pub.dev"
     source: hosted
-    version: "2.0.0"
+    version: "2.1.0"
   tom_flutter_ui_forms:
     dependency: transitive
     description:
       name: tom_flutter_ui_forms
-      sha256: "0d165cac023583105c10544a7438a402129bbca62df985ccae1630dc99fe6090"
+      sha256: b245a41251af9a18f141d0accbd186c345be1d92cd15756e1c2b35e21c3da29b
       url: "https://pub.dev"
     source: hosted
-    version: "2.0.0"
+    version: "2.1.0"
   tom_git:
     dependency: transitive
     description:
