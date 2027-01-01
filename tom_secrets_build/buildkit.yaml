@@ -29,6 +29,15 @@ pipelines:
       - commands:
           - d4rt tool/steps/sealed_credential_tpm2_check.dart %{args}
 
+  # Publishing the node and server images to ghcr.io, a person's step
+  # (tool/steps/publish_images.dart; GHCR_TOKEN, COSIGN_KEY, COSIGN_PASSWORD):
+  #   buildkit -p SECBUILD :pipeline publish-images -- node|server [--dry-run]
+  publish-images:
+    description: Publish the node or server image to ghcr.io (tool/steps/publish_images.dart).
+    core:
+      - commands:
+          - d4rt tool/steps/publish_images.dart %{args}
+
 # The golden baseline (test/golden/, README "The golden baseline"), by hand:
 # render before a change, compare after it (testkit :test --profile <name>).
 test-profiles:
@@ -52,3 +61,4 @@ test-profiles:
     tags: [golden]
     env: {TSM_GOLDEN_MODE: compare}
     all-skipped: fail
+
