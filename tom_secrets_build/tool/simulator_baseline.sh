@@ -8,9 +8,9 @@
 # (M4)) or on the Android emulator Pixel_8_API_35 (Pixel 8, API 35), in the
 # light and the dark theme, and writes the screenshots to
 # <out>/<ios|android>/<device>-<theme>/<screen>.png. <out> is
-# tom_secrets_build/golden_baseline by default (then the manifest is written
-# again); give a folder under ztmp/ to render a set to compare:
-#   dart run tool/compare_baseline.dart compare --rendered <out> --platform ios
+# tom_secrets_build/golden_baseline by default. Replaced by the test profiles
+# simulator-baseline and simulator-compare (test/golden/); kept until their
+# parity with this script has run on the devices.
 # The app runs over a fake GitHub in its own process: no network, demo data.
 # Nothing is scheduled; a person starts it.
 set -euo pipefail
@@ -90,6 +90,3 @@ else
   if [ -n "$started" ]; then "$adb" -s "$serial" emu kill >/dev/null 2>&1 || true; fi
 fi
 
-if [ "$out" = "$here/golden_baseline" ]; then
-  (cd "$here" && dart run tool/compare_baseline.dart manifest)
-fi

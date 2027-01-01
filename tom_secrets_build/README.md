@@ -801,28 +801,45 @@ and number of images); delete it once the compare is done.
   on an iPhone 6.9" (440 x 956) and an iPad 13" (1032 x 1376), light and
   dark.
 - **ios, android:** the same app on the iOS Simulator (iPhone 16 Pro,
-  iPad Pro 13-inch (M4)) and the Android emulator `Pixel_8_API_35`, from
+  iPad Pro 13-inch (M4); one missing is made from the device type of that
+  name) and the Android emulator `Pixel_8_API_35`, from
   `tom_secrets_mobile`'s `integration_test/baseline_test.dart`. The app
   runs over a fake GitHub in its own process, with no network and demo
   data only.
 
-Run by hand, from this folder:
+The sets are rendered and compared by the tagged tests of `test/golden/`,
+run by hand from this folder through four test profiles of its
+`buildkit.yaml`:
 
 ```text
-dart run tool/compare_baseline.dart baseline     # render desktop and mobile into golden_baseline/, write the manifest
-tool/simulator_baseline.sh ios                   # the iOS Simulator sets (then the manifest again)
-tool/simulator_baseline.sh android               # the Android emulator sets
-dart run tool/compare_baseline.dart compare      # render again into ztmp/compare_baseline_<date>_<time>/ and compare
-tool/simulator_baseline.sh ios --out <folder>    # render the simulator sets elsewhere ...
-dart run tool/compare_baseline.dart compare --rendered <folder> --platform ios   # ... and compare them
+testkit :test --profile golden-baseline      # render desktop and mobile into golden_baseline/, write the manifest
+testkit :test --profile simulator-baseline   # the iOS Simulator and Android emulator sets (then the manifest again)
+testkit :test --profile golden-compare       # render again into ztmp/compare_baseline_<date>_<time>/ and compare
+testkit :test --profile simulator-compare    # the same on the simulators
 ```
 
-`compare` reports every image whose pixels differ by more than the
-threshold, whose size changed, or that is missing or new. The threshold is
-`--threshold`, 0.5 % of the pixels by default; a pixel counts when a colour
-channel moved by more than 16. The report `report.md` beside the rendering
-shows the baseline, the new image and a diff image side by side. The exit
-code is 1 when an image differs. The CI pipeline has no stage for it.
+A compare fails a set's test for every image whose pixels differ by more
+than the threshold, whose size changed, or that is missing or new. The
+settings are environment variables:
+
+- `TSM_GOLDEN_SETS`: the widget-test sets, `desktop`, `mobile` (default
+  both);
+- `TSM_GOLDEN_SIMULATORS`: `ios`, `android` (default both);
+  `TSM_GOLDEN_THEMES`: `light`, `dark` (default both);
+- `TSM_GOLDEN_IOS_DEVICES`: the iOS simulators as `slug=name` pairs
+  separated by `;`; `TSM_GOLDEN_AVD`: the emulator;
+  `TSM_GOLDEN_DRIVE_MINUTES`: how long one device's `flutter drive` may
+  take (default 30; an app that never reports back fails its test);
+- `TSM_GOLDEN_THRESHOLD`: the share of pixels in percent (default 0.5); a
+  pixel counts when a colour channel moved by more than 16;
+- `TSM_GOLDEN_OUT`: the compare's folder (the rendering in `rendered/`,
+  the report in `report/`).
+
+The report `report/report.md` shows the baseline, the new image and a diff
+image side by side. Without a profile the tests skip, and the CI's
+`:test` leaves the tag `golden` out; the CI pipeline has no stage for it.
+`tool/simulator_baseline.sh ios|android`, the script the simulator profiles
+replace, stays until their parity with it has run on the devices.
 
 ## The system install's check
 

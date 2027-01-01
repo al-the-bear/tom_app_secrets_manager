@@ -58,7 +58,7 @@ dev_dependencies:
   # ui_authorization.md § 8).
   tom_resource_testing: ^0.8.2
   # The golden baseline on the simulators (integration_test/baseline_test.dart,
-  # tom_secrets_build/tool/simulator_baseline.sh).
+  # tom_secrets_build's test profiles simulator-baseline and -compare).
   integration_test:
     sdk: flutter
   flutter_driver:

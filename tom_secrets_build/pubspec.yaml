@@ -29,7 +29,7 @@ dependencies:
   # The keychain check on Windows: the Credential Manager's item names and
   # dates (CredEnumerateW), never a secret.
   ffi: ^2.1.0
-  # The golden baseline's comparison (tool/compare_baseline.dart): PNG
+  # The golden baseline's comparison (lib/src/baseline.dart): PNG
   # decoding and the diff images. MIT.
   image: ^4.9.2
   # The licence files inside a Maven dependency's jar (the licence-boundary

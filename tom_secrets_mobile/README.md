@@ -292,8 +292,9 @@ golden baseline") takes this app's screens twice: the `baseline` group of
 the screenshot test, and `integration_test/baseline_test.dart` on the iOS
 Simulator and the Android emulator. The app then runs over a fake GitHub in
 its own process, and `test_driver/integration_test.dart` writes the
-screenshots on the host. `tom_secrets_build/tool/simulator_baseline.sh
-ios|android` runs it.
+screenshots on the host. `tom_secrets_build`'s test profiles
+`simulator-baseline` and `simulator-compare` run it (`testkit :test
+--profile <name>` there).
 
 ## Limits
 

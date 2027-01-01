@@ -2815,7 +2815,7 @@ void main() {
   // gate screens, at 1280 x 800 and 1920 x 1080, light and dark. Written as
   // PNG files to `tom_secrets_build/golden_baseline/desktop/<size>-<theme>/`
   // with --update-goldens, or to the folder TSM_BASELINE_DIR names (the
-  // compare tool, `tom_secrets_build/tool/compare_baseline.dart`).
+  // golden tests of `tom_secrets_build`, `test/golden/`).
   group('baseline', () {
     final baselineDir =
         Platform.environment['TSM_BASELINE_DIR'] ??
