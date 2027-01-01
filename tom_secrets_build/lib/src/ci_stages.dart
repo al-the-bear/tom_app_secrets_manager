@@ -1244,10 +1244,11 @@ extension on SecretsCiStages {
   }
 
   /// `testkit :test --profile <profile>` in [package]: the profile's
-  /// services started, its tests run, the services removed.
+  /// services started, its tests run, the services removed. `--baseline`
+  /// makes the package's tracking file in a fresh checkout, which has none.
   CiCommand _testProfile(String package, String profile) => CiCommand(
     'testkit',
-    [':test', '--profile', profile],
+    [':test', '--baseline', '--profile', profile],
     workingDirectory: package,
   );
 
