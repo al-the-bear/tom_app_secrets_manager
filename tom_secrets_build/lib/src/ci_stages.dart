@@ -281,7 +281,8 @@ const Map<String, String> secretsCiStageDescriptions = {
   'object':
       'the tsm server\'s object storage against MinIO and its store on '
       'PostgreSQL, each in a throwaway container (not part of :all; '
-      'tool/object_storage_check.sh): the buckets tsm-ci (versioned) and '
+      'testkit :test --profile object in tom_secrets_relay): the buckets '
+      'tsm-ci (versioned) and '
       'tsm-ci-plain, then tom_secrets_relay\'s store tests on PostgreSQL '
       '(test/store_database_test.dart, test/store_test.dart) and '
       'test/object_storage_test.dart (a missing bucket and wrong '
@@ -291,7 +292,7 @@ const Map<String, String> secretsCiStageDescriptions = {
   'localstack':
       'tsm sync into AWS Secrets Manager and Parameter Store (L-D) against '
       'LocalStack in a throwaway container (not part of :all; '
-      'tool/localstack_sync_check.sh): tsm\'s '
+      'testkit :test --profile localstack in tsm): tsm\'s '
       'test/cloud_sync_localstack_test.dart, the service in the test\'s '
       'process planning, a production secret refused until the cloud-sync '
       'exception, then written tagged, updated and deleted; needs a running '
@@ -308,7 +309,8 @@ const Map<String, String> secretsCiStageDescriptions = {
   'gcs':
       'the tsm server\'s object storage with credentials: gcp against a GCS '
       'emulator (fake-gcs-server) in a throwaway container (not part of '
-      ':all; tool/gcs_storage_check.sh): tom_secrets_relay\'s '
+      ':all; testkit :test --profile gcs in tom_secrets_relay): '
+      'tom_secrets_relay\'s '
       'test/object_storage_test.dart with the workload\'s token from a '
       'metadata server in the test (a missing bucket refused at the start, '
       'the versioning warning, a vault stored with no key kept, two '
@@ -1208,42 +1210,46 @@ extension on SecretsCiStages {
     ]);
   }
 
-  /// The tsm server's `object` storage against MinIO in a throwaway
-  /// container (never real cloud storage).
+  /// The tsm server's `object` storage against MinIO and its store on
+  /// PostgreSQL, in throwaway containers (never real cloud storage): the
+  /// test profile `object` of tom_secrets_relay's buildkit.yaml.
   Future<void> _objectStorage(CiRun run) async {
     const stage = 'object';
     await run.step(stage, 'minio', 'object.minio.log', [
-      CiCommand('bash', [
-        p.join(workspace.buildPackageDir, 'tool', 'object_storage_check.sh'),
-        p.join(workspace.repoRoot, 'tom_secrets_relay'),
-      ], workingDirectory: workspace.buildPackageDir),
+      _testProfile(p.join(workspace.repoRoot, 'tom_secrets_relay'), 'object'),
     ]);
   }
 
   /// The tsm server's `object` storage with its Google Cloud workload
   /// identity against a GCS emulator in a throwaway container (never real
-  /// cloud storage).
+  /// cloud storage): the test profile `gcs` of tom_secrets_relay.
   Future<void> _gcsStorage(CiRun run) async {
     const stage = 'gcs';
     await run.step(stage, 'emulator', 'gcs.emulator.log', [
-      CiCommand('bash', [
-        p.join(workspace.buildPackageDir, 'tool', 'gcs_storage_check.sh'),
-        p.join(workspace.repoRoot, 'tom_secrets_relay'),
-      ], workingDirectory: workspace.buildPackageDir),
+      _testProfile(p.join(workspace.repoRoot, 'tom_secrets_relay'), 'gcs'),
     ]);
   }
 
   /// `tsm sync` into AWS Secrets Manager and Parameter Store against
-  /// LocalStack in a throwaway container (never a real AWS account).
+  /// LocalStack in a throwaway container (never a real AWS account): the
+  /// test profile `localstack` of tsm.
   Future<void> _localstackSync(CiRun run) async {
     const stage = 'localstack';
     await run.step(stage, 'sync', 'localstack.sync.log', [
-      CiCommand('bash', [
-        p.join(workspace.buildPackageDir, 'tool', 'localstack_sync_check.sh'),
+      _testProfile(
         p.join(workspace.clientsRoot, 'clients', 'dart', 'tsm'),
-      ], workingDirectory: workspace.buildPackageDir),
+        'localstack',
+      ),
     ]);
   }
+
+  /// `testkit :test --profile <profile>` in [package]: the profile's
+  /// services started, its tests run, the services removed.
+  CiCommand _testProfile(String package, String profile) => CiCommand(
+    'testkit',
+    [':test', '--profile', profile],
+    workingDirectory: package,
+  );
 
   /// The Lambda extension in the AWS Lambda Runtime Interface Emulator,
   /// against a fake gateway and a fake AWS KMS (never a real account).

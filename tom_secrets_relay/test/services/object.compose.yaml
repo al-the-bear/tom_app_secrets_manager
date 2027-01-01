@@ -1,0 +1,41 @@
+# The services of the test profile `object` (buildkit.yaml): MinIO with the
+# buckets tsm-ci (versioned) and tsm-ci-plain, and PostgreSQL, on loopback
+# ports. The credentials are demo values of this throwaway run, never a real
+# account's. `testkit :test --profile object` starts them with
+# `docker compose up --wait` and takes them down after the tests.
+#
+# The buckets are made by a container that stays up and reports healthy once
+# they exist: `up --wait` refuses a one-shot container that exits, even
+# with 0. Chainguard's images: MinIO no longer publishes `minio/minio`; the
+# `-dev` variant of the client carries the shell the job needs.
+services:
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    command: [server, /data]
+    environment:
+      MINIO_ROOT_USER: tsmci
+      MINIO_ROOT_PASSWORD: tsmci-demo-secret-not-a-real-one
+    ports: ["127.0.0.1:19000:9000"]
+  buckets:
+    image: cgr.dev/chainguard/minio-client:latest-dev
+    environment:
+      MC_HOST_ci: "http://tsmci:tsmci-demo-secret-not-a-real-one@minio:9000"
+    entrypoint: [/bin/sh, -c]
+    command:
+      - until mc ready ci >/dev/null 2>&1; do sleep 1; done;
+        mc mb --ignore-existing ci/tsm-ci ci/tsm-ci-plain &&
+        mc version enable ci/tsm-ci && touch /tmp/ready && exec sleep infinity
+    healthcheck:
+      test: [CMD, test, -f, /tmp/ready]
+      interval: 1s
+      retries: 120
+    depends_on: [minio]
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: tsmci-demo-password
+    ports: ["127.0.0.1:15432:5432"]
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres, -h, 127.0.0.1]
+      interval: 1s
+      retries: 60

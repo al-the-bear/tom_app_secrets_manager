@@ -14,3 +14,42 @@ tom_reflection_generator:
     # without a segment. Regenerate it after the API package's segment
     # changed (buildkit :reflectiongenerator there first).
     - bin/tom_secrets_relay.dart
+
+# The tests that need services (testkit :test --profile <name>; tom_secrets_build's
+# CI stages :object and :gcs run them). Loopback ports only, demo data only,
+# never real cloud storage.
+test-profiles:
+  # The store on PostgreSQL and the `object` storage kind against MinIO (two
+  # server processes on one database and one bucket).
+  object:
+    services:
+      - compose: test/services/object.compose.yaml
+        ready: {timeout: 180s}
+    env:
+      TSM_MINIO_ENDPOINT: "http://127.0.0.1:19000"
+      TSM_MINIO_ACCESS_KEY: tsmci
+      TSM_MINIO_SECRET_KEY: tsmci-demo-secret-not-a-real-one
+      TSM_POSTGRES_HOST: 127.0.0.1
+      TSM_POSTGRES_PORT: "15432"
+      TSM_POSTGRES_USER: postgres
+      TSM_POSTGRES_PASSWORD: tsmci-demo-password
+    files:
+      - test/store_database_test.dart
+      - test/store_test.dart
+      - test/backup_targets_test.dart
+      - test/object_storage_test.dart
+    concurrency: 1
+    all-skipped: fail
+  # The `object` storage with `credentials: gcp` against a GCS emulator; the
+  # tests serve the workload's token from a metadata server of their own.
+  gcs:
+    services:
+      - image: fsouza/fake-gcs-server:latest
+        args: [-scheme, http, -backend, memory]
+        ports: {"4443": 14443}
+        ready: {http: "http://127.0.0.1:14443/storage/v1/b?project=demo", timeout: 60s}
+    env:
+      TSM_GCS_EMULATOR: "http://127.0.0.1:14443"
+    files: [test/object_storage_test.dart]
+    concurrency: 1
+    all-skipped: fail
