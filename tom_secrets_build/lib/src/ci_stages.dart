@@ -12,6 +12,7 @@ import 'package:tom_build_base/ci.dart';
 import 'android_store.dart';
 import 'ci_workspace.dart';
 import 'deb.dart';
+import 'deb_container.dart';
 import 'ios_store.dart';
 import 'licence_boundary.dart';
 import 'macos_extensions.dart';
@@ -36,6 +37,7 @@ const List<String> secretsCiStages = [
   'macos-dist',
   'store',
   'deb',
+  'deb-container',
   'mobile',
   'ios-store',
   'relay',
@@ -62,6 +64,7 @@ const Set<String> secretsCiStagesNotInAll = {
   'macos-dist',
   'store',
   'deb',
+  'deb-container',
   'mobile',
   'ios-store',
   'relay',
@@ -227,6 +230,17 @@ const Map<String, String> secretsCiStageDescriptions = {
       'release/<version>/deb/<package>_<version>-<revision>_<arch>.deb '
       '(TSM_DEB_REVISION, default 1); lintian, when installed, must pass '
       'without an error or a warning',
+  'deb-container':
+      'the Linux release and its Debian packages built in a throwaway '
+      'Ubuntu 24.04 container (not part of :all; any host with Docker; '
+      'linux/Dockerfile.deb): the apps\' resource files checked here first '
+      '(buildkit :tom-resources --check; the container has no resourcekit), '
+      'the image built for TSM_DEB_ARCH (amd64 or arm64, default this '
+      'machine\'s), the working trees of the three repositories copied in '
+      'without build output, :release :deb run there (TSM_DEB_REVISION), '
+      'the packages copied to release/<version>/deb/ and the container\'s '
+      'logs to release/<version>/testlog/; the builder image the rebuild '
+      'replaced removed by its id',
   'mobile':
       'the mobile app\'s Android release (not part of :all): the APK and the '
       'app bundle for Google Play, both signed with the key '
@@ -983,6 +997,8 @@ class SecretsCiStages {
         await _store(run);
       case 'deb':
         await _deb(run);
+      case 'deb-container':
+        await _debContainer(run);
       case 'mobile':
         await _mobile(run);
       case 'ios-store':
@@ -1189,6 +1205,107 @@ extension on SecretsCiStages {
         '/mnt/tool/sealed_credential_check.sh',
       ], workingDirectory: workspace.buildPackageDir),
     ]);
+  }
+
+  /// The Linux release and its Debian packages built in a throwaway Ubuntu
+  /// 24.04 container for one architecture ([secretsDebArchVariable]), from
+  /// the working trees of the three repositories; the packages and the
+  /// container's logs copied to `release/<version>/`. The apps' resource
+  /// files are checked here first: the container has no resourcekit.
+  Future<void> _debContainer(CiRun run) async {
+    const stage = 'deb-container';
+    final String arch;
+    try {
+      arch = secretsDebContainerArch(secretsReleasePlatform());
+    } on ArgumentError catch (e) {
+      run.fail(stage, 'arch', 'deb-container.log', '${e.message}');
+      return;
+    }
+    final build = workspace.buildPackageDir;
+    await run.step(stage, 'resources', 'deb-container.resources.log', [
+      for (final app in _resourceApps)
+        _tomResources(run, p.join(workspace.repoRoot, app), check: true),
+    ], needsFlutter: true);
+    if (!run.outcomes.last.ok) return;
+
+    final image = secretsDebBuildImage(arch);
+    final replaced = secretsImageId(image);
+    await run.step(stage, 'image', 'deb-container.image.log', [
+      CiCommand('docker', [
+        'build',
+        '-q',
+        '--pull',
+        '--platform',
+        'linux/$arch',
+        '-t',
+        image,
+        '-f',
+        p.join(build, 'linux', 'Dockerfile.deb'),
+        p.join(build, 'linux'),
+      ], workingDirectory: build),
+    ]);
+    if (!run.outcomes.last.ok) return;
+    final dropped = secretsDropReplacedImage(replaced, image);
+    if (dropped != null) run.console.writeln('    $dropped');
+
+    final version = secretsPubspecVersion(
+      p.join(workspace.repoRoot, 'tom_secrets_app', 'pubspec.yaml'),
+    );
+    final outDir = p.join(build, 'release', version);
+    Directory(p.join(outDir, 'deb')).createSync(recursive: true);
+    final name = 'tsm-deb-build-$pid';
+    try {
+      await run.step(stage, 'container', 'deb-container.start.log', [
+        secretsDebContainerStart(
+          name: name,
+          image: image,
+          arch: arch,
+          app: workspace.repoRoot,
+          manager: workspace.managerRoot,
+          clients: workspace.clientsRoot,
+          outDir: outDir,
+          workingDirectory: build,
+        ),
+        CiCommand('docker', [
+          'exec',
+          name,
+          'sh',
+          '-c',
+          secretsDebCopyInScript(),
+        ], workingDirectory: build),
+      ]);
+      if (!run.outcomes.last.ok) return;
+      final revision =
+          Platform.environment[secretsDebRevisionVariable]?.trim() ?? '';
+      await run.step(stage, 'build', 'deb-container.build.log', [
+        CiCommand('docker', [
+          'exec',
+          '-e',
+          '$secretsDebRevisionVariable=${revision.isEmpty ? '1' : revision}',
+          '-e',
+          '$secretsResourcesCheckedVariable=1',
+          '-w',
+          '$secretsDebContainerApp/tom_secrets_build',
+          name,
+          'dart',
+          'run',
+          p.posix.join('bin', 'tom_secrets_build.dart'),
+          ':release',
+          ':deb',
+        ], workingDirectory: build),
+      ]);
+      await run.step(stage, 'copy-out', 'deb-container.copy_out.log', [
+        CiCommand('docker', [
+          'exec',
+          name,
+          'sh',
+          '-c',
+          secretsDebCopyOutScript(version, owner: secretsHostOwner()),
+        ], workingDirectory: build),
+      ]);
+    } finally {
+      Process.runSync('docker', ['rm', '-f', name]);
+    }
   }
 
   /// The conformance suite as root in a throwaway container, where the
@@ -1820,7 +1937,7 @@ CiCommand _tomResources(CiRun run, String app, {bool check = false}) {
   );
 }
 
-/// Set to `1` (tool/deb_in_container.sh does): the resource files were
+/// Set to `1` (the stage `:deb-container` does): the resource files were
 /// checked as current (`buildkit :tom-resources --check`) before this run,
 /// in the working trees it builds from, so a release stage leaves them as
 /// committed and skips its resources step. The build container has no
