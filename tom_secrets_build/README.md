@@ -183,7 +183,7 @@ Log and step names are paths relative to the folder that holds all three.
   checked to be reproducible, its EIF and measurements, below.
 
 The image stages and scripts (`:relay`, `tool/node_image.sh`,
-`tool/enclave_image.sh`, `tool/deb_in_container.sh`, `tool/apt_publish.sh`)
+`tool/enclave_image.sh`, `tool/deb_in_container.sh`)
 remove what a successful build replaces, each by its name
 (`tool/image_cleanup.sh`, never a prune): the earlier versions' images, and
 the builder image a rebuild under the same tag left without a name. An
@@ -496,22 +496,30 @@ The packages are published in the APT repository
 `stable` and `testing` (component `main`, `amd64` and `arm64`):
 
 ```sh
-tool/apt_publish.sh <clone> testing release/<version>/deb/*.deb --push
+buildkit :release --kind apt --suite testing --dry-run   # every check, nothing pushed
+buildkit :release --kind apt --suite testing             # the packages into testing
+buildkit :release --kind apt --suite stable              # later, into stable
 ```
 
-`<clone>` is a clone of the repository. `reprepro`, in a throwaway
-container, adds the packages to the suite, signs its `Release` files with
+The publish is the `release:` entry `apt` of the scope
+`app_secrets_manager` in the agent container's `buildkit_master.yaml`
+(buildkit 1.122.0 or later). It takes the packages of
+`release/{version}/deb/`, `{version}` the version of
+`tom_secrets_app/pubspec.yaml`: build them first (`:release :deb`, both
+architectures), then publish. `reprepro`, in a throwaway Ubuntu 24.04
+container, adds the packages to the suite `--suite` names (the other suite
+keeps what it holds; without `--suite` both), signs the `Release` files with
 the repository key and exports the public key (`tom-secrets-manager.gpg`
-and `.asc`). `--push` commits the result as one new commit and
-force-pushes it as `main`. Old versions go by themselves: the suite keeps
-one version per package and architecture, `deleteunreferenced` removes
-the files no suite names, and the branch holds one commit. The repository
-has no GitHub Actions; a person runs the script.
+and `.asc`); `index.html` is `tool/apt_repository_index.html`. The result is
+pushed as one new commit replacing `main`. Old versions go by themselves:
+the suite keeps one version per package and architecture,
+`deleteunreferenced` removes the files no suite names, and the branch holds
+one commit. The repository has no GitHub Actions; a person publishes.
 
 The key: `TSM_APT_GNUPGHOME` (default `~/.tom/apt/gnupg`) holds its secret
-key, `TSM_APT_KEY` names it (default the fingerprint
-`4D2E AD97 3973 FB5C C5C3  19D1 2B4F C47E C92D C5ED`). Its copy in the
-vault is the backup; nothing of it is in a repository.
+key; the entry names it by its fingerprint
+`4D2E AD97 3973 FB5C C5C3  19D1 2B4F C47E C92D C5ED` (`key:`). Its copy in
+the vault is the backup; nothing of it is in a repository.
 
 Installing on Ubuntu or Debian:
 
@@ -1196,8 +1204,8 @@ certificate's hash, so a new key changes it.
   as current before the run, so the release stages leave them as committed
   and skip their `resources` step; `tool/deb_in_container.sh` sets it in
   the container after its own check.
-- `TSM_APT_GNUPGHOME`, `TSM_APT_KEY`: the APT repository key's folder and
-  fingerprint (`tool/apt_publish.sh`).
+- `TSM_APT_GNUPGHOME`: the APT repository key's folder
+  (`buildkit :release --kind apt`; default `~/.tom/apt/gnupg`).
 - `TSM_MANAGER_REPO`, `TSM_CLIENTS_REPO`: the two other repositories for
   `tool/deb_in_container.sh` (default: found as the CI finds them).
 - `TSM_MACOS_APP_PROFILE`, `TSM_MACOS_AUTOFILL_PROFILE`,
