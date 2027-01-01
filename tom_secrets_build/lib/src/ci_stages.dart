@@ -14,6 +14,7 @@ import 'android_store.dart';
 import 'ci_workspace.dart';
 import 'deb.dart';
 import 'deb_container.dart';
+import 'deploy_checks.dart';
 import 'images.dart';
 import 'ios_store.dart';
 import 'licence_boundary.dart';
@@ -335,22 +336,24 @@ const Map<String, String> secretsCiStageDescriptions = {
       'instances on one bucket of which only one wins a write); needs a '
       'running Docker',
   'compose':
-      'the tsm server\'s Docker Compose kit (not part of :all; '
-      'tool/compose_smoke.sh): the image built as :relay builds it, the kit '
+      'the tsm server\'s Docker Compose kit (not part of :all): the image '
+      'built as :relay builds it, the kit (its configuration, ports, MinIO '
+      'user and tokens made for the run) '
       'with MinIO started under a project of its own, then '
       'tom_secrets_relay\'s test/deploy_smoke_test.dart against it (a client '
       'invited, its first realm in the bucket, the primary written and read '
       'back, a backup); the project and its volumes removed; needs a '
       'running Docker',
   'helm':
-      'the tsm server\'s Helm chart (not part of :all; '
-      'tool/helm_kind_check.sh): helm lint --strict, the plain manifests '
-      'equal to the chart\'s rendering, the update path rendered (the '
+      'the tsm server\'s Helm chart (not part of :all): helm lint --strict '
+      '(Helm from its image, HELM_IMAGE), the plain manifests '
+      'equal to the chart\'s rendering (TSM_HELM_WRITE=1 writes them), the '
+      'cloud examples and the update path rendered (the '
       'DaemonSet and the gateway one at a time, preStop, grace period), '
       'the image built as :relay builds it '
       'and the chart installed into a throwaway kind cluster, then '
-      'test/deploy_smoke_test.dart through a port-forward; needs a running '
-      'Docker, kind and kubectl',
+      'test/deploy_smoke_test.dart through a port-forward; the cluster '
+      'deleted, red or green; needs a running Docker, kind and kubectl',
   'node-image':
       'the node service\'s image for Kubernetes (not part of :all): the '
       'build context assembled in .dart_tool/node-image/context, '
@@ -383,8 +386,8 @@ const Map<String, String> secretsCiStageDescriptions = {
       '0644), made with openssl; an existing key is never replaced, since '
       'PCR8, the hash of its certificate, would change with it',
   'node-kind':
-      'the node service end to end (not part of :all; '
-      'tool/node_kind_check.sh): the image :node-image builds and a variant '
+      'the node service end to end (not part of :all): the image '
+      ':node-image builds and a variant '
       'with another digest loaded into a throwaway kind cluster, then '
       'tom_secrets_service\'s test/node_kind_test.dart: this machine '
       'approves the server group with a Kubernetes E4 policy of kind\'s '
@@ -405,8 +408,10 @@ const Map<String, String> secretsCiStageDescriptions = {
       'then test/group_update_kind_test.dart in a second cluster of three '
       'workers: the DaemonSet updated from the previous node image to this '
       'one node by node, the state migrated, the members\' versions in the '
-      'group file, every node serving; '
-      'needs a running Docker, kind, '
+      'group file, every node serving (TSM_NODE_KIND_PREVIOUS, skipped '
+      'when it is not on this machine); the clusters, the registry, the '
+      'variants and the folder removed, red or green (TSM_NODE_KIND_KEEP=1 '
+      'keeps a red run\'s cluster); needs a running Docker, kind, '
       'kubectl and the CSI driver\'s chart and images online',
   'all':
       'every stage above but :release, :macos-dist, :store, :deb, :mobile, '
@@ -1501,34 +1506,441 @@ extension on SecretsCiStages {
     ]);
   }
 
-  /// The Compose kit with MinIO, smoke-tested.
+  /// The Compose kit (tom_secrets_relay/deploy/compose) started as a user
+  /// would, with MinIO, from the image `:relay` builds; then the relay's
+  /// deploy smoke test against it. The project and its volumes are removed
+  /// at the end, red or green.
   Future<void> _composeKit(CiRun run) async {
     const stage = 'compose';
     final relay = p.join(workspace.repoRoot, 'tom_secrets_relay');
     final version = secretsPubspecVersion(p.join(relay, 'pubspec.yaml'));
     await _relayImage(run);
-    await run.step(stage, 'smoke', 'compose.smoke.log', [
-      CiCommand('bash', [
-        p.join(workspace.buildPackageDir, 'tool', 'compose_smoke.sh'),
-        relay,
-        secretsServerImage(version),
-      ], workingDirectory: workspace.buildPackageDir),
-    ]);
+    final project = 'tsm-smoke-$pid';
+    final work = p.join(relay, '.dart_tool', 'compose-smoke-$pid');
+    final compose = ['compose', '-p', project];
+    late int port;
+    try {
+      if (!await _dartStep(run, stage, 'kit', 'compose.kit.log', () async {
+        port = await secretsFreePort();
+        return secretsWriteComposeRun(
+          kit: p.join(relay, 'deploy', 'compose'),
+          work: work,
+          image: secretsServerImage(version),
+          port: port,
+          relayPort: await secretsFreePort(),
+        );
+      })) {
+        return;
+      }
+      // The plain kit and the tunnel profile.
+      await run.step(stage, 'config', 'compose.config.log', [
+        CiCommand('docker', [...compose, 'config'], workingDirectory: work),
+        CiCommand('docker', [
+          ...compose,
+          '--profile',
+          'tunnel',
+          'config',
+        ], workingDirectory: work),
+      ]);
+      if (!run.outcomes.last.ok) return;
+      await run.step(stage, 'up', 'compose.up.log', [
+        CiCommand('docker', [
+          ...compose,
+          ...secretsComposeFiles,
+          'up',
+          '-d',
+          '--wait',
+        ], workingDirectory: work),
+      ]);
+      if (!run.outcomes.last.ok) {
+        await _diagnose(run, 'compose.up.diagnostics.log', [
+          [
+            'docker',
+            ...compose,
+            ...secretsComposeFiles,
+            'logs',
+            '--tail',
+            '80',
+          ],
+        ], workingDirectory: work);
+        return;
+      }
+      final url = 'http://127.0.0.1:$port';
+      if (!await _dartStep(
+        run,
+        stage,
+        'ready',
+        'compose.ready.log',
+        () async => [await secretsWaitReady(url, attempts: 1)],
+      )) {
+        return;
+      }
+      // The owner key out of the volume.
+      await run.step(stage, 'keys', 'compose.keys.log', [
+        CiCommand('docker', [
+          ...compose,
+          'cp',
+          'server:/data/store/keys',
+          p.join(work, 'keys'),
+        ], workingDirectory: work),
+      ]);
+      if (!run.outcomes.last.ok) return;
+      await run.step(stage, 'smoke', 'compose.smoke.log', [
+        CiCommand(
+          run.dart,
+          ['test', 'test/deploy_smoke_test.dart', '--reporter', 'expanded'],
+          workingDirectory: relay,
+          environment: {
+            'TSM_SMOKE_URL': url,
+            'TSM_SMOKE_KEYS': p.join(work, 'keys'),
+            'TSM_SMOKE_STORAGE': 'object',
+          },
+        ),
+      ], counts: true);
+      if (!run.outcomes.last.ok) {
+        await _diagnose(run, 'compose.smoke.diagnostics.log', [
+          [
+            'docker',
+            ...compose,
+            ...secretsComposeFiles,
+            'logs',
+            '--tail',
+            '80',
+            'server',
+          ],
+        ], workingDirectory: work);
+      }
+    } finally {
+      if (Directory(work).existsSync()) {
+        Process.runSync('docker', [
+          ...compose,
+          ...secretsComposeFiles,
+          'down',
+          '-v',
+        ], workingDirectory: work);
+        Directory(work).deleteSync(recursive: true);
+      }
+    }
   }
 
-  /// The Helm chart linted, rendered and installed into kind.
+  /// The Helm chart (tom_secrets_relay/deploy/helm): linted, the plain
+  /// manifests equal to its rendering (`TSM_HELM_WRITE=1` writes them), the
+  /// cloud examples and the update path rendered, then installed into a
+  /// throwaway kind cluster from the image `:relay` builds, with the relay's
+  /// deploy smoke test through a port-forward. The cluster is deleted at the
+  /// end, red or green.
   Future<void> _helmChart(CiRun run) async {
     const stage = 'helm';
     final relay = p.join(workspace.repoRoot, 'tom_secrets_relay');
     final version = secretsPubspecVersion(p.join(relay, 'pubspec.yaml'));
     await _relayImage(run);
-    await run.step(stage, 'kind', 'helm.kind.log', [
-      CiCommand('bash', [
-        p.join(workspace.buildPackageDir, 'tool', 'helm_kind_check.sh'),
-        relay,
-        secretsServerImage(version),
-      ], workingDirectory: workspace.buildPackageDir),
-    ]);
+    final image = secretsServerImage(version);
+    final helmImage = secretsSetting(
+      secretsHelmImageVariable,
+      secretsHelmImageDefault,
+    );
+    final chart = p.join(relay, 'deploy', 'helm', 'tom-secrets-server');
+    final manifests = p.join(
+      relay,
+      'deploy',
+      'kubernetes',
+      'tom-secrets-server.yaml',
+    );
+    final cluster = 'tsm-helm-$pid';
+    final work = p.join(relay, '.dart_tool', 'helm-kind-$pid');
+    final kubeconfig = p.join(work, 'kubeconfig');
+    final kube = {'KUBECONFIG': kubeconfig};
+    List<String> helm(List<String> args, {String mount = ''}) => [
+      'run',
+      '--rm',
+      '-v',
+      '$chart:/chart:ro',
+      if (mount.isNotEmpty) ...['-v', mount],
+      helmImage,
+      ...args,
+    ];
+    Process? portForward;
+    try {
+      Directory(work).createSync(recursive: true);
+      await run.step(stage, 'lint', 'helm.lint.log', [
+        CiCommand(
+          'docker',
+          helm(['lint', '--strict', '/chart']),
+          workingDirectory: relay,
+        ),
+      ]);
+      if (!run.outcomes.last.ok) return;
+      if (!await _dartStep(
+        run,
+        stage,
+        'manifests',
+        'helm.manifests.log',
+        () async {
+          final rendered = secretsPlainManifests(
+            await secretsRunOrThrow(
+              'helm template',
+              'docker',
+              helm(['template', 'tsm', '/chart', '--namespace', 'tsm']),
+            ),
+          );
+          if (Platform.environment[secretsHelmWriteVariable] == '1') {
+            File(manifests)
+              ..parent.createSync(recursive: true)
+              ..writeAsStringSync(rendered);
+            return ['written: $manifests'];
+          }
+          if (!File(manifests).existsSync() ||
+              File(manifests).readAsStringSync() != rendered) {
+            throw StateError(
+              "$manifests is not the chart's rendering "
+              '(run with $secretsHelmWriteVariable=1)',
+            );
+          }
+          return ["$manifests is the chart's rendering"];
+        },
+      )) {
+        return;
+      }
+      if (!await _dartStep(
+        run,
+        stage,
+        'cloud-examples',
+        'helm.cloud.log',
+        () async {
+          final lines = <String>[];
+          final cloud = Directory(p.join(relay, 'deploy', 'cloud'));
+          final values = [
+            for (final e in cloud.listSync(recursive: true))
+              if (e is File &&
+                  p.basename(e.path).startsWith('values-') &&
+                  e.path.endsWith('.yaml') &&
+                  p.dirname(p.dirname(e.path)) == cloud.path)
+                e.path,
+          ]..sort();
+          for (final v in values) {
+            await secretsRunOrThrow(
+              'helm template -f ${p.relative(v, from: relay)}',
+              'docker',
+              helm([
+                'template',
+                'tsm',
+                '/chart',
+                '-f',
+                '/v/${p.basename(v)}',
+              ], mount: '${p.dirname(v)}:/v:ro'),
+            );
+            lines.add('renders: ${p.relative(v, from: relay)}');
+          }
+          return lines;
+        },
+      )) {
+        return;
+      }
+      if (!await _dartStep(
+        run,
+        stage,
+        'update-path',
+        'helm.update.log',
+        () async {
+          final rendered = await secretsRunOrThrow(
+            'helm template with the node service and the gateway',
+            'docker',
+            helm([
+              'template',
+              'tsm',
+              '/chart',
+              '--namespace',
+              'tsm',
+              ...secretsUpdatePathSets,
+            ]),
+          );
+          final problems = secretsUpdatePathProblems(rendered);
+          if (problems.isNotEmpty) throw StateError(problems.join('; '));
+          return ["renders: the DaemonSet's and the gateway's update path"];
+        },
+      )) {
+        return;
+      }
+      late String publicKey;
+      if (!await _dartStep(
+        run,
+        stage,
+        'owner-key',
+        'helm.owner_key.log',
+        () async {
+          Directory(p.join(work, 'keys')).createSync(recursive: true);
+          final out = await secretsRunOrThrow('owner keygen', run.dart, [
+            'run',
+            'bin/tom_secrets_relay.dart',
+            'owner',
+            'keygen',
+            p.join(work, 'keys', 'owner-key.json'),
+          ], workingDirectory: relay);
+          final key = secretsOwnerPublicKey(out);
+          if (key == null) {
+            throw StateError('owner keygen printed no public key');
+          }
+          publicKey = key;
+          return ['the owner key of this run: ${p.join(work, 'keys')}'];
+        },
+      )) {
+        return;
+      }
+      await run.step(stage, 'cluster', 'helm.cluster.log', [
+        CiCommand('kind', [
+          'create',
+          'cluster',
+          '--name',
+          cluster,
+          '--kubeconfig',
+          kubeconfig,
+          '--wait',
+          '180s',
+        ], workingDirectory: work),
+        CiCommand('kind', [
+          'load',
+          'docker-image',
+          image,
+          '--name',
+          cluster,
+        ], workingDirectory: work),
+        CiCommand(
+          'kubectl',
+          ['create', 'namespace', 'tsm'],
+          workingDirectory: work,
+          environment: kube,
+        ),
+      ]);
+      if (!run.outcomes.last.ok) return;
+      if (!await _dartStep(run, stage, 'render', 'helm.render.log', () async {
+        final chartCopy = p.join(work, 'chart');
+        await secretsRunOrThrow('cp', 'cp', ['-R', chart, chartCopy]);
+        File(p.join(work, 'values.yaml'))
+            .writeAsStringSync(secretsHelmRunValues(image, publicKey));
+        final rendered = await secretsRunOrThrow('helm template', 'docker', [
+          'run',
+          '--rm',
+          '-v',
+          '$work:/work:ro',
+          helmImage,
+          'template',
+          'tsm',
+          '/work/chart',
+          '--namespace',
+          'tsm',
+          '-f',
+          '/work/values.yaml',
+        ]);
+        File(p.join(work, 'install.yaml')).writeAsStringSync(rendered);
+        return ["the chart rendered with the run's values"];
+      })) {
+        return;
+      }
+      await run.step(stage, 'install', 'helm.install.log', [
+        CiCommand(
+          'kubectl',
+          ['-n', 'tsm', 'apply', '-f', p.join(work, 'install.yaml')],
+          workingDirectory: work,
+          environment: kube,
+        ),
+        CiCommand(
+          'kubectl',
+          [
+            '-n',
+            'tsm',
+            'rollout',
+            'status',
+            'statefulset/tsm-tom-secrets-server',
+            '--timeout=240s',
+          ],
+          workingDirectory: work,
+          environment: kube,
+        ),
+      ]);
+      if (!run.outcomes.last.ok) {
+        await _diagnose(run, 'helm.install.diagnostics.log', [
+          [
+            'kubectl',
+            '-n',
+            'tsm',
+            'describe',
+            'pod',
+            '-l',
+            'app.kubernetes.io/instance=tsm',
+          ],
+          [
+            'kubectl',
+            '-n',
+            'tsm',
+            'logs',
+            '-l',
+            'app.kubernetes.io/instance=tsm',
+            '--tail=40',
+          ],
+        ], environment: kube);
+        return;
+      }
+      final port = await secretsFreePort();
+      final url = 'http://127.0.0.1:$port';
+      if (!await _dartStep(
+        run,
+        stage,
+        'port-forward',
+        'helm.port_forward.log',
+        () async {
+          portForward = await Process.start('kubectl', [
+            '-n',
+            'tsm',
+            'port-forward',
+            'svc/tsm-tom-secrets-server',
+            '$port:47910',
+          ], environment: kube);
+          unawaited(portForward!.stdout.drain<void>());
+          unawaited(portForward!.stderr.drain<void>());
+          return [await secretsWaitReady(url)];
+        },
+      )) {
+        return;
+      }
+      await run.step(stage, 'smoke', 'helm.smoke.log', [
+        CiCommand(
+          run.dart,
+          ['test', 'test/deploy_smoke_test.dart', '--reporter', 'expanded'],
+          workingDirectory: relay,
+          environment: {
+            'TSM_SMOKE_URL': url,
+            'TSM_SMOKE_KEYS': p.join(work, 'keys'),
+            'TSM_SMOKE_STORAGE': 'local',
+          },
+        ),
+      ], counts: true);
+      if (!run.outcomes.last.ok) {
+        await _diagnose(run, 'helm.smoke.diagnostics.log', [
+          [
+            'kubectl',
+            '-n',
+            'tsm',
+            'logs',
+            '-l',
+            'app.kubernetes.io/instance=tsm',
+            '--tail=60',
+          ],
+        ], environment: kube);
+      }
+    } finally {
+      portForward?.kill();
+      Process.runSync('kind', [
+        'delete',
+        'cluster',
+        '--name',
+        cluster,
+        '--kubeconfig',
+        kubeconfig,
+      ]);
+      if (Directory(work).existsSync()) {
+        Directory(work).deleteSync(recursive: true);
+      }
+    }
   }
 
   /// The node service's image (K-A), for both architectures: the build
@@ -1814,24 +2226,464 @@ extension on SecretsCiStages {
     );
   }
 
-  /// The node service in a throwaway kind cluster.
+  /// The node service (K-A, protocol.md 6.29) end to end in throwaway kind
+  /// clusters: the image `:node-image` builds and a variant of it with
+  /// another digest, a folder shared with the cluster's node, a registry
+  /// beside the cluster holding the image under four tags, then the
+  /// service's kind tests (the node service, the CSI provider, the
+  /// sidecar, sync), and in a second cluster with three workers the rolling
+  /// update from the previous node image. Clusters, registry, images and
+  /// folder go at the end, red or green (`TSM_NODE_KIND_KEEP=1` keeps a red
+  /// run's cluster).
   Future<void> _nodeKind(CiRun run) async {
     const stage = 'node-kind';
     await _nodeImage(run);
-    await run.step(stage, 'kind', 'node.kind.log', [
-      CiCommand('bash', [
-        p.join(workspace.buildPackageDir, 'tool', 'node_kind_check.sh'),
-        p.join(workspace.managerRoot, 'tom_secrets_service'),
-        p.join(
-          workspace.repoRoot,
-          'tom_secrets_relay',
-          'deploy',
-          'helm',
-          'tom-secrets-server',
+    if (!run.outcomes.last.ok) return;
+    final image = secretsNodeImage(_nodeImageVersion);
+    final service = p.join(workspace.managerRoot, 'tom_secrets_service');
+    final chart = p.join(
+      workspace.repoRoot,
+      'tom_secrets_relay',
+      'deploy',
+      'helm',
+      'tom-secrets-server',
+    );
+    final helmImage = secretsSetting(
+      secretsHelmImageVariable,
+      secretsHelmImageDefault,
+    );
+    final skopeoImage = secretsSetting(
+      secretsSkopeoImageVariable,
+      secretsSkopeoImageDefault,
+    );
+    final socatImage = secretsSetting(
+      secretsSocatImageVariable,
+      secretsSocatImageDefault,
+    );
+    final previous = secretsSetting(
+      secretsNodeKindPreviousVariable,
+      secretsNodeKindPreviousDefault,
+    );
+    final cluster = 'tsm-node-$pid';
+    final updateCluster = 'tsm-update-$pid';
+    final registry = 'tsm-registry-$pid';
+    final other = '${image.substring(0, image.lastIndexOf(':'))}:other-$pid';
+    final variants = [
+      for (final t in ['a', 'b', 'c', 'd']) 'tsm-node-kind-$pid:$t',
+    ];
+    final work = p.join(
+      Directory(service).resolveSymbolicLinksSync(),
+      '.dart_tool',
+      'node-kind-$pid',
+    );
+    final share = p.join(work, 'share');
+    final kubeconfig = p.join(work, 'kubeconfig');
+    final updateKubeconfig = p.join(work, 'kubeconfig-update');
+    final kube = {'KUBECONFIG': kubeconfig};
+    CiCommand docker(List<String> args) =>
+        CiCommand('docker', args, workingDirectory: work);
+    var keep = false;
+    try {
+      Directory(share).createSync(recursive: true);
+      await run.step(stage, 'lint', 'node_kind.lint.log', [
+        docker([
+          'run',
+          '--rm',
+          '-v',
+          '$chart:/chart:ro',
+          helmImage,
+          'lint',
+          '--strict',
+          '/chart',
+        ]),
+      ]);
+      if (!run.outcomes.last.ok) return;
+      late String registryPort;
+      if (!await _dartStep(
+        run,
+        stage,
+        'images',
+        'node_kind.images.log',
+        () async {
+          // A variant with another digest, and the image under four tags.
+          Future<void> variant(String tag, String label) async {
+            final build = await Process.start('docker', [
+              'build',
+              '-q',
+              '-t',
+              tag,
+              '-',
+            ]);
+            build.stdin.write('FROM $image\nLABEL org.tom.variant=$label\n');
+            await build.stdin.close();
+            final err = build.stderr.transform(systemEncoding.decoder).join();
+            await build.stdout.drain<void>();
+            if (await build.exitCode != 0) {
+              throw StateError('the variant $tag: ${await err}');
+            }
+          }
+
+          await variant(other, 'other');
+          for (final (i, t) in ['a', 'b', 'c', 'd'].indexed) {
+            await variant(variants[i], t);
+          }
+          return [other, ...variants];
+        },
+      )) {
+        return;
+      }
+      // registry:2 without authentication on a network of the run; the
+      // cluster reaches it as <registry>:5000 on kind's network, this machine
+      // through a forwarder on its loopback (a container on kind's network
+      // loses its published ports on Docker Desktop, so the registry
+      // publishes none).
+      await run.step(stage, 'registry', 'node_kind.registry.log', [
+        docker(['network', 'create', registry]),
+        docker([
+          'run',
+          '-d',
+          '--name',
+          registry,
+          '--network',
+          registry,
+          'registry:2',
+        ]),
+        docker([
+          'run',
+          '-d',
+          '--name',
+          '$registry-fwd',
+          '--network',
+          registry,
+          '-p',
+          '127.0.0.1::5000',
+          socatImage,
+          'tcp-listen:5000,fork,reuseaddr',
+          'tcp:$registry:5000',
+        ]),
+      ]);
+      if (!run.outcomes.last.ok) return;
+      if (!await _dartStep(
+        run,
+        stage,
+        'cluster-config',
+        'node_kind.config.log',
+        () async {
+          final mapped = await secretsRunOrThrow('docker port', 'docker', [
+            'port',
+            '$registry-fwd',
+            '5000/tcp',
+          ]);
+          registryPort = mapped.trim().split('\n').first.split(':').last;
+          File(p.join(work, 'kind.yaml'))
+              .writeAsStringSync(secretsNodeKindConfig(share));
+          return [
+            'the registry on 127.0.0.1:$registryPort',
+            'kind.yaml written',
+          ];
+        },
+      )) {
+        return;
+      }
+      // The run's own kubeconfig: the user's current context stays.
+      await run.step(stage, 'cluster', 'node_kind.cluster.log', [
+        CiCommand('kind', [
+          'create',
+          'cluster',
+          '--name',
+          cluster,
+          '--config',
+          p.join(work, 'kind.yaml'),
+          '--kubeconfig',
+          kubeconfig,
+          '--wait',
+          '180s',
+        ], workingDirectory: work),
+        for (final i in [image, other])
+          CiCommand('kind', [
+            'load',
+            'docker-image',
+            i,
+            '--name',
+            cluster,
+          ], workingDirectory: work),
+        // The registry on kind's network, pulled from over plain HTTP.
+        docker(['network', 'connect', 'kind', registry]),
+      ]);
+      if (!run.outcomes.last.ok) return;
+      if (!await _dartStep(
+        run,
+        stage,
+        'registry-hosts',
+        'node_kind.hosts.log',
+        () async {
+          final nodes = await secretsRunOrThrow('kind get nodes', 'kind', [
+            'get',
+            'nodes',
+            '--name',
+            cluster,
+          ]);
+          final lines = <String>[];
+          for (final node in nodes.split('\n').map((n) => n.trim())) {
+            if (node.isEmpty) continue;
+            await secretsRunOrThrow(
+              'containerd\'s registry host on $node',
+              'docker',
+              [
+                'exec',
+                node,
+                'sh',
+                '-c',
+                secretsContainerdRegistryHost('$registry:5000'),
+              ],
+            );
+            lines.add('$node pulls from $registry:5000 over HTTP');
+          }
+          return lines;
+        },
+      )) {
+        return;
+      }
+      // The image under four tags, copied in by skopeo on kind's network
+      // (Docker Desktop's daemon runs in a VM and cannot push to this
+      // machine's loopback).
+      await run.step(stage, 'push', 'node_kind.push.log', [
+        for (final (i, t) in ['a', 'b', 'c', 'd'].indexed) ...[
+          docker(['save', variants[i], '-o', p.join(work, 'push-$t.tar')]),
+          docker([
+            'run',
+            '--rm',
+            '--network',
+            'kind',
+            '-v',
+            '$work:/w:ro',
+            skopeoImage,
+            'copy',
+            '-q',
+            '--dest-tls-verify=false',
+            'docker-archive:/w/push-$t.tar',
+            'docker://$registry:5000/tsm-node:$t',
+          ]),
+        ],
+      ]);
+      if (!run.outcomes.last.ok) return;
+      await run.step(stage, 'tests', 'node_kind.tests.log', [
+        CiCommand(
+          run.dart,
+          [
+            'test',
+            'test/node_kind_test.dart',
+            'test/sidecar_kind_test.dart',
+            'test/sync_kind_test.dart',
+            '-j',
+            '1',
+            '--reporter',
+            'expanded',
+          ],
+          workingDirectory: service,
+          environment: {
+            ...kube,
+            'TSM_NODE_KIND_IMAGE': image,
+            'TSM_NODE_KIND_OTHER_IMAGE': other,
+            'TSM_NODE_KIND_SHARE': share,
+            'TSM_NODE_KIND_CHART': chart,
+            'TSM_NODE_KIND_REGISTRY': '127.0.0.1:$registryPort',
+            'TSM_NODE_KIND_CLUSTER_REGISTRY': '$registry:5000',
+            secretsHelmImageVariable: helmImage,
+          },
         ),
-        secretsNodeImage(_nodeImageVersion),
-      ], workingDirectory: workspace.buildPackageDir),
-    ]);
+      ], counts: true);
+      if (!run.outcomes.last.ok) {
+        keep = true;
+        await _diagnose(run, 'node_kind.tests.diagnostics.log', [
+          [
+            'kubectl',
+            '-n',
+            'tsm',
+            'describe',
+            'pod',
+            '-l',
+            'app.kubernetes.io/component=node-service',
+          ],
+          [
+            'kubectl',
+            '-n',
+            'tsm',
+            'logs',
+            '-l',
+            'app.kubernetes.io/component=node-service',
+            '--tail=80',
+          ],
+          [
+            'kubectl',
+            '-n',
+            'tsm',
+            'exec',
+            'ds/tsm-tom-secrets-server-node',
+            '--',
+            'tail',
+            '-n',
+            '60',
+            '/var/lib/tsm/service.log',
+          ],
+          [
+            'kubectl',
+            '-n',
+            'apps-sc',
+            'describe',
+            'pod',
+            '-l',
+            'app.kubernetes.io/component=sidecar-example',
+          ],
+          [
+            'kubectl',
+            '-n',
+            'apps-sc',
+            'logs',
+            '-l',
+            'app.kubernetes.io/component=sidecar-example',
+            '--all-containers',
+            '--tail=60',
+          ],
+          [
+            'kubectl',
+            '-n',
+            'tsm-sync',
+            'logs',
+            '-l',
+            'app.kubernetes.io/component=sync',
+            '--tail=60',
+          ],
+        ], environment: kube);
+        return;
+      }
+      // The rolling update (protocol.md 6.31): a second cluster with three
+      // workers, the DaemonSet updated from the previous node image.
+      if (secretsImageId(previous) == null) {
+        run.skip(
+          stage,
+          'update',
+          'node_kind.update.log',
+          'no previous node image $previous '
+              '($secretsNodeKindPreviousVariable names one)',
+        );
+        return;
+      }
+      final updateShare = p.join(work, 'ushare');
+      Directory(updateShare).createSync(recursive: true);
+      File(p.join(work, 'kind-update.yaml'))
+          .writeAsStringSync(secretsNodeUpdateKindConfig(updateShare));
+      await run.step(stage, 'update-cluster', 'node_kind.update_cluster.log', [
+        CiCommand('kind', [
+          'create',
+          'cluster',
+          '--name',
+          updateCluster,
+          '--config',
+          p.join(work, 'kind-update.yaml'),
+          '--kubeconfig',
+          updateKubeconfig,
+          '--wait',
+          '240s',
+        ], workingDirectory: work),
+        for (final i in [image, previous])
+          CiCommand('kind', [
+            'load',
+            'docker-image',
+            i,
+            '--name',
+            updateCluster,
+          ], workingDirectory: work),
+      ]);
+      if (!run.outcomes.last.ok) return;
+      await run.step(stage, 'update', 'node_kind.update.log', [
+        CiCommand(
+          run.dart,
+          [
+            'test',
+            'test/group_update_kind_test.dart',
+            '--reporter',
+            'expanded',
+          ],
+          workingDirectory: service,
+          environment: {
+            'KUBECONFIG': updateKubeconfig,
+            'TSM_NODE_UPDATE_KIND_PREVIOUS': previous,
+            'TSM_NODE_UPDATE_KIND_IMAGE': image,
+            'TSM_NODE_KIND_SHARE': updateShare,
+            'TSM_NODE_KIND_CHART': chart,
+            secretsHelmImageVariable: helmImage,
+          },
+        ),
+      ], counts: true);
+      if (!run.outcomes.last.ok) {
+        keep = true;
+        await _diagnose(
+          run,
+          'node_kind.update.diagnostics.log',
+          [
+            [
+              'kubectl',
+              '-n',
+              'tsm',
+              'logs',
+              '-l',
+              'app.kubernetes.io/component=node-service',
+              '--tail=60',
+              '--prefix',
+            ],
+          ],
+          environment: {'KUBECONFIG': updateKubeconfig},
+        );
+      }
+    } finally {
+      if (keep && Platform.environment[secretsNodeKindKeepVariable] == '1') {
+        run.console.writeln(
+          '    kept: kind cluster $cluster, KUBECONFIG=$kubeconfig',
+        );
+      } else {
+        for (final (c, k) in [
+          (cluster, kubeconfig),
+          (updateCluster, updateKubeconfig),
+        ]) {
+          Process.runSync('kind', [
+            'delete',
+            'cluster',
+            '--name',
+            c,
+            '--kubeconfig',
+            k,
+          ]);
+        }
+        Process.runSync('docker', ['rm', '-fv', registry, '$registry-fwd']);
+        Process.runSync('docker', ['network', 'rm', registry]);
+        Process.runSync('docker', ['rmi', other, ...variants]);
+        if (Directory(work).existsSync()) {
+          Directory(work).deleteSync(recursive: true);
+        }
+      }
+    }
+  }
+
+  /// Writes the output of [commands] (a red step's diagnostics: logs, pod
+  /// descriptions) into the run's log [logName], and names it.
+  Future<void> _diagnose(
+    CiRun run,
+    String logName,
+    List<List<String>> commands, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+  }) async {
+    final lines = await secretsDiagnostics(
+      commands,
+      workingDirectory: workingDirectory,
+      environment: environment,
+    );
+    final path = p.join(run.runDir, logName);
+    File(path)
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('${lines.join('\n')}\n');
+    run.console.writeln('    diagnostics: ${run.relative(path)}');
   }
 
   /// The node image's version: the secrets service's it carries.
