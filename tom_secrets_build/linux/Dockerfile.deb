@@ -2,7 +2,8 @@
 # :release :deb), Ubuntu 24.04 for the host's architecture (amd64 or arm64):
 # the Flutter SDK the macOS builds use, Node.js for the browser extension,
 # the Linux desktop build's libraries, dpkg-dev and lintian.
-# tool/deb_in_container.sh builds and runs it.
+# The stage :deb-container (buildkit :pipeline ci -- :deb-container) builds
+# and runs it.
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \

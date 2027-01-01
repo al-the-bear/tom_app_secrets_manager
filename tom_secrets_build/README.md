@@ -162,6 +162,8 @@ Log and step names are paths relative to the folder that holds all three.
   Microsoft Store package, below.
 - `:deb`: not part of `:all`, Linux only, after `:release`: the two
   Debian packages, below.
+- `:deb-container`: not part of `:all`, any host with Docker: the Linux
+  release and its Debian packages built in a throwaway container, below.
 - `:macos-dist`: not part of `:all`, macOS only, after `:release`: the
   notarised DMG, the service-only `.pkg` and the Homebrew casks, below.
 - `:mobile`: not part of `:all`: the mobile app's Android release, below.
@@ -182,8 +184,8 @@ Log and step names are paths relative to the folder that holds all three.
 - `:enclave`: not part of `:all`: the Nitro enclave image, built twice and
   checked to be reproducible, its EIF and measurements, below.
 
-The image stages and scripts (`:relay`, `tool/node_image.sh`,
-`tool/enclave_image.sh`, `tool/deb_in_container.sh`)
+The image stages and scripts (`:relay`, `:deb-container`,
+`tool/node_image.sh`, `tool/enclave_image.sh`)
 remove what a successful build replaces, each by its name
 (`tool/image_cleanup.sh`, never a prune): the earlier versions' images, and
 the builder image a rebuild under the same tag left without a name. An
@@ -471,17 +473,20 @@ get `$ORIGIN` as their RUNPATH (`patchelf`). `lintian`, when installed,
 must find no error and no warning; the overrides the packages carry
 (`/usr/share/lintian/overrides`) each say why.
 
-`tool/deb_in_container.sh [--arch amd64|arm64] [--revision N]` runs
-`:release :deb` in a throwaway Ubuntu 24.04 container built from
-`linux/Dockerfile.deb` (Flutter, Node.js, the build libraries, dpkg-dev,
-lintian, patchelf), from copies of the three working trees, and copies the
-packages back. The packages carry the committed resource files: the
-container has no resourcekit, the tool that assembles them, so the script
-first checks them on the host (`buildkit :tom-resources --check` in the
-app and the mobile app) and stops, red, when one is stale; assemble and
-commit them (`buildkit :tom-resources` in the app) first. In the container
-the release stages then skip their `resources` step
-(`TSM_RESOURCES_CHECKED=1`). The architecture not the host's runs emulated (amd64 on
+`buildkit :pipeline ci -- :deb-container` builds them on any host with
+Docker: it runs `:release :deb` in a throwaway Ubuntu 24.04 container built
+from `linux/Dockerfile.deb` (Flutter, Node.js, the build libraries,
+dpkg-dev, lintian, patchelf) for the architecture `TSM_DEB_ARCH` names
+(`amd64` or `arm64`, default this machine's), from copies of the three
+working trees without build output, and copies the packages to
+`release/<version>/deb/` and the container's logs to
+`release/<version>/testlog/`, owned by this machine's user. The packages
+carry the committed resource files: the container has no resourcekit, the
+tool that assembles them, so the stage first checks them on the host
+(`buildkit :tom-resources --check` in the app and the mobile app) and stops,
+red, when one is stale; assemble and commit them (`buildkit :tom-resources`
+in the app) first. In the container the release stages then skip their
+`resources` step (`TSM_RESOURCES_CHECKED=1`). The architecture not the host's runs emulated (amd64 on
 Apple silicon through Docker Desktop, about 25 minutes). Under emulation
 the release's smoke run is red: the service identifies a program by
 `/proc/<pid>/exe`, which there names the emulator (`qemu-x86_64`), so it
@@ -1207,15 +1212,16 @@ certificate's hash, so a new key changes it.
 - `TSM_ASC_KEY_ID`, `TSM_ASC_ISSUER_ID`, `TSM_ASC_KEY_PATH`: the App Store
   Connect API key of `:ios-store` (its id, its issuer id, its
   `AuthKey_<key id>.p8` file outside the repositories).
-- `TSM_DEB_REVISION`: the Debian revision of `:deb` (default `1`).
+- `TSM_DEB_REVISION`: the Debian revision of `:deb` and `:deb-container`
+  (default `1`).
+- `TSM_DEB_ARCH`: the architecture `:deb-container` builds for, `amd64` or
+  `arm64` (default this machine's).
 - `TSM_RESOURCES_CHECKED`: `1` says the apps' resource files were checked
   as current before the run, so the release stages leave them as committed
-  and skip their `resources` step; `tool/deb_in_container.sh` sets it in
-  the container after its own check.
+  and skip their `resources` step; `:deb-container` sets it in the container
+  after its own check.
 - `TSM_APT_GNUPGHOME`: the APT repository key's folder
   (`buildkit :release --kind apt`; default `~/.tom/apt/gnupg`).
-- `TSM_MANAGER_REPO`, `TSM_CLIENTS_REPO`: the two other repositories for
-  `tool/deb_in_container.sh` (default: found as the CI finds them).
 - `TSM_MACOS_APP_PROFILE`, `TSM_MACOS_AUTOFILL_PROFILE`,
   `TSM_MACOS_SAFARI_PROFILE`: the names of the Developer ID provisioning
   profiles `:macos-dist` embeds with the app's extensions (default "TSM
