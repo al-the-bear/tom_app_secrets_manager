@@ -28,3 +28,27 @@ pipelines:
     core:
       - commands:
           - d4rt tool/steps/sealed_credential_tpm2_check.dart %{args}
+
+# The golden baseline (test/golden/, README "The golden baseline"), by hand:
+# render before a change, compare after it (testkit :test --profile <name>).
+test-profiles:
+  golden-baseline:
+    files: [test/golden/golden_baseline_test.dart]
+    tags: [golden]
+    env: {TSM_GOLDEN_MODE: baseline}
+    all-skipped: fail
+  golden-compare:
+    files: [test/golden/golden_baseline_test.dart]
+    tags: [golden]
+    env: {TSM_GOLDEN_MODE: compare}
+    all-skipped: fail
+  simulator-baseline:
+    files: [test/golden/simulator_baseline_test.dart]
+    tags: [golden]
+    env: {TSM_GOLDEN_MODE: baseline}
+    all-skipped: fail
+  simulator-compare:
+    files: [test/golden/simulator_baseline_test.dart]
+    tags: [golden]
+    env: {TSM_GOLDEN_MODE: compare}
+    all-skipped: fail

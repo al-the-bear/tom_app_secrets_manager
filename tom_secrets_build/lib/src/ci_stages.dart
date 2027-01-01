@@ -458,6 +458,10 @@ const String secretsCiKeychainTest = 'test/keychain_test.dart';
 /// `flutter test --tags screenshots --update-goldens`; `:test` leaves it out.
 const String secretsCiScreenshotsTag = 'screenshots';
 
+/// The test tag of the golden baseline (`test/golden/`), run by its test
+/// profiles only; `:test` leaves it out.
+const String secretsCiGoldenTag = 'golden';
+
 /// The standalone test `:standalone` runs in this package.
 const String secretsCiStandaloneTest = 'test/standalone_test.dart';
 
@@ -645,6 +649,7 @@ class SecretsCiStages {
             secretsCiStandaloneTag,
             secretsCiKeychainTag,
             secretsCiScreenshotsTag,
+            secretsCiGoldenTag,
           ]);
           await run.step(
             stage,

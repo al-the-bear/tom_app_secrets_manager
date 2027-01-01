@@ -11,3 +11,7 @@ tags:
   # left in the login keychain. It runs in `:keychain`, after the suites, and
   # `:test` leaves it out.
   keychain:
+  # The golden baseline (test/golden/): rendered and compared only by the
+  # test profiles golden-* and simulator-* of buildkit.yaml; `:test` leaves
+  # it out, and without a profile it skips.
+  golden:

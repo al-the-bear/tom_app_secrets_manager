@@ -12,8 +12,9 @@
 /// - [secretsWriteBaselineManifest] writes the manifest: the app version,
 ///   the commit, the date and every set with its size, theme and count.
 ///
-/// Run by hand through `tool/compare_baseline.dart`; the CI pipeline has
-/// no stage for it.
+/// Run by hand through the test profiles `golden-baseline`,
+/// `golden-compare`, `simulator-baseline` and `simulator-compare`
+/// (`test/golden/`, `golden.dart`); the CI pipeline has no stage for it.
 library;
 
 import 'dart:convert';
@@ -298,9 +299,10 @@ Map<String, Object?> secretsWriteBaselineManifest(
 }) {
   final manifest = <String, Object?>{
     'description':
-        'Golden baseline of the Tom Secrets Manager apps before the text '
-        'move (tsm_i18n1); compared by tom_secrets_build/tool/'
-        'compare_baseline.dart, removed by tsm_i18n12.',
+        'Golden baseline of the Tom Secrets Manager apps, rendered before a '
+        'change and compared after it by the test profiles golden-* and '
+        'simulator-* of tom_secrets_build (testkit :test --profile <name>); '
+        'deleted once the compare is done.',
     'appVersion': appVersion,
     'commit': commit,
     'date': (now ?? DateTime.now()).toUtc().toIso8601String(),

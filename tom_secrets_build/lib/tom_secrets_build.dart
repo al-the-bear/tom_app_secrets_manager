@@ -18,6 +18,7 @@ export 'src/chart_versions.dart';
 export 'src/ci_sdk.dart';
 export 'src/ci_workspace.dart';
 export 'src/deb.dart';
+export 'src/golden.dart';
 export 'src/ios_store.dart';
 export 'src/keychain_leftovers.dart';
 export 'src/licence_boundary.dart';
