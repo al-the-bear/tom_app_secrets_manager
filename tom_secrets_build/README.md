@@ -956,15 +956,19 @@ the script is started by hand.
 `buildkit :pipeline ci -- :object` checks the tsm server's `object` storage kind against
 MinIO and its store on PostgreSQL, never against real cloud storage or a
 real database. A running Docker is needed.
-`tool/object_storage_check.sh` starts a throwaway MinIO container on a
-loopback port with access keys made for the run, creates the bucket
-`tsm-ci` with versioning and `tsm-ci-plain` without (with `mc` in a
-client container on the server's network), starts a throwaway PostgreSQL
-container with a password made for the run, and runs `tom_secrets_relay`'s `test/store_database_test.dart`,
-`test/store_test.dart` and `test/object_storage_test.dart` with
-`TSM_MINIO_ENDPOINT`, `TSM_MINIO_ACCESS_KEY`, `TSM_MINIO_SECRET_KEY` and
-`TSM_POSTGRES_HOST`, `TSM_POSTGRES_PORT`, `TSM_POSTGRES_USER`,
-`TSM_POSTGRES_PASSWORD`:
+The stage runs the test profile `object` of `tom_secrets_relay`'s
+`buildkit.yaml` (`testkit :test --profile object` there, which also runs it
+by hand). Its services are `tom_secrets_relay/test/services/object.compose.yaml`,
+started with `docker compose up --wait`: a MinIO container on the loopback
+port 19000, a container that creates the bucket `tsm-ci` with versioning and
+`tsm-ci-plain` without (with `mc`) and then reports healthy, and a
+PostgreSQL container on the loopback port 15432; the credentials are demo
+values of the file. The profile runs `tom_secrets_relay`'s
+`test/store_database_test.dart`, `test/store_test.dart`,
+`test/backup_targets_test.dart` and `test/object_storage_test.dart` one after
+the other with `TSM_MINIO_ENDPOINT`, `TSM_MINIO_ACCESS_KEY`,
+`TSM_MINIO_SECRET_KEY` and `TSM_POSTGRES_HOST`, `TSM_POSTGRES_PORT`,
+`TSM_POSTGRES_USER`, `TSM_POSTGRES_PASSWORD`:
 
 - the store's tenancy, nonces and secret store on PostgreSQL, each test
   harness in a database of its own;
@@ -979,20 +983,22 @@ container with a password made for the run, and runs `tom_secrets_relay`'s `test
   vault from the same head only one wins (the other answers
   `stale_base`).
 
-The containers are removed at the end. The MinIO images are Chainguard's
-(`cgr.dev/chainguard/minio`, `cgr.dev/chainguard/minio-client`): MinIO no
-longer publishes `minio/minio` to pull. `MINIO_IMAGE`, `MC_IMAGE` and
-`POSTGRES_IMAGE` name other images when the script is started by hand. Without the variables the MinIO tests and the two-instance test are
-skipped and the store runs on SQLite, so `:test` passes on a machine
-without Docker.
+The containers are removed at the end (`--services-keep` leaves them for a
+look, printing the command that removes them). The MinIO images are
+Chainguard's (`cgr.dev/chainguard/minio`, the client's `-dev` variant for
+its shell): MinIO no longer publishes `minio/minio` to pull. A run in which
+every test skipped fails. Without the variables the MinIO tests and the
+two-instance test are skipped and the store runs on SQLite, so `:test`
+passes on a machine without Docker.
 
 ## The GCS check
 
 `buildkit :pipeline ci -- :gcs` checks the tsm server's `object` storage with
 `credentials: gcp` against a GCS emulator, never against real cloud
-storage. A running Docker is needed. `tool/gcs_storage_check.sh` starts a
-throwaway fake-gcs-server container (`fsouza/fake-gcs-server`; `GCS_IMAGE`
-names another) on a loopback port and runs `tom_secrets_relay`'s
+storage. A running Docker is needed. The stage runs the test profile `gcs`
+of `tom_secrets_relay`'s `buildkit.yaml` (`testkit :test --profile gcs`):
+a throwaway fake-gcs-server container (`fsouza/fake-gcs-server`) on the
+loopback port 14443 and `tom_secrets_relay`'s
 `test/object_storage_test.dart` with `TSM_GCS_EMULATOR`; the tests make
 their buckets there and serve the workload's token from a metadata server
 of their own (`GCE_METADATA_HOST`):
@@ -1029,10 +1035,12 @@ are removed at the end.
 
 `buildkit :pipeline ci -- :localstack` checks `tsm sync --to aws-secrets-manager` and `--to
 aws-ssm` (L-D) against LocalStack, never against a real AWS account. A
-running Docker is needed. `tool/localstack_sync_check.sh` starts a throwaway
-LocalStack container (`localstack/localstack:3.8`; `LOCALSTACK_IMAGE` names
-another) with Secrets Manager and Systems Manager on a loopback port and runs
-tsm's `test/cloud_sync_localstack_test.dart` with `TSM_LOCALSTACK_ENDPOINT`:
+running Docker is needed. The stage runs the test profile `localstack` of
+tsm's `buildkit.yaml` (`testkit :test --profile localstack` in
+`tom_secrets_clients/clients/dart/tsm`): a throwaway LocalStack container
+(`localstack/localstack:3.8`) with Secrets Manager and Systems Manager on
+the loopback port 14567 and tsm's `test/cloud_sync_localstack_test.dart`
+with `TSM_LOCALSTACK_ENDPOINT`:
 the service in the test's process plans, tsm writes through tom_core's AWS
 providers with LocalStack's keys:
 
@@ -1042,9 +1050,9 @@ providers with LocalStack's keys:
   reference, updated when the value changes, deleted when the entry stops
   asking.
 
-The container is removed at the end. A skipped test fails the step; without
-the variable the tests are skipped, so `:test` passes on a machine without
-Docker.
+The container is removed at the end. A run in which every test skipped
+fails the step; without the variable the tests are skipped, so `:test`
+passes on a machine without Docker.
 
 ## The relay image
 
