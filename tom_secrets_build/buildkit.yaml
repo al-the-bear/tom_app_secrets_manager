@@ -17,3 +17,14 @@ pipelines:
     core:
       - commands:
           - shell dart run bin/tom_secrets_build.dart %{args}
+
+  # The TPM2 sealed-credential check in two QEMU VMs with swtpm, started by a
+  # person on a host with QEMU, swtpm and a hypervisor (tool/steps/
+  # sealed_credential_tpm2_check.dart; the guest half is
+  # tool/sealed_credential_tpm2_guest.sh):
+  #   buildkit -p SECBUILD :pipeline tpm2-check -- <work directory>
+  tpm2-check:
+    description: The TPM2 sealed-credential check in two QEMU VMs (tool/steps/sealed_credential_tpm2_check.dart).
+    core:
+      - commands:
+          - d4rt tool/steps/sealed_credential_tpm2_check.dart %{args}

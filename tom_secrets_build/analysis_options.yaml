@@ -1,5 +1,12 @@
 include: package:lints/recommended.yaml
 
+analyzer:
+  exclude:
+    # D4rt step scripts of the pipelines (buildkit.yaml): run by buildkit's
+    # interpreter, which supplies package:tom_aibuild_base/scripting.dart;
+    # they are not compiled against this package.
+    - tool/steps/**
+
 linter:
   rules:
     # A Future is awaited or `unawaited(...)`.
