@@ -7,6 +7,7 @@
 /// [secretsCompareBaseline] (`baseline.dart`).
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -41,6 +42,11 @@ const String secretsGoldenIosDevicesVariable = 'TSM_GOLDEN_IOS_DEVICES';
 
 /// The Android virtual device (default `Pixel_8_API_35`).
 const String secretsGoldenAvdVariable = 'TSM_GOLDEN_AVD';
+
+/// How long one device's `flutter drive` may take, in minutes (default 30):
+/// an app that never reports back fails its test instead of holding the
+/// run.
+const String secretsGoldenDriveMinutesVariable = 'TSM_GOLDEN_DRIVE_MINUTES';
 
 /// The widget-test sets: the package and the test file of each.
 const Map<String, ({String package, String file})> secretsGoldenSets = {
@@ -112,21 +118,39 @@ Future<String> _run(
   List<String> args, {
   String? workingDirectory,
   Map<String, String>? environment,
+  Duration? timeout,
 }) async {
-  final r = await Process.run(
+  final process = await Process.start(
     executable,
     args,
     workingDirectory: workingDirectory,
     environment: environment,
     runInShell: Platform.isWindows,
   );
-  final out = '${r.stdout}${r.stderr}';
-  if (r.exitCode != 0) {
-    final lines = out.trimRight().split('\n');
+  final out = StringBuffer();
+  final reading = [
+    process.stdout.transform(systemEncoding.decoder).forEach(out.write),
+    process.stderr.transform(systemEncoding.decoder).forEach(out.write),
+  ];
+  var timedOut = false;
+  final timer = timeout == null
+      ? null
+      : Timer(timeout, () {
+          timedOut = true;
+          process.kill();
+        });
+  final code = await process.exitCode;
+  timer?.cancel();
+  await Future.wait(reading);
+  if (code != 0 || timedOut) {
+    final lines = out.toString().trimRight().split('\n');
     final tail = lines.skip(lines.length > 40 ? lines.length - 40 : 0);
-    throw StateError('$what failed (exit ${r.exitCode}):\n${tail.join('\n')}');
+    final why = timedOut
+        ? 'did not finish within ${timeout!.inMinutes} minutes (stopped)'
+        : 'failed (exit $code)';
+    throw StateError('$what $why:\n${tail.join('\n')}');
   }
-  return out;
+  return out.toString();
 }
 
 /// Renders [set]'s `baseline` group into [into] (`<into>/<set>/...`):
@@ -190,6 +214,13 @@ Future<int> _drive(String apps, String id, String into) async {
     ],
     workingDirectory: p.join(apps, 'tom_secrets_mobile'),
     environment: {'TSM_BASELINE_OUT': into},
+    timeout: Duration(
+      minutes:
+          int.tryParse(
+            Platform.environment[secretsGoldenDriveMinutesVariable] ?? '',
+          ) ??
+          30,
+    ),
   );
   return dir.existsSync() ? dir.listSync().whereType<File>().length : 0;
 }
