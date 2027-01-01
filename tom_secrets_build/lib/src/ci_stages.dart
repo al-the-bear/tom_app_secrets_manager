@@ -269,7 +269,7 @@ const Map<String, String> secretsCiStageDescriptions = {
       'Dart closure (SPDX JSON, syft in its image) in '
       'release/server-<version>/, and checked with tsm doctor --image (no '
       'key, key file or token baked in); pushing and signing '
-      'are tool/publish_server_image.sh, a person\'s step; needs a running '
+      'are the pipeline publish-images, a person\'s step; needs a running '
       'Docker',
   'system':
       'the Linux system install checked as root in a throwaway container '

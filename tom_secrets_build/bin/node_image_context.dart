@@ -3,7 +3,7 @@
 
 /// Writes the node image's build context, as `:node-image` does, for the
 /// scripts a person runs outside the CI pipeline
-/// (tool/publish_node_image.sh): tom_secrets_service, tom_secrets_core,
+/// (the pipeline `publish-images`): tom_secrets_service, tom_secrets_core,
 /// tom_secrets_age, tsm and `node/`, taken where the CI finds the
 /// repositories. Prints the context's folder last.
 ///

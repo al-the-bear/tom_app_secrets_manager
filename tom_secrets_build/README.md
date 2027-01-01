@@ -1098,12 +1098,19 @@ as SPDX JSON (syft in its image), to `release/server-<version>/`. The
 its storage in `/data` and backups in `/backups` (both its own) and checks
 its health with its own `health` mode.
 
-**Publishing** is a person's step: `tool/publish_server_image.sh` builds
+**Publishing** is a person's step, the pipeline `publish-images`
+(`buildkit -p SECBUILD :pipeline publish-images -- server`, the D4rt step
+`tool/steps/publish_images.dart`): it builds
 the image for amd64 and arm64 with buildx, pushes `<version>` and `latest`
 to ghcr.io with the token in `GHCR_TOKEN`, signs the pushed digest with
 cosign (the key in `COSIGN_KEY`, default `~/.tom/cosign/cosign.key`, its
 password in `COSIGN_PASSWORD`) and attests the SBOM; run it after
-`:relay`, `:compose` and `:helm` are green.
+`:relay`, `:compose` and `:helm` are green. The token is never an argument:
+`docker login` reads it on its standard input, cosign from a Docker
+configuration of the run, mounted read only and deleted at the end.
+`--dry-run` prints every command, logs in to nothing, signs nothing and
+builds the index without pushing it, naming the digest a publish would
+push.
 
 ## The deployment kits
 
@@ -1197,7 +1204,9 @@ file, and every node serves before and after. The clusters, the registry,
 the variants and the folder go at the end, red or green;
 `TSM_NODE_KIND_KEEP=1` keeps a red run's cluster.
 
-**Publishing** is a person's step: `tool/publish_node_image.sh` builds the
+**Publishing** is a person's step, the pipeline `publish-images`
+(`buildkit -p SECBUILD :pipeline publish-images -- node`, `--dry-run` as
+for the server): it builds the
 same context for amd64 and arm64 with buildx, pushes `<version>` and
 `latest` to `ghcr.io/al-the-bear/tom-secrets-node` with the token in
 `GHCR_TOKEN` and signs the pushed digest with cosign; run it after
