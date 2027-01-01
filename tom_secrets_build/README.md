@@ -1107,8 +1107,9 @@ password in `COSIGN_PASSWORD`) and attests the SBOM; run it after
 
 ## The deployment kits
 
-`buildkit :pipeline ci -- :compose` builds the image as `:relay` does and runs
-`tool/compose_smoke.sh`: the Compose kit (`tom_secrets_relay/deploy/compose`)
+`buildkit :pipeline ci -- :compose` builds the image as `:relay` does, then
+runs the kit's steps one by one (`kit`, `config`, `up`, `ready`, `keys`,
+`smoke`): the Compose kit (`tom_secrets_relay/deploy/compose`)
 copied into a folder of the run with MinIO's password and the instance
 tokens made for it, the plain kit and the `tunnel` profile checked by
 `docker compose config`, then the kit with `docker-compose.minio.yml` and
@@ -1117,13 +1118,15 @@ keys folder copied out of the volume, and `tom_secrets_relay`'s
 `test/deploy_smoke_test.dart` against it: a client invited, its first realm
 created in the bucket, the primary written and read back, a backup. The
 run's copy raises the per-address limits, as the test makes its requests
-in a burst. The project and its volumes are removed at the end.
+in a burst. The project and its volumes are removed at the end, red or
+green; a red `up` or `smoke` writes the server's log beside its step log.
 
-`buildkit :pipeline ci -- :helm` builds the image and runs `tool/helm_kind_check.sh`:
-`helm lint --strict` (Helm from its image, `HELM_IMAGE`), the plain
+`buildkit :pipeline ci -- :helm` builds the image, then runs its steps one by
+one (`lint`, `manifests`, `cloud-examples`, `update-path`, `owner-key`,
+`cluster`, `render`, `install`, `port-forward`, `smoke`): `helm lint --strict` (Helm from its image, `HELM_IMAGE`), the plain
 manifests (`deploy/kubernetes/tom-secrets-server.yaml`) compared with the
-chart rendered with its defaults (`--write` writes them after a change of
-the chart), the cloud examples (`deploy/cloud/*/values-*.yaml`) rendered,
+chart rendered with its defaults (`TSM_HELM_WRITE=1` writes them after a
+change of the chart), the cloud examples (`deploy/cloud/*/values-*.yaml`) rendered,
 the update path rendered with the node service and the gateway enabled
 (the DaemonSet one node at a time, the gateway's Deployment one member at
 a time, each with its `preStop` and a 30-second grace period, the readiness
@@ -1132,7 +1135,7 @@ cluster (its kubeconfig the run's own, so the
 user's current context stays), the image loaded, the chart installed with
 an owner key made for the run (`owner.publicKey`), and the smoke test
 through a port-forward. kind and kubectl come from the PATH. The cluster
-is deleted at the end.
+is deleted at the end, red or green.
 
 The kits' default image versions follow the released packages: the server
 image (the chart's `appVersion`, the plain manifests, the Compose example,
@@ -1163,7 +1166,9 @@ into it. Each of these is a step of its own in the run's log
 `image-check`). `dart run bin/node_image_context.dart` writes the same
 context for the publish script.
 
-`buildkit :pipeline ci -- :node-kind` builds it and runs `tool/node_kind_check.sh`: a
+`buildkit :pipeline ci -- :node-kind` builds it, then runs its steps one by
+one (`lint`, `images`, `registry`, `cluster-config`, `cluster`,
+`registry-hosts`, `push`, `tests`, `update-cluster`, `update`): a
 throwaway kind cluster whose node mounts a folder of the run at the same
 path, the image and a variant with another digest loaded, then
 `tom_secrets_service`'s `test/node_kind_test.dart`: a service of this
@@ -1188,8 +1193,9 @@ image (`TSM_NODE_KIND_PREVIOUS`, default the 0.96.0 image, skipped when it
 is not on this machine) on the three nodes, then the image being checked,
 one node at a time; each updated node service migrates its state forward
 and reports its versions, which the approver writes into the group key
-file, and every node serves before and after. `TSM_NODE_KIND_KEEP=1`
-keeps a red run's cluster.
+file, and every node serves before and after. The clusters, the registry,
+the variants and the folder go at the end, red or green;
+`TSM_NODE_KIND_KEEP=1` keeps a red run's cluster.
 
 **Publishing** is a person's step: `tool/publish_node_image.sh` builds the
 same context for amd64 and arm64 with buildx, pushes `<version>` and
