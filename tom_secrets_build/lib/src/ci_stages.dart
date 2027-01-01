@@ -3,6 +3,7 @@
 /// `package:tom_build_base/ci.dart`'s.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -13,6 +14,7 @@ import 'android_store.dart';
 import 'ci_workspace.dart';
 import 'deb.dart';
 import 'deb_container.dart';
+import 'images.dart';
 import 'ios_store.dart';
 import 'licence_boundary.dart';
 import 'macos_extensions.dart';
@@ -52,6 +54,7 @@ const List<String> secretsCiStages = [
   'helm',
   'node-image',
   'node-kind',
+  'enclave-key',
   'enclave',
   'signing',
 ];
@@ -79,6 +82,7 @@ const Set<String> secretsCiStagesNotInAll = {
   'helm',
   'node-image',
   'node-kind',
+  'enclave-key',
   'enclave',
   'signing',
 };
@@ -348,27 +352,36 @@ const Map<String, String> secretsCiStageDescriptions = {
       'test/deploy_smoke_test.dart through a port-forward; needs a running '
       'Docker, kind and kubectl',
   'node-image':
-      'the node service\'s image for Kubernetes (not part of :all; '
-      'tool/node_image.sh): tom-secrets-node built from the checked-out '
+      'the node service\'s image for Kubernetes (not part of :all): the '
+      'build context assembled in .dart_tool/node-image/context, '
+      'tom-secrets-node built from the checked-out '
       'tom_secrets_service, tom_secrets_core, tom_secrets_age and tsm for '
       'linux/amd64 and linux/arm64 (the other architecture under QEMU), '
       'each checked (tsm and the service run, the entrypoint refuses a '
       'state on the container\'s own layer, and on a volume or meant '
       'ephemeral without a bootstrap ends at once), then tsm doctor --image '
       'finds nothing '
-      'baked in; needs a running Docker',
+      'baked in; the host\'s image tagged '
+      '$secretsNodeImageRepository:<version>, the earlier versions\' '
+      'images removed by name; needs a running Docker',
   'enclave':
-      'the Nitro enclave image (not part of :all; tool/enclave_image.sh): '
+      'the Nitro enclave image (not part of :all): '
       'tom-secrets-enclave built twice without the cache from the '
       'checked-out tom_secrets_service and each turned into an EIF with '
       'nitro-cli in a container (no Nitro host needed), signed with the '
       'enclave signing key (TSM_ENCLAVE_SIGNING, default ~/.tom/enclave; '
-      'tool/enclave_signing_key.sh makes it); fails unless both builds '
+      ':enclave-key makes it); fails unless both builds '
       'have the same PCR0 to PCR2 and PCR8; writes '
       'release/enclave-<version>/tom-secrets-enclave-<version>-<arch>.eif, '
       'enclave.pcrs.json and SHA256SUMS, checked with nitro-cli '
       'describe-eif (the measurements, a valid signature); the EIF is of '
       'this machine\'s architecture; needs a running Docker',
+  'enclave-key':
+      'the enclave signing key (not part of :all; macOS and Linux): an '
+      'ECDSA P-384 key and a self-signed certificate (three years) in '
+      'TSM_ENCLAVE_SIGNING or ~/.tom/enclave (0700; key.pem 0600, cert.pem '
+      '0644), made with openssl; an existing key is never replaced, since '
+      'PCR8, the hash of its certificate, would change with it',
   'node-kind':
       'the node service end to end (not part of :all; '
       'tool/node_kind_check.sh): the image :node-image builds and a variant '
@@ -1032,6 +1045,8 @@ class SecretsCiStages {
         await _nodeImage(run);
       case 'node-kind':
         await _nodeKind(run);
+      case 'enclave-key':
+        await _enclaveKey(run);
       case 'enclave':
         await _enclaveImage(run);
       case 'signing':
@@ -1453,9 +1468,13 @@ extension on SecretsCiStages {
       ),
     ]);
     // The image passed its check: the earlier versions' images go.
-    await run.step(stage, 'image-cleanup', 'relay.image_cleanup.log', [
-      secretsReplacedRelayImages(version, workspace.buildPackageDir),
-    ]);
+    await _dartStep(
+      run,
+      stage,
+      'image-cleanup',
+      'relay.image_cleanup.log',
+      () => secretsReplacedRelayImages(version),
+    );
     // The SBOM of what the executable is compiled from: the locked Dart
     // closure (an AOT binary on scratch carries no package metadata a
     // scanner could read).
@@ -1512,25 +1531,78 @@ extension on SecretsCiStages {
     ]);
   }
 
-  /// The node service's image (K-A), for both architectures, checked.
+  /// The node service's image (K-A), for both architectures: the build
+  /// context assembled, each image built and checked, the host's tagged as
+  /// the published name, the versions it replaces removed, then nothing
+  /// baked in.
   Future<void> _nodeImage(CiRun run) async {
     const stage = 'node-image';
     final version = _nodeImageVersion;
     final tsmDir = p.join(workspace.clientsRoot, 'clients', 'dart', 'tsm');
-    await run.step(stage, 'image', 'node.image.log', [
-      CiCommand('bash', [
-        p.join(workspace.buildPackageDir, 'tool', 'node_image.sh'),
-        workspace.managerRoot,
-        tsmDir,
-        p.join(
-          workspace.buildPackageDir,
-          '.dart_tool',
-          'node-image',
-          'context',
-        ),
-        version,
+    final context = secretsNodeImageContextDir(workspace.buildPackageDir);
+    if (!await _dartStep(
+      run,
+      stage,
+      'context',
+      'node.context.log',
+      () => secretsWriteNodeImageContext(
+        context,
+        managerRoot: workspace.managerRoot,
+        tsmDir: tsmDir,
+        buildPackageDir: workspace.buildPackageDir,
+      ),
+    )) {
+      return;
+    }
+    final host = secretsHostDockerArch();
+    for (final arch in [host, host == 'arm64' ? 'amd64' : 'arm64']) {
+      final tag = 'tom-secrets-node:$version-$arch';
+      await run.step(stage, 'build-$arch', 'node.build_$arch.log', [
+        CiCommand('docker', [
+          'build',
+          '--platform',
+          'linux/$arch',
+          '-f',
+          p.join(context, 'node', 'Dockerfile'),
+          ...secretsNodeImageLabels(version),
+          '-t',
+          tag,
+          context,
+        ], workingDirectory: workspace.buildPackageDir),
+      ]);
+      if (!run.outcomes.last.ok) return;
+      if (!await _dartStep(
+        run,
+        stage,
+        'check-$arch',
+        'node.check_$arch.log',
+        () => secretsCheckNodeImage(tag, arch),
+      )) {
+        return;
+      }
+    }
+    await run.step(stage, 'tag', 'node.tag.log', [
+      CiCommand('docker', [
+        'tag',
+        'tom-secrets-node:$version-$host',
+        secretsNodeImage(version),
       ], workingDirectory: workspace.buildPackageDir),
     ]);
+    if (!run.outcomes.last.ok) return;
+    // The earlier versions' images this one replaces, by name.
+    await _dartStep(
+      run,
+      stage,
+      'image-cleanup',
+      'node.image_cleanup.log',
+      () => [
+        ...secretsDropOtherTags('tom-secrets-node', [
+          '$version-amd64',
+          '$version-arm64',
+        ]),
+        ...secretsDropOtherTags(secretsNodeImageRepository, [version]),
+      ],
+    );
     // No key, key file, token or bundle baked into the image (protocol.md
     // 6.27), as for the tsm server's.
     final tsmPackage = CiPackage(
@@ -1559,19 +1631,187 @@ extension on SecretsCiStages {
   }
 
   /// The Nitro enclave image (security.md, Measured key release): built
-  /// twice, reproducible, its EIF and measurements beside the release.
+  /// twice without the cache, each into an EIF with nitro-cli in a
+  /// container, the builds' PCRs compared (reproducible), the EIF and its
+  /// measurements beside the release, checked with describe-eif.
   Future<void> _enclaveImage(CiRun run) async {
     const stage = 'enclave';
     final version = _nodeImageVersion;
-    await run.step(stage, 'image', 'enclave.image.log', [
-      CiCommand('bash', [
-        p.join(workspace.buildPackageDir, 'tool', 'enclave_image.sh'),
-        workspace.managerRoot,
-        p.join(workspace.buildPackageDir, '.dart_tool', 'enclave', 'context'),
-        p.join(workspace.buildPackageDir, 'release', 'enclave-$version'),
-        version,
-      ], workingDirectory: workspace.buildPackageDir),
-    ]);
+    final build = workspace.buildPackageDir;
+    final signing = secretsEnclaveSigningDir();
+    for (final f in ['key.pem', 'cert.pem']) {
+      if (!File(p.join(signing, f)).existsSync()) {
+        run.fail(
+          stage,
+          'signing-key',
+          'enclave.signing_key.log',
+          'no ${p.join(signing, f)}: make the enclave signing key with '
+              'buildkit :pipeline ci -- :enclave-key (or set '
+              '$secretsEnclaveSigningVariable)',
+        );
+        return;
+      }
+    }
+    final context = p.join(build, '.dart_tool', 'enclave', 'context');
+    final out = p.join(build, 'release', 'enclave-$version');
+    final work = p.join(context, 'eif');
+    if (!await _dartStep(run, stage, 'context', 'enclave.context.log', () {
+      final lines = secretsWriteEnclaveImageContext(
+        context,
+        managerRoot: workspace.managerRoot,
+        buildPackageDir: build,
+      );
+      Directory(work).createSync(recursive: true);
+      Directory(out).createSync(recursive: true);
+      return lines;
+    })) {
+      return;
+    }
+    if (secretsImageId(secretsNitroCliImage) == null) {
+      await run.step(stage, 'nitro-cli', 'enclave.nitro_cli.log', [
+        CiCommand('docker', [
+          'build',
+          '-t',
+          secretsNitroCliImage,
+          '-f',
+          p.join(build, 'enclave', 'Dockerfile.nitro-cli'),
+          p.join(build, 'enclave'),
+        ], workingDirectory: build),
+      ]);
+      if (!run.outcomes.last.ok) return;
+    }
+    for (final n in [1, 2]) {
+      final tag = 'tom-secrets-enclave:$version-build$n';
+      await run.step(stage, 'build-$n', 'enclave.build_$n.log', [
+        CiCommand('docker', [
+          'build',
+          '--no-cache',
+          '-f',
+          p.join(context, 'enclave', 'Dockerfile'),
+          '--label',
+          'org.opencontainers.image.version=$version',
+          '-t',
+          tag,
+          context,
+        ], workingDirectory: build),
+      ]);
+      if (!run.outcomes.last.ok) return;
+      if (!await _dartStep(
+        run,
+        stage,
+        'eif-$n',
+        'enclave.eif_$n.log',
+        () => secretsBuildEif(
+          tag: tag,
+          work: work,
+          signing: signing,
+          eif: 'enclave$n.eif',
+          measurements: 'measurements$n.json',
+        ),
+      )) {
+        return;
+      }
+    }
+    if (!await _dartStep(run, stage, 'reproducible', 'enclave.pcrs.log', () {
+      final a = secretsMeasurements(
+        File(p.join(work, 'measurements1.json')).readAsStringSync(),
+      );
+      final b = secretsMeasurements(
+        File(p.join(work, 'measurements2.json')).readAsStringSync(),
+      );
+      final differ = secretsPcrDifferences(a, b);
+      if (differ.isNotEmpty) {
+        throw StateError(
+          'differs between two builds of the same source: '
+          '${differ.join('; ')}',
+        );
+      }
+      return [
+        for (final pcr in secretsReproduciblePcrs)
+          '$pcr ${'${a[pcr]}'.substring(0, 24)}... the same',
+      ];
+    })) {
+      return;
+    }
+    final arch = secretsEnclaveArch();
+    final eif = 'tom-secrets-enclave-$version-$arch.eif';
+    late Map<String, Object?> record;
+    if (!await _dartStep(run, stage, 'release', 'enclave.release.log', () {
+      File(p.join(work, 'enclave1.eif')).copySync(p.join(out, eif));
+      // Build 1 lives on as <version>; the earlier versions' images go, by
+      // name.
+      Process.runSync('docker', [
+        'tag',
+        'tom-secrets-enclave:$version-build1',
+        'tom-secrets-enclave:$version',
+      ]);
+      Process.runSync('docker', [
+        'rmi',
+        '-f',
+        'tom-secrets-enclave:$version-build2',
+      ]);
+      Process.runSync('docker', ['rmi', 'tom-secrets-enclave:$version-build1']);
+      final removed = secretsDropOtherTags('tom-secrets-enclave', [version]);
+      record = secretsWriteEnclaveRecord(
+        measurements: secretsMeasurements(
+          File(p.join(work, 'measurements1.json')).readAsStringSync(),
+        ),
+        out: out,
+        eif: eif,
+        version: version,
+        arch: arch,
+      );
+      return [...removed, 'wrote $eif, enclave.pcrs.json, SHA256SUMS in $out'];
+    })) {
+      return;
+    }
+    await _dartStep(run, stage, 'describe', 'enclave.describe.log', () async {
+      final r = await Process.run('docker', [
+        'run',
+        '--rm',
+        '-v',
+        '$out:/out:ro',
+        secretsNitroCliImage,
+        'describe-eif',
+        '--eif-path',
+        '/out/$eif',
+      ]);
+      if (r.exitCode != 0) {
+        throw StateError('describe-eif failed: ${r.stderr}'.trim());
+      }
+      final problems = secretsDescribeProblems(
+        jsonDecode('${r.stdout}') as Map<String, Object?>,
+        record,
+      );
+      if (problems.isNotEmpty) throw StateError(problems.join('; '));
+      return [
+        'measurements and signature checked',
+        'enclave image $version ($arch) built',
+      ];
+    });
+  }
+
+  /// The enclave signing key, made once and never replaced.
+  Future<void> _enclaveKey(CiRun run) async {
+    const stage = 'enclave-key';
+    if (Platform.isWindows) {
+      run.skip(
+        stage,
+        'key',
+        'enclave_key.log',
+        'the key file\'s modes are set with chmod: make it on macOS or Linux',
+      );
+      return;
+    }
+    await _dartStep(
+      run,
+      stage,
+      'key',
+      'enclave_key.log',
+      () async => [
+        await secretsMakeEnclaveSigningKey(secretsEnclaveSigningDir()),
+      ],
+    );
   }
 
   /// The node service in a throwaway kind cluster.
@@ -2642,18 +2882,18 @@ const String secretsServerImageRepository =
 String secretsServerImage(String version) =>
     '$secretsServerImageRepository:$version';
 
-/// The command that removes, by name, the relay server's images of other
-/// versions once [version]'s is built (tool/image_cleanup.sh, never a
-/// prune): the earlier versions it replaces, under both names.
-CiCommand secretsReplacedRelayImages(String version, String buildPackageDir) =>
-    CiCommand('bash', [
-      '-c',
-      '. tool/image_cleanup.sh && '
-          'tsm_drop_other_tags tom_secrets_relay "\$1" && '
-          'tsm_drop_other_tags $secretsServerImageRepository "\$1"',
-      'image_cleanup',
-      version,
-    ], workingDirectory: buildPackageDir);
+/// Removes, by name, the relay server's images of other versions once
+/// [version]'s is built: the earlier versions it replaces, under both names.
+/// Answers a line per image removed.
+List<String> secretsReplacedRelayImages(
+  String version, {
+  String docker = 'docker',
+}) => [
+  ...secretsDropOtherTags('tom_secrets_relay', [version], docker: docker),
+  ...secretsDropOtherTags(secretsServerImageRepository, [
+    version,
+  ], docker: docker),
+];
 
 /// The repository the node service's image is published to (K-A).
 const String secretsNodeImageRepository =
@@ -2682,3 +2922,42 @@ Map<String, String> secretsServerImageLabels(String version) => {
   'org.opencontainers.image.licenses': 'BSD-3-Clause',
   'org.opencontainers.image.url': 'https://enterprise-flutter.dev',
 };
+
+/// Runs [action] (Dart work of a stage: assembling a context, checking an
+/// image's output) as a step: its lines written to the log [logName] and
+/// recorded green, or an exception recorded red with its message. Answers
+/// whether it passed.
+Future<bool> _dartStep(
+  CiRun run,
+  String stage,
+  String subject,
+  String logName,
+  FutureOr<List<String>> Function() action,
+) async {
+  final logPath = p.join(run.runDir, logName);
+  final label = subject == stage ? '[$stage]' : '[$stage] $subject';
+  run.console.write('$label …');
+  final watch = Stopwatch()..start();
+  try {
+    final lines = await action();
+    File(logPath)
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(lines.map((l) => '$l\n').join());
+    run.outcomes.add(
+      CiOutcome(
+        stage: stage,
+        subject: subject,
+        ok: true,
+        logPath: logPath,
+        elapsed: watch.elapsed,
+      ),
+    );
+    run.console.writeln(' green (${formatCiDuration(watch.elapsed)})');
+    return true;
+  } on Object catch (e) {
+    // A stage's own work failing is its step's red outcome, with the reason.
+    run.console.writeln();
+    run.fail(stage, subject, logName, '$e');
+    return false;
+  }
+}

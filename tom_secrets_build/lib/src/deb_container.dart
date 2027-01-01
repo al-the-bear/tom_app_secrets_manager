@@ -139,41 +139,6 @@ String secretsDebCopyOutScript(String version, {String? owner}) {
   ].join('; ');
 }
 
-/// The image id [reference] names now; null when there is none
-/// (`tool/image_cleanup.sh`'s `tsm_image_id`).
-String? secretsImageId(String reference) {
-  final r = Process.runSync('docker', [
-    'image',
-    'inspect',
-    '-f',
-    '{{.Id}}',
-    reference,
-  ]);
-  final id = '${r.stdout}'.trim();
-  return r.exitCode == 0 && id.isNotEmpty ? id : null;
-}
-
-/// After a rebuild of [reference] under the same tag: removes the image the
-/// tag named before ([old]) once no other name keeps it; a container using
-/// it keeps it too (`docker rmi` without `-f` refuses). Never a prune.
-/// Answers the line to print, or null when nothing was removed.
-String? secretsDropReplacedImage(String? old, String reference) {
-  if (old == null || old == secretsImageId(reference)) return null;
-  final tags = Process.runSync('docker', [
-    'image',
-    'inspect',
-    '-f',
-    '{{join .RepoTags " "}}',
-    old,
-  ]);
-  if ('${tags.stdout}'.trim().isNotEmpty) return null;
-  final rmi = Process.runSync('docker', ['rmi', old]);
-  if (rmi.exitCode != 0) return null;
-  final short = old.startsWith('sha256:') ? old.substring(7) : old;
-  return 'removed the image $reference replaced '
-      '(${short.substring(0, short.length < 12 ? short.length : 12)})';
-}
-
 /// `uid:gid` of this machine's user, for the files the container writes
 /// into a mounted folder; null on Windows or when `id` is not there.
 String? secretsHostOwner() {

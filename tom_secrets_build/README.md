@@ -183,11 +183,12 @@ Log and step names are paths relative to the folder that holds all three.
   cluster, below.
 - `:enclave`: not part of `:all`: the Nitro enclave image, built twice and
   checked to be reproducible, its EIF and measurements, below.
+- `:enclave-key`: not part of `:all`, macOS and Linux: the enclave signing
+  key, made once, below.
 
-The image stages and scripts (`:relay`, `:deb-container`,
-`tool/node_image.sh`, `tool/enclave_image.sh`)
+The image stages (`:relay`, `:deb-container`, `:node-image`, `:enclave`)
 remove what a successful build replaces, each by its name
-(`tool/image_cleanup.sh`, never a prune): the earlier versions' images, and
+(`lib/src/images.dart`, never a prune): the earlier versions' images, and
 the builder image a rebuild under the same tag left without a name. An
 image a container still uses stays.
 
@@ -1144,8 +1145,8 @@ plain manifests then carry the new chart label). `chart_versions_test.dart`
 
 ## The node service's image
 
-`buildkit :pipeline ci -- :node-image` runs `tool/node_image.sh`: the build context
-assembled from the checked-out `tom_secrets_service` (with its path
+`buildkit :pipeline ci -- :node-image` assembles the build context in
+`.dart_tool/node-image/context` from the checked-out `tom_secrets_service` (with its path
 dependencies `tom_secrets_core` and `tom_secrets_age`) and `tsm`, their
 tracked files without tests and documents, beside `node/` (the
 `Dockerfile` and the entrypoint), then `tom-secrets-node:<version>-arm64`
@@ -1155,8 +1156,12 @@ and the service run, the entrypoint refuses a state on the container's own
 layer (`tsm doctor --state`), and with `TSM_STATE_EPHEMERAL=1`, in tmpfs or
 on a volume, without a bootstrap or an enrollment, it ends at once saying
 so. The machine's architecture is tagged
-`ghcr.io/al-the-bear/tom-secrets-node:<version>`, and `tsm doctor --image`
-finds nothing baked into it.
+`ghcr.io/al-the-bear/tom-secrets-node:<version>`, the earlier versions'
+images are removed by name, and `tsm doctor --image` finds nothing baked
+into it. Each of these is a step of its own in the run's log
+(`context`, `build-<arch>`, `check-<arch>`, `tag`, `image-cleanup`,
+`image-check`). `dart run bin/node_image_context.dart` writes the same
+context for the publish script.
 
 `buildkit :pipeline ci -- :node-kind` builds it and runs `tool/node_kind_check.sh`: a
 throwaway kind cluster whose node mounts a folder of the run at the same
@@ -1196,7 +1201,7 @@ same context for amd64 and arm64 with buildx, pushes `<version>` and
 ## The enclave image
 
 `buildkit :pipeline ci -- :enclave` builds the image of a server whose keys live in a Nitro
-enclave (`tool/enclave_image.sh`, `enclave/Dockerfile`): the secrets service
+enclave (`enclave/Dockerfile`): the secrets service
 from the checked-out `tom_secrets_service`, compiled with `dart build cli`
 and started in its enclave mode, on Debian slim; the base images are
 pinned by digest and every file of the image carries the time 0. It is
@@ -1215,10 +1220,13 @@ PCR2 and PCR8, then writes into `release/enclave-<version>/`:
 - `SHA256SUMS` over both.
 
 `nitro-cli describe-eif` checks the written EIF (the same measurements, a
-valid signature). The signing key is made once with
-`tool/enclave_signing_key.sh` (an ECDSA P-384 key and a self-signed
-certificate in `~/.tom/enclave`, or `$TSM_ENCLAVE_SIGNING`); PCR8 is its
-certificate's hash, so a new key changes it.
+valid signature). Each of these is a step of its own in the run's log
+(`context`, `nitro-cli`, `build-<n>`, `eif-<n>`, `reproducible`,
+`release`, `describe`). The signing key is made once with
+`buildkit :pipeline ci -- :enclave-key` (an ECDSA P-384 key and a
+self-signed certificate in `~/.tom/enclave`, or `$TSM_ENCLAVE_SIGNING`;
+the folder 0700, `key.pem` 0600), which never replaces an existing key:
+PCR8 is its certificate's hash, so a new key changes it.
 
 ## Configuration
 

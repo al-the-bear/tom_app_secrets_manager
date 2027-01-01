@@ -6,7 +6,8 @@
 # (a person's step, with the publisher's registry token and signing key),
 # versioned as the secrets service it carries:
 #
-#   1. assembles the build context (tool/node_image.sh --context-only) and
+#   1. assembles the build context (bin/node_image_context.dart, as
+#      :node-image does) and
 #      builds it for linux/amd64 and linux/arm64 with docker buildx (a
 #      builder of the docker-container driver, made once as tsm-publish;
 #      the other architecture runs under QEMU, which takes a while), pushing
@@ -30,7 +31,6 @@ build="$(cd "$(dirname "$0")/.." && pwd)"
 # the workspace layout, or side-by-side clones), unless named.
 eval "$(cd "$build" && dart run bin/repository_roots.dart)"
 manager="${TSM_MANAGER_ROOT:-$manager}"
-tsm="${TSM_CLIENTS_ROOT:-$clients}/clients/dart/tsm"
 version="$(sed -n 's/^version: *//p' "$manager/tom_secrets_service/pubspec.yaml")"
 repository="ghcr.io/al-the-bear/tom-secrets-node"
 out="$build/release/node-$version"
@@ -43,7 +43,7 @@ cosign_image="${COSIGN_IMAGE:-ghcr.io/sigstore/cosign/cosign:v2.4.1}"
 [ -f "$key" ] || { echo "no signing key at $key (cosign generate-key-pair)"; exit 1; }
 mkdir -p "$out"
 
-"$build/tool/node_image.sh" "$manager" "$tsm" "$context" "$version" --context-only
+(cd "$build" && dart run bin/node_image_context.dart "$context")
 
 echo "== log in to ghcr.io"
 printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u al-the-bear --password-stdin
