@@ -910,11 +910,15 @@ mounted into the container, with a PASS or FAIL line per check.
 
 ## The sealed-credential check with a TPM
 
-`tool/sealed_credential_tpm2_check.sh <work directory>` checks the same
-unattended start with the password sealed to a TPM 2.0
-(`--with-key=tpm2`). It is not a stage of the CI pipeline: it needs QEMU, `swtpm`
-and a hardware hypervisor (macOS on Apple silicon: `brew install qemu
-swtpm`; Linux with KVM), and a person runs it. It boots two throwaway
+`buildkit -p SECBUILD :pipeline tpm2-check -- <work directory>` checks the
+same unattended start with the password sealed to a TPM 2.0
+(`--with-key=tpm2`). It is not a stage of the CI pipeline: it needs QEMU,
+`swtpm` and a hardware hypervisor (macOS on Apple silicon: `brew install
+qemu swtpm`; Linux with KVM), and a person runs it. Its host half is the
+D4rt step `tool/steps/sealed_credential_tpm2_check.dart` (the downloads,
+the machines, their TPMs, the boots and the copies); what runs inside the
+machines is the bash of `tool/sealed_credential_tpm2_guest.sh`, one phase
+at a time as root, whose PASS and FAIL lines the step counts. It boots two throwaway
 Ubuntu 24.04 machines (systemd 255), each with a TPM 2.0 of its own
 (`swtpm`, its state kept across boots), and on machine A:
 
@@ -929,14 +933,15 @@ Ubuntu 24.04 machines (systemd 255), each with a TPM 2.0 of its own
   keeps the decrypted credential in `/run/credentials/<unit>` while the
   unit is active, so the check takes it as in memory, never swapped, and
   unreadable by another user;
-- extends PCR 7: the default seal no longer opens and the unit does not
-  start, a seal with `--tpm2-pcrs=` still opens;
+- extends PCR 7: systemd's default seal (bound to PCR 7) no longer opens,
+  the guide's seal with `--tpm2-pcrs=` still opens and the unit starts;
 - removes the unit, the sealed file, the system install and the demo
   user, and finds nothing of them left.
 
 Machine B gets the sealed file copied from A and refuses it. The work
-directory keeps the downloads (the Ubuntu cloud image, the Dart SDK for
-the guest; use a `ztmp/` folder) and the log
+directory (relative to this package's folder, or absolute) keeps the
+downloads (the Ubuntu cloud image, the Dart SDK for the guest; use a
+`ztmp/` folder) and the log
 `sealed_credential_tpm2_check.log`, a PASS or FAIL line per check; the
 machines are deleted at the end (`TSM_TPM2_KEEP=1` leaves them running
 after a failure).

@@ -495,25 +495,28 @@ Future<void> run(
   await guest('a', 'guest-boot', 'after a reboot');
 
   say('== the sealed file carried to machine B');
-  final sealed = await Process.run(
-    'ssh',
-    [...sshOptions, '-p', '2422', 'ubuntu@127.0.0.1', 'sudo cat /etc/tsm/tsm-master.cred'],
-    workingDirectory: runDir,
-    stdoutEncoding: null,
+  // Copied through this machine with scp: A's copy readable by ubuntu for
+  // the copy, removed again from A, this machine and B's home.
+  await on(
+    'a',
+    'sudo install -m 600 -o ubuntu /etc/tsm/tsm-master.cred '
+        '/home/ubuntu/moved.cred',
   );
-  final into = await Process.start('ssh', [
+  await must('scp from A', 'scp', [
+    '-q',
     ...sshOptions,
-    '-p',
-    '2423',
-    'ubuntu@127.0.0.1',
-    'cat >/home/ubuntu/tsm-master.cred && '
-        'sudo mv /home/ubuntu/tsm-master.cred /root/tsm-master.cred',
-  ], workingDirectory: runDir);
-  into.stdin.add(sealed.stdout as List<int>);
-  await into.stdin.close();
-  await into.stdout.drain<void>();
-  await into.stderr.drain<void>();
-  await into.exitCode;
+    '-P',
+    '2422',
+    'ubuntu@127.0.0.1:/home/ubuntu/moved.cred',
+    'moved.cred',
+  ]);
+  await on('a', 'rm -f /home/ubuntu/moved.cred');
+  await copyTo('b', 'moved.cred', '/home/ubuntu/tsm-master.cred');
+  File(p.join(runDir, 'moved.cred')).deleteSync();
+  await on(
+    'b',
+    'sudo mv /home/ubuntu/tsm-master.cred /root/tsm-master.cred',
+  );
   await guest('b', 'guest-refuse');
 
   say('== machine A: a PCR changed');
