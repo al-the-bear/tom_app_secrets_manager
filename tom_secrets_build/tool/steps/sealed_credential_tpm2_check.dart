@@ -104,7 +104,11 @@ Future<void> copyTo(String vm, String from, String to) => must('scp', 'scp', [
 
 /// The phase of the guest script in [vm] as root; its lines counted.
 Future<void> guest(String vm, String phase, [String argument = '']) async {
-  final r = await on(vm, "sudo bash /home/ubuntu/check.sh $phase '$argument'");
+  // Its errors in its output, in order, as the log shows them.
+  final r = await on(
+    vm,
+    "sudo bash /home/ubuntu/check.sh $phase '$argument' 2>&1",
+  );
   final out = '${r.stdout}${r.stderr}';
   for (final line in out.split('\n')) {
     if (line.isEmpty) continue;
