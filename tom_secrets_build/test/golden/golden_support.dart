@@ -79,7 +79,8 @@ void goldenFinish() {
           ? 'No image differs from the baseline. Report: $report'
           : '${goldenDiffs.length} image(s) differ. Report: $report',
     );
-  } else if (goldenMode == 'baseline') {
+  } else if (goldenMode == 'baseline' &&
+      Directory(goldenBaselineDir).existsSync()) {
     final manifest = secretsWriteGoldenManifest(goldenApps, goldenBaselineDir);
     print('Manifest: ${(manifest['sets']! as List).length} sets.');
   }

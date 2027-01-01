@@ -197,8 +197,16 @@ Future<int> _drive(String apps, String id, String into) async {
 /// The id of the available iOS simulator named [name], made from the device
 /// type of that name with the newest iOS runtime when there is none.
 Future<String> _simulator(String name, void Function(String) log) async {
+  // `available` narrows devices and runtimes; with device types it lists
+  // none.
   Map<String, Object?> list(String what) => jsonDecode(
-    Process.runSync('xcrun', ['simctl', 'list', what, 'available', '-j']).stdout
+    Process.runSync('xcrun', [
+          'simctl',
+          'list',
+          what,
+          if (what != 'devicetypes') 'available',
+          '-j',
+        ]).stdout
         as String,
   ) as Map<String, Object?>;
   final devices = list('devices')['devices']! as Map<String, Object?>;
@@ -325,6 +333,21 @@ Future<void> secretsGoldenAndroid(
     if ('${booted.stdout}'.trim() == '1') break;
     await Future<void>.delayed(const Duration(seconds: 2));
   }
+  // Booted is not ready: flutter finds the device only once its package
+  // manager answers (it reads the device's properties through it).
+  for (var i = 0; i < 150; i++) {
+    final pm = Process.runSync(adb, [
+      '-s',
+      serial,
+      'shell',
+      'pm',
+      'path',
+      'android',
+    ]);
+    if (pm.exitCode == 0 && '${pm.stdout}'.contains('package:')) break;
+    await Future<void>.delayed(const Duration(seconds: 2));
+  }
+  await Future<void>.delayed(const Duration(seconds: 5));
   try {
     for (final theme in themes) {
       await _run('adb uimode', adb, [
