@@ -238,6 +238,27 @@ void main() {
       );
     });
 
+    testWidgets('[D] a fingerprint request says the value stays here', (
+      tester,
+    ) async {
+      await unlocked(tester);
+      service.ask({
+        ..._prompt('a-8'),
+        'fingerprint': {'context': 'deploy:shop/prod', 'compare': true},
+      });
+      await wait(tester);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('tsm-approval-fingerprint')),
+          matching: find.text(
+            'It asks whether a copy it holds is the value, in '
+            'deploy:shop/prod: the value stays here.',
+          ),
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('once sends no pin or token; a folder decision names the '
         'folder; a prompt ended elsewhere closes its dialog', (tester) async {
       await unlocked(tester);

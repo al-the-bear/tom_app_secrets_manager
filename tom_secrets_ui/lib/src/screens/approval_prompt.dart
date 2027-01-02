@@ -448,6 +448,19 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                         prompt.purpose,
                       ),
                     ),
+                  // [D] A fingerprint request (protocol.md 5.12): the
+                  // value stays in the service.
+                  if (prompt.fingerprint case final f?)
+                    TomText(
+                      tomId: f.compare
+                          ? tomSecretsId(
+                              'approval.program.fingerprintCompareText',
+                            )
+                          : tomSecretsId('approval.program.fingerprintText'),
+                      params: {'context': f.context},
+                      key: const Key('tsm-approval-fingerprint'),
+                      style: TextStyle(color: theme.colorScheme.tertiary),
+                    ),
                   if (prompt.remote)
                     TomText(
                       tomId: 'approval.program.remoteText',

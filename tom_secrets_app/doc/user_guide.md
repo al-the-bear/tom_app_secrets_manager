@@ -1642,7 +1642,11 @@ switch to the machine whose app answers, read and decide. It shows:
   another machine, and **"Purpose"**: why the program says it reads, when
   it names one (`deploy shop to integration (release 1.2.0)`). The purpose
   is the program's own word: decide by the program and the secrets, not by
-  it;
+  it. A program that asks only for **fingerprints** (a keyed hash of each
+  value, to tell whether a copy it pushed elsewhere is still the value) is
+  named so, with the context ("It asks only for a fingerprint of each value
+  in deploy:shop/prod: the value stays here."); answer it as you would the
+  value, since whoever may read it may learn whether a copy equals it;
 - **"Which secrets"**: the references and the entries they resolve to;
 - **"Your answer"**: "Once", "Always", "Always, confirm each use" (the
   program is remembered, but every use asks you with one click: "Allow this

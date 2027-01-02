@@ -1187,6 +1187,7 @@ final class TomSecretsApprovalPrompt {
     this.signer,
     this.podSigner,
     this.purpose,
+    this.fingerprint,
   });
 
   /// The prompt of [event], or null when it names no approval.
@@ -1262,6 +1263,13 @@ final class TomSecretsApprovalPrompt {
       },
       profile: event['profile'] as String? ?? 'production',
       podSigner: event['podSigner'] as String?,
+      fingerprint: switch (event['fingerprint']) {
+        {'context': final String context} && final Map f => (
+          context: context,
+          compare: f['compare'] == true,
+        ),
+        _ => null,
+      },
       purpose: switch (event['purpose']) {
         final String p when p.trim().isNotEmpty => p,
         _ => null,
@@ -1437,6 +1445,11 @@ final class TomSecretsApprovalPrompt {
   /// **[D]** Why the program says it reads (protocol.md 5.2), or null: shown
   /// with the request, never a reason to answer it.
   final String? purpose;
+
+  /// **[D]** A fingerprint request (protocol.md 5.12): its context and
+  /// whether it compares a copy; it answers no value. Null for a value
+  /// request.
+  final ({String context, bool compare})? fingerprint;
 
   /// **[D]** The pod it runs in, as a node service's kubelet names it
   /// (`{cluster, namespace, serviceAccount, pod, container, image,

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.113
+
+- **[D]** Fingerprint requests (protocol.md 5.12): a prompt of a program
+  that asks only for fingerprints of values, or whether a copy it holds is
+  the value, says so with the context, and that the value stays in the
+  service.
+
 ## 0.1.112
 
 - **[D]** The purpose a program names (protocol.md 5.2): the approval
