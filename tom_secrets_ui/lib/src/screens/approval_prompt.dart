@@ -377,6 +377,26 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                       ].whereType<String>().join(' @ '),
                     ),
                   ],
+                  // A program in a Docker container (a Docker host's
+                  // service, protocol.md 6.34): its Compose service names
+                  // it; its paths are its container's.
+                  if (prompt.container case final c?) ...[
+                    line(
+                      tomSecretsId('approval.lines.composeServiceText'),
+                      '${c['host']}/${c['project']}/${c['service']}',
+                    ),
+                    line(
+                      tomSecretsId('approval.lines.containerText'),
+                      c['name'] as String?,
+                    ),
+                    line(
+                      tomSecretsId('approval.lines.imageText'),
+                      [
+                        c['image'],
+                        c['imageDigest'],
+                      ].whereType<String>().join(' @ '),
+                    ),
+                  ],
                   line(
                     prompt.script != null
                         ? tomSecretsId('approval.lines.interpreterText')
@@ -1173,7 +1193,7 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                         value: _unit,
                         onChanged: (v) => setState(() => _unit = v == true),
                       ),
-                    if (prompt.pod case final pod?
+                    if (prompt.workload case final pod?
                         when _decision != 'never') ...[
                       // [D] The image is signed (protocol.md 6.31): any image
                       // that signer signs, not this digest.
@@ -1209,8 +1229,9 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                             setState(() => _podProgram = v == true),
                       ),
                     ],
-                    // A pod's grant pins its image, not a file of the node.
-                    if (prompt.pod == null)
+                    // A pod's or container's grant pins its image, not a
+                    // file of the host.
+                    if (prompt.workload == null)
                       TomCheckboxListTile(
                         tomId: 'approval.decision.pinCheckbox',
                         key: const Key('tsm-approval-pin'),
@@ -1222,7 +1243,7 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                       ),
                     // [D] A signed program (protocol.md 7.3): any build its
                     // signer signs, in place of this file's hash.
-                    if (prompt.pod == null && prompt.signer != null)
+                    if (prompt.workload == null && prompt.signer != null)
                       TomCheckboxListTile(
                         tomId: 'approval.decision.signerCheckbox',
                         key: const Key('tsm-approval-signer'),

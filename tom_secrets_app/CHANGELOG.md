@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.115
+
+- **[D]** A program in a Docker container (protocol.md 6.34): the approval
+  prompt shows its Compose service (`<host>/<project>/<service>`), the
+  container's name and its image, offers "Only for this image" (ticked)
+  and "Only for this program in the container", and no file pin, as for a
+  pod. Texts in English, German, French and Spanish.
+
 ## 0.1.114
 
 - **[D]** Configuration entries (protocol.md 5.13): the entry type

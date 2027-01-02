@@ -181,6 +181,8 @@ Log and step names are paths relative to the folder that holds all three.
   Kubernetes, for amd64 and arm64, checked, below.
 - `:node-kind`: not part of `:all`: the node service end to end in a kind
   cluster, below.
+- `:docker-host`: not part of `:all`: the Docker host's service end to end
+  on a Docker-in-Docker test host, below.
 - `:enclave`: not part of `:all`: the Nitro enclave image, built twice and
   checked to be reproducible, its EIF and measurements, below.
 - `:enclave-key`: not part of `:all`, macOS and Linux: the enclave signing
@@ -1212,6 +1214,33 @@ same context for amd64 and arm64 with buildx, pushes `<version>` and
 `GHCR_TOKEN` and signs the pushed digest with cosign; run it after
 `:node-image` and `:node-kind` are green, then pin the digest in the chart
 (`nodeService.image.digest`).
+
+## The Docker host's service
+
+`buildkit :pipeline ci -- :docker-host` checks the delivery to a plain
+Docker or Compose host (D-A, protocol.md 6.34) with the node image
+`:node-image` builds. The test host is a throwaway Docker-in-Docker
+container (`TSM_DOCKER_HOST_DIND`, default `docker:29-dind`); the images
+are loaded into it, and `tom_secrets_service`'s
+`test/docker_host_test.dart` runs:
+
+- this machine is the approver of a server group whose control location
+  and vault are in a folder the test host mounts;
+- the node image runs on the test host as a Compose service (the host's
+  PID namespace and cgroups, the Engine's socket, a state volume) and
+  enrolls with a single-use token (E3);
+- a Tom server built over `tom_secrets_provider` from pub.dev resolves a
+  `secret:local:` reference as the Compose service `shop/api` under a
+  grant pinned to its image; the same server as `shop/worker` is refused
+  (`container`);
+- the test host is restarted as a whole: the host's service unlocks
+  unattended, the server's container is started again by its restart
+  policy and resolves again, nothing typed;
+- the same service with another image is refused (`image`).
+
+The test host and its folder are removed afterwards
+(`TSM_DOCKER_HOST_KEEP=1` keeps them for a look). It needs a running
+Docker and pub.dev online.
 
 ## The enclave image
 

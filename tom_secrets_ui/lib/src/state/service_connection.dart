@@ -1457,6 +1457,17 @@ final class TomSecretsApprovalPrompt {
   Map<String, Object?>? get pod =>
       (identity['pod'] as Map?)?.cast<String, Object?>();
 
+  /// **[D]** The Docker container it runs in, as a Docker host's Engine
+  /// names it (`{host, project, service, containerId, name, image,
+  /// imageDigest}`, protocol.md 6.34), or null.
+  Map<String, Object?>? get container =>
+      (identity['container'] as Map?)?.cast<String, Object?>();
+
+  /// **[D]** The pod or Docker container it runs in: its paths are its
+  /// container's, and a lasting grant names the pod's service account or
+  /// the container's Compose service, its image pinned unless untick.
+  Map<String, Object?>? get workload => pod ?? container;
+
   /// Who started [parentExe] (a helper's tool: the terminal that ran git),
   /// or null; a helper's lasting grant names it too (tsm_vuln6).
   String? get launcherExe =>

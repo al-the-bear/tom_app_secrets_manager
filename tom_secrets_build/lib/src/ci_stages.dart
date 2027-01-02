@@ -55,6 +55,7 @@ const List<String> secretsCiStages = [
   'helm',
   'node-image',
   'node-kind',
+  'docker-host',
   'enclave-key',
   'enclave',
   'signing',
@@ -83,10 +84,17 @@ const Set<String> secretsCiStagesNotInAll = {
   'helm',
   'node-image',
   'node-kind',
+  'docker-host',
   'enclave-key',
   'enclave',
   'signing',
 };
+
+/// The variable naming the Docker-in-Docker image of `:docker-host`.
+const String secretsDockerHostDindVariable = 'TSM_DOCKER_HOST_DIND';
+
+/// The Docker-in-Docker image `:docker-host`'s test host runs.
+const String secretsDockerHostDindDefault = 'docker:29-dind';
 
 /// The image the system install is checked in: Debian with the Dart SDK.
 const String secretsSystemCheckImage = 'dart:stable';
@@ -413,6 +421,19 @@ const Map<String, String> secretsCiStageDescriptions = {
       'variants and the folder removed, red or green (TSM_NODE_KIND_KEEP=1 '
       'keeps a red run\'s cluster); needs a running Docker, kind, '
       'kubectl and the CSI driver\'s chart and images online',
+  'docker-host':
+      'the Docker host\'s service end to end (not part of :all): the image '
+      ':node-image builds, run as a Compose service on a throwaway '
+      'Docker-in-Docker test host (TSM_DOCKER_HOST_DIND, default '
+      '$secretsDockerHostDindDefault), then tom_secrets_service\'s '
+      'test/docker_host_test.dart: this machine approves the server group, '
+      'the host\'s service enrolls with a token (E3), a Tom server over '
+      'tom_secrets_provider resolves secret:local: as its Compose service '
+      'under a grant pinned to its image, another service is refused, the '
+      'test host is restarted and the server resolves again with nothing '
+      'typed, another image is refused (D-A); the test host and the '
+      'folder removed (TSM_DOCKER_HOST_KEEP=1 keeps the host); needs a '
+      'running Docker and pub.dev online',
   'all':
       'every stage above but :release, :macos-dist, :store, :deb, :mobile, '
       ':ios-store, '
@@ -1050,6 +1071,8 @@ class SecretsCiStages {
         await _nodeImage(run);
       case 'node-kind':
         await _nodeKind(run);
+      case 'docker-host':
+        await _dockerHost(run);
       case 'enclave-key':
         await _enclaveKey(run);
       case 'enclave':
@@ -2235,6 +2258,48 @@ extension on SecretsCiStages {
   /// update from the previous node image. Clusters, registry, images and
   /// folder go at the end, red or green (`TSM_NODE_KIND_KEEP=1` keeps a red
   /// run's cluster).
+  /// The Docker host's service end to end (D-A, protocol.md 6.34).
+  Future<void> _dockerHost(CiRun run) async {
+    const stage = 'docker-host';
+    await _nodeImage(run);
+    if (!run.outcomes.last.ok) return;
+    final image = secretsNodeImage(_nodeImageVersion);
+    final service = p.join(workspace.managerRoot, 'tom_secrets_service');
+    final work = p.join(
+      Directory(service).resolveSymbolicLinksSync(),
+      '.dart_tool',
+      'docker-host-$pid',
+    );
+    final share = p.join(work, 'share');
+    try {
+      Directory(share).createSync(recursive: true);
+      await run.step(stage, 'tests', 'docker_host.tests.log', [
+        CiCommand(
+          run.dart,
+          ['test', 'test/docker_host_test.dart', '--reporter', 'expanded'],
+          workingDirectory: service,
+          environment: {
+            'TSM_DOCKER_HOST_IMAGE': image,
+            'TSM_DOCKER_HOST_SHARE': share,
+            'TSM_DOCKER_HOST_DIND': secretsSetting(
+              secretsDockerHostDindVariable,
+              secretsDockerHostDindDefault,
+            ),
+          },
+        ),
+      ], counts: true);
+    } finally {
+      if (Platform.environment['TSM_DOCKER_HOST_KEEP'] != '1') {
+        try {
+          Directory(work).deleteSync(recursive: true);
+        } on FileSystemException {
+          // A file the test host's root wrote: removed with its folder by
+          // the next run's clean-up of .dart_tool.
+        }
+      }
+    }
+  }
+
   Future<void> _nodeKind(CiRun run) async {
     const stage = 'node-kind';
     await _nodeImage(run);
