@@ -1271,6 +1271,7 @@ String tomSecretsTypeNameId(TomSecretsEntryType type) => switch (type) {
   TomSecretsEntryType.envProfile => tomSecretsId(
     'common.entryTypes.envProfileText',
   ),
+  TomSecretsEntryType.config => tomSecretsId('common.entryTypes.configText'),
   TomSecretsEntryType.login => tomSecretsId('common.entryTypes.loginText'),
 };
 
@@ -1412,6 +1413,7 @@ String _newEntryMenuItemId(TomSecretsEntryType type) => switch (type) {
   TomSecretsEntryType.envProfile => tomSecretsId(
     'vaults.list.newEnvProfileMenuItem',
   ),
+  TomSecretsEntryType.config => tomSecretsId('vaults.list.newConfigMenuItem'),
   _ => tomSecretsId('vaults.list.newLoginMenuItem'),
 };
 
@@ -1456,6 +1458,7 @@ class _EntryList extends TomStatelessWidget {
                           TomSecretsEntryType.note,
                           TomSecretsEntryType.sshKey,
                           TomSecretsEntryType.envProfile,
+                          TomSecretsEntryType.config,
                         ])
                           TomPopupMenuItem(
                             tomId: _newEntryMenuItemId(t),

@@ -1222,9 +1222,10 @@ nothing changes.
 ### The entry editor
 
 An entry is a "Login", an "API token", a "Secure note", an "SSH key", a
-"Certificate", a "PGP key" or an "Environment profile" (see
-[Environment profiles](#environment-profiles)); the type list at the top
-of the editor changes it. The editor holds:
+"Certificate", a "PGP key", an "Environment profile" (see
+[Environment profiles](#environment-profiles)) or a "Configuration" (see
+[Configuration entries](#configuration-entries)); the type list at the
+top of the editor changes it. The editor holds:
 
 - "Title", then the section "Sign-in" ("User name", "Password"); "Token"
   for an API token, "Secret" for a secure note, "Passphrase" for a key or
@@ -1574,6 +1575,19 @@ or tsm server).
 A file the configuration names that the primary lists no keys for shows
 "no keys"; click it to create it as a system vault in its environment. "New
 vault…" creates another (see [A new vault](#a-new-vault)).
+
+### Configuration entries
+
+An entry of the type **"Configuration"** holds configuration that is
+shared like a secret but is not secret, such as a publisher profile: its
+name, reverse-DNS prefix, package scopes, contacts. Create one with the
+list's **+** › "New configuration" and add its fields as custom fields;
+their values are plain text. Programs read it with no prompt, under their
+grant of the vault (`tsm config <entry>`, protocol.md 5.13), so it must
+hold no secret: the editor offers no password, one-time code, protected
+field or attachment for it, and refuses to save an entry as a
+configuration while it still holds one ("A configuration entry holds no
+secret: …"). A program never reads any other entry this way.
 
 ### Environment profiles
 

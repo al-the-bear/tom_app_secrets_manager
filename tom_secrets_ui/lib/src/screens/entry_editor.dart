@@ -560,6 +560,16 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
         return;
       }
     }
+    // [D] A configuration entry holds no secret (protocol.md 5.13): its
+    // password, one-time code, protected fields and attachments first go.
+    if (_type == TomSecretsEntryType.config && _configHoldsSecret()) {
+      tomShowNotice(
+        ScaffoldMessenger.maybeOf(context),
+        kind: 'entry-saved',
+        message: _texts.text('entry.config.secretMessage.text'),
+      );
+      return;
+    }
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
@@ -586,6 +596,15 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
       if (mounted) setState(() => _saving = false);
     }
   }
+
+  /// **[D]** Whether the edits would leave a secret in a configuration
+  /// entry: a password or one-time code, a protected custom field with a
+  /// value, an attachment.
+  bool _configHoldsSecret() =>
+      _password.text.isNotEmpty ||
+      _otp.text.trim().isNotEmpty ||
+      _custom.any((f) => f.protected && f.value.text.isNotEmpty) ||
+      (_session.entryOf(widget.ref)?.binaryEntries.isNotEmpty ?? false);
 
   void _apply(KdbxEntry entry, TomSecretsTotp? totp) {
     entry.modify(() {
@@ -1714,6 +1733,7 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
                           TomSecretsEntryType.certificate,
                           TomSecretsEntryType.pgpKey,
                           TomSecretsEntryType.envProfile,
+                          TomSecretsEntryType.config,
                         ])
                           TomDropdownMenuItem(
                             value: t,
@@ -1795,104 +1815,113 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
               readOnly: readOnly != null,
               onWritten: _takeTypedKey,
             ),
-          _section(
-            switch (_type) {
-              TomSecretsEntryType.apiToken => TomCtr.resolvePath(
-                'entry.fields.tokenSection',
-                TomScope.current,
+          if (_type == TomSecretsEntryType.config)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: TomText(
+                tomId: 'entry.config.noteText',
+                key: const Key('tsm-entry-config-note'),
               ),
-              TomSecretsEntryType.note => TomCtr.resolvePath(
-                'entry.fields.secretSection',
-                TomScope.current,
-              ),
-              TomSecretsEntryType.sshKey ||
-              TomSecretsEntryType.certificate ||
-              TomSecretsEntryType.pgpKey => TomCtr.resolvePath(
-                'entry.fields.passphraseSection',
-                TomScope.current,
-              ),
-              _ => TomCtr.resolvePath(
-                'entry.fields.signInSection',
-                TomScope.current,
-              ),
-            },
-            Icons.password_rounded,
-            [
-              if (!_typedKey)
-                TomTextField(
-                  tomId: 'entry.fields.userNameField',
-                  key: const Key('tsm-field-user'),
-                  controller: _user,
-                  readOnly: readOnly != null,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(
-                      Icons.person_outline_rounded,
-                      size: 18,
-                    ),
-                  ),
+            ),
+          if (_type != TomSecretsEntryType.config || _password.text.isNotEmpty)
+            _section(
+              switch (_type) {
+                TomSecretsEntryType.apiToken => TomCtr.resolvePath(
+                  'entry.fields.tokenSection',
+                  TomScope.current,
                 ),
-              TomSecretsProtectedField(
-                name: 'password',
-                label: switch (_type) {
-                  TomSecretsEntryType.apiToken => TomCtr.text(
-                    TomCtr.resolvePath(
-                      'entry.fields.tokenField',
-                      TomScope.current,
-                    ),
-                    'label',
-                  ),
-                  TomSecretsEntryType.sshKey ||
-                  TomSecretsEntryType.certificate => TomCtr.text(
-                    TomCtr.resolvePath(
-                      'entry.fields.keyPassphraseField',
-                      TomScope.current,
-                    ),
-                    'label',
-                  ),
-                  TomSecretsEntryType.pgpKey => TomCtr.text(
-                    TomCtr.resolvePath(
-                      'entry.fields.pgpPassphraseField',
-                      TomScope.current,
-                    ),
-                    'label',
-                  ),
-                  _ => TomCtr.text(
-                    TomCtr.resolvePath(
-                      'common.fields.passwordText',
-                      TomScope.current,
-                    ),
-                    'label',
-                  ),
-                },
-                controller: _password,
-                reveal: _reveal,
-                clipboard: widget.clipboard,
-                readOnly: readOnly != null,
-                onCopied: () => tomShowNotice(
-                  ScaffoldMessenger.maybeOf(context),
-                  kind: 'copied',
-                  message: _texts.text('entry.fields.copiedMessage.text'),
+                TomSecretsEntryType.note => TomCtr.resolvePath(
+                  'entry.fields.secretSection',
+                  TomScope.current,
                 ),
-                extra: readOnly != null
-                    ? null
-                    : TomIconButton(
-                        tomId: 'entry.fields.generateIconButton',
-                        key: const Key('tsm-generate'),
-                        icon: const Icon(Icons.casino_outlined),
-                        onPressed: _actions.trigger(
-                          'entry.fields.generateIconButton',
-                          () async {
-                            final generated = await tomSecretsShowGenerator(
-                              context,
-                              generator: widget.generator,
-                            );
-                            if (generated != null) _password.text = generated;
-                          },
-                        ),
+                TomSecretsEntryType.sshKey ||
+                TomSecretsEntryType.certificate ||
+                TomSecretsEntryType.pgpKey => TomCtr.resolvePath(
+                  'entry.fields.passphraseSection',
+                  TomScope.current,
+                ),
+                _ => TomCtr.resolvePath(
+                  'entry.fields.signInSection',
+                  TomScope.current,
+                ),
+              },
+              Icons.password_rounded,
+              [
+                if (!_typedKey)
+                  TomTextField(
+                    tomId: 'entry.fields.userNameField',
+                    key: const Key('tsm-field-user'),
+                    controller: _user,
+                    readOnly: readOnly != null,
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(
+                        Icons.person_outline_rounded,
+                        size: 18,
                       ),
-              ),
-            ],
-          ),
+                    ),
+                  ),
+                TomSecretsProtectedField(
+                  name: 'password',
+                  label: switch (_type) {
+                    TomSecretsEntryType.apiToken => TomCtr.text(
+                      TomCtr.resolvePath(
+                        'entry.fields.tokenField',
+                        TomScope.current,
+                      ),
+                      'label',
+                    ),
+                    TomSecretsEntryType.sshKey ||
+                    TomSecretsEntryType.certificate => TomCtr.text(
+                      TomCtr.resolvePath(
+                        'entry.fields.keyPassphraseField',
+                        TomScope.current,
+                      ),
+                      'label',
+                    ),
+                    TomSecretsEntryType.pgpKey => TomCtr.text(
+                      TomCtr.resolvePath(
+                        'entry.fields.pgpPassphraseField',
+                        TomScope.current,
+                      ),
+                      'label',
+                    ),
+                    _ => TomCtr.text(
+                      TomCtr.resolvePath(
+                        'common.fields.passwordText',
+                        TomScope.current,
+                      ),
+                      'label',
+                    ),
+                  },
+                  controller: _password,
+                  reveal: _reveal,
+                  clipboard: widget.clipboard,
+                  readOnly: readOnly != null,
+                  onCopied: () => tomShowNotice(
+                    ScaffoldMessenger.maybeOf(context),
+                    kind: 'copied',
+                    message: _texts.text('entry.fields.copiedMessage.text'),
+                  ),
+                  extra: readOnly != null
+                      ? null
+                      : TomIconButton(
+                          tomId: 'entry.fields.generateIconButton',
+                          key: const Key('tsm-generate'),
+                          icon: const Icon(Icons.casino_outlined),
+                          onPressed: _actions.trigger(
+                            'entry.fields.generateIconButton',
+                            () async {
+                              final generated = await tomSecretsShowGenerator(
+                                context,
+                                generator: widget.generator,
+                              );
+                              if (generated != null) _password.text = generated;
+                            },
+                          ),
+                        ),
+                ),
+              ],
+            ),
           if (!_typedKey)
             _section(
               TomCtr.resolvePath('entry.urls.urlsSection', TomScope.current),
@@ -1933,48 +1962,50 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
                   ),
               ],
             ),
-          _section(
-            TomCtr.resolvePath('entry.totp.totpSection', TomScope.current),
-            Icons.timer_rounded,
-            [
-              if (totp != null)
-                TomSecretsTotpView(totp: totp, clipboard: widget.clipboard),
-              TomText(tomId: 'entry.totp.formatsText'),
-              TomSecretsProtectedField(
-                name: 'otp',
-                label: TomCtr.text(
-                  TomCtr.resolvePath(
-                    'entry.totp.secretField',
-                    TomScope.current,
+          if (_type != TomSecretsEntryType.config || _otp.text.isNotEmpty)
+            _section(
+              TomCtr.resolvePath('entry.totp.totpSection', TomScope.current),
+              Icons.timer_rounded,
+              [
+                if (totp != null)
+                  TomSecretsTotpView(totp: totp, clipboard: widget.clipboard),
+                TomText(tomId: 'entry.totp.formatsText'),
+                TomSecretsProtectedField(
+                  name: 'otp',
+                  label: TomCtr.text(
+                    TomCtr.resolvePath(
+                      'entry.totp.secretField',
+                      TomScope.current,
+                    ),
+                    'label',
                   ),
-                  'label',
+                  controller: _otp,
+                  reveal: _reveal,
+                  clipboard: widget.clipboard,
+                  readOnly: readOnly != null,
                 ),
-                controller: _otp,
-                reveal: _reveal,
-                clipboard: widget.clipboard,
-                readOnly: readOnly != null,
-              ),
-              if (host.scanner != null && readOnly == null)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TomTextButton(
-                    tomId: 'entry.totp.scanButton',
-                    key: const Key('tsm-otp-scan'),
-                    icon: const Icon(Icons.qr_code_scanner_rounded),
-                    onPressed: _actions.trigger(
-                      'entry.totp.scanButton',
-                      () => _scanOtp(host.scanner!),
+                if (host.scanner != null && readOnly == null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TomTextButton(
+                      tomId: 'entry.totp.scanButton',
+                      key: const Key('tsm-otp-scan'),
+                      icon: const Icon(Icons.qr_code_scanner_rounded),
+                      onPressed: _actions.trigger(
+                        'entry.totp.scanButton',
+                        () => _scanOtp(host.scanner!),
+                      ),
                     ),
                   ),
-                ),
-              if (host.qrSources != null && readOnly == null)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: _readQrMenu(host.qrSources!, host.files),
-                ),
-              if (_otpError case final problem?) _otpProblem(context, problem),
-            ],
-          ),
+                if (host.qrSources != null && readOnly == null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: _readQrMenu(host.qrSources!, host.files),
+                  ),
+                if (_otpError case final problem?)
+                  _otpProblem(context, problem),
+              ],
+            ),
           _section(
             TomCtr.resolvePath('common.fields.notesText', TomScope.current),
             Icons.notes_rounded,
@@ -2060,7 +2091,7 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
                                 }),
                               ),
                       )
-                    else
+                    else if (_type != TomSecretsEntryType.config)
                       TomIconButton(
                         tomId: 'entry.custom.protectIconButton',
                         icon: const Icon(Icons.lock_open),
@@ -2287,7 +2318,9 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
                     ],
                   ),
                 ),
-              if (readOnly == null && host.files != null)
+              if (readOnly == null &&
+                  host.files != null &&
+                  _type != TomSecretsEntryType.config)
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TomTextButton(

@@ -232,6 +232,7 @@ Color tomSecretsTypeColour(TomSecretsEntryType type) =>
       TomSecretsEntryType.memberKey => const Color(0xFFC2185B),
       TomSecretsEntryType.member => const Color(0xFFAD1457),
       TomSecretsEntryType.envProfile => const Color(0xFF00838F),
+      TomSecretsEntryType.config => const Color(0xFF546E7A),
       TomSecretsEntryType.login => const Color(0xFF1E88E5),
     };
 
@@ -245,6 +246,7 @@ IconData tomSecretsTypeIcon(TomSecretsEntryType type) => switch (type) {
   TomSecretsEntryType.memberKey => Icons.badge_rounded,
   TomSecretsEntryType.member => Icons.group_rounded,
   TomSecretsEntryType.envProfile => Icons.tune_rounded,
+  TomSecretsEntryType.config => Icons.settings_applications_rounded,
   TomSecretsEntryType.login => Icons.person_rounded,
 };
 

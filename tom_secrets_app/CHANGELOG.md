@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.114
+
+- **[D]** Configuration entries (protocol.md 5.13): the entry type
+  "Configuration" for configuration that is not secret (a publisher
+  profile), created from the list's "New configuration" and edited with
+  plain custom fields; the editor shows no password, one-time code,
+  protect button or attachments for it and refuses to save one holding a
+  secret. Programs read it with `config.get` without a prompt. Texts in
+  four languages.
+
 ## 0.1.113
 
 - **[D]** Fingerprint requests (protocol.md 5.12): a prompt of a program
