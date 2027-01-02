@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- **[D]** The approval prompt of a generated entry (protocol.md 5.10,
+  `approval_needed.generate`, `TomSecretsApprovalPrompt.generate`): the
+  entry, its kind, dimensions and purpose, a replacement's warning;
+  answered once ("Create it" / "Replace it") or never.
 - A server group's security profile (`TomSecretsServerGroups.setProfile`,
   `group.profile`; `TomSecretsServerGroupRow.profile`): the group's
   "Security profile…" with `TomSecretsSecurityProfileDialog`, now its own

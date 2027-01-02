@@ -198,6 +198,7 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
     }
     final browser = prompt.browser;
     final passkeyCreate = prompt.passkeyCreate;
+    final generate = prompt.generate;
     // Windows' passkey dialog, asking through the passkey plugin.
     final windows = prompt.windowsPasskeyPlugin;
     if (browser && !_browserDefaults) {
@@ -558,6 +559,51 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                       ),
                   ],
                 )
+              else if (generate != null)
+                TomSecretsSection(
+                  key: const Key('tsm-approval-generate'),
+                  title: text(
+                    generate.replace
+                        ? tomSecretsId('approval.generate.replaceSection')
+                        : tomSecretsId('approval.generate.newSection'),
+                    'title',
+                  ),
+                  icon: Icons.auto_awesome_rounded,
+                  children: [
+                    line(
+                      tomSecretsId('approval.lines.entryText'),
+                      '${generate.store}/${generate.path}',
+                    ),
+                    line(
+                      tomSecretsId('approval.lines.kindText'),
+                      generate.kind,
+                    ),
+                    if (generate.dimensions.isNotEmpty)
+                      line(
+                        tomSecretsId('approval.lines.dimensionsText'),
+                        [
+                          for (final MapEntry(:key, :value)
+                              in generate.dimensions.entries)
+                            '$key:$value',
+                        ].join(', '),
+                      ),
+                    line(
+                      tomSecretsId('approval.lines.purposeText'),
+                      generate.purpose,
+                    ),
+                    TomText(
+                      tomId: 'approval.generate.noValueText',
+                      key: const Key('tsm-approval-generate-note'),
+                      style: label,
+                    ),
+                    if (generate.replace)
+                      TomText(
+                        tomId: 'approval.generate.replaceText',
+                        key: const Key('tsm-approval-generate-replace'),
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                  ],
+                )
               else if (browser)
                 TomSecretsSection(
                   key: const Key('tsm-approval-browser'),
@@ -689,7 +735,26 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                     runSpacing: TomSecretsSpacing.s,
                     children: [
                       for (final (value, id)
-                          in passkeyCreate != null
+                          in generate != null
+                              ? [
+                                  (
+                                    'once',
+                                    generate.replace
+                                        ? tomSecretsId(
+                                            'approval.decision.replaceChip',
+                                          )
+                                        : tomSecretsId(
+                                            'approval.decision.createChip',
+                                          ),
+                                  ),
+                                  (
+                                    'never',
+                                    tomSecretsId(
+                                      'approval.decision.refuseItChip',
+                                    ),
+                                  ),
+                                ]
+                              : passkeyCreate != null
                               ? [
                                   (
                                     'once',
@@ -872,7 +937,7 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                       controller: _folder,
                       decoration: const InputDecoration(isDense: true),
                     ),
-                  if (confirmOnly && passkeyCreate == null)
+                  if (confirmOnly && passkeyCreate == null && generate == null)
                     ssh == null
                         ? TomText(
                             tomId: 'approval.notes.confirmSecretText',
@@ -1185,6 +1250,16 @@ Widget _title(TomSecretsApprovalPrompt prompt, TextStyle? style) {
     return TomText(
       tomId: 'approval.header.savePasskeyText',
       params: {'host': host, 'site': create.rpId},
+      key: key,
+      style: style,
+    );
+  }
+  if (prompt.generate case final g?) {
+    return TomText(
+      tomId: g.replace
+          ? tomSecretsId('approval.header.replaceGeneratedText')
+          : tomSecretsId('approval.header.generateText'),
+      params: {'host': host, 'entry': '${g.store}/${g.path}'},
       key: key,
       style: style,
     );

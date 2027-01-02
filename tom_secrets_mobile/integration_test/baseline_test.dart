@@ -8,10 +8,9 @@
 /// screens, unlocks, and visits every tab, each vault, each entry and the
 /// health report, taking a screenshot of each (scrolled screens page by
 /// page). The driver (`test_driver/integration_test.dart`) writes them on
-/// the host. Run by `tom_secrets_build`'s test profiles
-/// `simulator-baseline` and `simulator-compare` (`testkit :test --profile
-/// <name>`), by
-/// hand. Demo data only.
+/// the host. Run by hand with `tom_secrets_build`'s test profiles
+/// `simulator-baseline` and `simulator-compare`
+/// (`testkit :test --profile <name>`). Demo data only.
 library;
 
 import 'dart:io';

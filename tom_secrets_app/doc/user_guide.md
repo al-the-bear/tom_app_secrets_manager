@@ -1683,6 +1683,21 @@ always names who receives the values. To approve it lastingly, call `tsm
 get` from a script (the script is named) or start the program with `tsm
 run` (the command is named).
 
+**"A program asks to create the secret *entry*"** comes from a program
+that has Tom Secrets Manager make a new secret (`tsm generate`, or a
+deployment tool through its client library): a password, random bytes, a
+key pair, an SSH, PGP or Android signing key, a self-signed certificate.
+**"A new secret"** names the entry, its **"Kind"**, its **"Dimensions"**
+(the overlay it becomes) and its **"Purpose"**; the value is made here and
+the program gets only the reference and, for a key pair, its public half.
+Answer **"Create it"** or **"Refuse it"**; nothing is remembered, so each
+new secret asks again. **"A program asks to replace the value of
+*entry*"** gives an existing entry a new value ("Replace it"): the old one
+stays in the entry's history, but whatever uses it stops working until it
+takes the new one. In a [development vault](#development-vaults), on a
+device of a development security profile, a program's grant of the
+reference creates it without asking.
+
 **"A tool asks for a login"** comes from git's and Docker's credential
 helpers (see [git's credentials](#gits-credentials)). "Who asks" names
 the helper (`tsm`), "Started by" the tool that ran it (`git`), and

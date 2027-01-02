@@ -1181,6 +1181,7 @@ final class TomSecretsApprovalPrompt {
     required this.browser,
     required this.passkey,
     required this.passkeyCreate,
+    this.generate,
     this.development = const {},
     this.profile = 'production',
     this.signer,
@@ -1235,6 +1236,22 @@ final class TomSecretsApprovalPrompt {
               if (v is String) v,
           ],
           home: c['home'] as String?,
+        ),
+        _ => null,
+      },
+      generate: switch (event['generate']) {
+        final Map g => (
+          ref: g['ref'] as String? ?? '',
+          store: g['store'] as String? ?? '',
+          path: g['path'] as String? ?? '',
+          kind: g['kind'] as String? ?? '',
+          purpose: g['purpose'] as String? ?? '',
+          replace: g['replace'] == true,
+          dimensions: {
+            for (final MapEntry(:key, :value)
+                in ((g['dimensions'] as Map?) ?? const {}).entries)
+              if (key is String && value is String) key: value,
+          },
         ),
         _ => null,
       },
@@ -1339,6 +1356,21 @@ final class TomSecretsApprovalPrompt {
     String? home,
   })?
   passkeyCreate;
+
+  /// **[D]** An entry a program has the service generate (protocol.md
+  /// 5.10): where it goes, what kind of value, why, whether it replaces the
+  /// entry's value; answered once (made) or never, nothing written as a
+  /// grant; null for any other prompt.
+  final ({
+    String ref,
+    String store,
+    String path,
+    String kind,
+    String purpose,
+    bool replace,
+    Map<String, String> dimensions,
+  })?
+  generate;
 
   /// **[C]** Whether this prompt's answer `once` names the vault: a new
   /// passkey whose site no vault holds, with more than one vault to choose.

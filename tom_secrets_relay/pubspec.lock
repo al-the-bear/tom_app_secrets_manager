@@ -477,10 +477,10 @@ packages:
     dependency: transitive
     description:
       name: postgres
-      sha256: d718f789ba002c9ba3eee64727364fcd2f5b2b0ce386afe7022f33e2ab0e00a4
+      sha256: "8bd67c13fa5e8153a8f1c996230fab099994aa9c160a5586b41ff6c69c4073f2"
       url: "https://pub.dev"
     source: hosted
-    version: "3.9.0"
+    version: "3.9.1"
   protobuf:
     dependency: transitive
     description:
@@ -613,10 +613,10 @@ packages:
     dependency: transitive
     description:
       name: sqlite3
-      sha256: ee2510857ac90734df2daed5cf662f75214f5261fb7d18bdc78239e8ec6578d3
+      sha256: b59d9cf18f3b0883ca69a87e1811986ea2f485fb0549c944f72136f39d8b6274
       url: "https://pub.dev"
     source: hosted
-    version: "3.9.5"
+    version: "3.9.6"
   stack_trace:
     dependency: transitive
     description:
@@ -893,18 +893,18 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: "61a4847e9dbe56576bbf77d8d609af92bb2fcf2015db1d1001fcc8f170d5db5a"
+      sha256: "795b79b10df0a36ea64e78e7c598036ec44bee8d9b709c7f4b4589f391a8f1d9"
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.17"
+    version: "0.4.18"
   tom_secrets_core:
     dependency: "direct dev"
     description:
       name: tom_secrets_core
-      sha256: a9df3f72e6a8db116da2ea66a1888041f5980691db85e8008cd99b9b7e35b7b7
+      sha256: b6448e5c8f39b23d111c8facc5934b9eb194979d9af3d894b1864401c4b1a150
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.34"
+    version: "0.6.35"
   tom_secrets_relay_api:
     dependency: "direct main"
     description:

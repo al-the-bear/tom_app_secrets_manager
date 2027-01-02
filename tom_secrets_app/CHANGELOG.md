@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.110
+
+- **[D]** The approval prompt of a generated entry (protocol.md 5.10):
+  "A program asks to create the secret *entry*" (or "to replace the value
+  of *entry*"), the entry, its kind, dimensions and purpose, that the
+  program gets no value, answered "Create it" / "Replace it" or "Refuse
+  it", never remembered; a replacement warns that what uses the value
+  stops working. Texts in four languages.
+
 ## 0.1.109
 
 - **[D]** A server group's "Security profile…" (Pairing › Server groups,
