@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- **[D]** `tsm-entry:` links (protocol.md 5.11) beside `tsm-invite:`:
+  `tomSecretsLinkSchemes`, `tomSecretsEntryLinkArgument`, both schemes in
+  the macOS `links` channel, the Windows registration and the Linux handler
+  entry with `xdg-mime`.
 - **[D]** `tsm-invite:` links opened by the OS (`invite_links.dart`): the
   macOS `links` channel (`TomSecretsLinks` over Flutter's lifecycle
   delegate, `TomSecretsDesktopLinks`), the link as an argument on Windows

@@ -11,6 +11,10 @@
 /// then names it too), save it as a new login in a vault chosen here, or
 /// drop it. Proposals live in memory
 /// only; the lock forgets them.
+///
+/// **[D]** Above them, the requested entries (protocol.md 5.11): entries a
+/// program asked the user to fill, with the program, the purpose and each
+/// field, until every field is set; "Fill it" opens the entry.
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -19,9 +23,11 @@ import 'package:tom_core_kernel/tom_core_kernel.dart'
     show ScopeCapture, TomTexts;
 import 'package:tom_flutter_ui/tom_flutter_ui.dart';
 import 'package:tom_secrets_client/admin.dart' show TomSecretsAdminException;
-import 'package:tom_secrets_core/tom_secrets_core.dart' show TomSecretsPasskey;
+import 'package:tom_secrets_core/tom_secrets_core.dart'
+    show TomSecretsPasskey, TomSecretsPendingEntry;
 
 import '../state/autofill.dart';
+import '../state/entry_requests.dart';
 import '../state/proposals.dart';
 import '../ports/desktop_ports.dart';
 import '../state/service_connection.dart';
@@ -48,6 +54,7 @@ class TomSecretsProposalsView extends TomStatelessWidget {
     final proposals = connection.proposals.reversed.toList();
     final autofill = context.watch<TomSecretsAutofill?>();
     final waiting = autofill?.waitingPasskeys ?? const [];
+    final requested = context.watch<TomSecretsSession>().requestedEntries;
     final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -71,7 +78,7 @@ class TomSecretsProposalsView extends TomStatelessWidget {
               Text(
                 TomTexts().count(
                   'proposals.header.countMessage',
-                  proposals.length + waiting.length,
+                  proposals.length + waiting.length + requested.length,
                 ),
                 style: theme.textTheme.bodySmall,
               ),
@@ -99,7 +106,7 @@ class TomSecretsProposalsView extends TomStatelessWidget {
         ),
         const Divider(height: 1),
         Expanded(
-          child: proposals.isEmpty && waiting.isEmpty
+          child: proposals.isEmpty && waiting.isEmpty && requested.isEmpty
               ? Center(
                   key: const Key('tsm-proposals-none'),
                   child: TomText(tomId: 'proposals.list.noneText'),
@@ -108,6 +115,13 @@ class TomSecretsProposalsView extends TomStatelessWidget {
                   key: const Key('tsm-proposal-list'),
                   padding: EdgeInsets.all(TomSecretsSpacing.m),
                   children: [
+                    for (final r in requested)
+                      _RequestedEntryCard(
+                        key: Key(
+                          'tsm-requested-${r.entry.store}-${r.entry.uuid}',
+                        ),
+                        r,
+                      ),
                     for (final w in waiting)
                       _WaitingPasskeyCard(
                         key: Key('tsm-waiting-passkey-${w.id}'),
@@ -169,6 +183,103 @@ class _WaitingPasskeyCard extends TomStatelessWidget {
             'proposals.waitingPasskey.chooseVaultButton',
             () => _choose(context),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// **[D]** An entry a program asked the user to fill (protocol.md 5.11):
+/// where it is, who asked and why, each field set or still to fill, and
+/// "Fill it", which opens it in the vault browser.
+class _RequestedEntryCard extends TomStatelessWidget {
+  _RequestedEntryCard(this.pending, {super.key});
+
+  final TomSecretsPendingEntry pending;
+
+  @override
+  Widget buildContent(BuildContext context) {
+    final actions = TomSecretsActions();
+    final theme = Theme.of(context);
+    final entry = pending.entry;
+    final request = pending.request;
+    final program = request.program.split(RegExp(r'[\\/]')).last;
+    return Card(
+      child: Padding(
+        padding: EdgeInsets.all(TomSecretsSpacing.m),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.edit_note_rounded, size: 20),
+                SizedBox(width: TomSecretsSpacing.s),
+                Expanded(
+                  child: Text(
+                    '${entry.store}/${entry.pathText}',
+                    style: theme.textTheme.titleSmall,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                TomFilledButton(
+                  tomId: 'proposals.requested.fillButton',
+                  tonal: true,
+                  key: Key('tsm-requested-fill-${entry.store}-${entry.uuid}'),
+                  onPressed: actions.trigger(
+                    'proposals.requested.fillButton',
+                    () async {
+                      final reference = '${entry.store}/~${entry.uuid}';
+                      final requests = context
+                          .read<TomSecretsHost>()
+                          .entryRequests;
+                      if (requests != null) {
+                        requests.request(reference);
+                      } else {
+                        context.read<TomSecretsSession>().selectedEntry =
+                            tomSecretsEntryRefOf(reference);
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+            TomText(
+              tomId: 'proposals.requested.byText',
+              params: {
+                'program': request.client ?? program,
+                'purpose': request.purpose,
+              },
+              style: theme.textTheme.bodySmall,
+            ),
+            SizedBox(height: TomSecretsSpacing.xs),
+            for (final f in request.fields)
+              Row(
+                key: Key('tsm-requested-field-${f.name}'),
+                children: [
+                  Icon(
+                    pending.states[f.name] == true
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 16,
+                    color: pending.states[f.name] == true
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.outline,
+                  ),
+                  SizedBox(width: TomSecretsSpacing.xs),
+                  Expanded(
+                    child: pending.states[f.name] == true
+                        ? TomText(
+                            tomId: 'proposals.requested.fieldSetText',
+                            params: {'field': f.label ?? f.name},
+                          )
+                        : TomText(
+                            tomId: 'proposals.requested.fieldEmptyText',
+                            params: {'field': f.label ?? f.name},
+                          ),
+                  ),
+                ],
+              ),
+          ],
         ),
       ),
     );

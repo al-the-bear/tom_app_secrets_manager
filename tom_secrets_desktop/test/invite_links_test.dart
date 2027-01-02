@@ -24,6 +24,9 @@ void main() {
   test('the link among the arguments', () {
     expect(tomSecretsInviteLinkArgument(['--hidden', _link]), _link);
     expect(tomSecretsInviteLinkArgument(['--hidden']), isNull);
+    const entry = 'tsm-entry:team/~00112233445566778899aabbccddeeff';
+    expect(tomSecretsEntryLinkArgument(['--hidden', _link, entry]), entry);
+    expect(tomSecretsEntryLinkArgument([_link]), isNull);
   });
 
   test('Linux, a plain install: the handler entry written and made the '
@@ -48,13 +51,19 @@ void main() {
       '${dir.path}/.local/share/applications/de.kyaw.tomSecretsApp-links.desktop',
     ).readAsStringSync();
     expect(entry, contains('Exec="/home/demo/tsm/tom_secrets_app" %u'));
-    expect(entry, contains('MimeType=x-scheme-handler/tsm-invite;'));
+    expect(
+      entry,
+      contains(
+        'MimeType=x-scheme-handler/tsm-invite;x-scheme-handler/tsm-entry;',
+      ),
+    );
     expect(ran, [
       [
         'xdg-mime',
         'default',
         'de.kyaw.tomSecretsApp-links.desktop',
         'x-scheme-handler/tsm-invite',
+        'x-scheme-handler/tsm-entry',
       ],
     ]);
     expect(await plain.ensure(), isFalse, reason: 'already registered');

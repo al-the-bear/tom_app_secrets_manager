@@ -81,6 +81,11 @@ const allowedLiterals = [
     text: 'URL:Tom Secrets Manager invitation',
     reason: "the URL protocol class's name, with the product's name",
   ),
+  AllowedLiteral(
+    file: 'lib/src/invite_links.dart',
+    text: 'URL:Tom Secrets Manager entry',
+    reason: "the URL protocol class's name, with the product's name",
+  ),
 
   // Proper names: the platforms' unlock features and the product.
   AllowedLiteral(

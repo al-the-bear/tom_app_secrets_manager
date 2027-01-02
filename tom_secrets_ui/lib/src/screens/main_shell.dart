@@ -499,8 +499,11 @@ class _MainShellState extends TomState<TomSecretsMainShell> {
     final watched = context.watch<TomSecretsApprovalWatch?>()?.unseen ?? 0;
     // Proposals waiting for this device's owner key on its servers.
     final owner = context.watch<TomSecretsOwnerConsole>();
+    // [D] The requested entries to fill count with the proposals
+    // (protocol.md 5.11).
     final waitingPasskeys =
-        context.watch<TomSecretsAutofill?>()?.waitingPasskeys.length ?? 0;
+        (context.watch<TomSecretsAutofill?>()?.waitingPasskeys.length ?? 0) +
+        context.watch<TomSecretsSession>().requestedEntries.length;
     final github = c.stores.values.where(
       (s) => s.source == 'github' || s.source == 'cache',
     );

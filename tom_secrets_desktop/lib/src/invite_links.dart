@@ -1,8 +1,10 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-/// **[D]** Invitation links of a tsm server (`tsm-invite:`, protocol.md
-/// 6.19) opened by the OS, on every desktop:
+/// **[D]** Links opened by the OS, on every desktop: invitation links of a
+/// tsm server (`tsm-invite:`, protocol.md 6.19) and requested entries'
+/// links (`tsm-entry:`, 5.11), both schemes ([tomSecretsLinkSchemes])
+/// registered alike:
 ///
 /// - **macOS:** the app's Info.plist names the scheme; macOS hands an
 ///   opened link to the running app (starting it first), which takes it
@@ -27,10 +29,21 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:win32_registry/win32_registry.dart';
 
+/// The schemes the app registers: invitations and requested entries.
+const List<String> tomSecretsLinkSchemes = ['tsm-invite', 'tsm-entry'];
+
 /// The first argument of [args] that is an invitation link, or null.
-String? tomSecretsInviteLinkArgument(List<String> args) {
+String? tomSecretsInviteLinkArgument(List<String> args) =>
+    _linkArgument(args, 'tsm-invite:');
+
+/// **[D]** The first argument of [args] that is a requested entry's link
+/// (`tsm-entry:`, protocol.md 5.11), or null.
+String? tomSecretsEntryLinkArgument(List<String> args) =>
+    _linkArgument(args, 'tsm-entry:');
+
+String? _linkArgument(List<String> args, String prefix) {
   for (final a in args) {
-    if (a.trim().startsWith('tsm-invite:')) return a.trim();
+    if (a.trim().toLowerCase().startsWith(prefix)) return a.trim();
   }
   return null;
 }
@@ -93,7 +106,7 @@ final class TomSecretsLinkRegistration {
   final Map<String, String> _environment;
   final Future<ProcessResult> Function(String, List<String>) _run;
 
-  static const String _classes = r'Software\Classes\tsm-invite';
+  static String _classes(String scheme) => 'Software\\Classes\\$scheme';
 
   /// The command Windows runs for a link: the app with the link.
   String get windowsCommand => '"$_path" "%1"';
@@ -120,7 +133,7 @@ final class TomSecretsLinkRegistration {
       'Name=Tom Secrets Manager\n'
       'Exec="$_path" %u\n'
       'NoDisplay=true\n'
-      'MimeType=x-scheme-handler/tsm-invite;\n';
+      'MimeType=${[for (final s in tomSecretsLinkSchemes) 'x-scheme-handler/$s;'].join()}\n';
 
   /// Writes the registration where it differs; whether anything was
   /// written. A failure is left to the next start.
@@ -140,9 +153,19 @@ final class TomSecretsLinkRegistration {
   }
 
   bool _ensureWindows() {
-    final key = CURRENT_USER.create(_classes);
+    var written = false;
+    for (final scheme in tomSecretsLinkSchemes) {
+      written = _ensureWindowsScheme(scheme) || written;
+    }
+    return written;
+  }
+
+  bool _ensureWindowsScheme(String scheme) {
+    final key = CURRENT_USER.create(_classes(scheme));
     try {
-      final command = CURRENT_USER.create('$_classes\\shell\\open\\command');
+      final command = CURRENT_USER.create(
+        '${_classes(scheme)}\\shell\\open\\command',
+      );
       try {
         if (key.getString('URL Protocol') != null &&
             command.getString('') == windowsCommand) {
@@ -151,7 +174,11 @@ final class TomSecretsLinkRegistration {
         key
           ..setValue(
             '',
-            const RegistryValue.string('URL:Tom Secrets Manager invitation'),
+            RegistryValue.string(
+              scheme == 'tsm-entry'
+                  ? 'URL:Tom Secrets Manager entry'
+                  : 'URL:Tom Secrets Manager invitation',
+            ),
           )
           ..setValue('URL Protocol', const RegistryValue.string(''));
         command.setValue('', RegistryValue.string(windowsCommand));
@@ -174,7 +201,7 @@ final class TomSecretsLinkRegistration {
     await _run('xdg-mime', [
       'default',
       '$appId-links.desktop',
-      'x-scheme-handler/tsm-invite',
+      for (final s in tomSecretsLinkSchemes) 'x-scheme-handler/$s',
     ]);
     return true;
   }

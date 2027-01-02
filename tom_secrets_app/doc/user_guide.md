@@ -3281,6 +3281,19 @@ entry's history. **Conflicts** lists the entries with fields to settle.
 
 ![The Proposals screen](images/proposals-list-light.png)
 
+**Entries to fill.** A program that needs a secret only you have (a store
+or registry token, a signing identity, a cloud credential) asks for it by
+having Tom Secrets Manager make the entry with its fields empty (`tsm
+request`, or a deployment tool through its client library). Such an entry
+heads the Proposals list until every field is filled: its place, **"Requested
+by *program* for *purpose*"**, and each field "to fill in" or "filled in".
+**"Fill it"** opens it in the editor, where a banner repeats who asked and
+why with each field and its hint; type the values into its fields and save,
+and attach a file field with **"Attach…"** (it is kept under the field's
+name). The program only learns which fields are set, never a value. The
+link the program shows (`tsm-entry:team/~…`) opens the same entry: the app
+registers the scheme as it does invitation links.
+
 **Proposals** in the rail (its badge counts them) lists the logins the
 browser extension offered to save ("Save" in its bar), the credentials
 git saw work, and the passwords an office application (Webwork, the office

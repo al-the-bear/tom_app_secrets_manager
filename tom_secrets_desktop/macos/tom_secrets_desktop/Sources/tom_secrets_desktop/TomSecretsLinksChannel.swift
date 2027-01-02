@@ -4,8 +4,9 @@
 import Cocoa
 import FlutterMacOS
 
-/// Invitation links opened by the OS (protocol.md 6.19): the app's
-/// Info.plist registers the scheme `tsm-invite`, macOS hands an opened link
+/// Links opened by the OS: invitations (`tsm-invite`, protocol.md 6.19) and
+/// requested entries (`tsm-entry`, 5.11). The app's Info.plist registers
+/// the schemes, macOS hands an opened link
 /// to the running app (starting it first), and Flutter's application
 /// delegate passes it to its lifecycle delegates. A link that comes before
 /// Dart asked (`take`, at the start) is kept until then; later ones are
@@ -36,7 +37,8 @@ final class TomSecretsLinks: NSObject, FlutterAppLifecycleDelegate {
 
   func handleOpen(_ urls: [URL]) -> Bool {
     var taken = false
-    for url in urls where url.scheme?.lowercased() == "tsm-invite" {
+    for url in urls
+    where ["tsm-invite", "tsm-entry"].contains(url.scheme?.lowercased() ?? "") {
       deliver(url.absoluteString)
       taken = true
     }

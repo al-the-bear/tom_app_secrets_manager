@@ -475,6 +475,13 @@ class TomSecretsSession extends ChangeNotifier {
         for (final v in _vaults.values) (store: v.store, file: v.file),
       ]);
 
+  /// **[D]** The requested entries of the open vaults with a field still
+  /// empty (protocol.md 5.11): what programs asked the user to fill, the
+  /// Proposals screen's requested entries.
+  List<TomSecretsPendingEntry> get requestedEntries => [
+    for (final store in resolution.stores) ...tomSecretsPendingEntries(store),
+  ];
+
   /// The kind of [store]'s vault (its metadata's `tsm.kind`).
   TomSecretsVaultKind kindOf(String store) =>
       resolution.store(store)?.metadata.kind ?? TomSecretsVaultKind.personal;

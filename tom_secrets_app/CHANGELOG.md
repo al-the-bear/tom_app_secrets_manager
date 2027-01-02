@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.111
+
+- **[D]** Requested entries (protocol.md 5.11): entries a program asked you
+  to fill head the Proposals screen (who asked, why, each field to fill or
+  filled; counted in the rail's badge) until they are filled; "Fill it",
+  and the entry's `tsm-entry:` link, open it in the editor, whose banner
+  names the request and attaches a file field under its name. The app
+  registers `tsm-entry:` beside `tsm-invite:` (macOS Info.plist, the MSIX
+  manifest, the deb's `.desktop` file, a plain install's registry or
+  handler entry). Texts in four languages.
+
 ## 0.1.110
 
 - **[D]** The approval prompt of a generated entry (protocol.md 5.10):

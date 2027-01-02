@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- **[D]** Requested entries (protocol.md 5.11): `TomSecretsSession.requestedEntries`,
+  the Proposals screen's cards (who asked, why, each field; "Fill it"),
+  the rail badge counting them, the entry editor's banner with "Attach…"
+  for a file field; `tomSecretsEntryRefOf` reads a `tsm-entry:` link.
 - **[D]** The approval prompt of a generated entry (protocol.md 5.10,
   `approval_needed.generate`, `TomSecretsApprovalPrompt.generate`): the
   entry, its kind, dimensions and purpose, a replacement's warning;

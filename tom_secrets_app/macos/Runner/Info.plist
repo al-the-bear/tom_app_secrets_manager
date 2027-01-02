@@ -50,6 +50,14 @@
 				<string>tsm-invite</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Tom Secrets Manager entry</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>tsm-entry</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>

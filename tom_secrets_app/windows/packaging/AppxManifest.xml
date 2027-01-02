@@ -69,6 +69,13 @@
             <uap:DisplayName>Tom Secrets Manager invitation</uap:DisplayName>
           </uap:Protocol>
         </uap:Extension>
+        <!-- A requested entry's link (tsm-entry:...): the app opens the
+             entry. -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="tsm-entry">
+            <uap:DisplayName>Tom Secrets Manager entry</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
       </Extensions>
     </Application>
   </Applications>

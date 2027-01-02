@@ -729,6 +729,19 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
     );
   }
 
+  /// **[D]** Attaches a file a program requested (protocol.md 5.11) under
+  /// the field's name [name], so the request counts it set.
+  Future<void> _attachRequested(String name) async {
+    final files = context.read<TomSecretsHost>().files;
+    final picked = await files?.pick();
+    if (picked == null) return;
+    await _session.updateEntry(widget.ref, (entry) {
+      entry.removeBinary(KdbxKey(name));
+      entry.createBinary(isProtected: true, name: name, bytes: picked.bytes);
+    });
+    if (mounted) setState(() {});
+  }
+
   Future<void> _addAttachment() async {
     final files = context.read<TomSecretsHost>().files;
     final picked = await files?.pick();
@@ -1534,6 +1547,75 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
     ],
   );
 
+  Widget _requestedBanner(
+    KdbxEntry entry,
+    TomSecretsEntryRequest request,
+    bool readOnly,
+  ) {
+    final states = tomSecretsRequestedFieldStates(entry, request.fields);
+    final theme = Theme.of(context);
+    return Card(
+      key: const Key('tsm-entry-requested'),
+      color: theme.colorScheme.secondaryContainer,
+      child: Padding(
+        padding: EdgeInsets.all(TomSecretsSpacing.m),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TomText(
+              tomId: 'entry.requested.byText',
+              params: {
+                'program':
+                    request.client ??
+                    request.program.split(RegExp(r'[\\/]')).last,
+                'purpose': request.purpose,
+              },
+              style: theme.textTheme.titleSmall,
+            ),
+            for (final f in request.fields)
+              Padding(
+                padding: EdgeInsets.only(top: TomSecretsSpacing.xs),
+                child: Row(
+                  key: Key('tsm-entry-requested-${f.name}'),
+                  children: [
+                    Icon(
+                      states[f.name] == true
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      size: 16,
+                    ),
+                    SizedBox(width: TomSecretsSpacing.xs),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // The field's name or label and hint: data of the
+                          // program that asked.
+                          Text(f.label ?? f.name),
+                          if (f.hint case final hint?)
+                            Text(hint, style: theme.textTheme.bodySmall),
+                        ],
+                      ),
+                    ),
+                    if (f.kind == TomSecretsRequestedFieldKind.file &&
+                        !readOnly)
+                      TomTextButton(
+                        tomId: 'entry.requested.attachButton',
+                        key: Key('tsm-entry-requested-attach-${f.name}'),
+                        onPressed: _actions.trigger(
+                          'entry.requested.attachButton',
+                          () => _attachRequested(f.name),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget buildContent(BuildContext context) {
     final scope = ScopeCapture();
@@ -1602,6 +1684,10 @@ class _EntryEditorState extends TomState<TomSecretsEntryEditor> {
               content: TomText(tomId: 'entry.header.conflictText'),
               actions: const [SizedBox.shrink()],
             ),
+          // [D] An entry a program asked the user to fill (protocol.md
+          // 5.11): who asked, why, and each field; a file is attached here.
+          if (TomSecretsEntryRequest.of(entry) case final request?)
+            _requestedBanner(entry, request, readOnly != null),
           Padding(
             padding: EdgeInsets.only(bottom: TomSecretsSpacing.m),
             // On a narrow pane the type goes under the title instead of

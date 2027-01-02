@@ -92,6 +92,10 @@ Future<void> main(List<String> args) async {
   final entry = at >= 0 && at + 1 < args.length ? args[at + 1] : null;
   final entryRequests = TomSecretsEntryRequests();
   if (entry != null) entryRequests.request(entry);
+  // [D] A requested entry's link the OS opened (`tsm-entry:`, protocol.md
+  // 5.11): the argument on Windows and Linux, the links channel on macOS.
+  final entryLink = tomSecretsEntryLinkArgument(args);
+  if (entryLink != null) entryRequests.request(entryLink);
   // [D] An invitation link the OS opened (`tsm-invite:`, protocol.md
   // 6.19): the argument on Windows and Linux, the links channel on macOS;
   // a running app is handed it and opens Add a realm at the invitation.
@@ -107,7 +111,7 @@ Future<void> main(List<String> args) async {
   Future<TomSecretsInstanceClaim> claim() => TomSecretsSingleInstance.claim(
     File('$data${Platform.pathSeparator}app.port'),
     build: build,
-    entry: entry ?? inviteLink,
+    entry: entry ?? inviteLink ?? entryLink,
     onActivate: (asked) {
       unawaited(shown?.show());
       if (asked == null) return;
@@ -306,10 +310,12 @@ Future<void> main(List<String> args) async {
   );
   // [D] The links macOS opens come over the plugin's channel; on Windows
   // and Linux a plain install registers the scheme for itself.
-  unawaited(TomSecretsDesktopLinks.listen((link) {
-    unawaited(shown?.show());
-    inviteLinks.request(link);
-  }));
+  unawaited(
+    TomSecretsDesktopLinks.listen((link) {
+      unawaited(shown?.show());
+      if (!inviteLinks.request(link)) entryRequests.request(link);
+    }),
+  );
   unawaited(
     TomSecretsLinkRegistration(appId: 'de.kyaw.tomSecretsApp').ensure(),
   );
