@@ -1638,8 +1638,11 @@ to bigbeast. A request waits 3 minutes for an answer by default (Settings
 switch to the machine whose app answers, read and decide. It shows:
 
 - **"Who asks"**: the executable (or the interpreter and script), its
-  arguments, its folder, what started it, and whether it connected from
-  another machine;
+  arguments, its folder, what started it, whether it connected from
+  another machine, and **"Purpose"**: why the program says it reads, when
+  it names one (`deploy shop to integration (release 1.2.0)`). The purpose
+  is the program's own word: decide by the program and the secrets, not by
+  it;
 - **"Which secrets"**: the references and the entries they resolve to;
 - **"Your answer"**: "Once", "Always", "Always, confirm each use" (the
   program is remembered, but every use asks you with one click: "Allow this
@@ -1844,7 +1847,8 @@ Its tabs:
 - **"Approval code"**: see below.
 - **"Audit log"**: who read what and with which outcome, filtered by time
   ("Last 1 h" to "Last 30 days"), host, outcome, client and reference. An
-  SSH signature names its key, the host and whether it was forwarded. The
+  SSH signature names its key, the host and whether it was forwarded; a
+  read whose program named a purpose shows it after the outcome. The
   first list chooses whose audit: **"This device"**, or a device this one
   approves for, whose audit it shipped here (below). "Export as JSON"
   saves the records shown.

@@ -1391,6 +1391,7 @@ class _AuditState extends TomState<_AuditTab> {
     },
     'refs': r.refs,
     'outcome': r.outcome,
+    'purpose': r.purpose,
     'grant': r.grantId,
   };
 

@@ -216,6 +216,28 @@ void main() {
       expect(base64.decode(answer['clientToken']! as String), hasLength(32));
     });
 
+    testWidgets('[D] the purpose the program names is shown with its '
+        'request', (tester) async {
+      await unlocked(tester);
+      service.ask({
+        ..._prompt('a-7'),
+        'purpose': 'release shop 1.2.0 to production',
+      });
+      await wait(tester);
+      final purpose = find.byKey(const Key('tsm-approval-purpose'));
+      expect(
+        find.descendant(
+          of: purpose,
+          matching: find.text('release shop 1.2.0 to production'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: purpose, matching: find.text('Purpose')),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('once sends no pin or token; a folder decision names the '
         'folder; a prompt ended elsewhere closes its dialog', (tester) async {
       await unlocked(tester);
@@ -743,6 +765,29 @@ void main() {
       await wait(tester);
       expect(
         find.text('This device is not paired with nowhere.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('[D] a read\'s purpose is shown in its audit line', (
+      tester,
+    ) async {
+      service.audit.add({
+        'time': '2026-12-02T10:00:00Z',
+        'host': 'demo-host',
+        'identity': {'kind': 'exe', 'exe': '/usr/local/bin/deploykit'},
+        'refs': ['team/Api/Token'],
+        'outcome': 'allowed',
+        'grantId': 'g-9',
+        'purpose': 'deploy shop to integration (release 1.2.0)',
+      });
+      await unlocked(tester);
+      await openTab(tester, 'Audit log');
+      expect(
+        find.text(
+          'team/Api/Token · allowed · deploy shop to integration '
+          '(release 1.2.0) · grant g-9',
+        ),
         findsOneWidget,
       );
     });

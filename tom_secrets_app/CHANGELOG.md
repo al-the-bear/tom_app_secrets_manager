@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.112
+
+- **[D]** The purpose a program names (protocol.md 5.2): the approval
+  prompt shows why the program says it reads ("Purpose"), and Clients ›
+  Audit log shows it in each record's line; it never decides anything.
+
 ## 0.1.111
 
 - **[D]** Requested entries (protocol.md 5.11): entries a program asked you

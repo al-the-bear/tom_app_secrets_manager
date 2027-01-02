@@ -438,6 +438,16 @@ class _PromptState extends TomState<TomSecretsApprovalPromptDialog> {
                     tomSecretsId('approval.lines.systemdUnitText'),
                     prompt.unit,
                   ),
+                  // [D] Why the program says it reads (protocol.md 5.2):
+                  // its own word, shown, never deciding.
+                  if (generate == null)
+                    KeyedSubtree(
+                      key: const Key('tsm-approval-purpose'),
+                      child: line(
+                        tomSecretsId('approval.lines.purposeText'),
+                        prompt.purpose,
+                      ),
+                    ),
                   if (prompt.remote)
                     TomText(
                       tomId: 'approval.program.remoteText',

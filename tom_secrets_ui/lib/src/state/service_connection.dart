@@ -1186,6 +1186,7 @@ final class TomSecretsApprovalPrompt {
     this.profile = 'production',
     this.signer,
     this.podSigner,
+    this.purpose,
   });
 
   /// The prompt of [event], or null when it names no approval.
@@ -1261,6 +1262,10 @@ final class TomSecretsApprovalPrompt {
       },
       profile: event['profile'] as String? ?? 'production',
       podSigner: event['podSigner'] as String?,
+      purpose: switch (event['purpose']) {
+        final String p when p.trim().isNotEmpty => p,
+        _ => null,
+      },
       signer: switch (event['signer']) {
         final Map s
             when s['kind'] is String &&
@@ -1428,6 +1433,10 @@ final class TomSecretsApprovalPrompt {
   /// **[D]** For a client in a pod: the verified Sigstore signer of its image
   /// (`<identity>|<issuer>`), or null.
   final String? podSigner;
+
+  /// **[D]** Why the program says it reads (protocol.md 5.2), or null: shown
+  /// with the request, never a reason to answer it.
+  final String? purpose;
 
   /// **[D]** The pod it runs in, as a node service's kubelet names it
   /// (`{cluster, namespace, serviceAccount, pod, container, image,

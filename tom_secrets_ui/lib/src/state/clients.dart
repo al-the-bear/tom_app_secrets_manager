@@ -375,6 +375,9 @@ final class TomSecretsAuditLine {
   /// The device that approved it, or null.
   String? get approver => wire['approver'] as String?;
 
+  /// **[D]** Why the program said it read (protocol.md 5.2), or null.
+  String? get purpose => wire['purpose'] as String?;
+
   /// An ssh-agent signature's key, destination and purpose (protocol.md
   /// 7.6), in words (`clients.audit.sshMessage`), or null for a value
   /// request.
